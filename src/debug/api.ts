@@ -52,8 +52,10 @@ export interface DebugApi {
   /** Same effect as the player's resume; no-op without a run or after game over. */
   resume(): void;
   /**
-   * Only while the run is paused: runs exactly `ticks` core ticks (integer ≥ 1) with no input for
-   * every player, stopping early at game over; the run stays paused. Returns the new snapshot.
+   * Only while the run is paused: runs up to `ticks` core ticks (integer ≥ 1) with no input for
+   * every player, stopping early at game over or at a level-up, whose offer holds the run until a
+   * choice is made through the normal input after `resume()`; the run stays paused. Returns the
+   * new snapshot.
    */
   step(ticks: number): DebugSnapshot;
 }
