@@ -1,4 +1,4 @@
-import { GEM_CAP, GEM_HALF, GEM_SPEED, GEM_XP } from './balance';
+import { GEM_CAP, GEM_HALF, GEM_SPEED, GEM_XP, ORBIT_XP_MULTIPLIER } from './balance';
 import type { Player, RunState } from './types';
 import { heroHalf, pickupRadius, xpToNext } from './upgrades';
 
@@ -9,9 +9,14 @@ export function dropGem(state: RunState, x: number, y: number): void {
   state.nextId += 1;
 }
 
-/** Adds `GEM_XP` to `player`; every requirement crossed raises the level and owes one offer. */
+/** Experience `p` gains per gem: Orbit's passive multiplies it by 1.5 (exact in binary). */
+export function xpPerGem(p: Pick<Player, 'hero'>): number {
+  return p.hero === 'orbit' ? GEM_XP * ORBIT_XP_MULTIPLIER : GEM_XP;
+}
+
+/** Adds `xpPerGem` to `player`; every requirement crossed raises the level and owes one offer. */
 function gainXp(player: Player): void {
-  player.xp += GEM_XP;
+  player.xp += xpPerGem(player);
   while (player.xp >= xpToNext(player.level)) {
     player.xp -= xpToNext(player.level);
     player.level += 1;

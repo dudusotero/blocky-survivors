@@ -130,10 +130,16 @@ export const PUSH_FALLBACK: readonly { readonly x: number; readonly y: number }[
   { x: 0.7071067811865476, y: -0.7071067811865476 },
 ];
 
-/** Satellites (Orbit): count at the start, distance from Orbit's centre and collision half size. */
+/**
+ * Satellites (Orbit): count at the start, distance from Orbit's centre and collision half size. A
+ * Cube on Orbit's centre overlaps a satellite while |28 cos| and |28 sin| are both below 12 + 12, an
+ * arc of about 28° (391 turn units) around each diagonal; every Swift Orbit speed (at most 154 units
+ * per tick) is shorter than that arc, so each satellite hits such a Cube within a quarter turn
+ * (review note b). Inner edge 28 − 12 = 16 stays outside Orbit's body (half 15).
+ */
 export const SATELLITE_COUNT = 2;
 export const SATELLITE_RING = 28;
-export const SATELLITE_HALF = 9;
+export const SATELLITE_HALF = 12;
 /** Turn speed in turn units per tick (`TURN` = 5040 units per turn): one turn in 60 ticks. */
 export const SATELLITE_SPEED = 84;
 export const SATELLITE_DAMAGE = 1;

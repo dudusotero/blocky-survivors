@@ -1,5 +1,7 @@
 import {
   BOLT_HALF,
+  BRICK_DAMAGE_TAKEN,
+  BRICK_REGEN,
   BOLT_RANGE,
   BOLT_SPEED,
   CUBE_CONTACT_DAMAGE,
@@ -11,7 +13,8 @@ import {
 import { dropGem } from './gems';
 import { HERO_STATS } from './heroes';
 import type { Cube, Player, RunState } from './types';
-import { boltCooldown, boltDamage, boltsPerShot, heroHalf } from './upgrades';
+import { boltCooldown, boltDamage, boltsPerShot, heroHalf, maxHealth } from './upgrades';
+import { firePulse, fireSatellites } from './weapons';
 
 function isLiving(player: Player): boolean {
   return player.health > 0;
@@ -83,9 +86,24 @@ export function moveCubes(state: RunState): void {
   }
 }
 
-function overlaps(ax: number, ay: number, aHalf: number, bx: number, by: number, bHalf: number) {
+export function overlaps(
+  ax: number,
+  ay: number,
+  aHalf: number,
+  bx: number,
+  by: number,
+  bHalf: number,
+) {
   const reach = aHalf + bHalf;
   return Math.abs(ax - bx) < reach && Math.abs(ay - by) < reach;
+}
+
+/** Removes the Cube at `index` in `state.cubes`, counts the kill and drops a gem where it stood. */
+export function defeatCube(state: RunState, index: number): void {
+  const [cube] = state.cubes.splice(index, 1);
+  if (cube === undefined) return;
+  state.kills += 1;
+  dropGem(state, cube.x, cube.y);
 }
 
 /**
@@ -112,11 +130,7 @@ export function updateBolts(state: RunState): void {
       continue;
     }
     hit.health -= boltDamage(owner);
-    if (hit.health <= 0) {
-      state.cubes.splice(hitIndex, 1);
-      state.kills += 1;
-      dropGem(state, hit.x, hit.y);
-    }
+    if (hit.health <= 0) defeatCube(state, hitIndex);
   }
   state.bolts = remaining;
 }
@@ -128,57 +142,66 @@ function unitDirection(dx: number, dy: number): { x: number; y: number } {
 }
 
 /**
- * Each living player with Bolt counts down its cooldown; at 0 it fires, if it has a target, one shot
+ * Bolt (Dash): counts down its cooldown; at 0 it fires, if it has a target, one shot
  * of `boltsPerShot` Bolts and resets the cooldown to `boltCooldown`. Bolt `i` aims at the `i`-th
  * nearest Cube in the target square; Bolts beyond the Cubes there aim at the nearest one, turned by
  * the entries of `SPREAD_TURNS` in order. Without a target it waits at 0.
- *
- * Pulse and Satellites have no rules yet (spec 003, slice 2): their heroes skip this step and keep
- * `cooldown`, `orbitAngle` and `rehits` at their start values.
  */
+function fireBolt(state: RunState, player: Player): void {
+  if (player.cooldown > 0) player.cooldown -= 1;
+  if (player.cooldown > 0) return;
+  const count = boltsPerShot(player);
+  const targets = findTargets(state, player, count);
+  const nearest = targets[0];
+  if (nearest === undefined) return;
+  const main = unitDirection(nearest.x - player.x, nearest.y - player.y);
+  for (let i = 0; i < count; i++) {
+    const target = targets[i];
+    const turn = SPREAD_TURNS[i - targets.length];
+    let direction = main;
+    if (target !== undefined) {
+      direction = unitDirection(target.x - player.x, target.y - player.y);
+    } else if (turn !== undefined) {
+      direction = {
+        x: main.x * turn.cos - main.y * turn.sin,
+        y: main.x * turn.sin + main.y * turn.cos,
+      };
+    }
+    state.bolts.push({
+      id: state.nextId,
+      owner: player.id,
+      x: player.x,
+      y: player.y,
+      px: player.x,
+      py: player.y,
+      dx: direction.x,
+      dy: direction.y,
+      travelled: 0,
+    });
+    state.nextId += 1;
+  }
+  player.cooldown = boltCooldown(player);
+}
+
+/** Each living player, in id order, uses its hero's weapon (data-model.md, tick order step 6). */
 export function fireWeapons(state: RunState): void {
   for (const player of state.players) {
     if (!isLiving(player)) continue;
-    if (HERO_STATS[player.hero].weapon !== 'bolt') continue;
-    if (player.cooldown > 0) player.cooldown -= 1;
-    if (player.cooldown > 0) continue;
-    const count = boltsPerShot(player);
-    const targets = findTargets(state, player, count);
-    const nearest = targets[0];
-    if (nearest === undefined) continue;
-    const main = unitDirection(nearest.x - player.x, nearest.y - player.y);
-    for (let i = 0; i < count; i++) {
-      const target = targets[i];
-      const turn = SPREAD_TURNS[i - targets.length];
-      let direction = main;
-      if (target !== undefined) {
-        direction = unitDirection(target.x - player.x, target.y - player.y);
-      } else if (turn !== undefined) {
-        direction = {
-          x: main.x * turn.cos - main.y * turn.sin,
-          y: main.x * turn.sin + main.y * turn.cos,
-        };
-      }
-      state.bolts.push({
-        id: state.nextId,
-        owner: player.id,
-        x: player.x,
-        y: player.y,
-        px: player.x,
-        py: player.y,
-        dx: direction.x,
-        dy: direction.y,
-        travelled: 0,
-      });
-      state.nextId += 1;
-    }
-    player.cooldown = boltCooldown(player);
+    const weapon = HERO_STATS[player.hero].weapon;
+    if (weapon === 'bolt') fireBolt(state, player);
+    else if (weapon === 'pulse') firePulse(state, player);
+    else fireSatellites(state, player);
   }
 }
 
+/** Share of contact damage a hero takes: Brick's armor. */
+function contactFactor(player: Player): number {
+  return player.hero === 'brick' ? BRICK_DAMAGE_TAKEN : 1;
+}
+
 /**
- * Each living player loses `CUBE_CONTACT_DAMAGE` per Cube touching its hero's body (floored at 0),
- * unless invulnerable.
+ * Each living player loses `CUBE_CONTACT_DAMAGE` times its hero's contact factor per Cube touching
+ * its hero's body (floored at 0), unless invulnerable.
  */
 export function applyContactDamage(state: RunState): void {
   if (state.invulnerable) return;
@@ -189,6 +212,17 @@ export function applyContactDamage(state: RunState): void {
     for (const cube of state.cubes) {
       if (overlaps(player.x, player.y, half, cube.x, cube.y, CUBE_HALF)) touching += 1;
     }
-    player.health = Math.max(0, player.health - touching * CUBE_CONTACT_DAMAGE);
+    player.health = Math.max(
+      0,
+      player.health - touching * CUBE_CONTACT_DAMAGE * contactFactor(player),
+    );
+  }
+}
+
+/** Brick's passive: a living Brick regains `BRICK_REGEN` per tick, up to its maximum health. */
+export function applyRegeneration(state: RunState): void {
+  for (const player of state.players) {
+    if (!isLiving(player) || player.hero !== 'brick') continue;
+    player.health = Math.min(maxHealth(player), player.health + BRICK_REGEN);
   }
 }

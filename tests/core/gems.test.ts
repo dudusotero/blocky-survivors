@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { BOLT_SPEED, GEM_CAP } from '../../src/core/balance';
 import { updateBolts } from '../../src/core/combat';
-import { dropGem, updateGems } from '../../src/core/gems';
+import { dropGem, updateGems, xpPerGem } from '../../src/core/gems';
 import { createRun } from '../../src/core/run';
-import type { RunState } from '../../src/core/types';
+import type { HeroKind, RunState } from '../../src/core/types';
 import { heroSpeed, pickupRadius, UPGRADE_MAX_LEVEL, xpToNext } from '../../src/core/upgrades';
 
-function newRun(invulnerable = false): RunState {
-  return createRun({ seed: 3, heroes: ['dash'], invulnerable });
+function newRun(invulnerable = false, hero: HeroKind = 'dash'): RunState {
+  return createRun({ seed: 3, heroes: [hero], invulnerable });
 }
 
 describe('gems (US1 scenarios 1 and 2)', () => {
@@ -84,5 +84,26 @@ describe('gems (US1 scenarios 1 and 2)', () => {
     updateGems(state);
     expect(state.gems).toHaveLength(1);
     expect(state.players[0]!.xp).toBe(0);
+  });
+
+  it("collects a gem at the hero's own body size: Brick from farther than Dash", () => {
+    const dash = newRun();
+    const brick = newRun(false, 'brick');
+    for (const state of [dash, brick]) {
+      dropGem(state, 30, 0); // within GEM_SPEED + 20 + GEM_HALF, beyond GEM_SPEED + 12 + GEM_HALF
+      updateGems(state);
+    }
+    expect(dash.gems).toHaveLength(1);
+    expect(brick.gems).toHaveLength(0);
+  });
+});
+
+describe("Orbit's experience passive (US3-2, SC-003)", () => {
+  it('gives Orbit 1.5 experience per gem where Dash gains 1', () => {
+    expect(xpPerGem({ hero: 'dash' })).toBe(1);
+    const state = newRun(false, 'orbit');
+    dropGem(state, 0, 0);
+    updateGems(state);
+    expect(state.players[0]!.xp).toBe(1.5);
   });
 });

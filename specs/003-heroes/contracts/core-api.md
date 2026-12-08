@@ -41,7 +41,7 @@ satellitePositions(p: Player): { x: number; y: number }[] // also used by the vi
 | Key | Shape | Note |
 |---|---|---|
 | `hero.dash`, `hero.brick`, `hero.orbit` | existing | Brick 40 px red, Orbit 30 px yellow, Dash 24 px cyan; drawn per player's hero kind |
-| `weapon.satellite` | new 18 px pale yellow square (`0xfff1a8`) | Satellites |
+| `weapon.satellite` | new 24 px pale yellow square (`0xfff1a8`) | Satellites |
 | `effect.pulse` | new red square (`0xe5484d`, alpha 0.35), drawn scaled to the wave's current side | Pulse shockwave |
 
 `ShapeVisual` gains an optional `alpha` (default 1). A render helper in `src/render/` sizes the Pulse visual from the core's `pulseHalf`; scenes never set sizes or colors themselves.

@@ -1,5 +1,11 @@
 import { MOVE_AXIS_MAX, SPAWN_FIRST_TICK } from './balance';
-import { applyContactDamage, fireWeapons, moveCubes, updateBolts } from './combat';
+import {
+  applyContactDamage,
+  applyRegeneration,
+  fireWeapons,
+  moveCubes,
+  updateBolts,
+} from './combat';
 import { updateGems } from './gems';
 import { applyChoices, drawOffers } from './offers';
 import { createRng } from './rng';
@@ -107,6 +113,7 @@ export function stepRun(state: RunState, commands: readonly InputCommand[]): voi
   updateBolts(state);
   fireWeapons(state);
   applyContactDamage(state);
+  applyRegeneration(state);
   updateGems(state);
   state.tick += 1;
   if (state.players.every((player) => player.health <= 0)) state.phase = 'over';

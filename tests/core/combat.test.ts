@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BOLT_COOLDOWN,
+  BRICK_MAX_HEALTH,
   BOLT_RANGE,
   BOLT_SPEED,
   COOLDOWN_STEP,
@@ -9,12 +10,18 @@ import {
   SPREAD_TURNS,
   TARGET_HALF,
 } from '../../src/core/balance';
-import { applyContactDamage, findTargets, fireWeapons, updateBolts } from '../../src/core/combat';
+import {
+  applyContactDamage,
+  applyRegeneration,
+  findTargets,
+  fireWeapons,
+  updateBolts,
+} from '../../src/core/combat';
 import { createRun } from '../../src/core/run';
-import type { RunState } from '../../src/core/types';
+import type { HeroKind, RunState } from '../../src/core/types';
 
-function newRun(invulnerable = false): RunState {
-  return createRun({ seed: 9, heroes: ['dash'], invulnerable });
+function newRun(invulnerable = false, hero: HeroKind = 'dash'): RunState {
+  return createRun({ seed: 9, heroes: [hero], invulnerable });
 }
 
 function addCube(state: RunState, x: number, y: number): void {
@@ -118,6 +125,36 @@ describe('contact damage', () => {
     addCube(state, 0, 0);
     applyContactDamage(state);
     expect(state.players[0]!.health).toBe(DASH_MAX_HEALTH);
+  });
+});
+
+describe("Brick's armor and regeneration (US2-2, SC-003)", () => {
+  it('loses less health than Dash from the same touch, with its larger body', () => {
+    const dash = newRun();
+    const brick = newRun(false, 'brick');
+    for (const state of [dash, brick]) {
+      addCube(state, 0, 0);
+      addCube(state, 28, 0); // touches Brick's body (half 20), not Dash's (half 12)
+      applyContactDamage(state);
+    }
+    const dashLoss = DASH_MAX_HEALTH - dash.players[0]!.health;
+    const brickLoss = BRICK_MAX_HEALTH - brick.players[0]!.health;
+    expect(dashLoss).toBe(1);
+    expect(brickLoss).toBe(2 * 0.625);
+    expect(brickLoss / 2).toBeLessThan(dashLoss);
+  });
+
+  it('heals while untouched, never above its maximum, and not at 0 health', () => {
+    const state = newRun(false, 'brick');
+    const brick = state.players[0]!;
+    brick.health = BRICK_MAX_HEALTH - 1;
+    applyRegeneration(state);
+    expect(brick.health).toBeGreaterThan(BRICK_MAX_HEALTH - 1);
+    for (let i = 0; i < 100; i++) applyRegeneration(state);
+    expect(brick.health).toBe(BRICK_MAX_HEALTH);
+    brick.health = 0;
+    applyRegeneration(state);
+    expect(brick.health).toBe(0);
   });
 });
 
