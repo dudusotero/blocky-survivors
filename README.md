@@ -8,25 +8,25 @@
 
 An original browser game in the survivor genre, drawn with simple blocks. Your hero attacks on its own; you only move. Waves of enemies grow over time, defeated enemies drop experience, and every level-up offers a choice of three upgrades. Survive as long as you can.
 
-> Work in progress: the core loop is playable as Dash, and an autonomous team of AI agents builds the rest from the issues of this repository; the roadmap below shows what comes next.
+> Work in progress: the core loop is playable with three heroes, and an autonomous team of AI agents builds the rest from the issues of this repository; the roadmap below shows what comes next.
 
 ## How to play
 
-Press Play (Enter, Space, a click or a tap) to start a run as Dash. Dash's Bolt fires at the nearest Cube on its own; you only move. Touching Cubes costs health; when the health bar runs out, the game-over screen shows how long you survived and the level you reached, and offers Restart (Enter, Space or a tap).
+Choose a hero on the character select: move the highlight with the arrows or A/D and press Enter or Space, or tap or click a hero's card. Your hero's weapon attacks on its own; you only move. Touching Cubes costs health; when the health bar runs out, the game-over screen shows how long you survived and the level you reached, and offers Restart, which starts a new run with the same hero, and Change hero, which returns to the character select (arrows or A/D and Enter or Space, or a tap).
 
-Defeated Cubes drop green gems; walk near them and they fly to Dash. Gems fill the experience bar under the health bar, and each full bar raises Dash's level. At each level-up the run stops and three upgrades are offered: choose one with 1, 2 or 3, with the arrows and Enter, or by tapping or clicking its card. The run goes on once you choose.
+Defeated Cubes drop green gems; walk near them and they fly to your hero. Gems fill the experience bar under the health bar, and each full bar raises your hero's level. At each level-up the run stops and three upgrades are offered, general ones and upgrades of your hero's own weapon: choose one with 1, 2 or 3, with the arrows and Enter, or by tapping or clicking its card. The run goes on once you choose.
 
 - Desktop: move with WASD or the arrow keys.
 - Phone or tablet: touch the left half of the screen and drag; a virtual joystick appears under your thumb and hides when you let go.
 - Pause: P or Escape, or the pause button at the top right on touch screens. Switching to another tab or app pauses too; while upgrades are offered the offer screen stays instead and accepts a choice again shortly after you return. Resume with P, Escape, Enter, Space or a tap.
 - Portrait and landscape both work, and rotating the phone does not interrupt the run.
 
-## Heroes (planned)
+## Heroes
 
 | Hero | Look | Starting weapon | Passive |
 |---|---|---|---|
-| Brick | big red square, slow and sturdy | Pulse: a square shockwave around the hero every few seconds | extra armor and slow health regeneration |
 | Dash | small cyan square, fast | Bolt: small squares fired at the nearest enemy | faster movement and a larger pickup radius |
+| Brick | big red square, slow and sturdy | Pulse: a square shockwave around the hero every few seconds that pushes enemies back | armor and slow health regeneration |
 | Orbit | yellow square | Satellites: two small squares circling the hero | shorter weapon cooldowns and more experience per gem |
 
 Everything is drawn with geometric shapes for now. Each entity refers to a key in the asset manifest (`src/assets/manifest.ts`), so original pixel art can replace the shapes later without changing game code.
@@ -55,7 +55,7 @@ pnpm preview      # serve dist/ at http://localhost:4173
 
 ### Debug and test mode
 
-Open the game with `?debug=1` to get a debug API as `window.__blocky`, used by automated browser tests: `snapshot()` returns the scene, the seed and the run state (tick, phase, players with their level, experience, upgrades and pending offer, enemies, gems, kills and a state hash), and `pause()`, `resume()` and `step(ticks)` control the run; `step` stops at a level-up, since a pending offer holds the run until a choice. In this mode every run starts paused at tick 0. Add `&seed=<number>` to give every run in the page the same seed, and `&invulnerable=1` (only with `debug=1`) so the hero takes no damage and collects no gems.
+Open the game with `?debug=1` to get a debug API as `window.__blocky`, used by automated browser tests: `snapshot()` returns the scene, the seed and the run state (tick, phase, players with their hero, level, experience, upgrades and pending offer, enemies, gems, kills and a state hash), and `pause()`, `resume()` and `step(ticks)` control the run; `step` stops at a level-up, since a pending offer holds the run until a choice. In this mode every run starts paused at tick 0. Add `&seed=<number>` to give every run in the page the same seed, and `&invulnerable=1` (only with `debug=1`) so the hero takes no damage and collects no gems.
 
 ## Architecture
 

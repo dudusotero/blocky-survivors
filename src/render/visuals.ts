@@ -1,13 +1,71 @@
 import type Phaser from 'phaser';
-import { VISUALS, type VisualKey } from '../assets/manifest';
+import { VISUALS, type Visual, type VisualKey } from '../assets/manifest';
+import { PULSE_COOLDOWN } from '../core/balance';
+import { HERO_STATS } from '../core/heroes';
+import type { HeroKind, Player } from '../core/types';
+import { pulseHalf } from '../core/upgrades';
 
 /** Game object that draws a visual key: a flat shape today, a sprite once art replaces it. */
 export type VisualObject = Phaser.GameObjects.Rectangle;
 
 /** Adds the game object for `key` at (x, y). Scenes draw entities only through this helper. */
 export function addVisual(scene: Phaser.Scene, key: VisualKey, x: number, y: number): VisualObject {
-  const visual = VISUALS[key];
-  return scene.add.rectangle(x, y, visual.size, visual.size, visual.color);
+  const visual: Visual = VISUALS[key];
+  return scene.add.rectangle(x, y, visual.size, visual.size, visual.color, visual.alpha ?? 1);
+}
+
+/** Visual key of a hero kind. */
+export function heroVisual(hero: HeroKind): VisualKey {
+  return `hero.${hero}`;
+}
+
+/** Ticks a Pulse shockwave stays on screen after it fires (a view constant, research.md R2). */
+export const PULSE_SHOW_TICKS = 12;
+
+/**
+ * Side of the Pulse shockwave `age + alpha` ticks after it fired: it grows from the hero's side to
+ * the full side of Pulse's reach (`2 × half`) over `PULSE_SHOW_TICKS`, then is gone (null).
+ */
+export function pulseWaveSide(
+  age: number,
+  alpha: number,
+  heroSide: number,
+  half: number,
+): number | null {
+  const t = age + alpha;
+  if (age < 0 || t > PULSE_SHOW_TICKS) return null;
+  return heroSide + (2 * half - heroSide) * (t / PULSE_SHOW_TICKS);
+}
+
+/**
+ * Shows `wave` (an `effect.pulse` object) around `player` drawn at (x, y) while its latest Pulse is
+ * on screen, sized from the core's `pulseHalf`; hides it otherwise (and for heroes without Pulse).
+ * The wave's age comes from the weapon's cooldown: 0 on the tick Pulse fired.
+ */
+export function drawPulse(
+  wave: VisualObject,
+  player: Player,
+  x: number,
+  y: number,
+  alpha: number,
+): void {
+  const side =
+    HERO_STATS[player.hero].weapon === 'pulse' && player.health > 0
+      ? pulseWaveSide(
+          PULSE_COOLDOWN - player.cooldown,
+          alpha,
+          2 * HERO_STATS[player.hero].half,
+          pulseHalf(player),
+        )
+      : null;
+  if (side === null) {
+    wave.setVisible(false);
+    return;
+  }
+  wave
+    .setPosition(x, y)
+    .setScale(side / VISUALS['effect.pulse'].size)
+    .setVisible(true);
 }
 
 /** An entity with an id, its position at this tick and at the previous one. */

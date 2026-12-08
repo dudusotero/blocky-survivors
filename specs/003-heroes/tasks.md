@@ -75,11 +75,11 @@ description: "Task list for heroes Brick and Orbit, passives and character selec
 
 **Goal**: the title screen becomes the character select; every hero is drawn with its weapon.
 
-- [ ] T023 [P] [US1] Add `weapon.satellite` and `effect.pulse` and an optional `alpha` to src/assets/manifest.ts; honour `alpha` in `addVisual` and add a helper that sizes and shows the Pulse visual from `pulseHalf` and the wave age in src/render/visuals.ts
-- [ ] T024 [US1] In src/scenes/GameScene.ts: `init(data)` keeps the session's hero (default `dash`) and `startRun` passes `[hero]`; each player's visual from its hero kind; a satellite `VisualPool` of `PLAYER_COUNT × 7` drawn from `satellitePositions` around the interpolated hero; one Pulse visual per player drawn for 12 ticks after each firing; the health bar uses the hero's `maxHealth`
-- [ ] T025 [US1] Turn src/scenes/TitleScene.ts into the character select: title, three cards from `offerCards(width, height, 3)` (Dash, Brick, Orbit) with the hero's visual, name, weapon line and passive line from `HERO_TEXT`, a hint line, highlight outline, layout on resize; initial highlight from start data (`dash` by default); starting a run calls `this.scene.start(GameScene.KEY, { hero })`
-- [ ] T026 [US1] Keyboard on the select in src/scenes/TitleScene.ts: Left/Up/A and Right/Down/D move the highlight, Enter or Space starts the highlighted hero; ignore `event.repeat` and key events whose `timeStamp` is older than `performance.now()` taken in `create()` (the same clock as `KeyboardEvent.timeStamp`; review note c)
-- [ ] T027 [US1] Touch and mouse on the select in src/scenes/TitleScene.ts: a run starts only when the same pointer goes down and up on the same card inside the select (`cardAt`); a cancelled touch never chooses; a touch press sets `TOUCH_SEEN` (review note c)
+- [x] T023 [P] [US1] Add `weapon.satellite` and `effect.pulse` and an optional `alpha` to src/assets/manifest.ts; honour `alpha` in `addVisual` and add a helper that sizes and shows the Pulse visual from `pulseHalf` and the wave age in src/render/visuals.ts
+- [x] T024 [US1] In src/scenes/GameScene.ts: `init(data)` keeps the session's hero (default `dash`) and `startRun` passes `[hero]`; each player's visual from its hero kind; a satellite `VisualPool` of `PLAYER_COUNT × 7` drawn from `satellitePositions` around the interpolated hero; one Pulse visual per player drawn for 12 ticks after each firing; the health bar uses the hero's `maxHealth`
+- [x] T025 [US1] Turn src/scenes/TitleScene.ts into the character select: title, three cards from `offerCards(width, height, 3)` (Dash, Brick, Orbit) with the hero's visual, name, weapon line and passive line from `HERO_TEXT`, a hint line, highlight outline, layout on resize; initial highlight from start data (`dash` by default); starting a run calls `this.scene.start(GameScene.KEY, { hero })`
+- [x] T026 [US1] Keyboard on the select in src/scenes/TitleScene.ts: Left/Up/A and Right/Down/D move the highlight, Enter or Space starts the highlighted hero; ignore `event.repeat` and key events whose `timeStamp` is older than `performance.now()` taken in `create()` (the same clock as `KeyboardEvent.timeStamp`; review note c)
+- [x] T027 [US1] Touch and mouse on the select in src/scenes/TitleScene.ts: a run starts only when the same pointer goes down and up on the same card inside the select (`cardAt`); a cancelled touch never chooses; a touch press sets `TOUCH_SEEN` (review note c)
 - [ ] T028 [US1] Web QA per quickstart.md rows Smoke, US1-1, US1-2, US2-1, US3-1 and US4-1 at 1280×720 and 390×844 (portrait and landscape)
 
 **Checkpoint (slice 3)**: each hero can be chosen and played by keyboard and by touch; Restart already keeps the hero (the session keeps it); Change hero comes in slice 4.
@@ -88,16 +88,16 @@ description: "Task list for heroes Brick and Orbit, passives and character selec
 
 ## Phase 6: User Story 5 — Restart with the same hero or change hero — slice 4
 
-- [ ] T029 [US5] Game-over screen in src/scenes/GameScene.ts: add the Change hero button and label under Restart (thumb-sized, laid out for portrait and landscape), a highlight (Restart first) moved by Left/Up/A and Right/Down/D, Enter or Space acting on the highlighted button after the existing 500 ms delay
-- [ ] T030 [US5] Actions in src/scenes/GameScene.ts: Restart starts a fresh run with the session's hero; Change hero calls `this.scene.start(TitleScene.KEY, { highlight: hero })`; a tap or click on either button acts after the delay
+- [x] T029 [US5] Game-over screen in src/scenes/GameScene.ts: add the Change hero button and label under Restart (thumb-sized, laid out for portrait and landscape), a highlight (Restart first) moved by Left/Up/A and Right/Down/D, Enter or Space acting on the highlighted button after the existing 500 ms delay
+- [x] T030 [US5] Actions in src/scenes/GameScene.ts: Restart starts a fresh run with the session's hero; Change hero calls `this.scene.start(TitleScene.KEY, { highlight: hero })`; a tap or click on either button acts after the delay
 - [ ] T031 [US5] Web QA per quickstart.md rows US5-1 and Note c (held Enter and a finger lifted over a card after Change hero) at both sizes
 
 ---
 
 ## Phase 7: Polish & cross-cutting — slice 4
 
-- [ ] T032 [P] Update CLAUDE.md "Debug and test mode" (snapshot also returns each player's hero) and README.md "how to play" (three heroes, character select, Change hero)
-- [ ] T033 Run `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` and the quickstart.md Smoke row; tune constants in src/core/balance.ts only if a success criterion is missed in play
+- [x] T032 [P] Update CLAUDE.md "Debug and test mode" (snapshot also returns each player's hero) and README.md "how to play" (three heroes, character select, Change hero)
+- [x] T033 Run `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` and the quickstart.md Smoke row; tune constants in src/core/balance.ts only if a success criterion is missed in play
 - [ ] T034 Web QA per quickstart.md rows SC-006 hash (Chromium and WebKit as Orbit) and SC-006 fps (once per hero)
 
 ---

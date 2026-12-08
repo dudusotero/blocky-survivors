@@ -9,6 +9,8 @@ export interface ShapeVisual {
   readonly color: number;
   /** Side of the square in pixels at camera zoom 1. */
   readonly size: number;
+  /** Opacity from 0 to 1; 1 when left out. */
+  readonly alpha?: number;
 }
 
 /** Later: `ShapeVisual | SpriteVisual`. */
@@ -21,6 +23,9 @@ export const VISUALS = {
   'enemy.cube': { kind: 'rect', color: 0xb04ce6, size: 24 },
   'projectile.bolt': { kind: 'rect', color: 0xeef6ff, size: 8 },
   'pickup.xp': { kind: 'rect', color: 0x8cf05a, size: 10 },
+  'weapon.satellite': { kind: 'rect', color: 0xfff1a8, size: 24 },
+  // Drawn scaled to the shockwave's current side (src/render/visuals.ts, `drawPulse`).
+  'effect.pulse': { kind: 'rect', color: 0xe5484d, size: 24, alpha: 0.35 },
 } as const satisfies Record<string, Visual>;
 
 export type VisualKey = keyof typeof VISUALS;

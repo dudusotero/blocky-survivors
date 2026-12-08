@@ -1,9 +1,11 @@
 import Phaser from 'phaser';
 import { GRID_CELL_SIZE, TEXT_STYLE, UI_COLORS } from '../assets/manifest';
 import { BOLT_RANGE, BOLT_SPEED, CUBE_CAP, GEM_CAP } from '../core/balance';
+import { HERO_STATS } from '../core/heroes';
 import { createRun, stepRun } from '../core/run';
 import {
   EMPTY_COMMAND,
+  type HeroKind,
   type InputCommand,
   type Player,
   type RunState,
@@ -13,6 +15,7 @@ import {
   boltCooldown,
   boltsPerShot,
   maxHealth,
+  satelliteSpeed,
   UPGRADE_KINDS,
   UPGRADE_MAX_LEVEL,
   xpToNext,
@@ -20,12 +23,27 @@ import {
 import { JOYSTICK_RADIUS } from '../input/command';
 import { TouchJoystick } from '../input/joystick';
 import { KeyboardInput } from '../input/keyboard';
+import { satellitePositions } from '../core/weapons';
 import { cameraZoom } from '../render/view';
-import { addVisual, interpolate, VisualPool, type VisualObject } from '../render/visuals';
-import { cardAt } from '../ui/offerLayout';
+import {
+  addVisual,
+  drawPulse,
+  heroVisual,
+  interpolate,
+  VisualPool,
+  type Positioned,
+  type VisualObject,
+} from '../render/visuals';
+import { cardAt, type CardRect } from '../ui/offerLayout';
 import { formatTime, levelShort, TEXT } from '../ui/text';
 import { advanceFixedStep } from './fixedStep';
 import { OfferPanel } from './OfferPanel';
+import { TitleScene } from './TitleScene';
+
+/** Start data of the game scene: the hero chosen on the character select. */
+export interface GameStartData {
+  readonly hero?: HeroKind;
+}
 
 /** How runs are set up in this page load (from the URL flags). */
 export interface GameOptions {
@@ -68,7 +86,16 @@ const MAXED: Pick<Player, 'hero' | 'upgrades'> = {
 const BOLTS_PER_PLAYER =
   (Math.ceil(BOLT_RANGE / BOLT_SPEED / boltCooldown(MAXED)) + 1) * boltsPerShot(MAXED);
 const BOLT_POOL = PLAYER_COUNT * BOLTS_PER_PLAYER;
+/** Most satellites a hero can have (two plus five Extra Satellite levels). */
+const SATELLITES_PER_PLAYER = 7;
 const GRID_TEXTURE = 'grid';
+
+/** Game-over buttons, in highlight order. */
+const OVER_RESTART = 0;
+const OVER_CHANGE_HERO = 1;
+/** Gap between the two game-over buttons. */
+const OVER_BUTTON_GAP = 16;
+const HIGHLIGHT_WIDTH = 4;
 
 /** Real time the game-over screen ignores input, so keys held at the moment of death do not skip it. */
 const RESTART_DELAY_MS = 500;
@@ -108,6 +135,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
   paused = false;
 
   private readonly options: GameOptions;
+  /** Hero of this session's runs, from the character select; Restart keeps it. */
+  private hero: HeroKind = 'dash';
   private accumulator = 0;
   /** Scene time when the game-over screen appeared, or null while the run goes on. */
   private overAt: number | null = null;
@@ -119,6 +148,10 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private highlight = 0;
   /** A pointer pressed on a card of a ready offer: it chooses that card if it is lifted over it. */
   private cardPress: { readonly pointerId: number; readonly index: number } | null = null;
+  /** Highlighted game-over button: Restart or Change hero. */
+  private overHighlight = OVER_RESTART;
+  /** A pointer pressed on a ready game-over button: it acts if it is lifted over the same button. */
+  private overPress: { readonly pointerId: number; readonly index: number } | null = null;
   /** True between the game's HIDDEN and VISIBLE events. */
   private pageHidden = false;
   /** Key events already handled: Phaser replays its queued events when several land in a frame. */
@@ -127,6 +160,10 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private readonly joystick = new TouchJoystick();
   private grid!: Phaser.GameObjects.TileSprite;
   private heroes: VisualObject[] = [];
+  private pulses: VisualObject[] = [];
+  private satellites!: VisualPool;
+  /** Satellite positions of the frame being drawn, reused every frame. */
+  private satelliteEntities: Positioned[] = [];
   private cubes!: VisualPool;
   private bolts!: VisualPool;
   private gems!: VisualPool;
@@ -150,6 +187,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private levelValue!: Phaser.GameObjects.Text;
   private restartButton!: Phaser.GameObjects.Rectangle;
   private restartLabel!: Phaser.GameObjects.Text;
+  private changeHeroButton!: Phaser.GameObjects.Rectangle;
+  private changeHeroLabel!: Phaser.GameObjects.Text;
   private joystickBase!: Phaser.GameObjects.Arc;
   private joystickKnob!: Phaser.GameObjects.Arc;
 
@@ -158,14 +197,27 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.options = options;
   }
 
+  /** Keeps the hero chosen on the character select for this session (Dash without one). */
+  init(data: GameStartData): void {
+    this.hero = data.hero ?? 'dash';
+  }
+
   create(): void {
     this.createGridTexture();
     this.grid = this.add.tileSprite(0, 0, 1, 1, GRID_TEXTURE).setOrigin(0, 0);
     this.gems = new VisualPool(this, 'pickup.xp', GEM_CAP);
+    this.pulses = this.runHeroes().map(() =>
+      addVisual(this, 'effect.pulse', 0, 0).setVisible(false),
+    );
     this.cubes = new VisualPool(this, 'enemy.cube', CUBE_CAP);
     this.bolts = new VisualPool(this, 'projectile.bolt', BOLT_POOL);
-    this.heroes = [];
-    for (let id = 0; id < PLAYER_COUNT; id++) this.heroes.push(addVisual(this, 'hero.dash', 0, 0));
+    // Created after the Cubes, so a Cube walking onto the hero never hides it; satellites on top.
+    this.heroes = this.runHeroes().map((hero) => addVisual(this, heroVisual(hero), 0, 0));
+    this.satellites = new VisualPool(
+      this,
+      'weapon.satellite',
+      PLAYER_COUNT * SATELLITES_PER_PLAYER,
+    );
 
     const uiObjects = this.createInterface();
 
@@ -173,9 +225,11 @@ export class GameScene extends Phaser.Scene implements GameSession {
     const worldObjects = [
       this.grid,
       ...this.gems.objects,
-      ...this.heroes,
+      ...this.pulses,
       ...this.cubes.objects,
       ...this.bolts.objects,
+      ...this.heroes,
+      ...this.satellites.objects,
     ];
     this.uiCamera = this.cameras.add(0, 0, this.scale.width, this.scale.height);
     this.uiCamera.ignore(worldObjects);
@@ -221,19 +275,26 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.session = this;
   }
 
+  /** The hero of each player: every player of this browser's runs plays the session's hero. */
+  private runHeroes(): HeroKind[] {
+    return Array.from({ length: PLAYER_COUNT }, () => this.hero);
+  }
+
   /** A fresh run; in test mode it waits, paused at tick 0, for `resume()` or `step()`. */
   private startRun(): void {
     this.state = createRun({
       seed: this.options.seed ?? randomSeed(),
-      // The character select comes in a later slice of spec 003; until then every run is Dash.
-      heroes: ['dash'],
+      heroes: this.runHeroes(),
       invulnerable: this.options.debug && this.options.invulnerable,
     });
     this.accumulator = 0;
     this.overAt = null;
+    this.overPress = null;
+    this.setOverHighlight(OVER_RESTART);
     this.paused = this.options.debug;
     this.joystick.reset();
     this.cubes.clear();
+    this.satellites.clear();
     this.bolts.clear();
     this.gems.clear();
     this.shownOffer = null;
@@ -299,7 +360,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
   }
 
   /**
-   * P and Escape pause and resume; Enter and Space resume, or restart on the game-over screen. On the
+   * P and Escape pause and resume; Enter and Space resume. On the game-over screen the arrows and
+   * A/D move the highlight between Restart and Change hero, and Enter or Space acts on it. On the
    * offer screen 1, 2, 3 choose, the arrows move the highlight and Enter chooses it; P and Escape do
    * nothing there, and while paused (test mode) any key resumes first.
    */
@@ -312,7 +374,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     const pauseKey = code === KEY.P || code === KEY.ESC;
     const confirmKey = code === KEY.ENTER || code === KEY.SPACE;
     if (this.state.phase === 'over') {
-      if (confirmKey) this.tryRestart();
+      this.onGameOverKey(code, confirmKey);
     } else if (this.paused) {
       if (pauseKey || confirmKey || this.shownOffer !== null) this.resume();
     } else if (this.shownOffer !== null) {
@@ -320,6 +382,57 @@ export class GameScene extends Phaser.Scene implements GameSession {
     } else if (pauseKey) {
       this.pause();
     }
+  }
+
+  /** Game-over keys count only after the delay, so a key held at the moment of death does nothing. */
+  private onGameOverKey(code: number, confirmKey: boolean): void {
+    if (!this.restartReady()) return;
+    if (code === KEY.LEFT || code === KEY.UP || code === KEY.A) {
+      this.setOverHighlight(OVER_RESTART);
+    } else if (code === KEY.RIGHT || code === KEY.DOWN || code === KEY.D) {
+      this.setOverHighlight(OVER_CHANGE_HERO);
+    } else if (confirmKey) {
+      this.gameOverAction(this.overHighlight);
+    }
+  }
+
+  private setOverHighlight(index: number): void {
+    this.overHighlight = index;
+    this.overButtons().forEach((button, i) => {
+      if (i === index) button.setStrokeStyle(HIGHLIGHT_WIDTH, UI_COLORS.cardHighlight);
+      else button.setStrokeStyle();
+    });
+  }
+
+  private overButtons(): Phaser.GameObjects.Rectangle[] {
+    return [this.restartButton, this.changeHeroButton];
+  }
+
+  /** The game-over button under (x, y) in screen pixels, or -1. */
+  private overButtonAt(x: number, y: number): number {
+    const rects: CardRect[] = this.overButtons().map((button) => ({
+      x: button.x - button.width / 2,
+      y: button.y - button.height / 2,
+      width: button.width,
+      height: button.height,
+    }));
+    return cardAt(rects, x, y);
+  }
+
+  /**
+   * Restart starts a fresh run with the same hero; Change hero returns to the character select
+   * with this hero highlighted. Only once the game-over screen has been up long enough.
+   */
+  private gameOverAction(index: number): void {
+    if (!this.restartReady()) return;
+    if (index === OVER_RESTART) {
+      this.startRun();
+      return;
+    }
+    // Leaving: no further input acts on this screen before the scene stops.
+    this.overAt = null;
+    this.overPress = null;
+    this.scene.start(TitleScene.KEY, { highlight: this.hero });
   }
 
   private onOfferKey(code: number): void {
@@ -380,8 +493,12 @@ export class GameScene extends Phaser.Scene implements GameSession {
 
   private onPointerDown(pointer: Phaser.Input.Pointer): void {
     if (pointer.wasTouch) this.registry.set(TOUCH_SEEN, true);
+    // A press on a game-over button counts only once the screen is ready (a thumb already down,
+    // for example on the joystick at the moment of death, never acts); it acts when lifted.
     if (this.state.phase === 'over') {
-      if (this.restartButton.getBounds().contains(pointer.x, pointer.y)) this.tryRestart();
+      const index = this.restartReady() ? this.overButtonAt(pointer.x, pointer.y) : -1;
+      this.overPress = index >= 0 ? { pointerId: pointer.id, index } : null;
+      if (index >= 0) this.setOverHighlight(index);
       return;
     }
     // A tap anywhere on the paused screen (the pause button included) resumes.
@@ -410,6 +527,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
 
   private onPointerUp(pointer: Phaser.Input.Pointer): void {
     this.joystick.release(pointer);
+    this.onOverPointerUp(pointer);
     const press = this.cardPress;
     if (press === null || press.pointerId !== pointer.id) return;
     this.cardPress = null;
@@ -420,9 +538,13 @@ export class GameScene extends Phaser.Scene implements GameSession {
     if (index === press.index && this.shownOffer !== null && this.offerReady()) this.choose(index);
   }
 
-  /** Restart, once the game-over screen has been up long enough. */
-  private tryRestart(): void {
-    if (this.restartReady()) this.startRun();
+  /** The same pointer lifted over the same game-over button acts on it; a cancelled touch never does. */
+  private onOverPointerUp(pointer: Phaser.Input.Pointer): void {
+    const press = this.overPress;
+    if (press === null || press.pointerId !== pointer.id) return;
+    this.overPress = null;
+    if (pointer.wasCanceled || this.state.phase !== 'over') return;
+    if (this.overButtonAt(pointer.x, pointer.y) === press.index) this.gameOverAction(press.index);
   }
 
   private restartReady(): boolean {
@@ -456,10 +578,24 @@ export class GameScene extends Phaser.Scene implements GameSession {
 
   private draw(alpha: number): void {
     const state = this.state;
+    const satellites = this.satelliteEntities;
+    satellites.length = 0;
     state.players.forEach((player, i) => {
       const { x, y } = interpolate(player, alpha);
       this.heroes[i]?.setPosition(x, y);
+      const wave = this.pulses[i];
+      if (wave !== undefined) drawPulse(wave, player, x, y, alpha);
+      if (HERO_STATS[player.hero].weapon !== 'satellites') return;
+      // The angle advanced by one step during the last tick: draw it part of the way, like positions.
+      const back = state.tick > 0 && alpha < 1 ? satelliteSpeed(player) * (1 - alpha) : 0;
+      satellitePositions({ ...player, x, y, orbitAngle: player.orbitAngle - back }).forEach(
+        (s, k) => {
+          const id = player.id * SATELLITES_PER_PLAYER + k;
+          satellites.push({ id, x: s.x, y: s.y, px: s.x, py: s.y });
+        },
+      );
     });
+    this.satellites.sync(satellites, 1);
     this.cubes.sync(state.cubes, alpha);
     this.bolts.sync(state.bolts, alpha);
     this.gems.sync(state.gems, alpha);
@@ -509,7 +645,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
     if (over) {
       this.timeValue.setText(formatTime(state.tick));
       this.levelValue.setText(String(player?.level ?? 1));
-      this.restartButton.setAlpha(this.restartReady() ? 1 : 0.5);
+      const ready = this.restartReady() ? 1 : 0.5;
+      this.restartButton.setAlpha(ready);
+      this.changeHeroButton.setAlpha(ready);
     }
   }
 
@@ -561,6 +699,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.levelValue = this.add.text(0, 0, '1', style(32)).setOrigin(0.5);
     this.restartButton = this.add.rectangle(0, 0, 1, 1, UI_COLORS.button);
     this.restartLabel = this.add.text(0, 0, TEXT.restart, style(24)).setOrigin(0.5);
+    this.changeHeroButton = this.add.rectangle(0, 0, 1, 1, UI_COLORS.button);
+    this.changeHeroLabel = this.add.text(0, 0, TEXT.changeHero, style(24)).setOrigin(0.5);
     this.gameOverOverlay = this.add.container(0, 0, [
       this.dim,
       this.gameOverLabel,
@@ -570,6 +710,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.levelValue,
       this.restartButton,
       this.restartLabel,
+      this.changeHeroButton,
+      this.changeHeroLabel,
     ]);
 
     this.pauseButton.setVisible(false);
@@ -631,14 +773,31 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.timeValue.setPosition(width / 2 - column, cy - 12);
     this.reachedLabel.setPosition(width / 2 + column, cy - 44);
     this.levelValue.setPosition(width / 2 + column, cy - 12);
-    this.restartLabel.setPosition(width / 2, cy + 70);
-    this.restartButton
-      .setSize(Math.max(180, this.restartLabel.width + 64), THUMB)
-      .setPosition(width / 2, cy + 70);
+    // Restart above Change hero when the screen is tall enough, side by side otherwise (a phone in
+    // landscape); both the same thumb-sized width.
+    const buttonWidth = Math.max(
+      180,
+      Math.max(this.restartLabel.width, this.changeHeroLabel.width) + 64,
+    );
+    const buttonY = cy + 70;
+    const stacked = buttonY + THUMB + OVER_BUTTON_GAP + THUMB / 2 + MARGIN <= height;
+    const restartAt = stacked
+      ? { x: width / 2, y: buttonY }
+      : { x: width / 2 - (buttonWidth + OVER_BUTTON_GAP) / 2, y: buttonY };
+    const changeAt = stacked
+      ? { x: width / 2, y: buttonY + THUMB + OVER_BUTTON_GAP }
+      : { x: width / 2 + (buttonWidth + OVER_BUTTON_GAP) / 2, y: buttonY };
+    this.restartButton.setSize(buttonWidth, THUMB).setPosition(restartAt.x, restartAt.y);
+    this.restartLabel.setPosition(restartAt.x, restartAt.y);
+    this.changeHeroButton.setSize(buttonWidth, THUMB).setPosition(changeAt.x, changeAt.y);
+    this.changeHeroLabel.setPosition(changeAt.x, changeAt.y);
+    this.setOverHighlight(this.overHighlight);
 
-    // A touch that started before the resize (joystick or card press) no longer matches the screen.
+    // A touch that started before the resize (joystick, card or button press) no longer matches the
+    // screen.
     this.joystick.reset();
     this.cardPress = null;
+    this.overPress = null;
   }
 
   /** One grid cell with its top and left lines, baked once into a texture the TileSprite repeats. */

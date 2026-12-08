@@ -4,7 +4,6 @@ import type { HeroKind, UpgradeKind } from '../core/types';
 /** Every player-facing string, in one place so the game can be translated later. */
 export const TEXT = {
   title: 'Blocky Survivors',
-  play: 'Play',
   paused: 'Paused',
   resumeHint: 'Press P, Esc, Enter or Space, or tap to resume',
   gameOver: 'Game over',
