@@ -1,0 +1,120 @@
+import { describe, expect, it } from 'vitest';
+import {
+  BOLT_COOLDOWN,
+  BOLT_RANGE,
+  BOLT_SPEED,
+  CUBE_HEALTH,
+  HERO_MAX_HEALTH,
+  TARGET_HALF,
+} from '../../src/core/balance';
+import { applyContactDamage, findTarget, fireWeapons, updateBolts } from '../../src/core/combat';
+import { createRun } from '../../src/core/run';
+import type { RunState } from '../../src/core/types';
+
+function newRun(invulnerable = false): RunState {
+  return createRun({ seed: 9, playerCount: 1, invulnerable });
+}
+
+function addCube(state: RunState, x: number, y: number): void {
+  state.cubes.push({ id: state.nextId, x, y, px: x, py: y, health: CUBE_HEALTH });
+  state.nextId += 1;
+}
+
+function addBolt(state: RunState, x: number, y: number, dx: number, dy: number): void {
+  state.bolts.push({ id: state.nextId, owner: 0, x, y, px: x, py: y, dx, dy, travelled: 0 });
+  state.nextId += 1;
+}
+
+describe('Bolt targeting', () => {
+  it('does not fire without a Cube and keeps its cooldown at 0', () => {
+    const state = newRun();
+    fireWeapons(state);
+    expect(state.bolts).toHaveLength(0);
+    expect(state.players[0]!.cooldown).toBe(0);
+  });
+
+  it('never targets a Cube outside the target square, even when it is the nearest', () => {
+    const state = newRun();
+    addCube(state, TARGET_HALF + 1, 0);
+    fireWeapons(state);
+    expect(state.bolts).toHaveLength(0);
+
+    addCube(state, TARGET_HALF - 10, TARGET_HALF - 10);
+    expect(findTarget(state, state.players[0]!)?.id).toBe(2);
+    fireWeapons(state);
+    expect(state.bolts).toHaveLength(1);
+    expect(state.players[0]!.cooldown).toBe(BOLT_COOLDOWN);
+  });
+
+  it('fires at the nearest Cube from the hero, then waits for its cooldown', () => {
+    const state = newRun();
+    addCube(state, 200, 0);
+    addCube(state, 0, -100);
+    fireWeapons(state);
+    expect(state.bolts[0]).toMatchObject({ owner: 0, x: 0, y: 0, dx: 0, dy: -1 });
+    for (let i = 1; i < BOLT_COOLDOWN; i++) fireWeapons(state);
+    expect(state.bolts).toHaveLength(1);
+    fireWeapons(state);
+    expect(state.bolts).toHaveLength(2);
+  });
+});
+
+describe('Bolt flight', () => {
+  it('is removed when it leaves the target square', () => {
+    const state = newRun();
+    addBolt(state, 0, 0, 1, 0);
+    let updates = 0;
+    while (state.bolts.length > 0) {
+      updateBolts(state);
+      updates += 1;
+    }
+    expect(updates).toBe(Math.ceil((TARGET_HALF + 1) / BOLT_SPEED));
+    expect(updates * BOLT_SPEED).toBeLessThan(BOLT_RANGE);
+  });
+
+  it('is removed at its range', () => {
+    const state = newRun();
+    const d = Math.sqrt(0.5);
+    addBolt(state, 0, 0, d, d);
+    const rangeUpdates = Math.ceil(BOLT_RANGE / BOLT_SPEED);
+    for (let i = 1; i < rangeUpdates; i++) updateBolts(state);
+    expect(state.bolts).toHaveLength(1);
+    expect(state.bolts[0]!.x).toBeLessThan(TARGET_HALF);
+    updateBolts(state);
+    expect(state.bolts).toHaveLength(0);
+  });
+
+  it('kills a Cube with two hits and counts the kill', () => {
+    const state = newRun();
+    addCube(state, 100, 0);
+    addBolt(state, 100 - BOLT_SPEED, 0, 1, 0);
+    updateBolts(state);
+    expect(state.bolts).toHaveLength(0);
+    expect(state.cubes[0]!.health).toBe(CUBE_HEALTH - 1);
+    expect(state.kills).toBe(0);
+
+    addBolt(state, 100 - BOLT_SPEED, 0, 1, 0);
+    updateBolts(state);
+    expect(state.cubes).toHaveLength(0);
+    expect(state.kills).toBe(1);
+  });
+});
+
+describe('contact damage', () => {
+  it('costs health for each touching Cube', () => {
+    const state = newRun();
+    addCube(state, 0, 0);
+    addCube(state, 10, -10);
+    addCube(state, -20, 5);
+    addCube(state, 100, 0);
+    applyContactDamage(state);
+    expect(state.players[0]!.health).toBe(HERO_MAX_HEALTH - 3);
+  });
+
+  it('does not hurt an invulnerable hero', () => {
+    const state = newRun(true);
+    addCube(state, 0, 0);
+    applyContactDamage(state);
+    expect(state.players[0]!.health).toBe(HERO_MAX_HEALTH);
+  });
+});

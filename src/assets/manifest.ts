@@ -18,9 +18,22 @@ export const VISUALS = {
   'hero.brick': { kind: 'rect', color: 0xe5484d, size: 40 },
   'hero.dash': { kind: 'rect', color: 0x3dd6f5, size: 24 },
   'hero.orbit': { kind: 'rect', color: 0xf5d90a, size: 30 },
+  'enemy.cube': { kind: 'rect', color: 0xb04ce6, size: 24 },
+  'projectile.bolt': { kind: 'rect', color: 0xeef6ff, size: 8 },
 } as const satisfies Record<string, Visual>;
 
 export type VisualKey = keyof typeof VISUALS;
 
 /** Page and canvas background (also set in `src/style.css`). */
 export const BACKGROUND_COLOR = '#14161c';
+
+/** Colors of the field and the interface (0xRRGGBB); scenes take every color from here. */
+export const UI_COLORS = {
+  gridLine: 0x1f2330,
+  healthBarFill: 0x4ad66d,
+  healthBarBack: 0x2a2e3a,
+  joystickBase: 0xffffff,
+  joystickKnob: 0x3dd6f5,
+  button: 0x2a2e3a,
+  buttonText: 0xffffff,
+} as const;
