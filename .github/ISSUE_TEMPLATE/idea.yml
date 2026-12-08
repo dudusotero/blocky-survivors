@@ -1,6 +1,6 @@
 name: Idea
 description: Suggest a feature, hero, weapon, enemy or change.
-labels: [enhancement]
+labels: [enhancement, needs-triage]
 body:
   - type: textarea
     id: idea
