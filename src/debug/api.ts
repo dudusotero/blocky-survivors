@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import { hashState } from '../core/hash';
-import type { EnemyKind, HeroKind, UpgradeKind, UpgradeLevels } from '../core/types';
+import type { EnemyKind, GameEventKind, HeroKind, UpgradeKind, UpgradeLevels } from '../core/types';
 import { xpToNext } from '../core/upgrades';
 import type { GameSession } from '../scenes/GameScene';
 
@@ -36,6 +36,13 @@ export interface RunSnapshot {
   readonly gems: number;
   /** `hashState` of the core state, unsigned 32-bit. */
   readonly hash: number;
+  /** Game events of the last step that changed the run (copy of `state.events`). */
+  readonly events: readonly {
+    readonly kind: GameEventKind;
+    readonly player: number;
+    readonly enemy: EnemyKind | null;
+    readonly count: number;
+  }[];
 }
 
 /** Read-only view of the game for automated checks and developers. */
@@ -105,6 +112,7 @@ function runSnapshot(session: GameSession): RunSnapshot {
     kills: state.kills,
     gems: state.gems.length,
     hash: hashState(state),
+    events: Object.freeze(state.events.map((event) => Object.freeze({ ...event }))),
   });
 }
 

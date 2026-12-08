@@ -1,4 +1,5 @@
 import { OFFER_SIZE, VITALITY_STEP } from './balance';
+import { recordEvent } from './events';
 import { nextInt } from './rng';
 import type { InputCommand, Player, RunState, UpgradeKind } from './types';
 import { upgradePool } from './upgrades';
@@ -33,9 +34,12 @@ export function drawOffers(state: RunState): void {
 
 /**
  * Decision step: each player with a pending offer and a valid `choice` takes that upgrade (Sturdy
- * Frame also heals a living hero), and the next owed offer, if any, is drawn at once.
+ * Frame also heals a living hero), and the next owed offer, if any, is drawn at once. The events are
+ * replaced by one `upgrade` per player who chose; returns whether any choice was applied (without
+ * one, nothing changes).
  */
-export function applyChoices(state: RunState, commands: readonly InputCommand[]): void {
+export function applyChoices(state: RunState, commands: readonly InputCommand[]): boolean {
+  let applied = false;
   for (const player of state.players) {
     const offer = player.offer;
     if (offer === null) continue;
@@ -43,9 +47,13 @@ export function applyChoices(state: RunState, commands: readonly InputCommand[])
     if (choice === undefined || !Number.isInteger(choice)) continue;
     const kind = offer[choice];
     if (kind === undefined) continue;
+    if (!applied) state.events = [];
+    applied = true;
+    recordEvent(state, 'upgrade', player.id);
     player.upgrades[kind] += 1;
     if (kind === 'vitality' && player.health > 0) player.health += VITALITY_STEP;
     player.offer = null;
     if (player.offersOwed > 0) drawOffer(state, player);
   }
+  return applied;
 }

@@ -89,6 +89,19 @@ describe('offers (US2 at core level)', () => {
     expect(state.tick).toBe(tick + 1);
   });
 
+  it('replaces the events with one upgrade on a valid choice and returns true (data-model.md)', () => {
+    const state = aboutToLevel();
+    expect(stepRun(state, [])).toBe(true);
+    expect(state.events.map((event) => event.kind)).toEqual(['gem', 'levelUp']);
+    const events = state.events;
+    const hash = hashState(state);
+    expect(stepRun(state, [{ moveX: 0, moveY: 0, choice: 7 }])).toBe(false);
+    expect(state.events).toBe(events);
+    expect(hashState(state)).toBe(hash);
+    expect(stepRun(state, [{ moveX: 0, moveY: 0, choice: 0 }])).toBe(true);
+    expect(state.events).toEqual([{ kind: 'upgrade', player: 0, enemy: null, count: 1 }]);
+  });
+
   it('gives two owed offers one after the other', () => {
     const state = aboutToLevel(2);
     const player = state.players[0]!;

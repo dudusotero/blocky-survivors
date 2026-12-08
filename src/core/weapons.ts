@@ -8,6 +8,7 @@ import {
 } from './balance';
 import { defeatEnemy, overlaps } from './combat';
 import { ENEMY_STATS } from './enemies';
+import { recordEvent } from './events';
 import { TURN, turnCosSin } from './trig';
 import type { Player, RunState } from './types';
 import { pulseDamage, pulseHalf, rehitInterval, satelliteCount, satelliteSpeed } from './upgrades';
@@ -24,6 +25,7 @@ export function firePulse(state: RunState, player: Player): void {
   if (player.cooldown > 0) return;
   const half = pulseHalf(player);
   const damage = pulseDamage(player);
+  recordEvent(state, 'fire', player.id);
   for (let index = 0; index < state.enemies.length;) {
     const enemy = state.enemies[index]!;
     if (!overlaps(player.x, player.y, half, enemy.x, enemy.y, ENEMY_STATS[enemy.kind].half)) {
@@ -32,9 +34,10 @@ export function firePulse(state: RunState, player: Player): void {
     }
     enemy.health -= damage;
     if (enemy.health <= 0) {
-      defeatEnemy(state, index);
+      defeatEnemy(state, index, player.id);
       continue;
     }
+    recordEvent(state, 'hit', player.id, enemy.kind);
     const dx = enemy.x - player.x;
     const dy = enemy.y - player.y;
     const distance = Math.sqrt(dx * dx + dy * dy);
@@ -89,9 +92,10 @@ export function fireSatellites(state: RunState, player: Player): void {
     }
     enemy.health -= SATELLITE_DAMAGE;
     if (enemy.health <= 0) {
-      defeatEnemy(state, index);
+      defeatEnemy(state, index, player.id);
       continue;
     }
+    recordEvent(state, 'hit', player.id, enemy.kind);
     player.rehits.push({ enemy: enemy.id, until });
     index += 1;
   }

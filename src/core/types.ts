@@ -108,6 +108,21 @@ export interface Gem {
   target: number;
 }
 
+/** Moments of a step the view reacts to (sound); `EVENT_SOUNDS` maps each to a sound key. */
+export type GameEventKind =
+  'fire' | 'hit' | 'defeat' | 'hurt' | 'gem' | 'levelUp' | 'upgrade' | 'gameOver';
+
+/** One kind of moment in a step: one entry per distinct (kind, player, enemy), with its count. */
+export interface GameEvent {
+  readonly kind: GameEventKind;
+  /** Player id the event concerns; -1 for gameOver (the whole run). */
+  readonly player: number;
+  /** Enemy kind for hit and defeat; null otherwise. */
+  readonly enemy: EnemyKind | null;
+  /** Occurrences in this step, at least 1. */
+  count: number;
+}
+
 export interface RunState {
   tick: number;
   phase: RunPhase;
@@ -127,6 +142,8 @@ export interface RunState {
   /** Ordered by id; never longer than `GEM_CAP`. */
   gems: Gem[];
   kills: number;
+  /** Game events of the last step that changed the run, in order of first occurrence. No rule reads them. */
+  events: GameEvent[];
 }
 
 /**
