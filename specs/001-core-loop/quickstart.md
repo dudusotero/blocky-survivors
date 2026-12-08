@@ -12,7 +12,7 @@ pnpm preview   # http://localhost:4173
 
 Production build (`pnpm build`, `pnpm preview`), Playwright. Desktop: Chromium at 1280×720 with keyboard. Phone: Chromium at 390×844 with touch (`hasTouch`, `isMobile`). Each check runs once.
 
-**Test mode rule**: with `?debug=1`, every run starts **paused at tick 0**. Start it with `__blocky.resume()` (or press P) when a check needs real-time play. Without `?debug=1` runs start immediately.
+**Test mode rule**: with `?debug=1`, every run starts **paused at tick 0**. Start it with `__blocky.resume()` (or press P) when a check needs real-time play. Without `?debug=1` runs start immediately. A `seed` that is not an unsigned 32-bit integer is ignored and the run gets a random seed, so check that `snapshot().seed` equals the requested seed.
 
 | # | Check | Steps | Pass |
 |---|---|---|---|

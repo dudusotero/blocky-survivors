@@ -86,9 +86,9 @@ description: "Task list for the core loop as Dash"
 
 **Independent Test**: quickstart.md checks US2-1, US2-2.
 
-- [ ] T026 [P] [US2] Draw the health bar for `Player.health` (data-model.md) on the UI camera in src/scenes/GameScene.ts
-- [ ] T027 [US2] Show the game-over overlay when `RunState.phase` is `'over'`: "Game over", time survived via `formatTime(tick)`, a Restart button large enough for a thumb, in src/scenes/GameScene.ts
-- [ ] T028 [US2] Accept Restart (Enter, Space or tap on the button) only after 500 ms of real time on the overlay; Restart creates a fresh run (same `?seed` when given, otherwise a new random seed; paused at tick 0 in test mode) and resets pools, in src/scenes/GameScene.ts
+- [x] T026 [P] [US2] Draw the health bar for `Player.health` (data-model.md) on the UI camera in src/scenes/GameScene.ts
+- [x] T027 [US2] Show the game-over overlay when `RunState.phase` is `'over'`: "Game over", time survived via `formatTime(tick)`, a Restart button large enough for a thumb, in src/scenes/GameScene.ts
+- [x] T028 [US2] Accept Restart (Enter, Space or tap on the button) only after 500 ms of real time on the overlay; Restart creates a fresh run (same `?seed` when given, otherwise a new random seed; paused at tick 0 in test mode) and resets pools, in src/scenes/GameScene.ts
 
 **Checkpoint**: the core loop is complete on desktop.
 
@@ -100,8 +100,8 @@ description: "Task list for the core loop as Dash"
 
 **Independent Test**: quickstart.md checks US4-1, US4-2.
 
-- [ ] T029 [US4] Pause on Phaser's `HIDDEN` event and on P/Escape; resume only with P, Escape, Enter, Space or a tap on the paused overlay or pause button; reset the fixed-step accumulator on pause and resume so no ticks are caught up, in src/scenes/GameScene.ts
-- [ ] T030 [US4] Draw the paused overlay ("Paused" and the resume hint from src/ui/text.ts) on the UI camera in src/scenes/GameScene.ts
+- [x] T029 [US4] Pause on Phaser's `HIDDEN` event and on P/Escape; resume only with P, Escape, Enter, Space or a tap on the paused overlay or pause button; reset the fixed-step accumulator on pause and resume so no ticks are caught up, in src/scenes/GameScene.ts
+- [x] T030 [US4] Draw the paused overlay ("Paused" and the resume hint from src/ui/text.ts) on the UI camera in src/scenes/GameScene.ts
 
 Note for slice 3 (T028–T030): extend the existing `keydown-P` handler in src/scenes/GameScene.ts instead of adding a second P handler (two toggles would cancel out), and ignore `event.repeat` for Escape, Enter and Space too (an Enter still held from the title must not resume a test-mode run or trigger Restart).
 
@@ -115,10 +115,10 @@ Note for slice 3 (T028–T030): extend the existing `keydown-P` handler in src/s
 
 **Independent Test**: quickstart.md checks US3-1, US3-2, SC-002.
 
-- [ ] T031 [US3] Implement the touch joystick adapter: only pointers with `wasTouch`, appears under the first touch on the left half, offset → `axesFromJoystick` (radius 64 px, dead zone 8 px), hides and returns `EMPTY_COMMAND` on release, in src/input/joystick.ts
-- [ ] T032 [US3] Wire the joystick into `GameScene` (joystick command takes precedence while active, otherwise keyboard) and draw it on the UI camera via manifest colors in src/scenes/GameScene.ts
-- [ ] T033 [US3] Track "touch seen" from the first touch pointer in the page (the Play tap counts) and show the pause button (right half, top, at least 56 px) only then, in src/scenes/TitleScene.ts and src/scenes/GameScene.ts
-- [ ] T034 [US3] Relayout the HUD, overlays and camera zoom on resize and orientation change without touching the run state (SC-002: run not reset), in src/scenes/GameScene.ts
+- [x] T031 [US3] Implement the touch joystick adapter: only pointers with `wasTouch`, appears under the first touch on the left half, offset → `axesFromJoystick` (radius 64 px, dead zone 8 px), hides and returns `EMPTY_COMMAND` on release, in src/input/joystick.ts
+- [x] T032 [US3] Wire the joystick into `GameScene` (joystick command takes precedence while active, otherwise keyboard) and draw it on the UI camera via manifest colors in src/scenes/GameScene.ts
+- [x] T033 [US3] Track "touch seen" from the first touch pointer in the page (the Play tap counts) and show the pause button (right half, top, at least 56 px) only then, in src/scenes/TitleScene.ts and src/scenes/GameScene.ts
+- [x] T034 [US3] Relayout the HUD, overlays and camera zoom on resize and orientation change without touching the run state (SC-002: run not reset), in src/scenes/GameScene.ts
 
 **Checkpoint**: all user stories playable on desktop and phone.
 
@@ -126,8 +126,8 @@ Note for slice 3 (T028–T030): extend the existing `keydown-P` handler in src/s
 
 ## Phase 8: Polish & cross-cutting
 
-- [ ] T035 Run `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` and the quickstart.md Smoke row locally with `pnpm preview`, plus one local try of the SC-006 procedure to catch an obvious frame-rate problem before Web QA; tune balance constants in src/core/balance.ts if T014 or play shows the success criteria missed
-- [ ] T036 [P] Update README.md (how to play: keys, touch, pause) and confirm `CLAUDE.md` debug section matches contracts/debug-api.md (test-mode runs start paused at tick 0, `invulnerable=1`)
+- [x] T035 Run `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` and the quickstart.md Smoke row locally with `pnpm preview`, plus one local try of the SC-006 procedure to catch an obvious frame-rate problem before Web QA; tune balance constants in src/core/balance.ts if T014 or play shows the success criteria missed
+- [x] T036 [P] Update README.md (how to play: keys, touch, pause) and confirm `CLAUDE.md` debug section matches contracts/debug-api.md (test-mode runs start paused at tick 0, `invulnerable=1`)
 
 ---
 

@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { TEXT_STYLE, UI_COLORS, type VisualKey } from '../assets/manifest';
 import { addVisual } from '../render/visuals';
 import { TEXT } from '../ui/text';
-import { GameScene } from './GameScene';
+import { GameScene, TOUCH_SEEN } from './GameScene';
 
 const HEROES: readonly VisualKey[] = ['hero.brick', 'hero.dash', 'hero.orbit'];
 
@@ -66,6 +66,10 @@ export class TitleScene extends Phaser.Scene {
     };
     this.input.keyboard?.once('keydown-ENTER', play);
     this.input.keyboard?.once('keydown-SPACE', play);
-    this.input.once(Phaser.Input.Events.POINTER_DOWN, play);
+    this.input.once(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
+      // A Play tap is the first sign of a touch screen: the run then shows its pause button.
+      if (pointer.wasTouch) this.registry.set(TOUCH_SEEN, true);
+      play();
+    });
   }
 }
