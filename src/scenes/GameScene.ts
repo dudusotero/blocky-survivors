@@ -22,6 +22,7 @@ import { TouchJoystick } from '../input/joystick';
 import { KeyboardInput } from '../input/keyboard';
 import { cameraZoom } from '../render/view';
 import { addVisual, interpolate, VisualPool, type VisualObject } from '../render/visuals';
+import { cardAt } from '../ui/offerLayout';
 import { formatTime, levelShort, TEXT } from '../ui/text';
 import { advanceFixedStep } from './fixedStep';
 import { OfferPanel } from './OfferPanel';
@@ -115,6 +116,10 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private offerShownAt: number | null = null;
   /** Highlighted card of the shown offer. */
   private highlight = 0;
+  /** A pointer pressed on a card of a ready offer: it chooses that card if it is lifted over it. */
+  private cardPress: { readonly pointerId: number; readonly index: number } | null = null;
+  /** True between the game's HIDDEN and VISIBLE events. */
+  private pageHidden = false;
   /** Key events already handled: Phaser replays its queued events when several land in a frame. */
   private handledKeys = new WeakSet<KeyboardEvent>();
   private keyboard!: KeyboardInput;
@@ -140,6 +145,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private gameOverLabel!: Phaser.GameObjects.Text;
   private timeLabel!: Phaser.GameObjects.Text;
   private timeValue!: Phaser.GameObjects.Text;
+  private reachedLabel!: Phaser.GameObjects.Text;
+  private levelValue!: Phaser.GameObjects.Text;
   private restartButton!: Phaser.GameObjects.Rectangle;
   private restartLabel!: Phaser.GameObjects.Text;
   private joystickBase!: Phaser.GameObjects.Arc;
@@ -181,9 +188,23 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.input.on(Phaser.Input.Events.POINTER_UP, this.onPointerUp, this);
     this.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, this.onPointerUp, this);
 
-    // Switching apps or tabs pauses the run; it stays paused until the player resumes.
-    const onHidden = (): void => this.pause();
+    // Switching apps or tabs pauses the run; it stays paused until the player resumes. An open
+    // offer already holds the run: it stays on screen and its input delay starts again on return.
+    const onHidden = (): void => {
+      this.pageHidden = true;
+      if (this.shownOffer === null) {
+        this.pause();
+        return;
+      }
+      this.offerShownAt = null;
+      this.cardPress = null;
+      this.joystick.reset();
+    };
+    const onVisible = (): void => {
+      this.pageHidden = false;
+    };
     this.game.events.on(Phaser.Core.Events.HIDDEN, onHidden);
+    this.game.events.on(Phaser.Core.Events.VISIBLE, onVisible);
 
     this.layout(this.scale.width, this.scale.height);
     const onResize = (size: Phaser.Structs.Size): void => this.layout(size.width, size.height);
@@ -191,6 +212,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.scale.off(Phaser.Scale.Events.RESIZE, onResize);
       this.game.events.off(Phaser.Core.Events.HIDDEN, onHidden);
+      this.game.events.off(Phaser.Core.Events.VISIBLE, onVisible);
       this.session = null;
     });
 
@@ -214,6 +236,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.gems.clear();
     this.shownOffer = null;
     this.offerShownAt = null;
+    this.cardPress = null;
     this.offerPanel.hide();
     this.draw(1);
   }
@@ -256,6 +279,15 @@ export class GameScene extends Phaser.Scene implements GameSession {
       alpha = this.state.phase === 'running' && !this.offerPending() ? frame.alpha : 1;
     } else {
       this.accumulator = 0;
+    }
+    // Back from a hidden page: the offer accepts input again after its delay, counted from now.
+    if (
+      this.shownOffer !== null &&
+      this.offerShownAt === null &&
+      !this.paused &&
+      !this.pageHidden
+    ) {
+      this.offerShownAt = time;
     }
     if (this.state.phase === 'over' && this.overAt === null) {
       this.overAt = time;
@@ -307,6 +339,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
 
   /** The choice enters the core as the local player's input command, in one decision step. */
   private choose(index: number): void {
+    this.cardPress = null;
     stepRun(this.state, this.localCommands({ ...EMPTY_COMMAND, choice: index }));
     this.draw(1);
   }
@@ -338,6 +371,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     }
     this.offerShownAt = this.time.now;
     this.highlight = 0;
+    this.cardPress = null;
     this.joystick.reset();
     this.offerPanel.show(offer.map((kind) => ({ kind, level: player.upgrades[kind] + 1 })));
   }
@@ -353,8 +387,14 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.resume();
       return;
     }
-    // Choosing by tap arrives with slice 3; the joystick takes no touch while an offer is shown.
-    if (this.shownOffer !== null) return;
+    // While an offer is shown the joystick and the pause button take no touch; a press on a card
+    // counts only once the offer is ready (a thumb already down never chooses).
+    if (this.shownOffer !== null) {
+      const index = this.offerReady() ? cardAt(this.offerPanel.cards, pointer.x, pointer.y) : -1;
+      this.cardPress = index >= 0 ? { pointerId: pointer.id, index } : null;
+      if (index >= 0) this.setHighlight(index);
+      return;
+    }
     if (pointer.wasTouch && this.pauseButtonShown() && this.pauseButtonContains(pointer)) {
       this.pause();
       return;
@@ -368,6 +408,12 @@ export class GameScene extends Phaser.Scene implements GameSession {
 
   private onPointerUp(pointer: Phaser.Input.Pointer): void {
     this.joystick.release(pointer);
+    const press = this.cardPress;
+    if (press === null || press.pointerId !== pointer.id) return;
+    this.cardPress = null;
+    // The same pointer lifted over the same card chooses it; anything else is dropped.
+    const index = cardAt(this.offerPanel.cards, pointer.x, pointer.y);
+    if (index === press.index && this.shownOffer !== null && this.offerReady()) this.choose(index);
   }
 
   /** Restart, once the game-over screen has been up long enough. */
@@ -458,6 +504,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.gameOverOverlay.setVisible(over);
     if (over) {
       this.timeValue.setText(formatTime(state.tick));
+      this.levelValue.setText(String(player?.level ?? 1));
       this.restartButton.setAlpha(this.restartReady() ? 1 : 0.5);
     }
   }
@@ -504,6 +551,10 @@ export class GameScene extends Phaser.Scene implements GameSession {
       .text(0, 0, TEXT.timeSurvived, style(18, TEXT_STYLE.mutedColor, false))
       .setOrigin(0.5);
     this.timeValue = this.add.text(0, 0, formatTime(0), style(32)).setOrigin(0.5);
+    this.reachedLabel = this.add
+      .text(0, 0, TEXT.levelReached, style(18, TEXT_STYLE.mutedColor, false))
+      .setOrigin(0.5);
+    this.levelValue = this.add.text(0, 0, '1', style(32)).setOrigin(0.5);
     this.restartButton = this.add.rectangle(0, 0, 1, 1, UI_COLORS.button);
     this.restartLabel = this.add.text(0, 0, TEXT.restart, style(24)).setOrigin(0.5);
     this.gameOverOverlay = this.add.container(0, 0, [
@@ -511,6 +562,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.gameOverLabel,
       this.timeLabel,
       this.timeValue,
+      this.reachedLabel,
+      this.levelValue,
       this.restartButton,
       this.restartLabel,
     ]);
@@ -568,15 +621,20 @@ export class GameScene extends Phaser.Scene implements GameSession {
     const cy = height / 2;
     this.dim.setSize(width, height);
     this.gameOverLabel.setPosition(width / 2, cy - 100);
-    this.timeLabel.setPosition(width / 2, cy - 44);
-    this.timeValue.setPosition(width / 2, cy - 12);
+    // Time survived and level reached side by side, in two columns that fit a phone in portrait.
+    const column = Math.min(110, width / 4);
+    this.timeLabel.setPosition(width / 2 - column, cy - 44);
+    this.timeValue.setPosition(width / 2 - column, cy - 12);
+    this.reachedLabel.setPosition(width / 2 + column, cy - 44);
+    this.levelValue.setPosition(width / 2 + column, cy - 12);
     this.restartLabel.setPosition(width / 2, cy + 70);
     this.restartButton
       .setSize(Math.max(180, this.restartLabel.width + 64), THUMB)
       .setPosition(width / 2, cy + 70);
 
-    // A touch that started before the resize no longer matches the screen.
+    // A touch that started before the resize (joystick or card press) no longer matches the screen.
     this.joystick.reset();
+    this.cardPress = null;
   }
 
   /** One grid cell with its top and left lines, baked once into a texture the TileSprite repeats. */

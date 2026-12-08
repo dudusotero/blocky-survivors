@@ -12,7 +12,9 @@ An original browser game in the survivor genre, drawn with simple blocks. Your h
 
 ## How to play
 
-Press Play (Enter, Space, a click or a tap) to start a run as Dash. Dash's Bolt fires at the nearest Cube on its own; you only move. Touching Cubes costs health; when the health bar runs out, the game-over screen shows how long you survived and offers Restart (Enter, Space or a tap).
+Press Play (Enter, Space, a click or a tap) to start a run as Dash. Dash's Bolt fires at the nearest Cube on its own; you only move. Touching Cubes costs health; when the health bar runs out, the game-over screen shows how long you survived and the level you reached, and offers Restart (Enter, Space or a tap).
+
+Defeated Cubes drop green gems; walk near them and they fly to Dash. Gems fill the experience bar under the health bar, and each full bar raises Dash's level. At each level-up the run stops and three upgrades are offered: choose one with 1, 2 or 3, with the arrows and Enter, or by tapping or clicking its card. The run goes on once you choose.
 
 - Desktop: move with WASD or the arrow keys.
 - Phone or tablet: touch the left half of the screen and drag; a virtual joystick appears under your thumb and hides when you let go.

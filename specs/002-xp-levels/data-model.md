@@ -53,7 +53,7 @@ Every gem is worth `GEM_XP` (1); the value is a constant, not a field, since all
 
 ## Tick order (`stepRun`)
 
-0. **Decision step**: if any player has an `offer`: for each player in id order with an offer and a valid `choice`, apply the upgrade (`upgrades[kind] += 1`; for `vitality`, also `health += 100`), set `offer = null`, and if `offersOwed > 0` draw the next offer at once (rule below). Then return: nothing else changes, `tick` included.
+0. **Decision step**: if any player has an `offer`: for each player in id order with an offer and a valid `choice`, apply the upgrade (`upgrades[kind] += 1`; for `vitality`, also `health += 100` if the hero is alive, `health > 0`), set `offer = null`, and if `offersOwed > 0` draw the next offer at once (rule below). Then return: nothing else changes, `tick` included.
 1. If `phase === 'over'`, return. Copy `x/y` to `px/py` for players, Cubes, Bolts and gems.
 2. Move living players by their command at `heroSpeed(player)`.
 3. Spawn (unchanged).

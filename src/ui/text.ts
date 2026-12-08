@@ -11,7 +11,7 @@ export const TEXT = {
   timeSurvived: 'Time survived',
   restart: 'Restart',
   levelUp: 'Level up!',
-  offerHint: 'Press 1, 2 or 3, or use the arrows and Enter, or tap a card',
+  offerHint: 'Press 1, 2 or 3, or use the arrows and Enter, or tap or click a card',
   levelReached: 'Level reached',
 } as const;
 

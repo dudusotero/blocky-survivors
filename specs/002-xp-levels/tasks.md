@@ -81,8 +81,8 @@ description: "Task list for experience gems, levels and upgrades"
 
 **Independent Test**: quickstart.md rows US2-2 / SC-003, Note a.
 
-- [ ] T023 [US2] Tap and click on cards: on pointer down after the input delay over card `i` (`cardAt`) remember the pointer id and `i`; on pointer up of the same pointer over the same card choose `i`; anything else is dropped; while an offer is shown the joystick takes no new touch and the touch pause button is hidden (review note a), in src/scenes/GameScene.ts
-- [ ] T024 [US2] Relayout the offer panel on resize and orientation change while an offer is open (cards stacked in portrait, side by side in landscape), keeping the highlight and dropping a tap in progress, in src/scenes/GameScene.ts and src/scenes/OfferPanel.ts
+- [x] T023 [US2] Tap and click on cards: on pointer down after the input delay over card `i` (`cardAt`) remember the pointer id and `i`; on pointer up of the same pointer over the same card choose `i`; anything else is dropped; while an offer is shown the joystick takes no new touch and the touch pause button is hidden (review note a), in src/scenes/GameScene.ts
+- [x] T024 [US2] Relayout the offer panel on resize and orientation change while an offer is open (cards stacked in portrait, side by side in landscape), keeping the highlight and dropping a tap in progress, in src/scenes/GameScene.ts and src/scenes/OfferPanel.ts
 
 ---
 
@@ -92,15 +92,15 @@ description: "Task list for experience gems, levels and upgrades"
 
 **Independent Test**: quickstart.md rows Note b, US4-1 / SC-005.
 
-- [ ] T025 [US2] On the game's HIDDEN event while an offer is shown, do not pause the scene; clear `offerShownAt` so the 500 ms input delay re-arms when the page is shown again; the offer screen (not the paused screen) is what the player sees on return (review note b), in src/scenes/GameScene.ts
-- [ ] T026 [US4] Show `TEXT.levelReached` and the local player's level on the game-over screen next to the time survived, relaid out for phone and desktop, in src/scenes/GameScene.ts
+- [x] T025 [US2] On the game's HIDDEN event while an offer is shown, do not pause the scene; clear `offerShownAt` so the 500 ms input delay re-arms when the page is shown again; the offer screen (not the paused screen) is what the player sees on return (review note b), in src/scenes/GameScene.ts
+- [x] T026 [US4] Show `TEXT.levelReached` and the local player's level on the game-over screen next to the time survived, relaid out for phone and desktop, in src/scenes/GameScene.ts
 
 ---
 
 ## Phase 7: Polish & cross-cutting — slice 3
 
-- [ ] T027 [P] Update CLAUDE.md "Debug and test mode" (snapshot also returns levels, experience, upgrades and the pending offer; `invulnerable=1` also disables gem pickup) and README.md "how to play" (gems, levels, choosing upgrades by key or tap)
-- [ ] T028 Run `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, the quickstart.md Smoke row with `pnpm preview`, and one local try of the SC-006 procedure; tune balance constants in src/core/balance.ts only if T014 or play shows a success criterion missed
+- [x] T027 [P] Update CLAUDE.md "Debug and test mode" (snapshot also returns levels, experience, upgrades and the pending offer; `invulnerable=1` also disables gem pickup) and README.md "how to play" (gems, levels, choosing upgrades by key or tap)
+- [x] T028 Run `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, the quickstart.md Smoke row with `pnpm preview`, and one local try of the SC-006 procedure; tune balance constants in src/core/balance.ts only if T014 or play shows a success criterion missed
 
 ---
 

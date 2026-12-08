@@ -9,7 +9,7 @@ import {
   SPREAD_TURNS,
   TARGET_HALF,
 } from '../../src/core/balance';
-import { applyContactDamage, findTarget, fireWeapons, updateBolts } from '../../src/core/combat';
+import { applyContactDamage, findTargets, fireWeapons, updateBolts } from '../../src/core/combat';
 import { createRun } from '../../src/core/run';
 import type { RunState } from '../../src/core/types';
 
@@ -42,7 +42,7 @@ describe('Bolt targeting', () => {
     expect(state.bolts).toHaveLength(0);
 
     addCube(state, TARGET_HALF - 10, TARGET_HALF - 10);
-    expect(findTarget(state, state.players[0]!)?.id).toBe(2);
+    expect(findTargets(state, state.players[0]!, 1)[0]?.id).toBe(2);
     fireWeapons(state);
     expect(state.bolts).toHaveLength(1);
     expect(state.players[0]!.cooldown).toBe(BOLT_COOLDOWN);
