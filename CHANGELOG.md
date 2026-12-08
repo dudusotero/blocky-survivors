@@ -2,6 +2,33 @@
 
 All notable changes to Blocky Survivors, newest first.
 
+## v0.4.0
+
+Runs now get harder minute by minute: two new enemies join the Cubes, a timer counts your run, and a results screen keeps your best time with each hero.
+
+**Play it in the browser:** https://blocky-survivors.dudusotero.workers.dev
+
+### What you can do
+
+- Face two new enemies besides the purple Cubes: **Chips**, small orange squares that move twice as fast as Cubes but fall to one hit and hurt half as much to touch, and **Slabs**, big blue squares that move half as fast, have three times a Cube's health and hurt twice as much to touch.
+- Survive **growing waves**: the first minute brings only Cubes, Chips join at 1:00 and Slabs at 2:00, and enemies arrive faster every minute until the tenth, which then keeps repeating. At most 100 enemies are on the field at once.
+- Follow your run on the new **timer** at the top right, which stops while the game is paused or an upgrade offer is waiting.
+- Check the new **results screen** when your health runs out: your hero, time survived, level reached, enemies defeated and best time, with **Restart** and **Change hero** as before.
+- Beat your **best time** with each hero: a longer run (counted in whole seconds), or your first run with a hero, shows **New best**. Best times are saved only in your browser's local storage; if the browser blocks it, they last until you reload the page.
+
+### What changed
+
+- The results screen replaces the old game-over screen.
+- Enemies now arrive following the minute-by-minute schedule, often several at a time, instead of one Cube at a time on a smooth ramp, and later minutes are busier than before. The limit of 100 now counts all enemy kinds together.
+- Every weapon, passive and gem rule that applied to Cubes applies to Chips and Slabs too: each defeated enemy drops one gem worth the same.
+- The character select cards for Dash and Brick now say "enemy" instead of "Cube".
+
+### Under the hood
+
+- Enemy variety, growing waves, run timer, results screen and best times (#4): spec #28, enemy kinds in the core #29, growing waves with Chips and Slabs #30, run timer, results screen and best times #31.
+- The wave schedule and the kind of each enemy come from the core and the run's seed, and each enemy's kind is part of the state hash, ready for online co-op later.
+- The test mode's `snapshot()` now counts the enemies of each kind.
+
 ## v0.3.0
 
 Dash has company: choose between three heroes, each with its own weapon and passive.
