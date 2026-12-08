@@ -2,6 +2,12 @@
 
 # Phaser ships agent skills (Phaser 4 API guides, including v3-to-v4 migration). pnpm links them into
 # .claude/skills/ on install; the links are machine-local and gitignored (.claude/skills/.gitignore).
+# esbuild and workerd come with wrangler, used only by CI to deploy; their prebuilt platform packages
+# work without install scripts, so those stay off.
 permissions:
+  esbuild:
+    build: false
   phaser:
     skills: true
+  workerd:
+    build: false

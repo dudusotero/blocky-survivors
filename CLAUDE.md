@@ -67,6 +67,14 @@ Online co-op is planned for after the single-player features, as deterministic l
 - `?seed=<n>` (unsigned 32-bit integer) fixes the seed of the game rules; without it a random seed is picked at load.
 - Web QA builds with `pnpm build`, serves with `pnpm preview` and drives the game with Playwright (Chromium; WebKit for Safari checks), at 1280×720 with keyboard and 390×844 with touch. On a new machine, install the browsers once with `pnpm exec playwright install chromium webkit`.
 
+## Deploy
+
+The game is served by Cloudflare Workers as static assets (`wrangler.jsonc`), deployed only from GitHub Actions:
+
+- Preview: CI uploads every pull request from a branch of this repo as a preview version at `https://pr-<number>-blocky-survivors.<account subdomain>.workers.dev` and links it once in a PR comment, so the owner can play the PR on a phone. The preview never fails CI and is not a gate; Web QA still plays the local production build.
+- Production: `.github/workflows/deploy.yml` deploys when a GitHub release is published, and releases are published only after the owner approves the version (constitution IV).
+- The secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` belong to the owner. Agents never read, set or print them, never run `wrangler deploy`, `wrangler versions upload` or `wrangler login` locally, and never add other deploy triggers.
+
 ## Writing style
 
 - Never hard-wrap prose. Commit messages, PR/issue/review text and Markdown files use one line per paragraph; keep line breaks only for real structure (lists, headings, tables, code). Code follows its formatter (Prettier).
