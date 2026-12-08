@@ -5,8 +5,9 @@ const FNV_PRIME = 0x01000193;
 
 /**
  * 32-bit FNV-1a over the UTF-16 code units of `JSON.stringify(state)`, as an unsigned integer.
- * Equal states give equal hashes on every engine: key order is fixed by construction and number
- * formatting by ECMAScript. Meant for desync checks and the debug snapshot, not for every frame.
+ * Key order is fixed by construction. Number formatting follows ECMAScript's shortest round-trip
+ * rule, which all major engines implement the same way (the cross-browser hash check by Web QA is
+ * the proof). Meant for desync checks and the debug snapshot, not for every frame.
  */
 export function hashState(state: RunState): number {
   const text = JSON.stringify(state);

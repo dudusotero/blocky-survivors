@@ -3,7 +3,6 @@ import { TICKS_PER_SECOND } from '../core/balance';
 /** Every player-facing string, in one place so the game can be translated later. */
 export const TEXT = {
   title: 'Blocky Survivors',
-  comingSoon: 'Coming soon',
   play: 'Play',
   paused: 'Paused',
   resumeHint: 'Press P, Esc, Enter or Space, or tap to resume',

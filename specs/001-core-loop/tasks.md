@@ -21,7 +21,7 @@ description: "Task list for the core loop as Dash"
 
 **Purpose**: constants, types, visual keys and strings every later task uses.
 
-- [x] T001 [P] Add balance and area constants (`TICKS_PER_SECOND`, `TARGET_HALF`, `VIEW_MAX_HALF`, `SPAWN_HALF`, hero/Cube/Bolt values and spawn interval parameters from research.md R5) in src/core/balance.ts
+- [x] T001 [P] Add balance and area constants (`TICKS_PER_SECOND`, `TARGET_HALF`, `VIEW_MAX_HALF`, `SPAWN_HALF`, `RECYCLE_DISTANCE`, hero/Cube/Bolt values and spawn interval parameters from research.md R5) in src/core/balance.ts
 - [x] T002 [P] Define `RunConfig`, `RunState`, `Player`, `Cube`, `Bolt`, `InputCommand` and `EMPTY_COMMAND` as plain types in src/core/types.ts, per data-model.md (`RunConfig.seed`, `RunConfig.playerCount`, `RunConfig.invulnerable`, `RunState.phase`, `RunState.nextId`, `RunState.cubes` length ≤ `CUBE_CAP`, `Player.id`, `Player.health`, `Player.cooldown`, `Cube.health`, `Bolt.owner`, `Bolt.travelled`, `InputCommand.moveX`, `InputCommand.moveY`)
 - [x] T003 [P] Add visual keys `enemy.cube` (original color distinct from cyan and the background) and `projectile.bolt`, plus grid, health bar, joystick and button colors, in src/assets/manifest.ts (contracts/core-api.md)
 - [x] T004 [P] Add strings `play`, `paused`, `resumeHint`, `gameOver`, `timeSurvived`, `restart` and `formatTime(ticks)` (`m:ss` from `floor(ticks / 60)`) in src/ui/text.ts, with a unit test for `formatTime` in tests/ui/text.test.ts
@@ -34,12 +34,12 @@ description: "Task list for the core loop as Dash"
 
 - [x] T005 Implement `createRun(config)` per data-model.md (`RunState.seed` and `RunState.rng` from `RunConfig.seed`; `RunState.players` ordered by `Player.id`, one per `RunConfig.playerCount`, each with `Player.hero` `'dash'`, `Player.x`/`Player.y`/`Player.px`/`Player.py` at (0, 0) and `Player.health` `HERO_MAX_HEALTH`; `RunState.tick` 0; `RunState.phase` `'running'`; `RunState.nextId` 1; `RunState.nextSpawnTick` 30; `RunState.kills` 0) and the `stepRun(state, commands)` skeleton following the tick order in data-model.md, calling the spawn and combat functions of T007/T008 (stubs until they land), in src/core/run.ts
 - [x] T006 Implement hero movement from `InputCommand.moveX`/`InputCommand.moveY` (data-model.md) scaled by `HERO_SPEED / max(127, length)`, only for living players, and the previous-position copy for `Player.px`/`Player.py`, `Cube.px`/`Cube.py` and `Bolt.px`/`Bolt.py` (data-model.md) in src/core/run.ts
-- [x] T007 [P] Implement spawn scheduling with `RunState.nextSpawnTick` (data-model.md; interval `max(12, 90 - floor(tick / 120))`, wait while `RunState.cubes` is at `CUBE_CAP`) and new Cubes per data-model.md (`Cube.id` from `RunState.nextId`, `Cube.x`/`Cube.y` on the spawn-square perimeter around a random living player drawn from `RunState.rng`, `Cube.health` `CUBE_HEALTH`) in src/core/spawn.ts, called from the `stepRun` skeleton of T005 (no edit to src/core/run.ts)
+- [x] T007 [P] Implement spawn scheduling with `RunState.nextSpawnTick` (data-model.md; interval `max(12, 90 - floor(tick / 120))`, wait while `RunState.cubes` is at `CUBE_CAP`) and new Cubes per data-model.md (`Cube.id` from `RunState.nextId`, `Cube.x`/`Cube.y` on the spawn-square perimeter around a random living player drawn from `RunState.rng`, `Cube.health` `CUBE_HEALTH`), and recycling (a Cube farther than `RECYCLE_DISTANCE` (1400) from every living player moves to a fresh spawn-square point, keeping id and health; data-model.md tick order step 4); each spawn and each recycle makes two RNG draws in a fixed order (player index with `nextInt`, then the perimeter point with `nextFloat`), in src/core/spawn.ts, called from the `stepRun` skeleton of T005 (no edit to src/core/run.ts)
 - [x] T008 [P] Implement Cube movement toward the nearest living player, Bolt targeting restricted to the owner's target square (nearest by squared distance, ties lowest id; no fire and `Player.cooldown` (data-model.md) held at 0 without a target), new Bolts per data-model.md (`Bolt.id` from `RunState.nextId`, `Bolt.owner`, `Bolt.x`/`Bolt.y` at the owner's position, `Bolt.dx`/`Bolt.dy` unit direction to the target, appended so `RunState.bolts` stays in id order), Bolt flight and removal (hit, `Bolt.travelled` ≥ `BOLT_RANGE`, or outside the owner's target square), hits, `Cube.health` and `RunState.kills` (data-model.md), and contact damage per overlapping Cube unless `RunState.invulnerable` in src/core/combat.ts, called from the `stepRun` skeleton of T005 (no edit to src/core/run.ts)
 - [x] T009 Implement game over: `Player.health` floored at 0, `RunState.phase` becomes `'over'` when no player is living, and `stepRun` is a no-op after that, in src/core/run.ts
 - [x] T010 [P] Implement `hashState` (FNV-1a 32-bit over `JSON.stringify(state)`, unsigned) in src/core/hash.ts
 - [x] T011 [P] Unit tests for movement (each direction, equal diagonal speed, opposite axes cancel) in tests/core/run.test.ts
-- [x] T012 [P] Unit tests for spawning (outside the area `VIEW_MAX_HALF` from the hero, rate grows, cap of 100 and waiting) in tests/core/spawn.test.ts
+- [x] T012 [P] Unit tests for spawning (outside the area `VIEW_MAX_HALF` from the hero, rate grows, cap of 100 and waiting, recycling keeps Cubes arriving near a hero running one way) in tests/core/spawn.test.ts
 - [x] T013 [P] Unit tests for combat (no target → no Bolt; never targets a Cube outside the target square; Bolt removed on leaving the target square or at range; two hits kill a Cube and count a kill; several touching Cubes each cost health; invulnerable takes no damage) in tests/core/combat.test.ts
 - [x] T014 [P] Unit tests for the success-criteria pins with no input and a fixed seed: a Cube inside the player's target square (`TARGET_HALF`, visible on every screen) by tick 600, at least one kill by tick 1800, `phase === 'over'` before tick 10800 (SC-001, SC-003) in tests/core/balance.test.ts
 - [x] T015 [P] Unit test US5 scenario 1: same seed and same command sequence run twice give equal `hashState` after every tick; a different seed gives a different hash, in tests/core/determinism.test.ts
@@ -54,13 +54,13 @@ description: "Task list for the core loop as Dash"
 
 **Independent Test**: quickstart.md checks US1-1, US1-2, US1-3.
 
-- [ ] T016 [P] [US1] Implement `axesFromKeys` and `axesFromJoystick` (contracts/core-api.md, research.md R6) in src/input/command.ts, with unit tests in tests/input/command.test.ts
-- [ ] T017 [P] [US1] Implement `cameraZoom(width, height)` (plan.md decision 2) in src/render/view.ts, with unit tests for 1280×720, 390×844 and 844×390 in tests/render/view.test.ts
-- [ ] T018 [P] [US1] Implement the pure fixed-step accumulator (`min(delta, 250)`, at most 5 ticks per frame, returns ticks to run and `alpha`) in src/scenes/fixedStep.ts, with unit tests in tests/scenes/fixedStep.test.ts
-- [ ] T019 [P] [US1] Implement the keyboard adapter (WASD and arrows → `axesFromKeys`) in src/input/keyboard.ts
-- [ ] T020 [P] [US1] Extend src/render/visuals.ts with fixed pools (100 Cubes, 16 Bolts) that are created once and matched to entities by id each frame, and an interpolated position helper (`px/py` → `x/y` by `alpha`)
-- [ ] T021 [US1] Create `GameScene` (key `game`): creates a run (seed from the page flags or a new random seed in the adapter), steps it with the fixed-step helper and the keyboard command, draws the grid TileSprite, Dash, Cubes and Bolts through visual keys, main camera follows Dash at `cameraZoom` and updates on resize, a UI camera for the HUD, in src/scenes/GameScene.ts
-- [ ] T022 [US1] Change `TitleScene` to show Play (from src/ui/text.ts) and start `GameScene` on Enter, Space or a click/tap, and register `GameScene` in src/main.ts (src/scenes/TitleScene.ts, src/main.ts)
+- [x] T016 [P] [US1] Implement `axesFromKeys` and `axesFromJoystick` (contracts/core-api.md, research.md R6) in src/input/command.ts, with unit tests in tests/input/command.test.ts
+- [x] T017 [P] [US1] Implement `cameraZoom(width, height)` (plan.md decision 2) in src/render/view.ts, with unit tests for 1280×720, 390×844 and 844×390 in tests/render/view.test.ts
+- [x] T018 [P] [US1] Implement the pure fixed-step accumulator (`min(delta, 250)`, at most 5 ticks per frame, returns ticks to run and `alpha`) in src/scenes/fixedStep.ts, with unit tests in tests/scenes/fixedStep.test.ts
+- [x] T019 [P] [US1] Implement the keyboard adapter (WASD and arrows → `axesFromKeys`) in src/input/keyboard.ts
+- [x] T020 [P] [US1] Extend src/render/visuals.ts with fixed pools (100 Cubes, 16 Bolts) that are created once and matched to entities by id each frame, and an interpolated position helper (`px/py` → `x/y` by `alpha`)
+- [x] T021 [US1] Create `GameScene` (key `game`): creates a run (seed from the page flags or a new random seed in the adapter), steps it with the fixed-step helper and the keyboard command, draws the grid TileSprite, Dash, Cubes and Bolts through visual keys, main camera follows Dash at `cameraZoom` and updates on resize, a UI camera for the HUD, in src/scenes/GameScene.ts
+- [x] T022 [US1] Change `TitleScene` to show Play (from src/ui/text.ts) and start `GameScene` on Enter, Space or a click/tap, and register `GameScene` in src/main.ts (src/scenes/TitleScene.ts, src/main.ts)
 
 **Checkpoint**: a desktop run is playable, Cubes die to Bolt.
 
@@ -72,9 +72,9 @@ description: "Task list for the core loop as Dash"
 
 **Independent Test**: quickstart.md check US5-2 / SC-005 in Chromium and WebKit; US5-1 is T015.
 
-- [ ] T023 [P] [US5] Parse `invulnerable=1` (only honoured with `debug=1`) in src/debug/flags.ts, with tests in tests/debug/flags.test.ts
-- [ ] T024 [US5] Expose a small game-session interface from `GameScene` (current `RunState`, `paused`, `pause()`, `resume()`, `step(ticks)` running exact ticks with `EMPTY_COMMAND` per player and stopping at `'over'`) and make every run start paused at tick 0 when `?debug=1`, passing `RunConfig.invulnerable` (data-model.md) from the flags, in src/scenes/GameScene.ts
-- [ ] T025 [US5] Extend `DebugSnapshot` with `run: RunSnapshot | null` (tick, phase incl. `'paused'`, players' id/x/y/health, enemies, kills, `hashState`) and add `pause()`, `resume()`, `step(ticks)` per contracts/debug-api.md (frozen; `step` throws without a paused run or with a non-positive-integer argument; `seed` is the current run's seed, read from the session rather than fixed at load) in src/debug/api.ts and src/main.ts
+- [x] T023 [P] [US5] Parse `invulnerable=1` (only honoured with `debug=1`) in src/debug/flags.ts, with tests in tests/debug/flags.test.ts
+- [x] T024 [US5] Expose a small game-session interface from `GameScene` (current `RunState`, `paused`, `pause()`, `resume()`, `step(ticks)` running exact ticks with `EMPTY_COMMAND` per player and stopping at `'over'`) and make every run start paused at tick 0 when `?debug=1`, passing `RunConfig.invulnerable` (data-model.md) from the flags, in src/scenes/GameScene.ts
+- [x] T025 [US5] Extend `DebugSnapshot` with `run: RunSnapshot | null` (tick, phase incl. `'paused'`, players' id/x/y/health, enemies, kills, `hashState`) and add `pause()`, `resume()`, `step(ticks)` per contracts/debug-api.md (frozen; `step` throws without a paused run or with a non-positive-integer argument; `seed` is the current run's seed, read from the session rather than fixed at load) in src/debug/api.ts and src/main.ts
 
 **Checkpoint**: the SC-005 cross-browser procedure can run.
 
@@ -102,6 +102,8 @@ description: "Task list for the core loop as Dash"
 
 - [ ] T029 [US4] Pause on Phaser's `HIDDEN` event and on P/Escape; resume only with P, Escape, Enter, Space or a tap on the paused overlay or pause button; reset the fixed-step accumulator on pause and resume so no ticks are caught up, in src/scenes/GameScene.ts
 - [ ] T030 [US4] Draw the paused overlay ("Paused" and the resume hint from src/ui/text.ts) on the UI camera in src/scenes/GameScene.ts
+
+Note for slice 3 (T028–T030): extend the existing `keydown-P` handler in src/scenes/GameScene.ts instead of adding a second P handler (two toggles would cancel out), and ignore `event.repeat` for Escape, Enter and Space too (an Enter still held from the title must not resume a test-mode run or trigger Restart).
 
 **Checkpoint**: hidden and paused time never advances the tick.
 

@@ -23,7 +23,7 @@ No `NEEDS CLARIFICATION` remained in the Technical Context; these are the design
 ## R4. Determinism and state hash
 
 - **Decision**: numbers are doubles, updated only with `+ - * /`, `Math.sqrt`, `Math.floor`, `Math.min/max/abs` (all exactly specified by ECMAScript/IEEE 754). `hashState(state)` = FNV-1a 32-bit over the UTF-16 code units of `JSON.stringify(state)`, returned as an unsigned integer. Objects are always created with the same key order (factory functions), arrays are kept in id order.
-- **Rationale**: cross-engine identical; cheap enough to call on demand (snapshot), not every frame.
+- **Rationale**: the arithmetic is identical on every engine. `JSON.stringify` prints numbers by ECMAScript's shortest round-trip rule, which leaves the last digit not strictly unique but is implemented alike by V8, JavaScriptCore and SpiderMonkey; the Web QA cross-browser hash check (SC-005) is the real proof. Cheap enough to call on demand (snapshot), not every frame.
 - **Alternatives**: fixed-point integers everywhere (more code, no benefit for these operations); hashing a hand-written field walk (more code to keep in sync).
 
 ## R5. Balance numbers (original, tuned during implementation)

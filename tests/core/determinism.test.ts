@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { hashState } from '../../src/core/hash';
 import { createRng, nextInt } from '../../src/core/rng';
 import { createRun, stepRun } from '../../src/core/run';
-import type { InputCommand } from '../../src/core/types';
+import type { InputCommand, RunState } from '../../src/core/types';
 
 /** A fixed, varied command sequence: a new random direction every half second. */
 function commandSequence(length: number): InputCommand[] {
@@ -51,5 +51,20 @@ describe('determinism (US5 scenario 1)', () => {
     const hash = hashState(state);
     expect(Number.isInteger(hash) && hash >= 0 && hash <= 0xffffffff).toBe(true);
     expect(hashState(JSON.parse(JSON.stringify(state)))).toBe(hash);
+  });
+
+  it('changes the hash when a Cube position or the RNG state changes', () => {
+    const state = createRun({ seed: 1, playerCount: 1, invulnerable: false });
+    for (let i = 0; i < 300; i++) stepRun(state, []);
+    const hash = hashState(state);
+    const copy = (): RunState => JSON.parse(JSON.stringify(state)) as RunState;
+
+    const moved = copy();
+    moved.cubes[0]!.x += 1;
+    expect(hashState(moved)).not.toBe(hash);
+
+    const reseeded = copy();
+    reseeded.rng.state = (reseeded.rng.state + 1) >>> 0;
+    expect(hashState(reseeded)).not.toBe(hash);
   });
 });

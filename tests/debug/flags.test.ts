@@ -3,15 +3,23 @@ import { readUrlFlags } from '../../src/debug/flags';
 
 describe('url flags', () => {
   it('are off without parameters', () => {
-    expect(readUrlFlags('')).toEqual({ debug: false, seed: undefined });
+    expect(readUrlFlags('')).toEqual({ debug: false, seed: undefined, invulnerable: false });
   });
 
   it('read debug mode and a fixed seed', () => {
-    expect(readUrlFlags('?debug=1&seed=42')).toEqual({ debug: true, seed: 42 });
+    expect(readUrlFlags('?debug=1&seed=42')).toEqual({
+      debug: true,
+      seed: 42,
+      invulnerable: false,
+    });
   });
 
   it('accept a seed without debug mode', () => {
-    expect(readUrlFlags('?seed=4294967295')).toEqual({ debug: false, seed: 4294967295 });
+    expect(readUrlFlags('?seed=4294967295')).toEqual({
+      debug: false,
+      seed: 4294967295,
+      invulnerable: false,
+    });
   });
 
   it('ignore seeds that are not unsigned 32-bit integers', () => {
@@ -23,5 +31,11 @@ describe('url flags', () => {
   it('turn debug mode on only with debug=1', () => {
     expect(readUrlFlags('?debug=0').debug).toBe(false);
     expect(readUrlFlags('?debug=true').debug).toBe(false);
+  });
+
+  it('read invulnerable only together with debug mode', () => {
+    expect(readUrlFlags('?debug=1&invulnerable=1').invulnerable).toBe(true);
+    expect(readUrlFlags('?invulnerable=1').invulnerable).toBe(false);
+    expect(readUrlFlags('?debug=1&invulnerable=true').invulnerable).toBe(false);
   });
 });

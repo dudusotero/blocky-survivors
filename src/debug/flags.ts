@@ -4,6 +4,8 @@ export interface UrlFlags {
   readonly debug: boolean;
   /** `?seed=<n>` fixes the random seed of the game rules (an unsigned 32-bit integer). */
   readonly seed: number | undefined;
+  /** `?invulnerable=1`, honoured only with `?debug=1`: heroes take no contact damage. */
+  readonly invulnerable: boolean;
 }
 
 const MAX_SEED = 0xffffffff;
@@ -15,5 +17,6 @@ export function readUrlFlags(search: string): UrlFlags {
     rawSeed !== null && /^\d{1,10}$/.test(rawSeed) && Number(rawSeed) <= MAX_SEED
       ? Number(rawSeed)
       : undefined;
-  return { debug: params.get('debug') === '1', seed };
+  const debug = params.get('debug') === '1';
+  return { debug, seed, invulnerable: debug && params.get('invulnerable') === '1' };
 }
