@@ -81,7 +81,7 @@ describe('spawning', () => {
     for (const seconds of [300, 600]) {
       // Any Cube inside the target square during the last second before the checkpoint.
       let found = false;
-      while (state.tick < seconds * TICKS_PER_SECOND) {
+      while (state.phase === 'running' && state.tick < seconds * TICKS_PER_SECOND) {
         stepRun(state, right);
         if (state.tick >= (seconds - 1) * TICKS_PER_SECOND && nearHero()) found = true;
       }
