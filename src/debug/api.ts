@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import { hashState } from '../core/hash';
-import type { HeroKind, UpgradeKind, UpgradeLevels } from '../core/types';
+import type { EnemyKind, HeroKind, UpgradeKind, UpgradeLevels } from '../core/types';
 import { xpToNext } from '../core/upgrades';
 import type { GameSession } from '../scenes/GameScene';
 
@@ -29,6 +29,8 @@ export interface RunSnapshot {
   }[];
   /** Enemies alive, all kinds together. */
   readonly enemies: number;
+  /** Enemies alive of each kind; the three counts add up to `enemies`. */
+  readonly enemiesByKind: Readonly<Record<EnemyKind, number>>;
   readonly kills: number;
   /** Gems on the field, at most 200. */
   readonly gems: number;
@@ -95,6 +97,11 @@ function runSnapshot(session: GameSession): RunSnapshot {
       ),
     ),
     enemies: state.enemies.length,
+    enemiesByKind: Object.freeze({
+      cube: state.enemies.filter((e) => e.kind === 'cube').length,
+      chip: state.enemies.filter((e) => e.kind === 'chip').length,
+      slab: state.enemies.filter((e) => e.kind === 'slab').length,
+    }),
     kills: state.kills,
     gems: state.gems.length,
     hash: hashState(state),

@@ -8,8 +8,9 @@ import {
   VIEW_MAX_HALF,
 } from '../../src/core/balance';
 import { createRun, stepRun } from '../../src/core/run';
-import { spawnEnemies, spawnInterval } from '../../src/core/spawn';
+import { spawnEnemies } from '../../src/core/spawn';
 import type { RunState } from '../../src/core/types';
+import { WAVE_TICKS, waveAt } from '../../src/core/waves';
 
 function readyToSpawn(seed: number): RunState {
   const state = createRun({ seed, heroes: ['dash'], invulnerable: false });
@@ -39,17 +40,35 @@ describe('spawning', () => {
     spawnEnemies(state);
     expect(state.enemies.map((c) => c.id)).toEqual([1]);
     expect(state.nextId).toBe(2);
-    expect(state.nextSpawnTick).toBe(state.tick + spawnInterval(state.tick));
+    expect(state.nextSpawnTick).toBe(state.tick + waveAt(state.tick).interval);
   });
 
-  it('spawns faster as the run goes on, down to a minimum interval', () => {
-    expect(spawnInterval(0)).toBe(90);
-    expect(spawnInterval(60 * 60)).toBeLessThan(spawnInterval(0));
-    expect(spawnInterval(60 * 60 * 3)).toBeLessThan(spawnInterval(60 * 60));
-    expect(spawnInterval(60 * 60 * 60)).toBe(12);
+  it('follows waveAt for the spawn interval', () => {
+    for (const tick of [30, WAVE_TICKS + 5, 5 * WAVE_TICKS, 12 * WAVE_TICKS]) {
+      const state = readyToSpawn(7);
+      state.tick = tick;
+      spawnEnemies(state);
+      expect(state.nextSpawnTick, `tick ${tick}`).toBe(tick + waveAt(tick).interval);
+    }
   });
 
-  it('keeps at most 100 Cubes and retries every tick while the cap is reached', () => {
+  it('adds group enemies per spawn, all on the spawn square', () => {
+    const state = readyToSpawn(9);
+    state.tick = 9 * WAVE_TICKS;
+    spawnEnemies(state);
+    const { group } = waveAt(state.tick);
+    expect(group).toBeGreaterThan(1);
+    expect(state.enemies).toHaveLength(group);
+    for (const enemy of state.enemies) {
+      const reach = Math.max(
+        Math.abs(enemy.x - state.players[0]!.x),
+        Math.abs(enemy.y - state.players[0]!.y),
+      );
+      expect(reach).toBeCloseTo(SPAWN_HALF, 9);
+    }
+  });
+
+  it('retries every tick while the cap is reached and stops a group at the cap', () => {
     const state = readyToSpawn(5);
     for (let i = 0; i < ENEMY_CAP; i++) {
       state.enemies.push({ id: state.nextId, kind: 'cube', x: 0, y: 0, px: 0, py: 0, health: 2 });
@@ -61,11 +80,41 @@ describe('spawning', () => {
     expect(state.nextSpawnTick).toBe(0);
 
     state.enemies.shift();
-    state.tick = 501;
+    state.tick = 9 * WAVE_TICKS;
     spawnEnemies(state);
     expect(state.enemies).toHaveLength(ENEMY_CAP);
     expect(state.enemies.at(-1)!.id).toBe(ENEMY_CAP + 1);
-    expect(state.nextSpawnTick).toBe(501 + spawnInterval(501));
+    expect(state.nextSpawnTick).toBe(state.tick + waveAt(state.tick).interval);
+  });
+
+  it('never has more than ENEMY_CAP enemies in a 20-minute run while the schedule asks for more (US1-3, SC-002)', () => {
+    // Dash: invulnerable Brick and Orbit clear the field well enough to reach the cap only late.
+    const state = createRun({ seed: 2024, heroes: ['dash'], invulnerable: true });
+    let reached = false;
+    while (state.tick < 20 * WAVE_TICKS) {
+      stepRun(state, [{ moveX: 0, moveY: 0, choice: 0 }]);
+      expect(state.enemies.length).toBeLessThanOrEqual(ENEMY_CAP);
+      if (state.enemies.length === ENEMY_CAP) reached = true;
+    }
+    expect(reached).toBe(true);
+  });
+
+  it('brings Chips before 2:00, Slabs before 3:00 and more enemies at 3:00 than at 1:00 (US1-1, SC-001)', () => {
+    const state = createRun({ seed: 12345, heroes: ['dash'], invulnerable: true });
+    let chipTick = -1;
+    let slabTick = -1;
+    let atOneMinute = 0;
+    while (state.tick < 3 * WAVE_TICKS) {
+      stepRun(state, [{ moveX: 0, moveY: 0, choice: 0 }]);
+      if (chipTick < 0 && state.enemies.some((e) => e.kind === 'chip')) chipTick = state.tick;
+      if (slabTick < 0 && state.enemies.some((e) => e.kind === 'slab')) slabTick = state.tick;
+      if (state.tick === WAVE_TICKS) atOneMinute = state.enemies.length;
+    }
+    expect(chipTick).toBeGreaterThan(0);
+    expect(chipTick).toBeLessThan(2 * WAVE_TICKS);
+    expect(slabTick).toBeGreaterThan(0);
+    expect(slabTick).toBeLessThan(3 * WAVE_TICKS);
+    expect(state.enemies.length).toBeGreaterThan(atOneMinute);
   });
 
   it('keeps Cubes arriving near a hero who holds one direction for 10 minutes', () => {

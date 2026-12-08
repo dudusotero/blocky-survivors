@@ -67,6 +67,28 @@ describe('debug API (contracts/debug-api.md)', () => {
     expect(Object.isFrozen(after.run) && Object.isFrozen(after.run?.players)).toBe(true);
   });
 
+  it('counts the enemies of each kind, adding up to the total', () => {
+    const session = fakeSession(12345);
+    const api = createDebugApi(
+      () => 'game',
+      () => session,
+      1,
+    );
+    expect(api.snapshot().run?.enemiesByKind).toEqual({ cube: 0, chip: 0, slab: 0 });
+    for (const [id, kind] of [
+      [900, 'cube'],
+      [901, 'chip'],
+      [902, 'slab'],
+      [903, 'slab'],
+    ] as const) {
+      session.state.enemies.push({ id, kind, x: 900, y: 900, px: 900, py: 900, health: 1 });
+    }
+    const run = api.snapshot().run!;
+    expect(run.enemiesByKind).toEqual({ cube: 1, chip: 1, slab: 2 });
+    expect(run.enemies).toBe(4);
+    expect(Object.isFrozen(run.enemiesByKind)).toBe(true);
+  });
+
   it('refuses to step a running run or a non-positive-integer count', () => {
     const session = fakeSession(1);
     const api = createDebugApi(

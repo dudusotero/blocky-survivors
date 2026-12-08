@@ -1,10 +1,13 @@
 import Phaser from 'phaser';
 import { GRID_CELL_SIZE, TEXT_STYLE, UI_COLORS } from '../assets/manifest';
 import { BOLT_RANGE, BOLT_SPEED, ENEMY_CAP, GEM_CAP } from '../core/balance';
+import { ENEMY_KINDS } from '../core/enemies';
 import { HERO_STATS } from '../core/heroes';
 import { createRun, stepRun } from '../core/run';
 import {
   EMPTY_COMMAND,
+  type Enemy,
+  type EnemyKind,
   type HeroKind,
   type InputCommand,
   type Player,
@@ -164,7 +167,10 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private satellites!: VisualPool;
   /** Satellite positions of the frame being drawn, reused every frame. */
   private satelliteEntities: Positioned[] = [];
-  private cubes!: VisualPool;
+  /** One pool per enemy kind, each sized for the whole cap (research.md R7). */
+  private enemyPools!: Record<EnemyKind, VisualPool>;
+  /** Enemies of each kind in the frame being drawn, reused every frame. */
+  private readonly enemiesByKind: Record<EnemyKind, Enemy[]> = { cube: [], chip: [], slab: [] };
   private bolts!: VisualPool;
   private gems!: VisualPool;
   private uiCamera!: Phaser.Cameras.Scene2D.Camera;
@@ -209,9 +215,13 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.pulses = this.runHeroes().map(() =>
       addVisual(this, 'effect.pulse', 0, 0).setVisible(false),
     );
-    this.cubes = new VisualPool(this, 'enemy.cube', ENEMY_CAP);
+    this.enemyPools = {
+      cube: new VisualPool(this, 'enemy.cube', ENEMY_CAP),
+      chip: new VisualPool(this, 'enemy.chip', ENEMY_CAP),
+      slab: new VisualPool(this, 'enemy.slab', ENEMY_CAP),
+    };
     this.bolts = new VisualPool(this, 'projectile.bolt', BOLT_POOL);
-    // Created after the Cubes, so a Cube walking onto the hero never hides it; satellites on top.
+    // Created after the enemies, so an enemy walking onto the hero never hides it; satellites on top.
     this.heroes = this.runHeroes().map((hero) => addVisual(this, heroVisual(hero), 0, 0));
     this.satellites = new VisualPool(
       this,
@@ -226,7 +236,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.grid,
       ...this.gems.objects,
       ...this.pulses,
-      ...this.cubes.objects,
+      ...ENEMY_KINDS.flatMap((kind) => this.enemyPools[kind].objects),
       ...this.bolts.objects,
       ...this.heroes,
       ...this.satellites.objects,
@@ -293,7 +303,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.setOverHighlight(OVER_RESTART);
     this.paused = this.options.debug;
     this.joystick.reset();
-    this.cubes.clear();
+    for (const kind of ENEMY_KINDS) this.enemyPools[kind].clear();
     this.satellites.clear();
     this.bolts.clear();
     this.gems.clear();
@@ -596,7 +606,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
       );
     });
     this.satellites.sync(satellites, 1);
-    this.cubes.sync(state.enemies, alpha);
+    for (const kind of ENEMY_KINDS) this.enemiesByKind[kind].length = 0;
+    for (const enemy of state.enemies) this.enemiesByKind[enemy.kind].push(enemy);
+    for (const kind of ENEMY_KINDS) this.enemyPools[kind].sync(this.enemiesByKind[kind], alpha);
     this.bolts.sync(state.bolts, alpha);
     this.gems.sync(state.gems, alpha);
 

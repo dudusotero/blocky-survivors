@@ -83,12 +83,6 @@ export const BOLT_RANGE = 420;
 
 /** Tick of the first spawn attempt of a run. */
 export const SPAWN_FIRST_TICK = 30;
-/** Spawn interval at tick 0, in ticks. */
-export const SPAWN_INTERVAL_START = 90;
-/** Shortest spawn interval, in ticks. */
-export const SPAWN_INTERVAL_MIN = 12;
-/** The spawn interval shrinks by one tick every this many ticks. */
-export const SPAWN_RAMP_TICKS = 120;
 
 /** Experience a gem gives. Every gem is worth the same. */
 export const GEM_XP = 1;

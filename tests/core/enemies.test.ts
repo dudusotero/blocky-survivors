@@ -80,6 +80,30 @@ describe('enemy kinds (research.md R1)', () => {
     },
   );
 
+  it('a Bolt hits at the half of the kind: one flying 20 off centre hits a Slab but passes a Cube', () => {
+    // Bolt half 4: a Slab reaches 22 + 4 = 26 from its centre line, a Cube 12 + 4 = 16.
+    const hits = (kind: EnemyKind) => {
+      const state = newRun();
+      addEnemy(state, kind, 100, 0);
+      state.bolts.push({
+        id: state.nextId,
+        owner: 0,
+        x: 100 - BOLT_SPEED,
+        y: 20,
+        px: 100 - BOLT_SPEED,
+        py: 20,
+        dx: 1,
+        dy: 0,
+        travelled: 0,
+      });
+      state.nextId += 1;
+      updateBolts(state);
+      return state.enemies[0]!.health < ENEMY_STATS[kind].health;
+    };
+    expect(hits('slab')).toBe(true);
+    expect(hits('cube')).toBe(false);
+  });
+
   it('a Slab touches a hero from farther away than a Cube (US1-2)', () => {
     // Dash's half is 12: a Cube reaches 24 from its centre, a Slab 34.
     const cubeRun = newRun();

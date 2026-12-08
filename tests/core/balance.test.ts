@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { VISUALS } from '../../src/assets/manifest';
 import { TARGET_HALF } from '../../src/core/balance';
 import { ENEMY_KINDS, ENEMY_STATS } from '../../src/core/enemies';
+import { HERO_KINDS } from '../../src/core/heroes';
 import { createRun, stepRun } from '../../src/core/run';
 import { walkToGems } from './scripts';
 
@@ -25,6 +26,17 @@ describe('balance pins without input (SC-001, SC-003)', () => {
     expect(firstKill).toBeLessThanOrEqual(1800);
     expect(state.phase).toBe('over');
     expect(state.tick).toBeLessThan(10800);
+  });
+
+  it('ends the run of every hero without input before 3 min (spec 001 SC-003 with the wave schedule)', () => {
+    for (const hero of HERO_KINDS) {
+      const state = createRun({ seed: 12345, heroes: [hero], invulnerable: false });
+      while (state.phase === 'running' && state.tick < 10800) {
+        stepRun(state, [{ moveX: 0, moveY: 0, choice: 0 }]);
+      }
+      expect(state.phase, hero).toBe('over');
+      expect(state.tick, hero).toBeLessThan(10800);
+    }
   });
 });
 

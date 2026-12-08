@@ -43,6 +43,27 @@ describe('determinism (US5 scenario 1)', () => {
     }
   });
 
+  it('gives the same state hash after every tick over 3 minutes of the wave schedule (SC-006)', () => {
+    // Invulnerable: no contact damage and no gems, so no level-up offer holds the run and every
+    // wave of the first three minutes (Chips, Slabs, group spawns) is hashed.
+    const long = commandSequence(10800);
+    const run = () => {
+      const state = createRun({ seed: 2468, heroes: ['dash'], invulnerable: true });
+      const kinds = new Set<string>();
+      const hashes = long.map((command) => {
+        stepRun(state, [command]);
+        for (const enemy of state.enemies) kinds.add(enemy.kind);
+        return hashState(state);
+      });
+      return { hashes, tick: state.tick, kinds };
+    };
+    const a = run();
+    const b = run();
+    expect(a.tick).toBe(10800);
+    expect([...a.kinds].sort()).toEqual(['chip', 'cube', 'slab']);
+    expect(b.hashes).toEqual(a.hashes);
+  });
+
   it('gives different Cube positions for a different seed', () => {
     // The seed field is part of the hash, so compare what the seed reaches only through the RNG.
     // Spawn points of the first Cubes: the hero walks the same path under both seeds (no contact

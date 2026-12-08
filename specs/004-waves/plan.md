@@ -1,6 +1,6 @@
 # Implementation Plan: Enemy variety, growing waves, a run timer and a results screen
 
-**Branch**: `004-waves-plan` | **Date**: 2026-12-08 | **Spec**: [spec.md](./spec.md)
+**Branch**: `004-waves-s1` | **Date**: 2026-12-08 | **Spec**: [spec.md](./spec.md)
 
 **Input**: Feature specification from `specs/004-waves/spec.md` (GitHub issue #4), building on `specs/001-core-loop/`, `specs/002-xp-levels/` and `specs/003-heroes/`
 
