@@ -411,6 +411,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
     const press = this.cardPress;
     if (press === null || press.pointerId !== pointer.id) return;
     this.cardPress = null;
+    // A cancelled touch (Phaser reports it as a pointer up) never chooses.
+    if (pointer.wasCanceled) return;
     // The same pointer lifted over the same card chooses it; anything else is dropped.
     const index = cardAt(this.offerPanel.cards, pointer.x, pointer.y);
     if (index === press.index && this.shownOffer !== null && this.offerReady()) this.choose(index);

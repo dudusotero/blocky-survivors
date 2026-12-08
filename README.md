@@ -18,7 +18,7 @@ Defeated Cubes drop green gems; walk near them and they fly to Dash. Gems fill t
 
 - Desktop: move with WASD or the arrow keys.
 - Phone or tablet: touch the left half of the screen and drag; a virtual joystick appears under your thumb and hides when you let go.
-- Pause: P or Escape, or the pause button at the top right on touch screens. Switching to another tab or app pauses too. Resume with P, Escape, Enter, Space or a tap.
+- Pause: P or Escape, or the pause button at the top right on touch screens. Switching to another tab or app pauses too; while upgrades are offered the offer screen stays instead and accepts a choice again shortly after you return. Resume with P, Escape, Enter, Space or a tap.
 - Portrait and landscape both work, and rotating the phone does not interrupt the run.
 
 ## Heroes (planned)
@@ -55,7 +55,7 @@ pnpm preview      # serve dist/ at http://localhost:4173
 
 ### Debug and test mode
 
-Open the game with `?debug=1` to get a debug API as `window.__blocky`, used by automated browser tests: `snapshot()` returns the scene, the seed and the run state (tick, phase, players, enemies, kills and a state hash), and `pause()`, `resume()` and `step(ticks)` control the run. In this mode every run starts paused at tick 0. Add `&seed=<number>` to give every run in the page the same seed, and `&invulnerable=1` (only with `debug=1`) so the hero takes no damage.
+Open the game with `?debug=1` to get a debug API as `window.__blocky`, used by automated browser tests: `snapshot()` returns the scene, the seed and the run state (tick, phase, players with their level, experience, upgrades and pending offer, enemies, gems, kills and a state hash), and `pause()`, `resume()` and `step(ticks)` control the run; `step` stops at a level-up, since a pending offer holds the run until a choice. In this mode every run starts paused at tick 0. Add `&seed=<number>` to give every run in the page the same seed, and `&invulnerable=1` (only with `debug=1`) so the hero takes no damage and collects no gems.
 
 ## Architecture
 
