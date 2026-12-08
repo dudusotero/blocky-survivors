@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { GRID_CELL_SIZE, TEXT_STYLE, UI_COLORS } from '../assets/manifest';
-import { BOLT_RANGE, BOLT_SPEED, ENEMY_CAP, GEM_CAP } from '../core/balance';
+import { BOLT_RANGE, BOLT_SPEED, ENEMY_CAP, GEM_CAP, TICKS_PER_SECOND } from '../core/balance';
 import { ENEMY_KINDS } from '../core/enemies';
 import { HERO_STATS } from '../core/heroes';
 import { createRun, stepRun } from '../core/run';
@@ -37,8 +37,10 @@ import {
   type Positioned,
   type VisualObject,
 } from '../render/visuals';
+import { browserStorage, createBestTimeStore, recordRun } from '../save/bestTimes';
 import { cardAt, type CardRect } from '../ui/offerLayout';
-import { formatTime, levelShort, TEXT } from '../ui/text';
+import { RESULT_ROWS, resultsLayout } from '../ui/resultsLayout';
+import { formatTime, HERO_TEXT, levelShort, TEXT } from '../ui/text';
 import { advanceFixedStep } from './fixedStep';
 import { OfferPanel } from './OfferPanel';
 import { TitleScene } from './TitleScene';
@@ -96,8 +98,19 @@ const GRID_TEXTURE = 'grid';
 /** Game-over buttons, in highlight order. */
 const OVER_RESTART = 0;
 const OVER_CHANGE_HERO = 1;
-/** Gap between the two game-over buttons. */
-const OVER_BUTTON_GAP = 16;
+/** Rows of the results screen, in the order of `resultsLayout`'s rows. */
+const ROW_HERO = 0;
+const ROW_TIME = 1;
+const ROW_LEVEL = 2;
+const ROW_KILLS = 3;
+const ROW_BEST = 4;
+/** Gap between the best time and the `New best` tag before it. */
+const NEW_BEST_GAP = 12;
+/**
+ * Order the enemy pools are created in, so they are drawn bottom to top: larger kinds under smaller
+ * ones, so a Slab never hides a Cube or a Chip. All of them sit under Bolts, heroes and satellites.
+ */
+const ENEMY_DRAW_ORDER: readonly EnemyKind[] = ['slab', 'cube', 'chip'];
 const HIGHLIGHT_WIDTH = 4;
 
 /** Real time the game-over screen ignores input, so keys held at the moment of death do not skip it. */
@@ -106,7 +119,7 @@ const RESTART_DELAY_MS = 500;
 const OFFER_INPUT_DELAY_MS = 500;
 /** Interface layout, in CSS pixels. */
 const MARGIN = 16;
-/** Side of the pause button and least height of the Restart button: large enough for a thumb. */
+/** Side of the pause button: large enough for a thumb (the results buttons use `RESULTS_BUTTON_HEIGHT`). */
 const THUMB = 56;
 const HEALTH_BAR_HEIGHT = 12;
 const HEALTH_BAR_MAX_WIDTH = 240;
@@ -151,6 +164,10 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private highlight = 0;
   /** A pointer pressed on a card of a ready offer: it chooses that card if it is lifted over it. */
   private cardPress: { readonly pointerId: number; readonly index: number } | null = null;
+  /** Keeps one best time per hero in the browser, with an in-memory fallback. */
+  private readonly bestTimes = createBestTimeStore(browserStorage());
+  /** The hero's best and whether this run set it, recorded once when the results screen appears. */
+  private result: { readonly best: number; readonly isNew: boolean } | null = null;
   /** Highlighted game-over button: Restart or Change hero. */
   private overHighlight = OVER_RESTART;
   /** A pointer pressed on a ready game-over button: it acts if it is lifted over the same button. */
@@ -179,6 +196,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private xpBack!: Phaser.GameObjects.Rectangle;
   private xpFill!: Phaser.GameObjects.Rectangle;
   private levelLabel!: Phaser.GameObjects.Text;
+  private timer!: Phaser.GameObjects.Text;
   private offerPanel!: OfferPanel;
   private pauseButton!: Phaser.GameObjects.Container;
   private pausedOverlay!: Phaser.GameObjects.Container;
@@ -187,10 +205,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private gameOverOverlay!: Phaser.GameObjects.Container;
   private dim!: Phaser.GameObjects.Rectangle;
   private gameOverLabel!: Phaser.GameObjects.Text;
-  private timeLabel!: Phaser.GameObjects.Text;
-  private timeValue!: Phaser.GameObjects.Text;
-  private reachedLabel!: Phaser.GameObjects.Text;
-  private levelValue!: Phaser.GameObjects.Text;
+  private rowLabels: Phaser.GameObjects.Text[] = [];
+  private rowValues: Phaser.GameObjects.Text[] = [];
+  private newBestTag!: Phaser.GameObjects.Text;
   private restartButton!: Phaser.GameObjects.Rectangle;
   private restartLabel!: Phaser.GameObjects.Text;
   private changeHeroButton!: Phaser.GameObjects.Rectangle;
@@ -215,11 +232,10 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.pulses = this.runHeroes().map(() =>
       addVisual(this, 'effect.pulse', 0, 0).setVisible(false),
     );
-    this.enemyPools = {
-      cube: new VisualPool(this, 'enemy.cube', ENEMY_CAP),
-      chip: new VisualPool(this, 'enemy.chip', ENEMY_CAP),
-      slab: new VisualPool(this, 'enemy.slab', ENEMY_CAP),
-    };
+    const pools: Partial<Record<EnemyKind, VisualPool>> = {};
+    for (const kind of ENEMY_DRAW_ORDER)
+      pools[kind] = new VisualPool(this, `enemy.${kind}`, ENEMY_CAP);
+    this.enemyPools = pools as Record<EnemyKind, VisualPool>;
     this.bolts = new VisualPool(this, 'projectile.bolt', BOLT_POOL);
     // Created after the enemies, so an enemy walking onto the hero never hides it; satellites on top.
     this.heroes = this.runHeroes().map((hero) => addVisual(this, heroVisual(hero), 0, 0));
@@ -300,6 +316,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.accumulator = 0;
     this.overAt = null;
     this.overPress = null;
+    this.result = null;
     this.setOverHighlight(OVER_RESTART);
     this.paused = this.options.debug;
     this.joystick.reset();
@@ -640,6 +657,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.xpFill.setScale(fraction(player.xp, xpToNext(player.level)), 1);
       this.levelLabel.setText(levelShort(player.level));
     }
+    // Drawn from the tick, so it stops whenever the core stops stepping (research.md R4).
+    this.timer.setVisible(!over).setText(formatTime(state.tick));
 
     this.syncOffer();
     const offerShown = this.shownOffer !== null;
@@ -655,12 +674,40 @@ export class GameScene extends Phaser.Scene implements GameSession {
 
     this.gameOverOverlay.setVisible(over);
     if (over) {
-      this.timeValue.setText(formatTime(state.tick));
-      this.levelValue.setText(String(player?.level ?? 1));
+      this.drawResults(player);
       const ready = this.restartReady() ? 1 : 0.5;
       this.restartButton.setAlpha(ready);
       this.changeHeroButton.setAlpha(ready);
     }
+  }
+
+  /**
+   * Fills the results screen. The run is recorded once, the first frame the screen appears: a new
+   * best is written to the browser's storage (data-model.md "Results").
+   */
+  private drawResults(player: Player | undefined): void {
+    const state = this.state;
+    const hero = player?.hero ?? this.hero;
+    if (this.result === null) {
+      const seconds = Math.floor(state.tick / TICKS_PER_SECOND);
+      const recorded = recordRun(this.bestTimes.read(), hero, seconds);
+      if (recorded.isNew) this.bestTimes.write(recorded.best);
+      this.result = { best: recorded.best[hero] ?? seconds, isNew: recorded.isNew };
+      this.rowValues[ROW_HERO]?.setText(HERO_TEXT[hero].name);
+      this.rowValues[ROW_TIME]?.setText(formatTime(state.tick));
+      this.rowValues[ROW_LEVEL]?.setText(String(player?.level ?? 1));
+      this.rowValues[ROW_KILLS]?.setText(String(state.kills));
+      this.rowValues[ROW_BEST]?.setText(formatTime(this.result.best * TICKS_PER_SECOND));
+      this.placeNewBestTag();
+    }
+    this.newBestTag.setVisible(this.result.isNew);
+  }
+
+  /** The `New best` tag sits in the best-time row, just before the value. */
+  private placeNewBestTag(): void {
+    const value = this.rowValues[ROW_BEST];
+    if (value === undefined) return;
+    this.newBestTag.setPosition(value.x - value.width - NEW_BEST_GAP, value.y);
   }
 
   /** Health bar, pause button, joystick and overlays, all drawn by the unzoomed UI camera. */
@@ -680,6 +727,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.xpBack = this.add.rectangle(0, 0, 1, XP_BAR_HEIGHT, UI_COLORS.xpBarBack).setOrigin(0, 0);
     this.xpFill = this.add.rectangle(0, 0, 1, XP_BAR_HEIGHT, UI_COLORS.xpBarFill).setOrigin(0, 0);
     this.levelLabel = this.add.text(0, 0, levelShort(1), style(16)).setOrigin(0, 0);
+    this.timer = this.add.text(0, 0, formatTime(0), style(20)).setOrigin(1, 0);
 
     // Two bars on a square: the pause symbol, no text needed.
     const bar = THUMB / 8;
@@ -701,14 +749,20 @@ export class GameScene extends Phaser.Scene implements GameSession {
 
     this.dim = this.add.rectangle(0, 0, 1, 1, UI_COLORS.overlay, OVERLAY_ALPHA).setOrigin(0, 0);
     this.gameOverLabel = this.add.text(0, 0, TEXT.gameOver, style(40)).setOrigin(0.5);
-    this.timeLabel = this.add
-      .text(0, 0, TEXT.timeSurvived, style(18, TEXT_STYLE.mutedColor, false))
-      .setOrigin(0.5);
-    this.timeValue = this.add.text(0, 0, formatTime(0), style(32)).setOrigin(0.5);
-    this.reachedLabel = this.add
-      .text(0, 0, TEXT.levelReached, style(18, TEXT_STYLE.mutedColor, false))
-      .setOrigin(0.5);
-    this.levelValue = this.add.text(0, 0, '1', style(32)).setOrigin(0.5);
+    // Label (left, muted) and value (right) per row, in the order of ROW_HERO … ROW_BEST.
+    const labels = [
+      TEXT.hero,
+      TEXT.timeSurvived,
+      TEXT.levelReached,
+      TEXT.enemiesDefeated,
+      TEXT.bestTime,
+    ];
+    this.rowLabels = labels.map((label) =>
+      this.add.text(0, 0, label, style(18, TEXT_STYLE.mutedColor, false)).setOrigin(0, 0.5),
+    );
+    this.rowValues = labels.map(() => this.add.text(0, 0, '', style(20)).setOrigin(1, 0.5));
+    const highlight = `#${UI_COLORS.cardHighlight.toString(16).padStart(6, '0')}`;
+    this.newBestTag = this.add.text(0, 0, TEXT.newBest, style(16, highlight)).setOrigin(1, 0.5);
     this.restartButton = this.add.rectangle(0, 0, 1, 1, UI_COLORS.button);
     this.restartLabel = this.add.text(0, 0, TEXT.restart, style(24)).setOrigin(0.5);
     this.changeHeroButton = this.add.rectangle(0, 0, 1, 1, UI_COLORS.button);
@@ -716,10 +770,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.gameOverOverlay = this.add.container(0, 0, [
       this.dim,
       this.gameOverLabel,
-      this.timeLabel,
-      this.timeValue,
-      this.reachedLabel,
-      this.levelValue,
+      ...this.rowLabels,
+      ...this.rowValues,
+      this.newBestTag,
       this.restartButton,
       this.restartLabel,
       this.changeHeroButton,
@@ -739,6 +792,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.xpBack,
       this.xpFill,
       this.levelLabel,
+      this.timer,
       this.offerPanel.container,
       this.pauseButton,
       this.joystickBase,
@@ -770,39 +824,42 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.levelLabel.setPosition(MARGIN, xpY + XP_BAR_HEIGHT + BAR_GAP);
     this.offerPanel.layout(width, height);
     this.pauseButton.setPosition(width - MARGIN - THUMB / 2, MARGIN + THUMB / 2);
+    // The run timer sits under the pause button, clear of the bars and the level (research.md R4).
+    this.timer.setPosition(width - MARGIN, MARGIN + THUMB + 8);
 
     const textWidth = Math.max(1, width - 2 * MARGIN);
     const pausedY = Math.max(MARGIN + THUMB + 32, height * 0.25);
     this.pausedLabel.setPosition(width / 2, pausedY);
     this.resumeHint.setWordWrapWidth(textWidth).setPosition(width / 2, pausedY + 28);
 
-    const cy = height / 2;
     this.dim.setSize(width, height);
-    this.gameOverLabel.setPosition(width / 2, cy - 100);
-    // Time survived and level reached side by side, in two columns that fit a phone in portrait.
-    const column = Math.min(110, width / 4);
-    this.timeLabel.setPosition(width / 2 - column, cy - 44);
-    this.timeValue.setPosition(width / 2 - column, cy - 12);
-    this.reachedLabel.setPosition(width / 2 + column, cy - 44);
-    this.levelValue.setPosition(width / 2 + column, cy - 12);
     // Restart above Change hero when the screen is tall enough, side by side otherwise (a phone in
     // landscape); both the same thumb-sized width.
     const buttonWidth = Math.max(
       180,
       Math.max(this.restartLabel.width, this.changeHeroLabel.width) + 64,
     );
-    const buttonY = cy + 70;
-    const stacked = buttonY + THUMB + OVER_BUTTON_GAP + THUMB / 2 + MARGIN <= height;
-    const restartAt = stacked
-      ? { x: width / 2, y: buttonY }
-      : { x: width / 2 - (buttonWidth + OVER_BUTTON_GAP) / 2, y: buttonY };
-    const changeAt = stacked
-      ? { x: width / 2, y: buttonY + THUMB + OVER_BUTTON_GAP }
-      : { x: width / 2 + (buttonWidth + OVER_BUTTON_GAP) / 2, y: buttonY };
-    this.restartButton.setSize(buttonWidth, THUMB).setPosition(restartAt.x, restartAt.y);
-    this.restartLabel.setPosition(restartAt.x, restartAt.y);
-    this.changeHeroButton.setSize(buttonWidth, THUMB).setPosition(changeAt.x, changeAt.y);
-    this.changeHeroLabel.setPosition(changeAt.x, changeAt.y);
+    const results = resultsLayout(width, height, buttonWidth);
+    this.gameOverLabel.setPosition(results.heading.x, results.heading.y);
+    for (let i = 0; i < RESULT_ROWS; i++) {
+      const row = results.rows[i];
+      if (row === undefined) continue;
+      this.rowLabels[i]?.setPosition(row.labelX, row.y);
+      this.rowValues[i]?.setPosition(row.valueX, row.y);
+    }
+    this.placeNewBestTag();
+    const buttons = [
+      [this.restartButton, this.restartLabel],
+      [this.changeHeroButton, this.changeHeroLabel],
+    ] as const;
+    buttons.forEach(([button, label], i) => {
+      const rect = results.buttons[i];
+      if (rect === undefined) return;
+      const x = rect.x + rect.width / 2;
+      const y = rect.y + rect.height / 2;
+      button.setSize(rect.width, rect.height).setPosition(x, y);
+      label.setPosition(x, y);
+    });
     this.setOverHighlight(this.overHighlight);
 
     // A touch that started before the resize (joystick, card or button press) no longer matches the

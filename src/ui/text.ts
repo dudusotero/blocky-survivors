@@ -14,6 +14,10 @@ export const TEXT = {
   levelReached: 'Level reached',
   selectHint: 'Arrows or A/D to pick, Enter to start, or tap a hero',
   changeHero: 'Change hero',
+  hero: 'Hero',
+  enemiesDefeated: 'Enemies defeated',
+  bestTime: 'Best time',
+  newBest: 'New best',
 } as const;
 
 /** Name, weapon line and passive line of each hero, as shown on the character select cards. */

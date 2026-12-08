@@ -59,11 +59,11 @@ description: "Task list for enemy variety, growing waves, a run timer and a resu
 
 **Independent Test**: quickstart.md rows US2-1, US2-2 and Note b.
 
-- [ ] T017 [P] [US2] Add `hero`, `enemiesDefeated`, `bestTime` and `newBest` to `TEXT` in src/ui/text.ts (contracts/core-api.md); extend tests/ui/text.test.ts
-- [ ] T018 [P] [US2] Create src/ui/resultsLayout.ts with `resultsLayout(width, height, buttonWidth)` per research.md R5 (heading, five label/value rows in a centred block `min(360, width − 2 × 16)` wide, Restart and Change hero stacked when the height allows, side by side otherwise)
-- [ ] T019 [P] [US2] Unit test in tests/ui/resultsLayout.test.ts (new): at 1280×720, 390×844 and 844×390 the heading, every row and both buttons lie inside the screen with the 16 px margin, nothing overlaps, buttons are at least 56 px tall (review note b)
-- [ ] T020 [US2] HUD timer in src/scenes/GameScene.ts: a text right-aligned under the pause button (`x = width − MARGIN`, `y = MARGIN + THUMB + 8`, 20 px bold) set to `formatTime(state.tick)` every frame, hidden on the results screen (research.md R4)
-- [ ] T021 [US2] Results screen in src/scenes/GameScene.ts: rebuild the game-over overlay with the heading, rows (hero name from `HERO_TEXT`, time survived `formatTime(tick)`, level reached, enemies defeated `kills`, best time with a `New best` tag in `UI_COLORS.cardHighlight`) and the existing Restart and Change hero buttons, positioned by `resultsLayout` on every layout; button keys, taps, highlight and the 500 ms delay unchanged
+- [x] T017 [P] [US2] Add `hero`, `enemiesDefeated`, `bestTime` and `newBest` to `TEXT` in src/ui/text.ts (contracts/core-api.md); extend tests/ui/text.test.ts
+- [x] T018 [P] [US2] Create src/ui/resultsLayout.ts with `resultsLayout(width, height, buttonWidth)` per research.md R5 (heading, five label/value rows in a centred block `min(360, width − 2 × 16)` wide, Restart and Change hero stacked when the height allows, side by side otherwise)
+- [x] T019 [P] [US2] Unit test in tests/ui/resultsLayout.test.ts (new): at 1280×720, 390×844 and 844×390 the heading, every row and both buttons lie inside the screen with the 16 px margin, nothing overlaps, buttons are at least 56 px tall (review note b)
+- [x] T020 [US2] HUD timer in src/scenes/GameScene.ts: a text right-aligned under the pause button (`x = width − MARGIN`, `y = MARGIN + THUMB + 8`, 20 px bold) set to `formatTime(state.tick)` every frame, hidden on the results screen (research.md R4)
+- [x] T021 [US2] Results screen in src/scenes/GameScene.ts: rebuild the game-over overlay with the heading, rows (hero name from `HERO_TEXT`, time survived `formatTime(tick)`, level reached, enemies defeated `kills`, best time with a `New best` tag in `UI_COLORS.cardHighlight`) and the existing Restart and Change hero buttons, positioned by `resultsLayout` on every layout; button keys, taps, highlight and the 500 ms delay unchanged
 
 **Checkpoint**: the timer counts and the results screen shows the run's numbers (the best-time row shows this run's time with "New best" until Phase 4 lands in the same slice).
 
@@ -75,16 +75,16 @@ description: "Task list for enemy variety, growing waves, a run timer and a resu
 
 **Independent Test**: quickstart.md rows US3-1, US3-2 and SC-006 storage.
 
-- [ ] T022 [P] [US3] Create src/save/bestTimes.ts per contracts/core-api.md and data-model.md "Best times": `BEST_TIMES_KEY`, `parseBestTimes`, `recordRun`, `createBestTimeStore(storage)` with an in-memory copy and every storage access in `try/catch` without logging, `browserStorage()` reading `window.localStorage` inside `try/catch`
-- [ ] T023 [P] [US3] Unit tests in tests/save/bestTimes.test.ts (new): first run with a hero is a new best; a longer run is, an equal or shorter one is not and leaves the best unchanged; other heroes' bests are kept (US3-1, US3-2); `parseBestTimes` of `null`, `'{bad'`, `'[]'` and `'{"dash":"x","zzz":3,"orbit":61}'` keeps only `orbit: 61`; a store over a storage whose `getItem`/`setItem` throw still returns the last written best and never throws; the stored text holds only hero keys and integers (SC-006)
-- [ ] T024 [US3] In src/scenes/GameScene.ts: create the store once with `browserStorage()`; on the first frame the results screen appears, compute `seconds = floor(tick / TICKS_PER_SECOND)`, read the hero's best, `recordRun`, `write` when new, and keep `{ best, isNew }` for the best-time row and the `New best` tag (data-model.md "Results"); reset it on Restart and Change hero
+- [x] T022 [P] [US3] Create src/save/bestTimes.ts per contracts/core-api.md and data-model.md "Best times": `BEST_TIMES_KEY`, `parseBestTimes`, `recordRun`, `createBestTimeStore(storage)` with an in-memory copy and every storage access in `try/catch` without logging, `browserStorage()` reading `window.localStorage` inside `try/catch`
+- [x] T023 [P] [US3] Unit tests in tests/save/bestTimes.test.ts (new): first run with a hero is a new best; a longer run is, an equal or shorter one is not and leaves the best unchanged; other heroes' bests are kept (US3-1, US3-2); `parseBestTimes` of `null`, `'{bad'`, `'[]'` and `'{"dash":"x","zzz":3,"orbit":61}'` keeps only `orbit: 61`; a store over a storage whose `getItem`/`setItem` throw still returns the last written best and never throws; the stored text holds only hero keys and integers (SC-006)
+- [x] T024 [US3] In src/scenes/GameScene.ts: create the store once with `browserStorage()`; on the first frame the results screen appears, compute `seconds = floor(tick / TICKS_PER_SECOND)`, read the hero's best, `recordRun`, `write` when new, and keep `{ best, isNew }` for the best-time row and the `New best` tag (data-model.md "Results"); reset it on Restart and Change hero
 
 ---
 
 ## Phase 5: Polish & cross-cutting — slice 3
 
-- [ ] T025 [P] Update CLAUDE.md "Debug and test mode" (snapshot also returns `enemiesByKind`; best times are kept in `localStorage['blocky-survivors.best']`) and README.md "how to play" (three enemy kinds, growing waves, timer, results and best time per hero)
-- [ ] T026 Run `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` and the quickstart.md Smoke row
+- [x] T025 [P] Update CLAUDE.md "Debug and test mode" (snapshot also returns `enemiesByKind`; best times are kept in `localStorage['blocky-survivors.best']`) and README.md "how to play" (three enemy kinds, growing waves, timer, results and best time per hero)
+- [x] T026 Run `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` and the quickstart.md Smoke row
 - [ ] T027 Web QA per quickstart.md rows Smoke, US2-1, US2-2, Note b, US3-1, US3-2 and SC-006 storage
 
 ---

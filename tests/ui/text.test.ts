@@ -39,6 +39,20 @@ describe('upgrade and level text', () => {
     expect(TEXT.changeHero.length).toBeGreaterThan(0);
   });
 
+  it('labels every row of the results screen', () => {
+    for (const label of [
+      TEXT.gameOver,
+      TEXT.hero,
+      TEXT.timeSurvived,
+      TEXT.levelReached,
+      TEXT.enemiesDefeated,
+      TEXT.bestTime,
+      TEXT.newBest,
+    ]) {
+      expect(label.length).toBeGreaterThan(0);
+    }
+  });
+
   it('formats levels', () => {
     expect(levelShort(3)).toBe('Lv 3');
     expect(upgradeLevel(2)).toBe('Level 2');

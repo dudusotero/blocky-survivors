@@ -45,6 +45,7 @@ CI runs lint, typecheck, test and build on every PR; run them locally before ope
 - `src/assets/manifest.ts` — visual key → flat shape today, sprite later (constitution II).
 - `src/input/` — keyboard and touch joystick adapters that turn devices into per-player input commands (created by the first playable feature).
 - `src/debug/` — URL flags and the `window.__blocky` debug API.
+- `src/save/` — browser storage adapters (best time per hero); never imported by the core.
 - `src/ui/text.ts` — every player-facing string.
 - `tests/` — Vitest unit tests for pure modules; Phaser is never loaded in tests.
 
@@ -63,7 +64,8 @@ Online co-op is planned for after the single-player features, as deterministic l
 
 ## Debug and test mode
 
-- `?debug=1` installs `window.__blocky`, a frozen API: `snapshot()` returns the current scene, the current run's seed and the run state (tick, phase, players with their hero, level, experience, upgrades and pending offer, enemies, gems, kills, state hash); `pause()`, `resume()` and `step(ticks)` let Web QA verify runs exactly; `step` stops at a level-up, since a pending offer holds the run until a choice (`specs/001-core-loop/contracts/debug-api.md`, `specs/002-xp-levels/contracts/debug-api.md`, `specs/003-heroes/contracts/debug-api.md`). No flag picks a hero: tests choose one on the character select (scene `title`) with a key or a tap. In test mode every run, the first, each Restart and each run after Change hero, starts paused at tick 0.
+- `?debug=1` installs `window.__blocky`, a frozen API: `snapshot()` returns the current scene, the current run's seed and the run state (tick, phase, players with their hero, level, experience, upgrades and pending offer, enemies with `enemiesByKind`, gems, kills, state hash); `pause()`, `resume()` and `step(ticks)` let Web QA verify runs exactly; `step` stops at a level-up, since a pending offer holds the run until a choice (`specs/001-core-loop/contracts/debug-api.md`, `specs/002-xp-levels/contracts/debug-api.md`, `specs/003-heroes/contracts/debug-api.md`, `specs/004-waves/contracts/debug-api.md`). No flag picks a hero: tests choose one on the character select (scene `title`) with a key or a tap. In test mode every run, the first, each Restart and each run after Change hero, starts paused at tick 0.
+- Best times: the game's only saved data is one best time per hero in `localStorage['blocky-survivors.best']` (JSON of hero to whole seconds, `src/save/bestTimes.ts`); a fresh browser context starts with none, and blocked or damaged storage falls back to an in-memory copy.
 - `?seed=<n>` (unsigned 32-bit integer) fixes the seed of every run in the page load; without it each run gets a new random seed. An invalid seed is ignored, so compare `snapshot().seed` with the requested one.
 - `?invulnerable=1`, honoured only with `?debug=1`: heroes take no contact damage and collect no gems (for frame-rate checks with the maximum number of enemies of every kind and gems).
 - Web QA builds with `pnpm build`, serves with `pnpm preview` and drives the game with Playwright (Chromium; WebKit for Safari checks), at 1280×720 with keyboard and 390×844 with touch. On a new machine, install the browsers once with `pnpm exec playwright install chromium webkit`.
