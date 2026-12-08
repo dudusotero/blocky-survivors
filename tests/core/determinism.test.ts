@@ -53,7 +53,7 @@ describe('determinism (US5 scenario 1)', () => {
       const points: number[][] = [];
       for (const command of commands.slice(0, 600)) {
         stepRun(state, [command]);
-        for (const cube of state.cubes) {
+        for (const cube of state.enemies) {
           if (seen.has(cube.id)) continue;
           seen.add(cube.id);
           points.push([cube.x, cube.y]);
@@ -76,15 +76,20 @@ describe('determinism (US5 scenario 1)', () => {
     expect(hashState(JSON.parse(JSON.stringify(state)))).toBe(hash);
   });
 
-  it('changes the hash when a Cube position or the RNG state changes', () => {
+  it('changes the hash when an enemy position or kind or the RNG state changes', () => {
     const state = createRun({ seed: 1, heroes: ['dash'], invulnerable: false });
     for (let i = 0; i < 300; i++) stepRun(state, []);
     const hash = hashState(state);
     const copy = (): RunState => JSON.parse(JSON.stringify(state)) as RunState;
 
     const moved = copy();
-    moved.cubes[0]!.x += 1;
+    moved.enemies[0]!.x += 1;
     expect(hashState(moved)).not.toBe(hash);
+
+    // Each enemy's kind is in the state (review note c).
+    const rekinded = copy();
+    (rekinded.enemies[0] as { kind: string }).kind = 'slab';
+    expect(hashState(rekinded)).not.toBe(hash);
 
     const reseeded = copy();
     reseeded.rng.state = (reseeded.rng.state + 1) >>> 0;

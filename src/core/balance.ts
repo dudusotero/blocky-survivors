@@ -46,8 +46,29 @@ export const CUBE_SPEED = 1.2;
 export const CUBE_HEALTH = 2;
 /** Health a hero loses per touching Cube per tick. */
 export const CUBE_CONTACT_DAMAGE = 1;
-/** Most Cubes alive at once; while reached, spawns wait. */
-export const CUBE_CAP = 100;
+/** Most enemies of every kind together alive at once; while reached, spawns wait. */
+export const ENEMY_CAP = 100;
+
+/**
+ * Chip: small and fast, falls to one hit (research.md R1). Its half is 10, not smaller, because of
+ * Orbit: a Chip on Orbit's centre overlaps a satellite on the ring of 28 only while |28 cos| and
+ * |28 sin| are both below 12 + 10, an arc of about 13.6° (190 turn units) around each diagonal,
+ * longer than the fastest Swift Orbit step (154 units), so every satellite still hits it within a
+ * quarter turn. Half 8 or less would leave no such arc (28 × 0.7071 > 12 + 8).
+ */
+export const CHIP_HALF = 10;
+export const CHIP_SPEED = 2.4;
+export const CHIP_HEALTH = 1;
+export const CHIP_CONTACT_DAMAGE = 0.5;
+
+/**
+ * Slab: big and slow, takes several hits. Its reach on a satellite (12 + 22 = 34) exceeds the ring
+ * (28), so a Slab on Orbit's centre always overlaps every satellite.
+ */
+export const SLAB_HALF = 22;
+export const SLAB_SPEED = 0.6;
+export const SLAB_HEALTH = 6;
+export const SLAB_CONTACT_DAMAGE = 2;
 
 /** Ticks between Bolt shots while a target exists. */
 export const BOLT_COOLDOWN = 45;

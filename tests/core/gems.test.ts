@@ -13,7 +13,7 @@ function newRun(invulnerable = false, hero: HeroKind = 'dash'): RunState {
 describe('gems (US1 scenarios 1 and 2)', () => {
   it('drops a gem where a Cube is killed', () => {
     const state = newRun();
-    state.cubes.push({ id: 50, x: 100, y: 20, px: 100, py: 20, health: 1 });
+    state.enemies.push({ id: 50, kind: 'cube', x: 100, y: 20, px: 100, py: 20, health: 1 });
     state.nextId = 51;
     const bolt = { owner: 0, x: 100 - BOLT_SPEED, y: 20, dx: 1, dy: 0, travelled: 0 };
     state.bolts.push({ id: 51, px: bolt.x, py: bolt.y, ...bolt });

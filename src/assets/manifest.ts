@@ -21,6 +21,8 @@ export const VISUALS = {
   'hero.dash': { kind: 'rect', color: 0x3dd6f5, size: 24 },
   'hero.orbit': { kind: 'rect', color: 0xf5d90a, size: 30 },
   'enemy.cube': { kind: 'rect', color: 0xb04ce6, size: 24 },
+  'enemy.chip': { kind: 'rect', color: 0xf2994a, size: 20 },
+  'enemy.slab': { kind: 'rect', color: 0x3a6fd8, size: 44 },
   'projectile.bolt': { kind: 'rect', color: 0xeef6ff, size: 8 },
   'pickup.xp': { kind: 'rect', color: 0x8cf05a, size: 10 },
   'weapon.satellite': { kind: 'rect', color: 0xfff1a8, size: 24 },

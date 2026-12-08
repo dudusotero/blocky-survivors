@@ -3,13 +3,13 @@ import {
   applyContactDamage,
   applyRegeneration,
   fireWeapons,
-  moveCubes,
+  moveEnemies,
   updateBolts,
 } from './combat';
 import { updateGems } from './gems';
 import { applyChoices, drawOffers } from './offers';
 import { createRng } from './rng';
-import { recycleCubes, spawnCubes } from './spawn';
+import { recycleEnemies, spawnEnemies } from './spawn';
 import {
   EMPTY_COMMAND,
   type InputCommand,
@@ -53,7 +53,7 @@ export function createRun(config: RunConfig): RunState {
     nextId: 1,
     nextSpawnTick: SPAWN_FIRST_TICK,
     players,
-    cubes: [],
+    enemies: [],
     bolts: [],
     gems: [],
     kills: 0,
@@ -78,7 +78,7 @@ function copyPreviousPositions(state: RunState): void {
     entity.px = entity.x;
     entity.py = entity.y;
   }
-  for (const entity of state.cubes) {
+  for (const entity of state.enemies) {
     entity.px = entity.x;
     entity.py = entity.y;
   }
@@ -107,9 +107,9 @@ export function stepRun(state: RunState, commands: readonly InputCommand[]): voi
   if (state.phase === 'over') return;
   copyPreviousPositions(state);
   movePlayers(state, commands);
-  spawnCubes(state);
-  moveCubes(state);
-  recycleCubes(state);
+  spawnEnemies(state);
+  moveEnemies(state);
+  recycleEnemies(state);
   updateBolts(state);
   fireWeapons(state);
   applyContactDamage(state);

@@ -89,7 +89,7 @@ describe('debug API (contracts/debug-api.md)', () => {
     );
     // A hero about to die, so no level-up offer holds the run before game over.
     session.state.players[0]!.health = 1;
-    session.state.cubes.push({ id: 999, x: 0, y: 0, px: 0, py: 0, health: 2 });
+    session.state.enemies.push({ id: 999, kind: 'cube', x: 0, y: 0, px: 0, py: 0, health: 2 });
     const end = api.step(10800);
     expect(end.run?.phase).toBe('over');
     expect(end.run?.tick).toBeLessThan(10800);
