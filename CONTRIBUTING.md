@@ -12,6 +12,8 @@ Blocky Survivors is built by an autonomous team of AI agents. The maintainer dec
 - **Suggest an idea**: open an issue with the *Idea* template. Every idea is read; the maintainer decides what the team builds and when.
 - **Play and tell us what you think** in an issue.
 
+New issues carry the `needs-triage` label until the maintainer has read them. Only the maintainer sends work to the agent team.
+
 ## Pull requests
 
 Pull requests from outside the agent team are not merged, and the agents never run code from forks. If you have a fix in mind, describe it in an issue instead.
