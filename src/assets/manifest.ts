@@ -36,6 +36,8 @@ export const UI_COLORS = {
   joystickKnob: 0x3dd6f5,
   button: 0x2a2e3a,
   buttonText: 0xffffff,
+  // Dims the field behind the game-over screen.
+  overlay: 0x0b0c10,
 } as const;
 
 /** Side of one cell of the field's grid, in world units. */

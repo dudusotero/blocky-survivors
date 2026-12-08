@@ -22,6 +22,8 @@ const game = new Phaser.Game({
   parent: 'game',
   backgroundColor: BACKGROUND_COLOR,
   scale: { mode: Phaser.Scale.RESIZE, width: '100%', height: '100%' },
+  // Two touch pointers, so the pause button can be tapped while a thumb holds the joystick.
+  input: { activePointers: 2 },
   scene: [new TitleScene(), gameScene],
 });
 
