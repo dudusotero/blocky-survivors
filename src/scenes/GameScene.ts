@@ -1,15 +1,30 @@
 import Phaser from 'phaser';
 import { GRID_CELL_SIZE, TEXT_STYLE, UI_COLORS } from '../assets/manifest';
-import { BOLT_COOLDOWN, BOLT_RANGE, BOLT_SPEED, CUBE_CAP, HERO_MAX_HEALTH } from '../core/balance';
+import { BOLT_RANGE, BOLT_SPEED, CUBE_CAP, GEM_CAP } from '../core/balance';
 import { createRun, stepRun } from '../core/run';
-import { EMPTY_COMMAND, type InputCommand, type RunState } from '../core/types';
+import {
+  EMPTY_COMMAND,
+  type InputCommand,
+  type Player,
+  type RunState,
+  type UpgradeKind,
+} from '../core/types';
+import {
+  boltCooldown,
+  boltsPerShot,
+  maxHealth,
+  UPGRADE_KINDS,
+  UPGRADE_MAX_LEVEL,
+  xpToNext,
+} from '../core/upgrades';
 import { JOYSTICK_RADIUS } from '../input/command';
 import { TouchJoystick } from '../input/joystick';
 import { KeyboardInput } from '../input/keyboard';
 import { cameraZoom } from '../render/view';
 import { addVisual, interpolate, VisualPool, type VisualObject } from '../render/visuals';
-import { formatTime, TEXT } from '../ui/text';
+import { formatTime, levelShort, TEXT } from '../ui/text';
 import { advanceFixedStep } from './fixedStep';
+import { OfferPanel } from './OfferPanel';
 
 /** How runs are set up in this page load (from the URL flags). */
 export interface GameOptions {
@@ -17,7 +32,7 @@ export interface GameOptions {
   readonly debug: boolean;
   /** Seed for every run (`?seed=<n>`); without it each run gets a new random seed. */
   readonly seed: number | undefined;
-  /** Test mode only: heroes take no contact damage. */
+  /** Test mode only: heroes take no contact damage and collect no gems. */
   readonly invulnerable: boolean;
 }
 
@@ -27,7 +42,10 @@ export interface GameSession {
   readonly paused: boolean;
   pause(): void;
   resume(): void;
-  /** Runs exactly `ticks` core ticks with no input while paused, stopping at game over. */
+  /**
+   * Runs up to `ticks` core ticks with no input while paused, stopping at game over or at the first
+   * level-up: a pending offer holds the run until the player chooses (after `resume()`).
+   */
   step(ticks: number): void;
 }
 
@@ -37,19 +55,31 @@ export const TOUCH_SEEN = 'touchSeen';
 const PLAYER_COUNT = 1;
 /** Id of the player this browser controls and the camera follows. */
 const LOCAL_PLAYER = 0;
-/** At most this many Bolts per player are alive at once (range / speed / cooldown, rounded up). */
-const BOLTS_PER_PLAYER = Math.ceil(BOLT_RANGE / BOLT_SPEED / BOLT_COOLDOWN) + 1;
-const BOLT_POOL = Math.max(16, PLAYER_COUNT * BOLTS_PER_PLAYER);
+/** Every upgrade at its maximum level: the most Bolts a hero can have in the air. */
+const MAXED: Pick<Player, 'upgrades'> = {
+  upgrades: Object.fromEntries(UPGRADE_KINDS.map((kind) => [kind, UPGRADE_MAX_LEVEL])) as Record<
+    UpgradeKind,
+    number
+  >,
+};
+/** At most this many Bolts per player are alive at once (shots in the air × Bolts per shot). */
+const BOLTS_PER_PLAYER =
+  (Math.ceil(BOLT_RANGE / BOLT_SPEED / boltCooldown(MAXED)) + 1) * boltsPerShot(MAXED);
+const BOLT_POOL = PLAYER_COUNT * BOLTS_PER_PLAYER;
 const GRID_TEXTURE = 'grid';
 
 /** Real time the game-over screen ignores input, so keys held at the moment of death do not skip it. */
 const RESTART_DELAY_MS = 500;
+/** Real time a new offer ignores input, so a held key or a lifted thumb never chooses by accident. */
+const OFFER_INPUT_DELAY_MS = 500;
 /** Interface layout, in CSS pixels. */
 const MARGIN = 16;
 /** Side of the pause button and least height of the Restart button: large enough for a thumb. */
 const THUMB = 56;
 const HEALTH_BAR_HEIGHT = 12;
 const HEALTH_BAR_MAX_WIDTH = 240;
+const XP_BAR_HEIGHT = 8;
+const BAR_GAP = 4;
 const JOYSTICK_KNOB_RADIUS = 24;
 const OVERLAY_ALPHA = 0.75;
 
@@ -79,6 +109,12 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private accumulator = 0;
   /** Scene time when the game-over screen appeared, or null while the run goes on. */
   private overAt: number | null = null;
+  /** The local player's offer shown on screen (the core's array), or null. */
+  private shownOffer: readonly UpgradeKind[] | null = null;
+  /** Scene time from which the shown offer accepts input, or null while none is shown. */
+  private offerShownAt: number | null = null;
+  /** Highlighted card of the shown offer. */
+  private highlight = 0;
   /** Key events already handled: Phaser replays its queued events when several land in a frame. */
   private handledKeys = new WeakSet<KeyboardEvent>();
   private keyboard!: KeyboardInput;
@@ -87,9 +123,14 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private heroes: VisualObject[] = [];
   private cubes!: VisualPool;
   private bolts!: VisualPool;
+  private gems!: VisualPool;
   private uiCamera!: Phaser.Cameras.Scene2D.Camera;
   private healthBack!: Phaser.GameObjects.Rectangle;
   private healthFill!: Phaser.GameObjects.Rectangle;
+  private xpBack!: Phaser.GameObjects.Rectangle;
+  private xpFill!: Phaser.GameObjects.Rectangle;
+  private levelLabel!: Phaser.GameObjects.Text;
+  private offerPanel!: OfferPanel;
   private pauseButton!: Phaser.GameObjects.Container;
   private pausedOverlay!: Phaser.GameObjects.Container;
   private pausedLabel!: Phaser.GameObjects.Text;
@@ -112,6 +153,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
   create(): void {
     this.createGridTexture();
     this.grid = this.add.tileSprite(0, 0, 1, 1, GRID_TEXTURE).setOrigin(0, 0);
+    this.gems = new VisualPool(this, 'pickup.xp', GEM_CAP);
     this.cubes = new VisualPool(this, 'enemy.cube', CUBE_CAP);
     this.bolts = new VisualPool(this, 'projectile.bolt', BOLT_POOL);
     this.heroes = [];
@@ -120,7 +162,13 @@ export class GameScene extends Phaser.Scene implements GameSession {
     const uiObjects = this.createInterface();
 
     // The world is drawn by the zoomed main camera, the interface by an unzoomed one on top.
-    const worldObjects = [this.grid, ...this.heroes, ...this.cubes.objects, ...this.bolts.objects];
+    const worldObjects = [
+      this.grid,
+      ...this.gems.objects,
+      ...this.heroes,
+      ...this.cubes.objects,
+      ...this.bolts.objects,
+    ];
     this.uiCamera = this.cameras.add(0, 0, this.scale.width, this.scale.height);
     this.uiCamera.ignore(worldObjects);
     this.cameras.main.ignore(uiObjects);
@@ -163,6 +211,10 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.joystick.reset();
     this.cubes.clear();
     this.bolts.clear();
+    this.gems.clear();
+    this.shownOffer = null;
+    this.offerShownAt = null;
+    this.offerPanel.hide();
     this.draw(1);
   }
 
@@ -177,29 +229,31 @@ export class GameScene extends Phaser.Scene implements GameSession {
     if (this.state.phase === 'over') return;
     this.paused = false;
     this.accumulator = 0;
+    // An offer shown while paused accepts input only after its delay, counted from now.
+    if (this.shownOffer !== null) this.offerShownAt = this.time.now;
   }
 
   step(ticks: number): void {
     const commands = this.emptyCommands();
-    for (let i = 0; i < ticks && this.state.phase === 'running'; i++) stepRun(this.state, commands);
+    for (let i = 0; i < ticks && this.state.phase === 'running' && !this.offerPending(); i++) {
+      stepRun(this.state, commands);
+    }
     this.draw(1);
   }
 
   override update(time: number, delta: number): void {
     let alpha = 1;
-    if (!this.paused && this.state.phase === 'running') {
+    // While an offer waits the run holds still: no time accumulates and the field is drawn as it is.
+    if (!this.paused && this.state.phase === 'running' && !this.offerPending()) {
       const frame = advanceFixedStep(this.accumulator, delta);
       this.accumulator = frame.accumulator;
       const local = this.joystick.active ? this.joystick.command() : this.keyboard.command();
       const commands = this.localCommands(local);
-      // TODO(T021): temporary stand-in until the offer screen lands: take the first offered upgrade.
-      if (this.state.players[LOCAL_PLAYER]?.offer) {
-        stepRun(this.state, this.localCommands({ ...EMPTY_COMMAND, choice: 0 }));
-      }
       for (let i = 0; i < frame.ticks && this.state.phase === 'running'; i++) {
         stepRun(this.state, commands);
+        if (this.offerPending()) break;
       }
-      alpha = this.state.phase === 'running' ? frame.alpha : 1;
+      alpha = this.state.phase === 'running' && !this.offerPending() ? frame.alpha : 1;
     } else {
       this.accumulator = 0;
     }
@@ -210,7 +264,11 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.draw(alpha);
   }
 
-  /** P and Escape pause and resume; Enter and Space resume, or restart on the game-over screen. */
+  /**
+   * P and Escape pause and resume; Enter and Space resume, or restart on the game-over screen. On the
+   * offer screen 1, 2, 3 choose, the arrows move the highlight and Enter chooses it; P and Escape do
+   * nothing there, and while paused (test mode) any key resumes first.
+   */
   private onKeyDown(event: KeyboardEvent): void {
     // Auto-repeat of a held key (for example Enter still held from the title) never acts, and an
     // event Phaser replays from its queue acts only once.
@@ -222,10 +280,66 @@ export class GameScene extends Phaser.Scene implements GameSession {
     if (this.state.phase === 'over') {
       if (confirmKey) this.tryRestart();
     } else if (this.paused) {
-      if (pauseKey || confirmKey) this.resume();
+      if (pauseKey || confirmKey || this.shownOffer !== null) this.resume();
+    } else if (this.shownOffer !== null) {
+      this.onOfferKey(code);
     } else if (pauseKey) {
       this.pause();
     }
+  }
+
+  private onOfferKey(code: number): void {
+    const offer = this.shownOffer;
+    if (offer === null || !this.offerReady()) return;
+    const digit = [KEY.ONE, KEY.TWO, KEY.THREE].indexOf(code);
+    const numpad = [KEY.NUMPAD_ONE, KEY.NUMPAD_TWO, KEY.NUMPAD_THREE].indexOf(code);
+    const index = digit >= 0 ? digit : numpad;
+    if (index >= 0) {
+      if (index < offer.length) this.choose(index);
+    } else if (code === KEY.UP || code === KEY.LEFT) {
+      this.setHighlight(Math.max(0, this.highlight - 1));
+    } else if (code === KEY.DOWN || code === KEY.RIGHT) {
+      this.setHighlight(Math.min(offer.length - 1, this.highlight + 1));
+    } else if (code === KEY.ENTER) {
+      this.choose(this.highlight);
+    }
+  }
+
+  /** The choice enters the core as the local player's input command, in one decision step. */
+  private choose(index: number): void {
+    stepRun(this.state, this.localCommands({ ...EMPTY_COMMAND, choice: index }));
+    this.draw(1);
+  }
+
+  private setHighlight(index: number): void {
+    this.highlight = index;
+    this.offerPanel.setHighlight(index);
+  }
+
+  /** Whether the local player has an offer waiting for a choice. */
+  private offerPending(): boolean {
+    return (this.state.players[LOCAL_PLAYER]?.offer ?? null) !== null;
+  }
+
+  private offerReady(): boolean {
+    return this.offerShownAt !== null && this.time.now - this.offerShownAt >= OFFER_INPUT_DELAY_MS;
+  }
+
+  /** Shows a new offer of the local player (first card highlighted) or hides a settled one. */
+  private syncOffer(): void {
+    const player = this.state.players[LOCAL_PLAYER];
+    const offer = player?.offer ?? null;
+    if (offer === this.shownOffer) return;
+    this.shownOffer = offer;
+    if (offer === null || player === undefined) {
+      this.offerShownAt = null;
+      this.offerPanel.hide();
+      return;
+    }
+    this.offerShownAt = this.time.now;
+    this.highlight = 0;
+    this.joystick.reset();
+    this.offerPanel.show(offer.map((kind) => ({ kind, level: player.upgrades[kind] + 1 })));
   }
 
   private onPointerDown(pointer: Phaser.Input.Pointer): void {
@@ -239,6 +353,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.resume();
       return;
     }
+    // Choosing by tap arrives with slice 3; the joystick takes no touch while an offer is shown.
+    if (this.shownOffer !== null) return;
     if (pointer.wasTouch && this.pauseButtonShown() && this.pauseButtonContains(pointer)) {
       this.pause();
       return;
@@ -264,7 +380,11 @@ export class GameScene extends Phaser.Scene implements GameSession {
   }
 
   private pauseButtonShown(): boolean {
-    return this.registry.get(TOUCH_SEEN) === true && this.state.phase === 'running';
+    return (
+      this.registry.get(TOUCH_SEEN) === true &&
+      this.state.phase === 'running' &&
+      this.shownOffer === null
+    );
   }
 
   private pauseButtonContains(pointer: Phaser.Input.Pointer): boolean {
@@ -292,6 +412,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     });
     this.cubes.sync(state.cubes, alpha);
     this.bolts.sync(state.bolts, alpha);
+    this.gems.sync(state.gems, alpha);
 
     // The main camera follows the local hero exactly (no camera lag, so Dash stays centred).
     const local = this.heroes[LOCAL_PLAYER];
@@ -314,13 +435,21 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private drawInterface(): void {
     const state = this.state;
     const over = state.phase === 'over';
-    const health = state.players[LOCAL_PLAYER]?.health ?? 0;
-    this.healthFill.setScale(Math.max(0, Math.min(1, health / HERO_MAX_HEALTH)), 1);
+    const player = state.players[LOCAL_PLAYER];
+    const fraction = (value: number, max: number) => Math.max(0, Math.min(1, value / max));
+    if (player !== undefined) {
+      this.healthFill.setScale(fraction(player.health, maxHealth(player)), 1);
+      this.xpFill.setScale(fraction(player.xp, xpToNext(player.level)), 1);
+      this.levelLabel.setText(levelShort(player.level));
+    }
 
+    this.syncOffer();
+    const offerShown = this.shownOffer !== null;
     this.pauseButton.setVisible(this.pauseButtonShown());
-    this.pausedOverlay.setVisible(this.paused && !over);
+    // The offer screen is drawn instead of the paused screen.
+    this.pausedOverlay.setVisible(this.paused && !over && !offerShown);
 
-    const steering = this.joystick.active && !this.paused && !over;
+    const steering = this.joystick.active && !this.paused && !over && !offerShown;
     this.joystickBase
       .setVisible(steering)
       .setPosition(this.joystick.originX, this.joystick.originY);
@@ -347,6 +476,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.healthBack.setOrigin(0, 0);
     this.healthFill = this.add.rectangle(0, 0, 1, HEALTH_BAR_HEIGHT, UI_COLORS.healthBarFill);
     this.healthFill.setOrigin(0, 0);
+    this.xpBack = this.add.rectangle(0, 0, 1, XP_BAR_HEIGHT, UI_COLORS.xpBarBack).setOrigin(0, 0);
+    this.xpFill = this.add.rectangle(0, 0, 1, XP_BAR_HEIGHT, UI_COLORS.xpBarFill).setOrigin(0, 0);
+    this.levelLabel = this.add.text(0, 0, levelShort(1), style(16)).setOrigin(0, 0);
 
     // Two bars on a square: the pause symbol, no text needed.
     const bar = THUMB / 8;
@@ -388,9 +520,15 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.gameOverOverlay.setVisible(false);
     this.joystickBase.setVisible(false);
     this.joystickKnob.setVisible(false);
+    // Created last so the offer screen covers the rest of the interface.
+    this.offerPanel = new OfferPanel(this);
     return [
       this.healthBack,
       this.healthFill,
+      this.xpBack,
+      this.xpFill,
+      this.levelLabel,
+      this.offerPanel.container,
       this.pauseButton,
       this.joystickBase,
       this.joystickKnob,
@@ -409,11 +547,17 @@ export class GameScene extends Phaser.Scene implements GameSession {
       (Math.ceil(side / camera.zoom / GRID_CELL_SIZE) + 2) * GRID_CELL_SIZE;
     this.grid.setSize(cells(width), cells(height));
 
-    // Health bar top left; pause button top right, out of the joystick's half.
+    // Health bar, experience bar and level top left; pause button top right, out of the
+    // joystick's half.
     const barWidth = Math.min(HEALTH_BAR_MAX_WIDTH, width - 3 * MARGIN - THUMB);
-    const barY = MARGIN + (THUMB - HEALTH_BAR_HEIGHT) / 2;
+    const barY = MARGIN + BAR_GAP;
+    const xpY = barY + HEALTH_BAR_HEIGHT + BAR_GAP;
     this.healthBack.setPosition(MARGIN, barY).setSize(barWidth, HEALTH_BAR_HEIGHT);
     this.healthFill.setPosition(MARGIN, barY).setSize(barWidth, HEALTH_BAR_HEIGHT);
+    this.xpBack.setPosition(MARGIN, xpY).setSize(barWidth, XP_BAR_HEIGHT);
+    this.xpFill.setPosition(MARGIN, xpY).setSize(barWidth, XP_BAR_HEIGHT);
+    this.levelLabel.setPosition(MARGIN, xpY + XP_BAR_HEIGHT + BAR_GAP);
+    this.offerPanel.layout(width, height);
     this.pauseButton.setPosition(width - MARGIN - THUMB / 2, MARGIN + THUMB / 2);
 
     const textWidth = Math.max(1, width - 2 * MARGIN);

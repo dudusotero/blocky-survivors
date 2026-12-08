@@ -55,8 +55,8 @@ description: "Task list for experience gems, levels and upgrades"
 
 **Independent Test**: quickstart.md rows Smoke, US1-1 / SC-001, US1-2, SC-002.
 
-- [ ] T017 [US1] Draw gems from a `VisualPool` of `GEM_CAP` objects with visual key `pickup.xp`, interpolated, on the world camera, cleared on Restart, in src/scenes/GameScene.ts
-- [ ] T018 [US1] Add the experience bar under the health bar (fill `xp / xpToNext(level)`) and a `Lv n` label from `TEXT.levelShort`, laid out for phone and desktop in `layout()`, and scale the health bar by `maxHealth(player)` instead of `HERO_MAX_HEALTH`, in src/scenes/GameScene.ts
+- [x] T017 [US1] Draw gems from a `VisualPool` of `GEM_CAP` objects with visual key `pickup.xp`, interpolated, on the world camera, cleared on Restart, in src/scenes/GameScene.ts
+- [x] T018 [US1] Add the experience bar under the health bar (fill `xp / xpToNext(level)`) and a `Lv n` label from `TEXT.levelShort`, laid out for phone and desktop in `layout()`, and scale the health bar by `maxHealth(player)` instead of `HERO_MAX_HEALTH`, in src/scenes/GameScene.ts
 
 ---
 
@@ -66,10 +66,10 @@ description: "Task list for experience gems, levels and upgrades"
 
 **Independent Test**: quickstart.md rows US2-1 / SC-003, US2-1b.
 
-- [ ] T019 [P] [US2] Implement `offerCards(width, height, count)` and `cardAt(cards, x, y)` (contracts/core-api.md: stacked when taller than wide, side by side otherwise, at least 56 px tall, inside a 16 px margin) in src/ui/offerLayout.ts, with unit tests for 1280×720, 390×844 and 844×390 and the hit test in tests/ui/offerLayout.test.ts
-- [ ] T020 [P] [US2] Implement `OfferPanel` (dim background, `TEXT.levelUp` title, one card per offered kind with name, `TEXT.upgradeLevel(level + 1)` and description, highlight, `TEXT.offerHint`), positioned from `offerCards`, colors from the manifest, all objects returned for the UI camera, in src/scenes/OfferPanel.ts
-- [ ] T021 [US2] Wire the offer into `GameScene`, removing the temporary auto-choice of T016: while the local player's `offer` is non-null, the scene does not accumulate time; record `offerShownAt` when an offer appears (re-armed per new offer), highlight card 0, reset the joystick; after 500 ms, 1/2/3 (top row and numpad) choose, arrows move the highlight, Enter chooses it; a choice runs one `stepRun` with `{ ...EMPTY_COMMAND, choice }` for the local player; P/Escape do nothing while an offer is shown; the offer screen is drawn instead of the paused screen; in test mode while paused the first key resumes (research.md R6), in src/scenes/GameScene.ts
-- [ ] T022 [US2] Size the Bolt pool for the maximum upgrades (`ceil(BOLT_RANGE / BOLT_SPEED / boltCooldown at max) + 1` shots × `boltsPerShot` at max, per player; plan.md decision 10) in src/scenes/GameScene.ts
+- [x] T019 [P] [US2] Implement `offerCards(width, height, count)` and `cardAt(cards, x, y)` (contracts/core-api.md: stacked when taller than wide, side by side otherwise, at least 56 px tall, inside a 16 px margin) in src/ui/offerLayout.ts, with unit tests for 1280×720, 390×844 and 844×390 and the hit test in tests/ui/offerLayout.test.ts
+- [x] T020 [P] [US2] Implement `OfferPanel` (dim background, `TEXT.levelUp` title, one card per offered kind with name, `TEXT.upgradeLevel(level + 1)` and description, highlight, `TEXT.offerHint`), positioned from `offerCards`, colors from the manifest, all objects returned for the UI camera, in src/scenes/OfferPanel.ts
+- [x] T021 [US2] Wire the offer into `GameScene`, removing the temporary auto-choice of T016: while the local player's `offer` is non-null, the scene does not accumulate time; record `offerShownAt` when an offer appears (re-armed per new offer), highlight card 0, reset the joystick; after 500 ms, 1/2/3 (top row and numpad) choose, arrows move the highlight, Enter chooses it; a choice runs one `stepRun` with `{ ...EMPTY_COMMAND, choice }` for the local player; P/Escape do nothing while an offer is shown; the offer screen is drawn instead of the paused screen; in test mode while paused the first key resumes (research.md R6), in src/scenes/GameScene.ts
+- [x] T022 [US2] Size the Bolt pool for the maximum upgrades (`ceil(BOLT_RANGE / BOLT_SPEED / boltCooldown at max) + 1` shots × `boltsPerShot` at max, per player; plan.md decision 10) in src/scenes/GameScene.ts
 
 **Checkpoint**: a full desktop run with gems, levels and keyboard choices; Web QA can play slice 2.
 
