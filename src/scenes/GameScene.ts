@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { GRID_CELL_SIZE, TEXT_STYLE, UI_COLORS } from '../assets/manifest';
-import { BOLT_RANGE, BOLT_SPEED, CUBE_CAP, GEM_CAP } from '../core/balance';
+import { BOLT_RANGE, BOLT_SPEED, ENEMY_CAP, GEM_CAP } from '../core/balance';
 import { HERO_STATS } from '../core/heroes';
 import { createRun, stepRun } from '../core/run';
 import {
@@ -209,7 +209,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.pulses = this.runHeroes().map(() =>
       addVisual(this, 'effect.pulse', 0, 0).setVisible(false),
     );
-    this.cubes = new VisualPool(this, 'enemy.cube', CUBE_CAP);
+    this.cubes = new VisualPool(this, 'enemy.cube', ENEMY_CAP);
     this.bolts = new VisualPool(this, 'projectile.bolt', BOLT_POOL);
     // Created after the Cubes, so a Cube walking onto the hero never hides it; satellites on top.
     this.heroes = this.runHeroes().map((hero) => addVisual(this, heroVisual(hero), 0, 0));
@@ -596,7 +596,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       );
     });
     this.satellites.sync(satellites, 1);
-    this.cubes.sync(state.cubes, alpha);
+    this.cubes.sync(state.enemies, alpha);
     this.bolts.sync(state.bolts, alpha);
     this.gems.sync(state.gems, alpha);
 

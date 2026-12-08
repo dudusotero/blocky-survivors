@@ -49,7 +49,7 @@ export interface Player {
   cooldown: number;
   /** Satellites: angle of satellite 0 in turn units, in [0, TURN); stays 0 for other heroes. */
   orbitAngle: number;
-  /** Satellites' re-hit memory in insertion order, at most one entry per live Cube; empty otherwise. */
+  /** Satellites' re-hit memory in insertion order, at most one entry per live enemy; empty otherwise. */
   rehits: Rehit[];
   /** Starts at 1. */
   level: number;
@@ -62,14 +62,20 @@ export interface Player {
   offer: UpgradeKind[] | null;
 }
 
-/** A Cube the Satellites hit, which they cannot hit again before tick `until`. */
+/** An enemy the Satellites hit, which they cannot hit again before tick `until`. */
 export interface Rehit {
-  readonly cube: number;
+  readonly enemy: number;
   readonly until: number;
 }
 
-export interface Cube {
+/** Enemy kinds; `ENEMY_KINDS` in `enemies.ts` fixes their order. */
+export type EnemyKind = 'cube' | 'chip' | 'slab';
+
+/** An enemy of any kind; its size, speed and contact damage follow from `ENEMY_STATS[kind]`. */
+export interface Enemy {
   readonly id: number;
+  /** Set at spawn, never changes (recycling keeps it). */
+  readonly kind: EnemyKind;
   x: number;
   y: number;
   px: number;
@@ -108,14 +114,14 @@ export interface RunState {
   readonly seed: number;
   readonly invulnerable: boolean;
   readonly rng: Rng;
-  /** Next entity id; every Cube, Bolt and gem takes one. */
+  /** Next entity id; every enemy, Bolt and gem takes one. */
   nextId: number;
   /** Tick of the next spawn attempt. */
   nextSpawnTick: number;
   /** Ordered by id. */
   readonly players: Player[];
-  /** Ordered by id; never longer than `CUBE_CAP`. */
-  cubes: Cube[];
+  /** Ordered by id; never longer than `ENEMY_CAP` (all kinds together). */
+  enemies: Enemy[];
   /** Ordered by id. */
   bolts: Bolt[];
   /** Ordered by id; never longer than `GEM_CAP`. */

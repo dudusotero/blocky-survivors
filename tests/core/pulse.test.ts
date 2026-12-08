@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { CUBE_HEALTH, PULSE_COOLDOWN, PULSE_HALF } from '../../src/core/balance';
 import { fireWeapons } from '../../src/core/combat';
+import { ENEMY_STATS } from '../../src/core/enemies';
 import { hashState } from '../../src/core/hash';
 import { createRun, stepRun } from '../../src/core/run';
-import type { RunState } from '../../src/core/types';
+import type { EnemyKind, RunState } from '../../src/core/types';
 
 function brickRun(): RunState {
   return createRun({ seed: 11, heroes: ['brick'], invulnerable: false });
 }
 
 function addCube(state: RunState, x: number, y: number, health = CUBE_HEALTH): void {
-  state.cubes.push({ id: state.nextId, x, y, px: x, py: y, health });
+  state.enemies.push({ id: state.nextId, kind: 'cube', x, y, px: x, py: y, health });
   state.nextId += 1;
 }
 
@@ -35,16 +36,42 @@ describe('Pulse (Brick, US2-1, SC-002)', () => {
     addCube(state, 40, -30, 5);
     addCube(state, -PULSE_HALF, 10, 5);
     addCube(state, PULSE_HALF + 20, 0, 5); // out of reach
-    const before = state.cubes.map((c) => distance(c.x, c.y));
+    const before = state.enemies.map((c) => distance(c.x, c.y));
     stepRun(state, [{ moveX: 0, moveY: 0 }]); // Cubes move first, then Pulse fires this tick
-    expect(state.cubes.map((c) => c.health)).toEqual([4, 4, 4, 4, 4, 5]);
-    state.cubes.slice(0, 5).forEach((cube, i) => {
+    expect(state.enemies.map((c) => c.health)).toEqual([4, 4, 4, 4, 4, 5]);
+    state.enemies.slice(0, 5).forEach((cube, i) => {
       expect(Number.isFinite(cube.x) && Number.isFinite(cube.y)).toBe(true);
       expect(distance(cube.x, cube.y)).toBeGreaterThan(before[i]!);
     });
-    const centred = state.cubes.slice(0, 3).map((c) => `${c.x},${c.y}`);
+    const centred = state.enemies.slice(0, 3).map((c) => `${c.x},${c.y}`);
     expect(new Set(centred).size).toBe(3);
     expect(Number.isFinite(hashState(state))).toBe(true);
+  });
+
+  it('kills a Chip (counted, gem dropped) and pushes a Slab away (research.md R2)', () => {
+    const state = brickRun();
+    const add = (kind: EnemyKind, x: number) => {
+      state.enemies.push({
+        id: state.nextId,
+        kind,
+        x,
+        y: 0,
+        px: x,
+        py: 0,
+        health: ENEMY_STATS[kind].health,
+      });
+      state.nextId += 1;
+    };
+    add('chip', 40);
+    add('slab', -(PULSE_HALF + 20)); // reached through the Slab's larger half, a Cube would not be
+    fireWeapons(state);
+    expect(state.kills).toBe(1);
+    expect(state.gems).toHaveLength(1);
+    expect(state.enemies).toHaveLength(1);
+    const slab = state.enemies[0]!;
+    expect(slab.kind).toBe('slab');
+    expect(slab.health).toBe(ENEMY_STATS.slab.health - 1);
+    expect(slab.x).toBeLessThan(-(PULSE_HALF + 20));
   });
 
   it('kills a Cube within 30 s of a run without input, and never fires Bolts', () => {

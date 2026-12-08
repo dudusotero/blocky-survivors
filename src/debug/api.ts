@@ -27,7 +27,7 @@ export interface RunSnapshot {
     /** The pending offer with the level each upgrade would reach, or null when none is shown. */
     readonly offer: readonly { readonly kind: UpgradeKind; readonly level: number }[] | null;
   }[];
-  /** Cubes alive. */
+  /** Enemies alive, all kinds together. */
   readonly enemies: number;
   readonly kills: number;
   /** Gems on the field, at most 200. */
@@ -94,7 +94,7 @@ function runSnapshot(session: GameSession): RunSnapshot {
         }),
       ),
     ),
-    enemies: state.cubes.length,
+    enemies: state.enemies.length,
     kills: state.kills,
     gems: state.gems.length,
     hash: hashState(state),

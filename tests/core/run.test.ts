@@ -41,7 +41,7 @@ describe('createRun', () => {
       seed: 1,
       nextId: 1,
       nextSpawnTick: SPAWN_FIRST_TICK,
-      cubes: [],
+      enemies: [],
       bolts: [],
       kills: 0,
     });
@@ -93,7 +93,7 @@ describe('hero movement', () => {
 describe('game over', () => {
   it('ends the run when no player is living and then stops stepping', () => {
     const state = newRun();
-    state.cubes.push({ id: 99, x: 0, y: 0, px: 0, py: 0, health: 2 });
+    state.enemies.push({ id: 99, kind: 'cube', x: 0, y: 0, px: 0, py: 0, health: 2 });
     state.players[0]!.health = 1;
     stepRun(state, []);
     expect(state.players[0]!.health).toBe(0);

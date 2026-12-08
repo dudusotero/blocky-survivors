@@ -4,15 +4,13 @@ import {
   BRICK_REGEN,
   BOLT_RANGE,
   BOLT_SPEED,
-  CUBE_CONTACT_DAMAGE,
-  CUBE_HALF,
-  CUBE_SPEED,
   SPREAD_TURNS,
   TARGET_HALF,
 } from './balance';
+import { ENEMY_STATS } from './enemies';
 import { dropGem } from './gems';
 import { HERO_STATS } from './heroes';
-import type { Cube, Player, RunState } from './types';
+import type { Enemy, Player, RunState } from './types';
 import { boltCooldown, boltDamage, boltsPerShot, heroHalf, maxHealth } from './upgrades';
 import { firePulse, fireSatellites } from './weapons';
 
@@ -43,22 +41,23 @@ function inTargetSquare(player: Player, x: number, y: number): boolean {
 }
 
 /**
- * Bolt's targets for `player`: up to `count` Cubes whose centre is inside the player's target square,
- * nearest first (squared distance; ties go to the lowest id, since Cubes are kept in id order).
+ * Bolt's targets for `player`: up to `count` enemies whose centre is inside the player's target
+ * square, nearest first (squared distance; ties go to the lowest id, since enemies are kept in id
+ * order).
  */
-export function findTargets(state: RunState, player: Player, count: number): Cube[] {
-  const targets: Cube[] = [];
+export function findTargets(state: RunState, player: Player, count: number): Enemy[] {
+  const targets: Enemy[] = [];
   const distances: number[] = [];
-  for (const cube of state.cubes) {
-    if (!inTargetSquare(player, cube.x, cube.y)) continue;
-    const dx = cube.x - player.x;
-    const dy = cube.y - player.y;
+  for (const enemy of state.enemies) {
+    if (!inTargetSquare(player, enemy.x, enemy.y)) continue;
+    const dx = enemy.x - player.x;
+    const dy = enemy.y - player.y;
     const distance = dx * dx + dy * dy;
-    // Insert after every Cube at the same or a smaller distance (keeps the lower id first).
+    // Insert after every enemy at the same or a smaller distance (keeps the lower id first).
     let at = targets.length;
     while (at > 0 && distances[at - 1]! > distance) at -= 1;
     if (at >= count) continue;
-    targets.splice(at, 0, cube);
+    targets.splice(at, 0, enemy);
     distances.splice(at, 0, distance);
     if (targets.length > count) {
       targets.pop();
@@ -68,20 +67,21 @@ export function findTargets(state: RunState, player: Player, count: number): Cub
   return targets;
 }
 
-/** Every Cube walks `CUBE_SPEED` toward the nearest living player, stopping on its centre. */
-export function moveCubes(state: RunState): void {
-  for (const cube of state.cubes) {
-    const target = nearestLivingPlayer(state.players, cube.x, cube.y);
+/** Every enemy walks its kind's speed toward the nearest living player, stopping on its centre. */
+export function moveEnemies(state: RunState): void {
+  for (const enemy of state.enemies) {
+    const target = nearestLivingPlayer(state.players, enemy.x, enemy.y);
     if (target === undefined) return;
-    const dx = target.x - cube.x;
-    const dy = target.y - cube.y;
+    const speed = ENEMY_STATS[enemy.kind].speed;
+    const dx = target.x - enemy.x;
+    const dy = target.y - enemy.y;
     const distance = Math.sqrt(dx * dx + dy * dy);
-    if (distance <= CUBE_SPEED) {
-      cube.x = target.x;
-      cube.y = target.y;
+    if (distance <= speed) {
+      enemy.x = target.x;
+      enemy.y = target.y;
     } else {
-      cube.x += (dx / distance) * CUBE_SPEED;
-      cube.y += (dy / distance) * CUBE_SPEED;
+      enemy.x += (dx / distance) * speed;
+      enemy.y += (dy / distance) * speed;
     }
   }
 }
@@ -98,18 +98,18 @@ export function overlaps(
   return Math.abs(ax - bx) < reach && Math.abs(ay - by) < reach;
 }
 
-/** Removes the Cube at `index` in `state.cubes`, counts the kill and drops a gem where it stood. */
-export function defeatCube(state: RunState, index: number): void {
-  const [cube] = state.cubes.splice(index, 1);
-  if (cube === undefined) return;
+/** Removes the enemy at `index` in `state.enemies`, counts the kill and drops a gem where it stood. */
+export function defeatEnemy(state: RunState, index: number): void {
+  const [enemy] = state.enemies.splice(index, 1);
+  if (enemy === undefined) return;
   state.kills += 1;
-  dropGem(state, cube.x, cube.y);
+  dropGem(state, enemy.x, enemy.y);
 }
 
 /**
  * Bolts fly straight; a Bolt is removed when it reaches `BOLT_RANGE`, leaves its owner's target
- * square, or hits a Cube (the first overlapping one by id) for its owner's Bolt damage. A Cube at
- * 0 health is removed, counted as a kill and drops a gem where it stood.
+ * square, or hits an enemy (the first overlapping one by id, at its kind's half) for its owner's Bolt
+ * damage. An enemy at 0 health is removed, counted as a kill and drops a gem where it stood.
  */
 export function updateBolts(state: RunState): void {
   const remaining = [];
@@ -121,30 +121,30 @@ export function updateBolts(state: RunState): void {
     if (bolt.travelled >= BOLT_RANGE || owner === undefined) continue;
     if (!inTargetSquare(owner, bolt.x, bolt.y)) continue;
 
-    const hitIndex = state.cubes.findIndex((cube) =>
-      overlaps(bolt.x, bolt.y, BOLT_HALF, cube.x, cube.y, CUBE_HALF),
+    const hitIndex = state.enemies.findIndex((enemy) =>
+      overlaps(bolt.x, bolt.y, BOLT_HALF, enemy.x, enemy.y, ENEMY_STATS[enemy.kind].half),
     );
-    const hit = state.cubes[hitIndex];
+    const hit = state.enemies[hitIndex];
     if (hit === undefined) {
       remaining.push(bolt);
       continue;
     }
     hit.health -= boltDamage(owner);
-    if (hit.health <= 0) defeatCube(state, hitIndex);
+    if (hit.health <= 0) defeatEnemy(state, hitIndex);
   }
   state.bolts = remaining;
 }
 
 function unitDirection(dx: number, dy: number): { x: number; y: number } {
   const distance = Math.sqrt(dx * dx + dy * dy);
-  // A Cube standing exactly on the hero gets a Bolt that starts overlapping it; any direction works.
+  // An enemy standing exactly on the hero gets a Bolt that starts overlapping it; any direction works.
   return distance > 0 ? { x: dx / distance, y: dy / distance } : { x: 1, y: 0 };
 }
 
 /**
  * Bolt (Dash): counts down its cooldown; at 0 it fires, if it has a target, one shot
  * of `boltsPerShot` Bolts and resets the cooldown to `boltCooldown`. Bolt `i` aims at the `i`-th
- * nearest Cube in the target square; Bolts beyond the Cubes there aim at the nearest one, turned by
+ * nearest enemy in the target square; Bolts beyond the enemies there aim at the nearest one, turned by
  * the entries of `SPREAD_TURNS` in order. Without a target it waits at 0.
  */
 function fireBolt(state: RunState, player: Player): void {
@@ -200,22 +200,23 @@ function contactFactor(player: Player): number {
 }
 
 /**
- * Each living player loses `CUBE_CONTACT_DAMAGE` times its hero's contact factor per Cube touching
- * its hero's body (floored at 0), unless invulnerable.
+ * Each living player loses, for every enemy touching its hero's body (at the enemy's kind's half),
+ * that kind's contact damage times its hero's contact factor (floored at 0), unless invulnerable.
  */
 export function applyContactDamage(state: RunState): void {
   if (state.invulnerable) return;
   for (const player of state.players) {
     if (!isLiving(player)) continue;
     const half = heroHalf(player);
-    let touching = 0;
-    for (const cube of state.cubes) {
-      if (overlaps(player.x, player.y, half, cube.x, cube.y, CUBE_HALF)) touching += 1;
+    const factor = contactFactor(player);
+    let damage = 0;
+    for (const enemy of state.enemies) {
+      const stats = ENEMY_STATS[enemy.kind];
+      if (overlaps(player.x, player.y, half, enemy.x, enemy.y, stats.half)) {
+        damage += stats.contactDamage * factor;
+      }
     }
-    player.health = Math.max(
-      0,
-      player.health - touching * CUBE_CONTACT_DAMAGE * contactFactor(player),
-    );
+    player.health = Math.max(0, player.health - damage);
   }
 }
 

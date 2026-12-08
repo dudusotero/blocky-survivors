@@ -134,7 +134,7 @@ export function satelliteSpeed(p: Upgraded): number {
   return SATELLITE_SPEED + SATELLITE_SPEED_STEP * p.upgrades.satelliteSpeed;
 }
 
-/** Ticks before the Satellites may hit the same Cube again (Orbit: 24). */
+/** Ticks before the Satellites may hit the same enemy again (Orbit: 24). */
 export function rehitInterval(p: Upgraded): number {
   return weaponTicks(p, SATELLITE_REHIT);
 }

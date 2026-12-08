@@ -17,6 +17,7 @@ import {
   fireWeapons,
   updateBolts,
 } from '../../src/core/combat';
+import { ENEMY_STATS } from '../../src/core/enemies';
 import { createRun } from '../../src/core/run';
 import type { HeroKind, RunState } from '../../src/core/types';
 
@@ -25,7 +26,7 @@ function newRun(invulnerable = false, hero: HeroKind = 'dash'): RunState {
 }
 
 function addCube(state: RunState, x: number, y: number): void {
-  state.cubes.push({ id: state.nextId, x, y, px: x, py: y, health: CUBE_HEALTH });
+  state.enemies.push({ id: state.nextId, kind: 'cube', x, y, px: x, py: y, health: CUBE_HEALTH });
   state.nextId += 1;
 }
 
@@ -99,12 +100,12 @@ describe('Bolt flight', () => {
     addBolt(state, 100 - BOLT_SPEED, 0, 1, 0);
     updateBolts(state);
     expect(state.bolts).toHaveLength(0);
-    expect(state.cubes[0]!.health).toBe(CUBE_HEALTH - 1);
+    expect(state.enemies[0]!.health).toBe(CUBE_HEALTH - 1);
     expect(state.kills).toBe(0);
 
     addBolt(state, 100 - BOLT_SPEED, 0, 1, 0);
     updateBolts(state);
-    expect(state.cubes).toHaveLength(0);
+    expect(state.enemies).toHaveLength(0);
     expect(state.kills).toBe(1);
   });
 });
@@ -165,7 +166,19 @@ describe('Bolt with upgrades', () => {
     addCube(state, 100, 0);
     addBolt(state, 100 - BOLT_SPEED, 0, 1, 0);
     updateBolts(state);
-    expect(state.cubes).toHaveLength(0);
+    expect(state.enemies).toHaveLength(0);
+    expect(state.kills).toBe(1);
+    expect(state.gems).toHaveLength(1);
+  });
+
+  it('kills a Chip with one base Bolt, counts the kill and drops one gem', () => {
+    const state = newRun();
+    const health = ENEMY_STATS.chip.health;
+    state.enemies.push({ id: state.nextId, kind: 'chip', x: 100, y: 0, px: 100, py: 0, health });
+    state.nextId += 1;
+    addBolt(state, 100 - BOLT_SPEED, 0, 1, 0);
+    updateBolts(state);
+    expect(state.enemies).toHaveLength(0);
     expect(state.kills).toBe(1);
     expect(state.gems).toHaveLength(1);
   });

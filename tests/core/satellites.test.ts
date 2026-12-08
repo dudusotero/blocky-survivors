@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { CUBE_HEALTH, SATELLITE_RING, SATELLITE_SPEED_STEP } from '../../src/core/balance';
 import { fireWeapons } from '../../src/core/combat';
+import { ENEMY_STATS } from '../../src/core/enemies';
 import { createRun, stepRun } from '../../src/core/run';
 import { TURN } from '../../src/core/trig';
-import type { RunState } from '../../src/core/types';
+import type { EnemyKind, RunState } from '../../src/core/types';
 import { rehitInterval, satelliteSpeed, UPGRADE_MAX_LEVEL } from '../../src/core/upgrades';
 import { fireSatellites, satellitePositions } from '../../src/core/weapons';
 
@@ -11,8 +12,14 @@ function orbitRun(): RunState {
   return createRun({ seed: 21, heroes: ['orbit'], invulnerable: false });
 }
 
-function addCube(state: RunState, x: number, y: number, health = CUBE_HEALTH): void {
-  state.cubes.push({ id: state.nextId, x, y, px: x, py: y, health });
+function addCube(
+  state: RunState,
+  x: number,
+  y: number,
+  health = CUBE_HEALTH,
+  kind: EnemyKind = 'cube',
+): void {
+  state.enemies.push({ id: state.nextId, kind, x, y, px: x, py: y, health });
   state.nextId += 1;
 }
 
@@ -35,58 +42,65 @@ describe('Satellites (Orbit, US3-1, SC-002, SC-004)', () => {
     }
   });
 
-  it('hit a Cube on Orbit’s centre within one turn at every Swift Orbit level and satellite count (review note b)', () => {
-    // Every angle the weapon can reach: speeds are multiples of SATELLITE_SPEED_STEP from 0.
-    for (let speed = 0; speed <= UPGRADE_MAX_LEVEL; speed++) {
-      for (let extra = 0; extra <= UPGRADE_MAX_LEVEL; extra++) {
-        for (let phase = 0; phase < TURN; phase += SATELLITE_SPEED_STEP) {
-          const state = orbitRun();
-          const orbit = state.players[0]!;
-          orbit.upgrades.satelliteSpeed = speed;
-          orbit.upgrades.satelliteCount = extra;
-          orbit.orbitAngle = phase;
-          addCube(state, 0, 0);
-          const turn = Math.ceil(TURN / satelliteSpeed(orbit));
-          let ticks = 0;
-          while (state.cubes[0]!.health === CUBE_HEALTH && ticks < turn) {
-            fireSatellites(state, orbit);
-            ticks += 1;
+  it.each<EnemyKind>(['cube', 'chip'])(
+    'hit a %s on Orbit’s centre within one turn at every Swift Orbit level and satellite count (review note b)',
+    (kind) => {
+      const health = ENEMY_STATS[kind].health;
+      // Every angle the weapon can reach: speeds are multiples of SATELLITE_SPEED_STEP from 0.
+      for (let speed = 0; speed <= UPGRADE_MAX_LEVEL; speed++) {
+        for (let extra = 0; extra <= UPGRADE_MAX_LEVEL; extra++) {
+          for (let phase = 0; phase < TURN; phase += SATELLITE_SPEED_STEP) {
+            const state = orbitRun();
+            const orbit = state.players[0]!;
+            orbit.upgrades.satelliteSpeed = speed;
+            orbit.upgrades.satelliteCount = extra;
+            orbit.orbitAngle = phase;
+            addCube(state, 0, 0, health, kind);
+            const turn = Math.ceil(TURN / satelliteSpeed(orbit));
+            let ticks = 0;
+            while (state.kills === 0 && state.enemies[0]!.health === health && ticks < turn) {
+              fireSatellites(state, orbit);
+              ticks += 1;
+            }
+            // A Chip falls to the hit; a Cube loses one health.
+            const after = state.enemies[0]?.health ?? 0;
+            expect(after, `speed ${speed}, extra ${extra}, phase ${phase}`).toBe(health - 1);
           }
-          expect(state.cubes[0]!.health, `speed ${speed}, extra ${extra}, phase ${phase}`).toBe(
-            CUBE_HEALTH - 1,
-          );
         }
       }
-    }
-  });
+    },
+  );
 
-  it('do not hit the same Cube again before the re-hit interval', () => {
-    const state = orbitRun();
-    const orbit = state.players[0]!;
-    addCube(state, 0, 0, 100);
-    const hitTicks: number[] = [];
-    for (let tick = 0; tick < 300; tick++) {
-      const before = state.cubes[0]!.health;
-      fireSatellites(state, orbit);
-      if (state.cubes[0]!.health < before) hitTicks.push(state.tick);
-      expect(before - state.cubes[0]!.health).toBeLessThanOrEqual(1);
-      state.tick += 1;
-    }
-    expect(hitTicks.length).toBeGreaterThan(2);
-    for (let i = 1; i < hitTicks.length; i++) {
-      expect(hitTicks[i]! - hitTicks[i - 1]!).toBeGreaterThanOrEqual(rehitInterval(orbit));
-    }
-  });
+  it.each<EnemyKind>(['cube', 'slab'])(
+    'do not hit the same %s again before the re-hit interval',
+    (kind) => {
+      const state = orbitRun();
+      const orbit = state.players[0]!;
+      addCube(state, 0, 0, 100, kind);
+      const hitTicks: number[] = [];
+      for (let tick = 0; tick < 300; tick++) {
+        const before = state.enemies[0]!.health;
+        fireSatellites(state, orbit);
+        if (state.enemies[0]!.health < before) hitTicks.push(state.tick);
+        expect(before - state.enemies[0]!.health).toBeLessThanOrEqual(1);
+        state.tick += 1;
+      }
+      expect(hitTicks.length).toBeGreaterThan(2);
+      for (let i = 1; i < hitTicks.length; i++) {
+        expect(hitTicks[i]! - hitTicks[i - 1]!).toBeGreaterThanOrEqual(rehitInterval(orbit));
+      }
+    },
+  );
 
   it('forget killed Cubes the next tick and never remember more than the live Cubes', () => {
     const state = orbitRun();
     const orbit = state.players[0]!;
     addCube(state, 0, 0);
     while (orbit.rehits.length === 0) fireSatellites(state, orbit);
-    const id = orbit.rehits[0]!.cube;
-    state.cubes = []; // killed by another weapon
+    const id = orbit.rehits[0]!.enemy;
+    state.enemies = []; // killed by another weapon
     fireSatellites(state, orbit);
-    expect(orbit.rehits.some((entry) => entry.cube === id)).toBe(false);
+    expect(orbit.rehits.some((entry) => entry.enemy === id)).toBe(false);
 
     const run = orbitRun();
     for (let tick = 0; tick < 3600 && run.phase === 'running'; tick++) {
@@ -94,7 +108,7 @@ describe('Satellites (Orbit, US3-1, SC-002, SC-004)', () => {
       const command =
         player.offer === null ? { moveX: 0, moveY: 0 } : { moveX: 0, moveY: 0, choice: 0 };
       stepRun(run, [command]);
-      expect(run.players[0]!.rehits.length).toBeLessThanOrEqual(run.cubes.length);
+      expect(run.players[0]!.rehits.length).toBeLessThanOrEqual(run.enemies.length);
       expect(run.bolts).toHaveLength(0);
     }
   });
