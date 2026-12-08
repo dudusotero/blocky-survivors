@@ -2,6 +2,32 @@
 
 All notable changes to Blocky Survivors, newest first.
 
+## v0.3.0
+
+Dash has company: choose between three heroes, each with its own weapon and passive.
+
+**Play it in the browser:** https://blocky-survivors.dudusotero.workers.dev
+
+### What you can do
+
+- **Choose your hero** on the new character select, which replaces the Play button: move the highlight with the arrows or A/D and press Enter or Space, or tap or click a card to start at once.
+- Play as **Brick**, a big, slow, sturdy red square with 900 health. Its **Pulse** is a square shockwave every 2.5 seconds that damages the Cubes it reaches and pushes the survivors back. Its passive is armor (Cube contact hurts 37.5% less) and slow healing.
+- Play as **Orbit**, a yellow square with 700 health. Its **Satellites** are two small squares that circle it and damage the Cubes they touch. Its passive makes them able to hit the same Cube again sooner and gives 50% more experience per gem.
+- Grow the new weapons with four upgrades, each up to level 5: **Wide Pulse** (Pulse reaches farther), **Heavy Pulse** (more damage), **Extra Satellite** (one more satellite) and **Swift Orbit** (satellites circle faster).
+- At game over, **Restart** with the same hero or **Change hero**, with the arrows or A/D and Enter or Space, or by tapping or clicking the button.
+
+### What changed for Dash and the controls
+
+- **Dash** now has a passive: it moves 20% faster than before and pulls gems from 50% farther away. Its health and Bolt are unchanged.
+- **Upgrades** now depend on the hero: **Quick Step**, **Sturdy Frame** and **Gem Pull** are offered to everyone, while **Heavy Bolt**, **Rapid Charge** and **Split Bolt** are offered only to Dash.
+- The game-over buttons now act when you release a tap or click on them, not when you press.
+
+### Under the hood
+
+- Heroes Brick and Orbit and the character select (#3): spec #23, hero kinds, Dash passive and per-weapon upgrades #24, Brick and Orbit weapons and passives #25, character select, hero visuals, Restart and Change hero #26.
+- Each player's hero is part of the run setup and the state hash, and the satellites circle using deterministic math, ready for online co-op later.
+- The test mode's `snapshot()` now includes each player's hero.
+
 ## v0.2.0
 
 Defeating Cubes now makes Dash stronger: collect experience gems, level up and pick one of three upgrades.
