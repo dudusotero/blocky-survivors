@@ -8,6 +8,8 @@ name: QA gate
 #   error    - the PR comments could not be read (the job fails too; re-run it)
 # A comment is a verdict only if its last non-empty line is exactly
 # `Web QA: PASS|FAIL (<sha>)` with the full head SHA, so quoting the line elsewhere does not count.
+# Only comments by the repository owner's account count (the factory's agents act through it),
+# so a comment from anyone else, which a public repository allows, cannot open the gate.
 
 on:
   pull_request:
@@ -53,7 +55,7 @@ jobs:
           fi
 
           if ! last_lines=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
-            --jq '.[] | (.body // "") | sub("[[:space:]]+$"; "") | split("\n") | last // ""'); then
+            --jq '.[] | select(.author_association == "OWNER") | (.body // "") | sub("[[:space:]]+$"; "") | split("\n") | last // ""'); then
             publish error "Could not read PR comments; re-run the QA gate"
             exit 1
           fi
