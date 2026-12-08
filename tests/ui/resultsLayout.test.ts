@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   RESULT_ROWS,
   RESULTS_HEADING_HEIGHT,
+  RESULTS_BUTTON_HEIGHT,
   RESULTS_MARGIN,
-  RESULTS_ROW_HEIGHT,
   resultsLayout,
 } from '../../src/ui/resultsLayout';
 
@@ -29,9 +29,9 @@ function boxes(width: number, height: number): { boxes: Box[]; buttons: readonly
   };
   const rows: Box[] = layout.rows.map((r) => ({
     x: r.labelX,
-    y: r.y - RESULTS_ROW_HEIGHT / 2,
+    y: r.y - layout.rowHeight / 2,
     width: r.valueX - r.labelX,
-    height: RESULTS_ROW_HEIGHT,
+    height: layout.rowHeight,
   }));
   return { boxes: [heading, ...rows, ...layout.buttons], buttons: layout.buttons };
 }
@@ -41,6 +41,9 @@ describe('resultsLayout', () => {
     [1280, 720],
     [390, 844],
     [844, 390],
+    // A 360 dp Android phone in landscape, with Chrome's bars shown.
+    [780, 290],
+    [640, 280],
   ])('fits the heading, five rows and both buttons inside a %i×%i screen', (width, height) => {
     const { boxes: all, buttons } = boxes(width, height);
     expect(all).toHaveLength(1 + RESULT_ROWS + 2);
@@ -63,7 +66,26 @@ describe('resultsLayout', () => {
       }
     }
     for (const button of buttons) {
-      expect(button.height).toBeGreaterThanOrEqual(56);
+      expect(button.height).toBeGreaterThanOrEqual(RESULTS_BUTTON_HEIGHT);
+    }
+  });
+
+  it('keeps the rows at least 24 px apart so a 20 px text line fits', () => {
+    for (const [width, height] of [
+      [1280, 720],
+      [844, 390],
+      [640, 280],
+    ] as const) {
+      expect(resultsLayout(width, height, BUTTON_WIDTH).rowHeight).toBeGreaterThanOrEqual(24);
+    }
+  });
+
+  it('keeps both buttons fully on a 260 px tall screen', () => {
+    const { buttons } = resultsLayout(640, 260, BUTTON_WIDTH);
+    for (const b of buttons) {
+      expect(b.y).toBeGreaterThanOrEqual(0);
+      expect(b.y + b.height).toBeLessThanOrEqual(260);
+      expect(b.height).toBe(RESULTS_BUTTON_HEIGHT);
     }
   });
 });

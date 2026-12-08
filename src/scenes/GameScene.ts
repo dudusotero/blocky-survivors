@@ -119,7 +119,7 @@ const RESTART_DELAY_MS = 500;
 const OFFER_INPUT_DELAY_MS = 500;
 /** Interface layout, in CSS pixels. */
 const MARGIN = 16;
-/** Side of the pause button and least height of the Restart button: large enough for a thumb. */
+/** Side of the pause button: large enough for a thumb (the results buttons use `RESULTS_BUTTON_HEIGHT`). */
 const THUMB = 56;
 const HEALTH_BAR_HEIGHT = 12;
 const HEALTH_BAR_MAX_WIDTH = 240;
