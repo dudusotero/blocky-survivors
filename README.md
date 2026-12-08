@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/dudusotero/blocky-survivors/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/dudusotero/blocky-survivors/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
+**[▶ Play in your browser](https://blocky-survivors.dudusotero.workers.dev)** on a desktop or a phone, nothing to install.
+
 ![Blocky Survivors: a red, a cyan and a yellow hero block surrounded by purple enemy blocks](docs/images/title-card.png)
 
 An original browser game in the survivor genre, drawn with simple blocks. Your hero attacks on its own; you only move. Waves of enemies grow over time, defeated enemies drop experience, and every level-up offers a choice of three upgrades. Survive as long as you can.
