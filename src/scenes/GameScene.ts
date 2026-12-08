@@ -192,6 +192,10 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.accumulator = frame.accumulator;
       const local = this.joystick.active ? this.joystick.command() : this.keyboard.command();
       const commands = this.localCommands(local);
+      // TODO(T021): temporary stand-in until the offer screen lands: take the first offered upgrade.
+      if (this.state.players[LOCAL_PLAYER]?.offer) {
+        stepRun(this.state, this.localCommands({ ...EMPTY_COMMAND, choice: 0 }));
+      }
       for (let i = 0; i < frame.ticks && this.state.phase === 'running'; i++) {
         stepRun(this.state, commands);
       }

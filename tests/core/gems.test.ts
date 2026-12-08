@@ -1,0 +1,87 @@
+import { describe, expect, it } from 'vitest';
+import { BOLT_SPEED, GEM_CAP, PICKUP_RADIUS } from '../../src/core/balance';
+import { updateBolts } from '../../src/core/combat';
+import { dropGem, updateGems } from '../../src/core/gems';
+import { createRun } from '../../src/core/run';
+import type { RunState } from '../../src/core/types';
+import { heroSpeed, UPGRADE_MAX_LEVEL, xpToNext } from '../../src/core/upgrades';
+
+function newRun(invulnerable = false): RunState {
+  return createRun({ seed: 3, playerCount: 1, invulnerable });
+}
+
+describe('gems (US1 scenarios 1 and 2)', () => {
+  it('drops a gem where a Cube is killed', () => {
+    const state = newRun();
+    state.cubes.push({ id: 50, x: 100, y: 20, px: 100, py: 20, health: 1 });
+    state.nextId = 51;
+    const bolt = { owner: 0, x: 100 - BOLT_SPEED, y: 20, dx: 1, dy: 0, travelled: 0 };
+    state.bolts.push({ id: 51, px: bolt.x, py: bolt.y, ...bolt });
+    state.nextId = 52;
+    updateBolts(state);
+    expect(state.kills).toBe(1);
+    expect(state.gems).toEqual([{ id: 52, x: 100, y: 20, px: 100, py: 20, target: -1 }]);
+  });
+
+  it('removes the oldest gem when a drop would exceed the cap', () => {
+    const state = newRun();
+    for (let i = 0; i <= GEM_CAP; i++) dropGem(state, 1000 + i, 0);
+    expect(state.gems).toHaveLength(GEM_CAP);
+    expect(state.gems[0]!.x).toBe(1001);
+    expect(state.gems.at(-1)!.x).toBe(1000 + GEM_CAP);
+  });
+
+  it('leaves a gem outside the pickup radius; one inside flies in and gives 1 experience', () => {
+    const state = newRun();
+    dropGem(state, PICKUP_RADIUS + 1, 0);
+    dropGem(state, 0, PICKUP_RADIUS);
+    updateGems(state);
+    expect(state.gems.map((g) => g.target)).toEqual([-1, 0]);
+    expect(state.gems[0]!.x).toBe(PICKUP_RADIUS + 1);
+    expect(state.gems[1]!.y).toBeLessThan(PICKUP_RADIUS);
+    for (let i = 0; i < 20 && state.gems.length > 1; i++) updateGems(state);
+    expect(state.gems).toHaveLength(1);
+    expect(state.players[0]!.xp).toBe(1);
+  });
+
+  it('keeps flying to a hero who runs away at top speed and reaches it', () => {
+    const state = newRun();
+    const player = state.players[0]!;
+    player.upgrades.speed = UPGRADE_MAX_LEVEL;
+    dropGem(state, -PICKUP_RADIUS, 0);
+    let ticks = 0;
+    while (state.gems.length > 0 && ticks < 300) {
+      updateGems(state);
+      player.x += heroSpeed(player);
+      ticks += 1;
+    }
+    expect(state.gems).toHaveLength(0);
+    expect(player.xp).toBe(1);
+  });
+
+  it('raises the level when experience reaches the requirement, keeping the leftover', () => {
+    const state = newRun();
+    const player = state.players[0]!;
+    player.xp = xpToNext(1) - 1;
+    dropGem(state, 0, 0);
+    updateGems(state);
+    expect([player.level, player.xp, player.offersOwed]).toEqual([2, 0, 1]);
+  });
+
+  it('owes one offer per level when one collection crosses two requirements', () => {
+    const state = newRun();
+    const player = state.players[0]!;
+    player.xp = xpToNext(1) + xpToNext(2) - 1;
+    dropGem(state, 0, 0);
+    updateGems(state);
+    expect([player.level, player.xp, player.offersOwed]).toEqual([3, 0, 2]);
+  });
+
+  it('collects nothing in test mode with invulnerable', () => {
+    const state = newRun(true);
+    dropGem(state, 0, 0);
+    updateGems(state);
+    expect(state.gems).toHaveLength(1);
+    expect(state.players[0]!.xp).toBe(0);
+  });
+});

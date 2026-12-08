@@ -20,6 +20,7 @@ export const VISUALS = {
   'hero.orbit': { kind: 'rect', color: 0xf5d90a, size: 30 },
   'enemy.cube': { kind: 'rect', color: 0xb04ce6, size: 24 },
   'projectile.bolt': { kind: 'rect', color: 0xeef6ff, size: 8 },
+  'pickup.xp': { kind: 'rect', color: 0x8cf05a, size: 10 },
 } as const satisfies Record<string, Visual>;
 
 export type VisualKey = keyof typeof VISUALS;
@@ -32,6 +33,10 @@ export const UI_COLORS = {
   gridLine: 0x1f2330,
   healthBarFill: 0x4ad66d,
   healthBarBack: 0x2a2e3a,
+  xpBarFill: 0x8cf05a,
+  xpBarBack: 0x2a2e3a,
+  card: 0x23283a,
+  cardHighlight: 0x3dd6f5,
   joystickBase: 0xffffff,
   joystickKnob: 0x3dd6f5,
   button: 0x2a2e3a,

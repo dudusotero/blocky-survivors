@@ -1,5 +1,7 @@
 import type Phaser from 'phaser';
 import { hashState } from '../core/hash';
+import type { UpgradeKind, UpgradeLevels } from '../core/types';
+import { xpToNext } from '../core/upgrades';
 import type { GameSession } from '../scenes/GameScene';
 
 /** The current run as automated checks see it (contracts/debug-api.md). */
@@ -12,10 +14,22 @@ export interface RunSnapshot {
     readonly x: number;
     readonly y: number;
     readonly health: number;
+    /** Starts at 1. */
+    readonly level: number;
+    /** Experience toward the next level. */
+    readonly xp: number;
+    /** Experience the current level needs. */
+    readonly xpToNext: number;
+    /** Level of each upgrade, in kind order. */
+    readonly upgrades: Readonly<UpgradeLevels>;
+    /** The pending offer with the level each upgrade would reach, or null when none is shown. */
+    readonly offer: readonly { readonly kind: UpgradeKind; readonly level: number }[] | null;
   }[];
   /** Cubes alive. */
   readonly enemies: number;
   readonly kills: number;
+  /** Gems on the field, at most 200. */
+  readonly gems: number;
   /** `hashState` of the core state, unsigned 32-bit. */
   readonly hash: number;
 }
@@ -56,10 +70,28 @@ function runSnapshot(session: GameSession): RunSnapshot {
     tick: state.tick,
     phase: state.phase === 'over' ? 'over' : session.paused ? 'paused' : 'running',
     players: Object.freeze(
-      state.players.map((p) => Object.freeze({ id: p.id, x: p.x, y: p.y, health: p.health })),
+      state.players.map((p) =>
+        Object.freeze({
+          id: p.id,
+          x: p.x,
+          y: p.y,
+          health: p.health,
+          level: p.level,
+          xp: p.xp,
+          xpToNext: xpToNext(p.level),
+          upgrades: Object.freeze({ ...p.upgrades }),
+          offer:
+            p.offer === null
+              ? null
+              : Object.freeze(
+                  p.offer.map((kind) => Object.freeze({ kind, level: p.upgrades[kind] + 1 })),
+                ),
+        }),
+      ),
     ),
     enemies: state.cubes.length,
     kills: state.kills,
+    gems: state.gems.length,
     hash: hashState(state),
   });
 }

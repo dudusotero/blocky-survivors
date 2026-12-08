@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hashState } from '../../src/core/hash';
+import { dropGem } from '../../src/core/gems';
 import { createRun, stepRun } from '../../src/core/run';
 import type { RunState } from '../../src/core/types';
 import { createDebugApi } from '../../src/debug/api';
@@ -73,6 +74,9 @@ describe('debug API (contracts/debug-api.md)', () => {
       () => session,
       1,
     );
+    // A hero about to die, so no level-up offer holds the run before game over.
+    session.state.players[0]!.health = 1;
+    session.state.cubes.push({ id: 999, x: 0, y: 0, px: 0, py: 0, health: 2 });
     const end = api.step(10800);
     expect(end.run?.phase).toBe('over');
     expect(end.run?.tick).toBeLessThan(10800);
@@ -87,10 +91,47 @@ describe('debug API (contracts/debug-api.md)', () => {
       1,
     );
     api.resume();
-    while (session.state.phase === 'running') stepRun(session.state, []);
+    while (session.state.phase === 'running') {
+      stepRun(session.state, [{ moveX: 0, moveY: 0, choice: 0 }]);
+    }
     expect(session.paused).toBe(false);
     const before = api.snapshot();
     expect(before.run?.phase).toBe('over');
     expect(api.step(5)).toEqual(before);
+  });
+
+  it('reports gems, levels, experience, upgrades and the pending offer', () => {
+    const session = fakeSession(12345);
+    const api = createDebugApi(
+      () => 'game',
+      () => session,
+      1,
+    );
+    expect(api.snapshot().run).toMatchObject({
+      gems: 0,
+      players: [
+        {
+          level: 1,
+          xp: 0,
+          xpToNext: 5,
+          upgrades: { damage: 0, cooldown: 0, multishot: 0, speed: 0, vitality: 0, reach: 0 },
+          offer: null,
+        },
+      ],
+    });
+    const player = session.state.players[0]!;
+    player.xp = 4;
+    player.upgrades.reach = 2;
+    dropGem(session.state, 0, 0);
+    dropGem(session.state, 500, 0);
+    const after = api.step(1);
+    expect(after.run?.gems).toBe(1);
+    const view = after.run!.players[0]!;
+    expect([view.level, view.xp, view.xpToNext]).toEqual([2, 0, 9]);
+    expect(view.offer).toEqual(
+      player.offer!.map((kind) => ({ kind, level: kind === 'reach' ? 3 : 1 })),
+    );
+    // A step with an offer pending never advances nor chooses.
+    expect(api.step(5).run).toMatchObject({ tick: 1, players: [{ offer: view.offer }] });
   });
 });
