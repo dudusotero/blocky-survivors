@@ -6,15 +6,17 @@
 
 ![Blocky Survivors: a red, a cyan and a yellow hero block surrounded by purple enemy blocks](docs/images/title-card.png)
 
-An original browser game in the survivor genre, drawn with simple blocks. Your hero attacks on its own; you only move. Waves of enemies grow over time, defeated enemies drop experience, and every level-up offers a choice of three upgrades. Survive as long as you can.
+An original browser game in the survivor genre, drawn with simple blocks. Your hero attacks on its own; you only move. Waves of enemies grow over time, defeated enemies drop experience, and every level-up offers a choice of three upgrades. Survive as long as you can and beat your best time with each hero; best times are kept only in your browser.
 
 > Work in progress: the core loop is playable with three heroes, and an autonomous team of AI agents builds the rest from the issues of this repository; the roadmap below shows what comes next.
 
 ## How to play
 
-Choose a hero on the character select: move the highlight with the arrows or A/D and press Enter or Space, or tap or click a hero's card. Your hero's weapon attacks on its own; you only move. Touching Cubes costs health; when the health bar runs out, the game-over screen shows how long you survived and the level you reached, and offers Restart, which starts a new run with the same hero, and Change hero, which returns to the character select (arrows or A/D and Enter or Space, or a tap).
+Choose a hero on the character select: move the highlight with the arrows or A/D and press Enter or Space, or tap or click a hero's card. Your hero's weapon attacks on its own; you only move. Touching enemies costs health; the timer at the top right shows how long the run has lasted. When the health bar runs out, the results screen shows your hero, the time you survived, the level you reached, the enemies you defeated and your best time with that hero (with "New best" when you just beat it), and offers Restart, which starts a new run with the same hero, and Change hero, which returns to the character select (arrows or A/D and Enter or Space, or a tap).
 
-Defeated Cubes drop green gems; walk near them and they fly to your hero. Gems fill the experience bar under the health bar, and each full bar raises your hero's level. At each level-up the run stops and three upgrades are offered, general ones and upgrades of your hero's own weapon: choose one with 1, 2 or 3, with the arrows and Enter, or by tapping or clicking its card. The run goes on once you choose.
+Three kinds of enemies come at you: purple Cubes, small orange Chips that are fast but fall to one hit, and big blue Slabs that are slow, hit hard and take several hits. The first minute brings only Cubes, Chips join after one minute and Slabs after two, and every minute more enemies arrive, up to 100 at once.
+
+Defeated enemies drop green gems; walk near them and they fly to your hero. Gems fill the experience bar under the health bar, and each full bar raises your hero's level. At each level-up the run stops and three upgrades are offered, general ones and upgrades of your hero's own weapon: choose one with 1, 2 or 3, with the arrows and Enter, or by tapping or clicking its card. The run goes on once you choose.
 
 - Desktop: move with WASD or the arrow keys.
 - Phone or tablet: touch the left half of the screen and drag; a virtual joystick appears under your thumb and hides when you let go.
@@ -55,7 +57,7 @@ pnpm preview      # serve dist/ at http://localhost:4173
 
 ### Debug and test mode
 
-Open the game with `?debug=1` to get a debug API as `window.__blocky`, used by automated browser tests: `snapshot()` returns the scene, the seed and the run state (tick, phase, players with their hero, level, experience, upgrades and pending offer, enemies, gems, kills and a state hash), and `pause()`, `resume()` and `step(ticks)` control the run; `step` stops at a level-up, since a pending offer holds the run until a choice. In this mode every run starts paused at tick 0. Add `&seed=<number>` to give every run in the page the same seed, and `&invulnerable=1` (only with `debug=1`) so the hero takes no damage and collects no gems.
+Open the game with `?debug=1` to get a debug API as `window.__blocky`, used by automated browser tests: `snapshot()` returns the scene, the seed and the run state (tick, phase, players with their hero, level, experience, upgrades and pending offer, enemies in total and per kind, gems, kills and a state hash), and `pause()`, `resume()` and `step(ticks)` control the run; `step` stops at a level-up, since a pending offer holds the run until a choice. In this mode every run starts paused at tick 0. Add `&seed=<number>` to give every run in the page the same seed, and `&invulnerable=1` (only with `debug=1`) so the hero takes no damage and collects no gems. The only data the game saves is one best time per hero, in the browser's local storage under `blocky-survivors.best`.
 
 ## Architecture
 
