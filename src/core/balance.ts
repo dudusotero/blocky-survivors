@@ -21,11 +21,21 @@ export const SPAWN_HALF = 760;
  */
 export const RECYCLE_DISTANCE = 1400;
 
-/** Dash: hero speed in units per tick. */
+/** Base hero speed in units per tick; Orbit moves at it, Dash faster and Brick slower (research.md R1). */
 export const HERO_SPEED = 2.5;
-export const HERO_MAX_HEALTH = 600;
+/** Dash's passive: extra speed on top of `HERO_SPEED` and extra pickup radius on top of `PICKUP_RADIUS`. */
+export const DASH_SPEED_BONUS = 0.5;
+export const DASH_PICKUP_BONUS = 32;
+export const BRICK_SPEED = 2;
+
+export const DASH_MAX_HEALTH = 600;
+export const BRICK_MAX_HEALTH = 900;
+export const ORBIT_MAX_HEALTH = 700;
+
 /** Collision half sizes; equal to half the manifest sizes of the matching visual keys. */
-export const HERO_HALF = 12;
+export const DASH_HALF = 12;
+export const BRICK_HALF = 20;
+export const ORBIT_HALF = 15;
 export const CUBE_HALF = 12;
 export const BOLT_HALF = 4;
 
@@ -62,9 +72,10 @@ export const GEM_XP = 1;
 export const GEM_CAP = 200;
 /** Half the manifest size of `pickup.xp`. */
 export const GEM_HALF = 5;
-/** A gem is collected once it is this close to its hero (plus one flight step). */
-export const GEM_COLLECT = HERO_HALF + GEM_HALF;
-/** Flight speed of a pulled gem, in units per tick; faster than Dash's top speed. */
+/**
+ * Flight speed of a pulled gem, in units per tick; faster than the fastest hero's top speed (Dash
+ * with every Quick Step level, 4.25), so a pulled gem always reaches its hero.
+ */
 export const GEM_SPEED = 6;
 /** Base pickup radius, centre to centre: a gem this close starts flying to the hero. */
 export const PICKUP_RADIUS = 64;
@@ -85,6 +96,49 @@ export const MULTISHOT_STEP = 1;
 export const SPEED_STEP = 0.25;
 export const VITALITY_STEP = 100;
 export const REACH_STEP = 24;
+export const PULSE_SIZE_STEP = 16;
+export const PULSE_DAMAGE_STEP = 1;
+export const SATELLITE_COUNT_STEP = 1;
+export const SATELLITE_SPEED_STEP = 14;
+
+/** Brick's passive: share of contact damage it takes (armor) and health regained per tick. */
+export const BRICK_DAMAGE_TAKEN = 0.625;
+export const BRICK_REGEN = 0.0625;
+/** Orbit's passive: factor of its weapon timers (floored) and of the experience per gem. */
+export const ORBIT_COOLDOWN_FACTOR = 0.75;
+export const ORBIT_XP_MULTIPLIER = 1.5;
+
+/** Pulse (Brick): ticks between pulses; it fires whether or not a Cube is near (research.md R2). */
+export const PULSE_COOLDOWN = 150;
+/** Half side of the square a pulse reaches around Brick. */
+export const PULSE_HALF = 80;
+export const PULSE_DAMAGE = 1;
+/** Distance a Cube that survives a pulse is pushed away from Brick; more than `CUBE_SPEED`. */
+export const PULSE_PUSH = 32;
+/**
+ * Push directions of a Cube exactly on Brick's centre, by `cube.id % 8`: right, down-right, down,
+ * down-left, left, up-left, up, up-right, as unit vectors (no trigonometry at run time).
+ */
+export const PUSH_FALLBACK: readonly { readonly x: number; readonly y: number }[] = [
+  { x: 1, y: 0 },
+  { x: 0.7071067811865476, y: 0.7071067811865476 },
+  { x: 0, y: 1 },
+  { x: -0.7071067811865476, y: 0.7071067811865476 },
+  { x: -1, y: 0 },
+  { x: -0.7071067811865476, y: -0.7071067811865476 },
+  { x: 0, y: -1 },
+  { x: 0.7071067811865476, y: -0.7071067811865476 },
+];
+
+/** Satellites (Orbit): count at the start, distance from Orbit's centre and collision half size. */
+export const SATELLITE_COUNT = 2;
+export const SATELLITE_RING = 28;
+export const SATELLITE_HALF = 9;
+/** Turn speed in turn units per tick (`TURN` = 5040 units per turn): one turn in 60 ticks. */
+export const SATELLITE_SPEED = 84;
+export const SATELLITE_DAMAGE = 1;
+/** Ticks before the Satellites may hit the same Cube again (before Orbit's passive). */
+export const SATELLITE_REHIT = 32;
 
 /**
  * Turns of the extra Bolts that find no Cube of their own, aimed around the nearest Cube:

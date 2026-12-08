@@ -1,14 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { HERO_MAX_HEALTH } from '../../src/core/balance';
+import { DASH_MAX_HEALTH } from '../../src/core/balance';
 import { dropGem } from '../../src/core/gems';
 import { hashState } from '../../src/core/hash';
 import { drawOffers } from '../../src/core/offers';
+import { HERO_KINDS, HERO_STATS } from '../../src/core/heroes';
+import { createRng, nextInt } from '../../src/core/rng';
 import { createRun, stepRun } from '../../src/core/run';
-import type { RunState } from '../../src/core/types';
-import { UPGRADE_KINDS, UPGRADE_MAX_LEVEL, xpToNext } from '../../src/core/upgrades';
+import type { RunState, UpgradeKind } from '../../src/core/types';
+import {
+  noUpgrades,
+  UPGRADE_KINDS,
+  UPGRADE_MAX_LEVEL,
+  UPGRADE_WEAPON,
+  xpToNext,
+} from '../../src/core/upgrades';
 
 function newRun(seed = 5): RunState {
-  return createRun({ seed, playerCount: 1, invulnerable: false });
+  return createRun({ seed, heroes: ['dash'], invulnerable: false });
 }
 
 /** A run whose next tick levels player 0 up `levels` times (gem on the hero). */
@@ -96,10 +104,70 @@ describe('offers (US2 at core level)', () => {
   it('heals 100 when Sturdy Frame is chosen', () => {
     const state = newRun();
     const player = state.players[0]!;
-    player.health = HERO_MAX_HEALTH - 300;
+    player.health = DASH_MAX_HEALTH - 300;
     player.offer = ['damage', 'vitality', 'reach'];
     stepRun(state, [{ moveX: 0, moveY: 0, choice: 1 }]);
     expect(player.upgrades.vitality).toBe(1);
-    expect(player.health).toBe(HERO_MAX_HEALTH - 200);
+    expect(player.health).toBe(DASH_MAX_HEALTH - 200);
+  });
+});
+
+describe('upgrade pool by weapon (spec 003 US4, SC-004)', () => {
+  it("offers only general upgrades and the hero's own weapon upgrades over 200 level-ups", () => {
+    for (const hero of HERO_KINDS) {
+      const state = createRun({ seed: 21, heroes: [hero], invulnerable: false });
+      const player = state.players[0]!;
+      const weapon = HERO_STATS[hero].weapon;
+      const seen = new Set<UpgradeKind>();
+      for (let levelUp = 0; levelUp < 200; levelUp++) {
+        player.offersOwed = 1;
+        drawOffers(state);
+        const offer = player.offer;
+        if (offer === null) {
+          // Every kind this hero can take is at max level: start over to keep drawing.
+          player.upgrades = noUpgrades();
+          continue;
+        }
+        for (const kind of offer) {
+          expect([null, weapon]).toContain(UPGRADE_WEAPON[kind]);
+          seen.add(kind);
+        }
+        stepRun(state, [{ moveX: 0, moveY: 0, choice: levelUp % offer.length }]);
+      }
+      // Every general kind and every kind of the hero's weapon shows up.
+      const expected = UPGRADE_KINDS.filter((kind) =>
+        [null, weapon].includes(UPGRADE_WEAPON[kind]),
+      );
+      expect([...seen].sort()).toEqual([...expected].sort());
+    }
+  });
+
+  it("draws Dash's offers exactly as spec 002 did for the same seed and levels", () => {
+    const SPEC_002_KINDS: readonly UpgradeKind[] = [
+      'damage',
+      'cooldown',
+      'multishot',
+      'speed',
+      'vitality',
+      'reach',
+    ];
+    for (let seed = 1; seed <= 50; seed++) {
+      const state = createRun({ seed, heroes: ['dash'], invulnerable: false });
+      const player = state.players[0]!;
+      const levels = createRng(seed * 7919);
+      for (const kind of SPEC_002_KINDS) player.upgrades[kind] = nextInt(levels, 6);
+      const rng = { ...state.rng };
+      player.offersOwed = 1;
+      drawOffers(state);
+
+      // Spec 002's draw: the six kinds below max level, picked one by one with the run's RNG.
+      const pool = SPEC_002_KINDS.filter((kind) => player.upgrades[kind] < UPGRADE_MAX_LEVEL);
+      const expected: UpgradeKind[] = [];
+      while (expected.length < 3 && pool.length > 0) {
+        expected.push(pool.splice(nextInt(rng, pool.length), 1)[0]!);
+      }
+      expect(player.offer ?? []).toEqual(expected);
+      expect(state.rng).toEqual(rng);
+    }
   });
 });

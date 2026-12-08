@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { BOLT_SPEED, GEM_CAP, PICKUP_RADIUS } from '../../src/core/balance';
+import { BOLT_SPEED, GEM_CAP } from '../../src/core/balance';
 import { updateBolts } from '../../src/core/combat';
 import { dropGem, updateGems } from '../../src/core/gems';
 import { createRun } from '../../src/core/run';
 import type { RunState } from '../../src/core/types';
-import { heroSpeed, UPGRADE_MAX_LEVEL, xpToNext } from '../../src/core/upgrades';
+import { heroSpeed, pickupRadius, UPGRADE_MAX_LEVEL, xpToNext } from '../../src/core/upgrades';
 
 function newRun(invulnerable = false): RunState {
-  return createRun({ seed: 3, playerCount: 1, invulnerable });
+  return createRun({ seed: 3, heroes: ['dash'], invulnerable });
 }
 
 describe('gems (US1 scenarios 1 and 2)', () => {
@@ -33,12 +33,13 @@ describe('gems (US1 scenarios 1 and 2)', () => {
 
   it('leaves a gem outside the pickup radius; one inside flies in and gives 1 experience', () => {
     const state = newRun();
-    dropGem(state, PICKUP_RADIUS + 1, 0);
-    dropGem(state, 0, PICKUP_RADIUS);
+    const radius = pickupRadius(state.players[0]!);
+    dropGem(state, radius + 1, 0);
+    dropGem(state, 0, radius);
     updateGems(state);
     expect(state.gems.map((g) => g.target)).toEqual([-1, 0]);
-    expect(state.gems[0]!.x).toBe(PICKUP_RADIUS + 1);
-    expect(state.gems[1]!.y).toBeLessThan(PICKUP_RADIUS);
+    expect(state.gems[0]!.x).toBe(radius + 1);
+    expect(state.gems[1]!.y).toBeLessThan(radius);
     for (let i = 0; i < 20 && state.gems.length > 1; i++) updateGems(state);
     expect(state.gems).toHaveLength(1);
     expect(state.players[0]!.xp).toBe(1);
@@ -48,7 +49,7 @@ describe('gems (US1 scenarios 1 and 2)', () => {
     const state = newRun();
     const player = state.players[0]!;
     player.upgrades.speed = UPGRADE_MAX_LEVEL;
-    dropGem(state, -PICKUP_RADIUS, 0);
+    dropGem(state, -pickupRadius(player), 0);
     let ticks = 0;
     while (state.gems.length > 0 && ticks < 300) {
       updateGems(state);

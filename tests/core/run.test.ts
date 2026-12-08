@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { HERO_MAX_HEALTH, HERO_SPEED, SPAWN_FIRST_TICK } from '../../src/core/balance';
+import { DASH_MAX_HEALTH, SPAWN_FIRST_TICK } from '../../src/core/balance';
+import { HERO_STATS } from '../../src/core/heroes';
 import { createRun, stepRun } from '../../src/core/run';
-import type { InputCommand, RunState } from '../../src/core/types';
+import type { HeroKind, InputCommand, RunState } from '../../src/core/types';
+import { noUpgrades } from '../../src/core/upgrades';
+
+/** Dash's speed without upgrades. */
+const HERO_SPEED = HERO_STATS.dash.speed;
 
 function newRun(playerCount = 1): RunState {
-  return createRun({ seed: 1, playerCount, invulnerable: false });
+  const heroes: HeroKind[] = Array.from({ length: playerCount }, () => 'dash');
+  return createRun({ seed: 1, heroes, invulnerable: false });
 }
 
 /** Position of player 0 after one tick with `command`, starting from (0, 0). */
@@ -16,12 +22,19 @@ function moveOnce(command: InputCommand): { x: number; y: number } {
 }
 
 describe('createRun', () => {
-  it('starts every player as Dash at the origin with full health and an empty field', () => {
-    const state = newRun(2);
-    expect(state.players.map((p) => [p.id, p.hero, p.x, p.y, p.health])).toEqual([
-      [0, 'dash', 0, 0, HERO_MAX_HEALTH],
-      [1, 'dash', 0, 0, HERO_MAX_HEALTH],
+  it('starts one player per hero at the origin with full health and an empty field', () => {
+    const state = createRun({ seed: 1, heroes: ['dash', 'brick', 'orbit'], invulnerable: false });
+    expect(
+      state.players.map((p) => [p.id, p.hero, p.x, p.y, p.health, p.cooldown, p.orbitAngle]),
+    ).toEqual([
+      [0, 'dash', 0, 0, DASH_MAX_HEALTH, 0, 0],
+      [1, 'brick', 0, 0, HERO_STATS.brick.maxHealth, 0, 0],
+      [2, 'orbit', 0, 0, HERO_STATS.orbit.maxHealth, 0, 0],
     ]);
+    for (const player of state.players) {
+      expect(player.rehits).toEqual([]);
+      expect(player.upgrades).toEqual(noUpgrades());
+    }
     expect(state).toMatchObject({
       tick: 0,
       phase: 'running',

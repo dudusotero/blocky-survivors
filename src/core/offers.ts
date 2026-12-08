@@ -1,14 +1,15 @@
-import { OFFER_SIZE, UPGRADE_MAX_LEVEL, VITALITY_STEP } from './balance';
+import { OFFER_SIZE, VITALITY_STEP } from './balance';
 import { nextInt } from './rng';
 import type { InputCommand, Player, RunState, UpgradeKind } from './types';
-import { UPGRADE_KINDS } from './upgrades';
+import { upgradePool } from './upgrades';
 
 /**
- * Draws `player`'s next offer: up to `OFFER_SIZE` different kinds below max level, picked with the
- * run's RNG from the kinds in `UPGRADE_KINDS` order. With no kind left, nothing more is owed.
+ * Draws `player`'s next offer: up to `OFFER_SIZE` different kinds from `upgradePool` (below max
+ * level, general or for the hero's own weapon, in `UPGRADE_KINDS` order), picked with the run's
+ * RNG. With no kind left, nothing more is owed.
  */
 function drawOffer(state: RunState, player: Player): void {
-  const pool = UPGRADE_KINDS.filter((kind) => player.upgrades[kind] < UPGRADE_MAX_LEVEL);
+  const pool = upgradePool(player);
   if (pool.length === 0) {
     player.offersOwed = 0;
     return;

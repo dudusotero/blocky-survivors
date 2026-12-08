@@ -5,7 +5,7 @@ import {
   BOLT_SPEED,
   COOLDOWN_STEP,
   CUBE_HEALTH,
-  HERO_MAX_HEALTH,
+  DASH_MAX_HEALTH,
   SPREAD_TURNS,
   TARGET_HALF,
 } from '../../src/core/balance';
@@ -14,7 +14,7 @@ import { createRun } from '../../src/core/run';
 import type { RunState } from '../../src/core/types';
 
 function newRun(invulnerable = false): RunState {
-  return createRun({ seed: 9, playerCount: 1, invulnerable });
+  return createRun({ seed: 9, heroes: ['dash'], invulnerable });
 }
 
 function addCube(state: RunState, x: number, y: number): void {
@@ -110,14 +110,14 @@ describe('contact damage', () => {
     addCube(state, -20, 5);
     addCube(state, 100, 0);
     applyContactDamage(state);
-    expect(state.players[0]!.health).toBe(HERO_MAX_HEALTH - 3);
+    expect(state.players[0]!.health).toBe(DASH_MAX_HEALTH - 3);
   });
 
   it('does not hurt an invulnerable hero', () => {
     const state = newRun(true);
     addCube(state, 0, 0);
     applyContactDamage(state);
-    expect(state.players[0]!.health).toBe(HERO_MAX_HEALTH);
+    expect(state.players[0]!.health).toBe(DASH_MAX_HEALTH);
   });
 });
 

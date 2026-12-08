@@ -2,14 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { hashState } from '../../src/core/hash';
 import { dropGem } from '../../src/core/gems';
 import { createRun, stepRun } from '../../src/core/run';
-import type { RunState } from '../../src/core/types';
+import type { HeroKind, RunState } from '../../src/core/types';
 import { createDebugApi } from '../../src/debug/api';
 import type { GameSession } from '../../src/scenes/GameScene';
 
 /** A session like GameScene's in test mode: the run starts paused at tick 0. */
-function fakeSession(seed: number): GameSession & { state: RunState; paused: boolean } {
+function fakeSession(
+  seed: number,
+  heroes: readonly HeroKind[] = ['dash'],
+): GameSession & { state: RunState; paused: boolean } {
   const session = {
-    state: createRun({ seed, playerCount: 1, invulnerable: false }),
+    state: createRun({ seed, heroes, invulnerable: false }),
     paused: true,
     pause() {
       if (session.state.phase !== 'over') session.paused = true;
@@ -27,6 +30,16 @@ function fakeSession(seed: number): GameSession & { state: RunState; paused: boo
 }
 
 describe('debug API (contracts/debug-api.md)', () => {
+  it("reports each player's hero (spec 003)", () => {
+    const session = fakeSession(3, ['orbit', 'brick']);
+    const api = createDebugApi(
+      () => 'game',
+      () => session,
+      1,
+    );
+    expect(api.snapshot().run!.players.map((p) => p.hero)).toEqual(['orbit', 'brick']);
+  });
+
   it('reports no run before a run exists, with the page seed', () => {
     const api = createDebugApi(
       () => 'title',
@@ -111,14 +124,27 @@ describe('debug API (contracts/debug-api.md)', () => {
       gems: 0,
       players: [
         {
+          hero: 'dash',
           level: 1,
           xp: 0,
           xpToNext: 5,
-          upgrades: { damage: 0, cooldown: 0, multishot: 0, speed: 0, vitality: 0, reach: 0 },
+          upgrades: {
+            damage: 0,
+            cooldown: 0,
+            multishot: 0,
+            speed: 0,
+            vitality: 0,
+            reach: 0,
+            pulseSize: 0,
+            pulseDamage: 0,
+            satelliteCount: 0,
+            satelliteSpeed: 0,
+          },
           offer: null,
         },
       ],
     });
+    expect(Object.keys(api.snapshot().run!.players[0]!.upgrades)).toHaveLength(10);
     const player = session.state.players[0]!;
     player.xp = 4;
     player.upgrades.reach = 2;

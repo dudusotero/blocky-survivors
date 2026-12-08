@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { hashState } from '../../src/core/hash';
 import { createRng, nextInt } from '../../src/core/rng';
 import { createRun, stepRun } from '../../src/core/run';
-import type { InputCommand, RunState, UpgradeKind } from '../../src/core/types';
+import { HERO_KINDS } from '../../src/core/heroes';
+import type { HeroKind, InputCommand, RunState, UpgradeKind } from '../../src/core/types';
 import { walkToGems } from './scripts';
 
 /** A fixed, varied command sequence: a new random direction every half second. */
@@ -17,8 +18,12 @@ function commandSequence(length: number): InputCommand[] {
   return commands;
 }
 
-function hashesPerTick(seed: number, commands: readonly InputCommand[]): number[] {
-  const state = createRun({ seed, playerCount: 1, invulnerable: false });
+function hashesPerTick(
+  seed: number,
+  commands: readonly InputCommand[],
+  hero: HeroKind = 'dash',
+): number[] {
+  const state = createRun({ seed, heroes: [hero], invulnerable: false });
   return commands.map((command) => {
     stepRun(state, [command]);
     return hashState(state);
@@ -32,22 +37,39 @@ describe('determinism (US5 scenario 1)', () => {
     expect(hashesPerTick(12345, commands)).toEqual(hashesPerTick(12345, commands));
   });
 
+  it('gives the same state hash after every tick for each hero (spec 003 SC-006)', () => {
+    for (const hero of HERO_KINDS) {
+      expect(hashesPerTick(4242, commands, hero)).toEqual(hashesPerTick(4242, commands, hero));
+    }
+  });
+
   it('gives different Cube positions for a different seed', () => {
     // The seed field is part of the hash, so compare what the seed reaches only through the RNG.
-    const cubePositions = (seed: number) => {
-      const state = createRun({ seed, playerCount: 1, invulnerable: true });
-      for (const command of commands.slice(0, 600)) stepRun(state, [command]);
-      return state.cubes.map((c) => [c.id, c.x, c.y]);
+    // Spawn points of the first Cubes: the hero walks the same path under both seeds (no contact
+    // damage), so only the RNG can move them. Later ids differ, since Bolt timing follows the Cubes.
+    const spawnPoints = (seed: number) => {
+      const state = createRun({ seed, heroes: ['dash'], invulnerable: true });
+      const seen = new Set<number>();
+      const points: number[][] = [];
+      for (const command of commands.slice(0, 600)) {
+        stepRun(state, [command]);
+        for (const cube of state.cubes) {
+          if (seen.has(cube.id)) continue;
+          seen.add(cube.id);
+          points.push([cube.x, cube.y]);
+        }
+      }
+      return points.slice(0, 3);
     };
-    const a = cubePositions(12345);
-    const b = cubePositions(12346);
-    expect(a.length).toBeGreaterThan(0);
-    expect(b.map(([id]) => id)).toEqual(a.map(([id]) => id));
+    const a = spawnPoints(12345);
+    const b = spawnPoints(12346);
+    expect(a).toHaveLength(3);
+    expect(b).toHaveLength(3);
     expect(b).not.toEqual(a);
   });
 
   it('hashes to an unsigned 32-bit integer that survives a JSON round trip', () => {
-    const state = createRun({ seed: 1, playerCount: 1, invulnerable: false });
+    const state = createRun({ seed: 1, heroes: ['dash'], invulnerable: false });
     for (let i = 0; i < 300; i++) stepRun(state, []);
     const hash = hashState(state);
     expect(Number.isInteger(hash) && hash >= 0 && hash <= 0xffffffff).toBe(true);
@@ -55,7 +77,7 @@ describe('determinism (US5 scenario 1)', () => {
   });
 
   it('changes the hash when a Cube position or the RNG state changes', () => {
-    const state = createRun({ seed: 1, playerCount: 1, invulnerable: false });
+    const state = createRun({ seed: 1, heroes: ['dash'], invulnerable: false });
     for (let i = 0; i < 300; i++) stepRun(state, []);
     const hash = hashState(state);
     const copy = (): RunState => JSON.parse(JSON.stringify(state)) as RunState;
@@ -73,7 +95,7 @@ describe('determinism (US5 scenario 1)', () => {
 describe('determinism with choices (US3 scenario 1, SC-004)', () => {
   /** Runs 3600 ticks of the gem-walking script; records the hash after every call and each offer. */
   function scriptedRun(pick: (offerLength: number) => number) {
-    const state = createRun({ seed: 12345, playerCount: 1, invulnerable: false });
+    const state = createRun({ seed: 12345, heroes: ['dash'], invulnerable: false });
     const hashes: number[] = [];
     const offers: UpgradeKind[][] = [];
     while (state.tick < 3600 && state.phase === 'running') {

@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import { hashState } from '../core/hash';
-import type { UpgradeKind, UpgradeLevels } from '../core/types';
+import type { HeroKind, UpgradeKind, UpgradeLevels } from '../core/types';
 import { xpToNext } from '../core/upgrades';
 import type { GameSession } from '../scenes/GameScene';
 
@@ -11,6 +11,8 @@ export interface RunSnapshot {
   readonly phase: 'running' | 'paused' | 'over';
   readonly players: readonly {
     readonly id: number;
+    /** The player's hero, fixed for the run. */
+    readonly hero: HeroKind;
     readonly x: number;
     readonly y: number;
     readonly health: number;
@@ -20,7 +22,7 @@ export interface RunSnapshot {
     readonly xp: number;
     /** Experience the current level needs. */
     readonly xpToNext: number;
-    /** Level of each upgrade, in kind order. */
+    /** Level of each upgrade, in kind order; all ten kinds for every hero. */
     readonly upgrades: Readonly<UpgradeLevels>;
     /** The pending offer with the level each upgrade would reach, or null when none is shown. */
     readonly offer: readonly { readonly kind: UpgradeKind; readonly level: number }[] | null;
@@ -75,6 +77,7 @@ function runSnapshot(session: GameSession): RunSnapshot {
       state.players.map((p) =>
         Object.freeze({
           id: p.id,
+          hero: p.hero,
           x: p.x,
           y: p.y,
           health: p.health,
