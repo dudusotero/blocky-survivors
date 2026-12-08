@@ -1,8 +1,12 @@
 # Blocky Survivors
 
+[![CI](https://github.com/dudusotero/blocky-survivors/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/dudusotero/blocky-survivors/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+![Blocky Survivors: a red, a cyan and a yellow hero block surrounded by purple enemy blocks](docs/images/title-card.png)
+
 An original browser game in the survivor genre, drawn with simple blocks. Your hero attacks on its own; you only move. Waves of enemies grow over time, defeated enemies drop experience, and every level-up offers a choice of three upgrades. Survive as long as you can.
 
-> Work in progress: today the game shows a placeholder title screen. It is built by an autonomous team of AI agents that turn the issues of this repository into specs, code, reviews and browser tests.
+> Work in progress. The game is built in the open by an autonomous team of AI agents that turn the issues of this repository into specs, code, reviews and browser tests; the roadmap below shows what comes next.
 
 ## How to play
 
@@ -52,6 +56,10 @@ Open the game with `?debug=1` to get a read-only debug API as `window.__blocky` 
 - `src/scenes/`: Phaser 4 scenes that draw the state and collect input.
 - `src/assets/manifest.ts`: visual keys, mapped to shapes today and sprites later.
 - `specs/`: feature specifications (GitHub Spec Kit); `.specify/memory/constitution.md` holds the project rules.
+
+## Feedback and contributions
+
+Bug reports and ideas are welcome: open an issue with one of the templates. The code is written by the project's agent team from issues the maintainer approves, so pull requests from outside the team are not merged; [CONTRIBUTING.md](CONTRIBUTING.md) explains how the game is made and how to help. Report security problems privately as described in [SECURITY.md](SECURITY.md), never in a public issue.
 
 ## License
 
