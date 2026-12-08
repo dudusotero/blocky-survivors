@@ -1,0 +1,7 @@
+# pnpm 12 reads its settings from this file.
+
+# Phaser ships agent skills (Phaser 4 API guides, including v3-to-v4 migration). pnpm links them into
+# .claude/skills/ on install; the links are machine-local and gitignored (.claude/skills/.gitignore).
+permissions:
+  phaser:
+    skills: true

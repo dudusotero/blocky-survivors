@@ -1,0 +1,80 @@
+# blocky-survivors — agent guide
+
+Project rules live in `.specify/memory/constitution.md`; read it first. Everything written to the repo or GitHub is in English. This repository is PUBLIC: never commit or post secrets, tokens, personal data, machine-specific paths, or anything from other projects.
+
+## Autonomous mode (Software House factory)
+
+This repo is worked on by unattended Orca agents. There is usually no human watching the session, so a prompt that waits for an answer stalls the factory. When a Spec Kit command would stop and ask the user, decide yourself and record the decision instead:
+
+- `/speckit-specify` — `[NEEDS CLARIFICATION]` questions: pick the option that best fits the issue and the constitution (simplicity first, original content only, deterministic core); write it into the spec's Assumptions section. Do not wait for choices.
+- `/speckit-clarify` — answer each question yourself with the recommended option and apply it to the spec, as the command does after an answer; list every self-answered question in the `## Clarifications` session with the note `(auto-answered by agent)`.
+- `/speckit-analyze` — do not ask whether to suggest remediation: apply fixes for every CRITICAL and HIGH finding to spec/plan/tasks, then re-run analyze once.
+- `/speckit-implement` — on unchecked checklist items: complete the items that the spec and plan already satisfy; if blocking items remain, stop and escalate to `bot:Coordinator` (workers) or the owner (Coordinator) with the list. Never wait for a yes/no.
+- Only a product decision that cannot reasonably be defaulted goes to the owner, as a comment on the issue plus an Orca chat message, and the agent ends its turn.
+
+## Feature resolution in fresh worktrees
+
+`.specify/feature.json` is machine-local (gitignored), so a new worktree does not know the current feature. Before `/speckit-plan`, `/speckit-tasks`, `/speckit-analyze` or `/speckit-implement`, point Spec Kit at the feature directory, e.g. in PowerShell:
+
+```powershell
+$env:SPECIFY_FEATURE_DIRECTORY = 'specs/001-some-feature'
+```
+
+The scripts persist it to `.specify/feature.json` for later commands in the same worktree. Workers receive the feature directory from the Coordinator in their task spec.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `pnpm install` | Install dependencies (also links Phaser's agent skills into `.claude/skills/`) |
+| `pnpm dev` | Dev server with hot reload at http://localhost:5173 |
+| `pnpm build` | Production bundle in `dist/` |
+| `pnpm preview` | Serve `dist/` at http://localhost:4173 (what Web QA plays) |
+| `pnpm test` | Unit tests (Vitest) |
+| `pnpm typecheck` | TypeScript, strict |
+| `pnpm lint` | ESLint and the Prettier check |
+| `pnpm format` | Apply Prettier |
+
+CI runs lint, typecheck, test and build on every PR; run them locally before opening one.
+
+## Architecture
+
+- `src/core/` — game rules: deterministic TypeScript with no Phaser, DOM, clock, randomness, storage or network (lint-enforced). The seeded RNG is `src/core/rng.ts`. Unit-tested in `tests/`.
+- `src/scenes/` — Phaser scenes: they step the core, draw its state and collect input; they never decide game rules.
+- `src/render/` — draws visual keys (`addVisual`); scenes never set colors or sizes of entities themselves.
+- `src/assets/manifest.ts` — visual key → flat shape today, sprite later (constitution II).
+- `src/input/` — keyboard and touch joystick adapters that turn devices into per-player input commands (created by the first playable feature).
+- `src/debug/` — URL flags and the `window.__blocky` debug API.
+- `src/ui/text.ts` — every player-facing string.
+- `tests/` — Vitest unit tests for pure modules; Phaser is never loaded in tests.
+
+Phaser 4 is the engine. Its official agent skills (scenes, input, scale, graphics, cameras, tweens, `v3-to-v4-migration`, `v4-new-features`, …) are linked into `.claude/skills/` by `pnpm install`; check them before using an API you know from Phaser 3, since some APIs changed.
+
+### Multiplayer-ready core
+
+Online co-op is planned for after the single-player features, as deterministic lockstep: every browser runs the same simulation and only player inputs travel, through a small relay that forwards them. To keep that possible, the core follows these rules from the first feature on:
+
+- The run state holds a list of players, never a single global player; a player is identified by a small integer id. Which player this browser controls is a view concern.
+- The simulation advances in fixed ticks; each tick consumes one input command per player. Commands are small plain values (for example movement axes quantized to integers, an upgrade choice), so they can be sent over the network unchanged and every browser simulates exactly the same values.
+- Choices a player makes during a run (such as a level-up upgrade) enter the core as input commands, never as UI code changing the state.
+- No rule depends on screen size, orientation or frame rate: spawn distances, arena and camera rules are core constants.
+- State is plain serializable data (no class instances, no Phaser objects); entity ids come from a counter in the state, so a state hash can detect a desync.
+- Only deterministic math in `src/core/` (lint-enforced): no `Math.random`, clock, `Math.sin`/`cos`/`atan2`/`pow`/`exp`/`log` or `**`. Trigonometry, if needed, goes through deterministic helpers in `src/core/`.
+
+## Debug and test mode
+
+- `?debug=1` installs `window.__blocky`, a frozen, read-only API; `__blocky.snapshot()` returns the current scene and seed. Features extend the snapshot (run state, a state hash) and add `pause()`, `resume()` and `step(ticks)` so Web QA can verify runs exactly.
+- `?seed=<n>` (unsigned 32-bit integer) fixes the seed of the game rules; without it a random seed is picked at load.
+- Web QA builds with `pnpm build`, serves with `pnpm preview` and drives the game with Playwright (Chromium; WebKit for Safari checks), at 1280×720 with keyboard and 390×844 with touch. On a new machine, install the browsers once with `pnpm exec playwright install chromium webkit`.
+
+## Writing style
+
+- Never hard-wrap prose. Commit messages, PR/issue/review text and Markdown files use one line per paragraph; keep line breaks only for real structure (lists, headings, tables, code). Code follows its formatter (Prettier).
+- Squash merges use the PR title and description as the commit message, so write the PR description as the final commit body.
+
+## Tooling
+
+- Windows; Spec Kit scripts are PowerShell (`.specify/scripts/powershell/`).
+- Package manager: pnpm 12 (`packageManager` in `package.json`, committed `pnpm-lock.yaml`). pnpm holds back versions published very recently (minimum release age); pick a slightly older version rather than adding `minimumReleaseAgeExclude` entries.
+- Node.js 22.12 or newer (CI uses Node 26).
+- Line endings are LF everywhere (`.gitattributes`).

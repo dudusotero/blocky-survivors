@@ -1,0 +1,23 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  /* Keep in sync with BACKGROUND_COLOR in src/assets/manifest.ts. */
+  background: #14161c;
+}
+
+body {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Fills the visible viewport on desktop and phones; no browser gestures over the game. */
+#game {
+  position: fixed;
+  inset: 0;
+  touch-action: none;
+}
