@@ -5,7 +5,7 @@ import { walkToGems } from './scripts';
 
 describe('balance pins without input (SC-001, SC-003)', () => {
   it('brings a Cube into view by 10 s, a kill by 30 s and game over before 3 min', () => {
-    const state = createRun({ seed: 12345, playerCount: 1, invulnerable: false });
+    const state = createRun({ seed: 12345, heroes: ['dash'], invulnerable: false });
     let firstInView = -1;
     let firstKill = -1;
     while (state.phase === 'running' && state.tick < 10800) {
@@ -28,7 +28,7 @@ describe('balance pins without input (SC-001, SC-003)', () => {
 
 describe('levels (SC-002)', () => {
   it('reaches level 2 within the first minute when walking to the gems', () => {
-    const state = createRun({ seed: 12345, playerCount: 1, invulnerable: false });
+    const state = createRun({ seed: 12345, heroes: ['dash'], invulnerable: false });
     while (state.players[0]!.level < 2 && state.tick < 3600 && state.phase === 'running') {
       stepRun(state, walkToGems(state));
     }

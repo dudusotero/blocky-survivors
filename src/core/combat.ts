@@ -5,13 +5,13 @@ import {
   CUBE_CONTACT_DAMAGE,
   CUBE_HALF,
   CUBE_SPEED,
-  HERO_HALF,
   SPREAD_TURNS,
   TARGET_HALF,
 } from './balance';
 import { dropGem } from './gems';
+import { HERO_STATS } from './heroes';
 import type { Cube, Player, RunState } from './types';
-import { boltCooldown, boltDamage, boltsPerShot } from './upgrades';
+import { boltCooldown, boltDamage, boltsPerShot, heroHalf } from './upgrades';
 
 function isLiving(player: Player): boolean {
   return player.health > 0;
@@ -128,14 +128,18 @@ function unitDirection(dx: number, dy: number): { x: number; y: number } {
 }
 
 /**
- * Each living player's Bolt counts down its cooldown; at 0 it fires, if it has a target, one shot of
- * `boltsPerShot` Bolts and resets the cooldown to `boltCooldown`. Bolt `i` aims at the `i`-th nearest
- * Cube in the target square; Bolts beyond the Cubes there aim at the nearest one, turned by the
- * entries of `SPREAD_TURNS` in order. Without a target it waits at 0.
+ * Each living player with Bolt counts down its cooldown; at 0 it fires, if it has a target, one shot
+ * of `boltsPerShot` Bolts and resets the cooldown to `boltCooldown`. Bolt `i` aims at the `i`-th
+ * nearest Cube in the target square; Bolts beyond the Cubes there aim at the nearest one, turned by
+ * the entries of `SPREAD_TURNS` in order. Without a target it waits at 0.
+ *
+ * Pulse and Satellites have no rules yet (spec 003, slice 2): their heroes skip this step and keep
+ * `cooldown`, `orbitAngle` and `rehits` at their start values.
  */
 export function fireWeapons(state: RunState): void {
   for (const player of state.players) {
     if (!isLiving(player)) continue;
+    if (HERO_STATS[player.hero].weapon !== 'bolt') continue;
     if (player.cooldown > 0) player.cooldown -= 1;
     if (player.cooldown > 0) continue;
     const count = boltsPerShot(player);
@@ -172,14 +176,18 @@ export function fireWeapons(state: RunState): void {
   }
 }
 
-/** Each living player loses `CUBE_CONTACT_DAMAGE` per touching Cube (floored at 0), unless invulnerable. */
+/**
+ * Each living player loses `CUBE_CONTACT_DAMAGE` per Cube touching its hero's body (floored at 0),
+ * unless invulnerable.
+ */
 export function applyContactDamage(state: RunState): void {
   if (state.invulnerable) return;
   for (const player of state.players) {
     if (!isLiving(player)) continue;
+    const half = heroHalf(player);
     let touching = 0;
     for (const cube of state.cubes) {
-      if (overlaps(player.x, player.y, HERO_HALF, cube.x, cube.y, CUBE_HALF)) touching += 1;
+      if (overlaps(player.x, player.y, half, cube.x, cube.y, CUBE_HALF)) touching += 1;
     }
     player.health = Math.max(0, player.health - touching * CUBE_CONTACT_DAMAGE);
   }

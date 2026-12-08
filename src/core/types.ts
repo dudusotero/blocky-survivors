@@ -5,18 +5,32 @@ import type { Rng } from './rng';
 export interface RunConfig {
   /** Unsigned 32-bit seed of the run's random numbers. */
   readonly seed: number;
-  /** Number of players; ids are 0..playerCount-1. */
-  readonly playerCount: number;
+  /** One hero per player; player ids are 0..heroes.length-1. */
+  readonly heroes: readonly HeroKind[];
   /** Test mode only: heroes take no contact damage and collect no gems. */
   readonly invulnerable: boolean;
 }
 
 export type RunPhase = 'running' | 'over';
 
-export type HeroKind = 'dash';
+/** Hero kinds; `HERO_KINDS` in `heroes.ts` fixes their order (the order of the select cards). */
+export type HeroKind = 'dash' | 'brick' | 'orbit';
+
+/** Each hero's one weapon; it follows from the hero (`HERO_STATS[hero].weapon`), so it is not stored. */
+export type WeaponKind = 'bolt' | 'pulse' | 'satellites';
 
 /** Upgrade kinds; `UPGRADE_KINDS` in `upgrades.ts` fixes their order. */
-export type UpgradeKind = 'damage' | 'cooldown' | 'multishot' | 'speed' | 'vitality' | 'reach';
+export type UpgradeKind =
+  | 'damage'
+  | 'cooldown'
+  | 'multishot'
+  | 'speed'
+  | 'vitality'
+  | 'reach'
+  | 'pulseSize'
+  | 'pulseDamage'
+  | 'satelliteCount'
+  | 'satelliteSpeed';
 
 /** Level of each upgrade, 0..UPGRADE_MAX_LEVEL; keys in `UPGRADE_KINDS` order. */
 export type UpgradeLevels = Record<UpgradeKind, number>;
@@ -31,8 +45,12 @@ export interface Player {
   py: number;
   /** 0 means not living: the player neither moves nor fires. */
   health: number;
-  /** Ticks until Bolt may fire; stays at 0 while there is no target. */
+  /** Ticks until the hero's timed weapon (Bolt or Pulse) fires; Bolt waits at 0 without a target. */
   cooldown: number;
+  /** Satellites: angle of satellite 0 in turn units, in [0, TURN); stays 0 for other heroes. */
+  orbitAngle: number;
+  /** Satellites' re-hit memory in insertion order, at most one entry per live Cube; empty otherwise. */
+  rehits: Rehit[];
   /** Starts at 1. */
   level: number;
   /** Experience toward the next level. */
@@ -42,6 +60,12 @@ export interface Player {
   offersOwed: number;
   /** The pending offer (1-3 different kinds), or null when none is shown. */
   offer: UpgradeKind[] | null;
+}
+
+/** A Cube the Satellites hit, which they cannot hit again before tick `until`. */
+export interface Rehit {
+  readonly cube: number;
+  readonly until: number;
 }
 
 export interface Cube {

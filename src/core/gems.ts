@@ -1,6 +1,6 @@
-import { GEM_CAP, GEM_COLLECT, GEM_SPEED, GEM_XP } from './balance';
+import { GEM_CAP, GEM_HALF, GEM_SPEED, GEM_XP } from './balance';
 import type { Player, RunState } from './types';
-import { pickupRadius, xpToNext } from './upgrades';
+import { heroHalf, pickupRadius, xpToNext } from './upgrades';
 
 /** Drops a gem at (x, y); beyond `GEM_CAP` gems the oldest one is removed. */
 export function dropGem(state: RunState, x: number, y: number): void {
@@ -41,7 +41,8 @@ function nearestPuller(players: readonly Player[], x: number, y: number): Player
 /**
  * A waiting gem starts flying to the nearest living player whose pickup radius contains it and keeps
  * that target until collected (or until the player dies, then it waits again). A flying gem moves
- * `GEM_SPEED` per tick and is collected once within `GEM_SPEED + GEM_COLLECT`. Test mode's
+ * `GEM_SPEED` per tick and is collected once within one flight step of touching its hero's body
+ * (`GEM_SPEED + heroHalf + GEM_HALF`). Test mode's
  * `invulnerable` disables pickup entirely.
  */
 export function updateGems(state: RunState): void {
@@ -59,7 +60,7 @@ export function updateGems(state: RunState): void {
     const dx = target.x - gem.x;
     const dy = target.y - gem.y;
     const distance = Math.sqrt(dx * dx + dy * dy);
-    if (distance <= GEM_SPEED + GEM_COLLECT) {
+    if (distance <= GEM_SPEED + heroHalf(target) + GEM_HALF) {
       gainXp(target);
       continue;
     }

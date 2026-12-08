@@ -1,5 +1,5 @@
 import { TICKS_PER_SECOND } from '../core/balance';
-import type { UpgradeKind } from '../core/types';
+import type { HeroKind, UpgradeKind } from '../core/types';
 
 /** Every player-facing string, in one place so the game can be translated later. */
 export const TEXT = {
@@ -13,7 +13,30 @@ export const TEXT = {
   levelUp: 'Level up!',
   offerHint: 'Press 1, 2 or 3, or use the arrows and Enter, or tap or click a card',
   levelReached: 'Level reached',
+  selectHint: 'Arrows or A/D to pick, Enter to start, or tap a hero',
+  changeHero: 'Change hero',
 } as const;
+
+/** Name, weapon line and passive line of each hero, as shown on the character select cards. */
+export const HERO_TEXT: Readonly<
+  Record<HeroKind, { readonly name: string; readonly weapon: string; readonly passive: string }>
+> = {
+  dash: {
+    name: 'Dash',
+    weapon: 'Bolt: shoots the nearest Cube',
+    passive: 'Quick feet and a long gem pull',
+  },
+  brick: {
+    name: 'Brick',
+    weapon: 'Pulse: a shockwave that pushes Cubes back',
+    passive: 'Armor and slow healing',
+  },
+  orbit: {
+    name: 'Orbit',
+    weapon: 'Satellites: two squares circle you',
+    passive: 'Faster weapons and more experience',
+  },
+};
 
 /** HUD label of the hero's level. */
 export function levelShort(n: number): string {
@@ -35,6 +58,10 @@ export const UPGRADE_TEXT: Readonly<
   speed: { name: 'Quick Step', description: 'Move a little faster.' },
   vitality: { name: 'Sturdy Frame', description: '+100 max health, and heal 100 now.' },
   reach: { name: 'Gem Pull', description: 'Pull gems in from farther away.' },
+  pulseSize: { name: 'Wide Pulse', description: 'Pulse reaches farther.' },
+  pulseDamage: { name: 'Heavy Pulse', description: 'Pulse deals 1 more damage.' },
+  satelliteCount: { name: 'Extra Satellite', description: 'One more satellite circles you.' },
+  satelliteSpeed: { name: 'Swift Orbit', description: 'Satellites circle faster.' },
 };
 
 /** Run time as `m:ss`, counting whole seconds of ticks. */

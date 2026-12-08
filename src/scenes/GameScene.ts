@@ -56,8 +56,9 @@ export const TOUCH_SEEN = 'touchSeen';
 const PLAYER_COUNT = 1;
 /** Id of the player this browser controls and the camera follows. */
 const LOCAL_PLAYER = 0;
-/** Every upgrade at its maximum level: the most Bolts a hero can have in the air. */
-const MAXED: Pick<Player, 'upgrades'> = {
+/** Dash with every upgrade at its maximum level: the most Bolts a hero can have in the air. */
+const MAXED: Pick<Player, 'hero' | 'upgrades'> = {
+  hero: 'dash',
   upgrades: Object.fromEntries(UPGRADE_KINDS.map((kind) => [kind, UPGRADE_MAX_LEVEL])) as Record<
     UpgradeKind,
     number
@@ -224,7 +225,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private startRun(): void {
     this.state = createRun({
       seed: this.options.seed ?? randomSeed(),
-      playerCount: PLAYER_COUNT,
+      // The character select comes in a later slice of spec 003; until then every run is Dash.
+      heroes: ['dash'],
       invulnerable: this.options.debug && this.options.invulnerable,
     });
     this.accumulator = 0;

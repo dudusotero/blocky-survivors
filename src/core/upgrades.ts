@@ -3,18 +3,26 @@ import {
   BOLT_DAMAGE,
   COOLDOWN_STEP,
   DAMAGE_STEP,
-  HERO_MAX_HEALTH,
-  HERO_SPEED,
   MULTISHOT_STEP,
   PICKUP_RADIUS,
+  PULSE_DAMAGE,
+  PULSE_DAMAGE_STEP,
+  PULSE_HALF,
+  PULSE_SIZE_STEP,
   REACH_STEP,
+  SATELLITE_COUNT,
+  SATELLITE_COUNT_STEP,
+  SATELLITE_REHIT,
+  SATELLITE_SPEED,
+  SATELLITE_SPEED_STEP,
   SPEED_STEP,
   UPGRADE_MAX_LEVEL,
   VITALITY_STEP,
   XP_BASE,
   XP_STEP,
 } from './balance';
-import type { Player, UpgradeKind, UpgradeLevels } from './types';
+import { HERO_STATS, weaponTicks } from './heroes';
+import type { Player, UpgradeKind, UpgradeLevels, WeaponKind } from './types';
 
 export { UPGRADE_MAX_LEVEL };
 
@@ -26,11 +34,40 @@ export const UPGRADE_KINDS: readonly UpgradeKind[] = Object.freeze([
   'speed',
   'vitality',
   'reach',
+  'pulseSize',
+  'pulseDamage',
+  'satelliteCount',
+  'satelliteSpeed',
 ]);
+
+/** The weapon each upgrade improves, or null for a general upgrade any hero can take. */
+export const UPGRADE_WEAPON: Readonly<Record<UpgradeKind, WeaponKind | null>> = Object.freeze({
+  damage: 'bolt',
+  cooldown: 'bolt',
+  multishot: 'bolt',
+  speed: null,
+  vitality: null,
+  reach: null,
+  pulseSize: 'pulse',
+  pulseDamage: 'pulse',
+  satelliteCount: 'satellites',
+  satelliteSpeed: 'satellites',
+});
 
 /** All upgrades at level 0, keys in `UPGRADE_KINDS` order so the state hash is stable. */
 export function noUpgrades(): UpgradeLevels {
-  return { damage: 0, cooldown: 0, multishot: 0, speed: 0, vitality: 0, reach: 0 };
+  return {
+    damage: 0,
+    cooldown: 0,
+    multishot: 0,
+    speed: 0,
+    vitality: 0,
+    reach: 0,
+    pulseSize: 0,
+    pulseDamage: 0,
+    satelliteCount: 0,
+    satelliteSpeed: 0,
+  };
 }
 
 /** Experience needed to go from `level` to `level + 1`. */
@@ -38,28 +75,66 @@ export function xpToNext(level: number): number {
   return XP_BASE + XP_STEP * (level - 1);
 }
 
-type Upgraded = Pick<Player, 'upgrades'>;
+type Upgraded = Pick<Player, 'hero' | 'upgrades'>;
+
+/**
+ * The kinds `p` can be offered: below max level, and general or for the hero's own weapon, in
+ * `UPGRADE_KINDS` order (for Dash the same six kinds in the same order as before the split).
+ */
+export function upgradePool(p: Upgraded): UpgradeKind[] {
+  const weapon = HERO_STATS[p.hero].weapon;
+  return UPGRADE_KINDS.filter((kind) => {
+    const owner = UPGRADE_WEAPON[kind];
+    return p.upgrades[kind] < UPGRADE_MAX_LEVEL && (owner === null || owner === weapon);
+  });
+}
+
+export function heroHalf(p: Pick<Player, 'hero'>): number {
+  return HERO_STATS[p.hero].half;
+}
+
+export function heroSpeed(p: Upgraded): number {
+  return HERO_STATS[p.hero].speed + SPEED_STEP * p.upgrades.speed;
+}
+
+export function maxHealth(p: Upgraded): number {
+  return HERO_STATS[p.hero].maxHealth + VITALITY_STEP * p.upgrades.vitality;
+}
+
+export function pickupRadius(p: Upgraded): number {
+  return PICKUP_RADIUS + HERO_STATS[p.hero].pickupBonus + REACH_STEP * p.upgrades.reach;
+}
 
 export function boltDamage(p: Upgraded): number {
   return BOLT_DAMAGE + DAMAGE_STEP * p.upgrades.damage;
 }
 
 export function boltCooldown(p: Upgraded): number {
-  return BOLT_COOLDOWN - COOLDOWN_STEP * p.upgrades.cooldown;
+  return weaponTicks(p, BOLT_COOLDOWN - COOLDOWN_STEP * p.upgrades.cooldown);
 }
 
 export function boltsPerShot(p: Upgraded): number {
   return 1 + MULTISHOT_STEP * p.upgrades.multishot;
 }
 
-export function heroSpeed(p: Upgraded): number {
-  return HERO_SPEED + SPEED_STEP * p.upgrades.speed;
+export function pulseHalf(p: Upgraded): number {
+  return PULSE_HALF + PULSE_SIZE_STEP * p.upgrades.pulseSize;
 }
 
-export function maxHealth(p: Upgraded): number {
-  return HERO_MAX_HEALTH + VITALITY_STEP * p.upgrades.vitality;
+export function pulseDamage(p: Upgraded): number {
+  return PULSE_DAMAGE + PULSE_DAMAGE_STEP * p.upgrades.pulseDamage;
 }
 
-export function pickupRadius(p: Upgraded): number {
-  return PICKUP_RADIUS + REACH_STEP * p.upgrades.reach;
+export function satelliteCount(p: Upgraded): number {
+  return SATELLITE_COUNT + SATELLITE_COUNT_STEP * p.upgrades.satelliteCount;
+}
+
+/** Turn units the satellites advance per tick. */
+export function satelliteSpeed(p: Upgraded): number {
+  return SATELLITE_SPEED + SATELLITE_SPEED_STEP * p.upgrades.satelliteSpeed;
+}
+
+/** Ticks before the Satellites may hit the same Cube again (Orbit: 24). */
+export function rehitInterval(p: Upgraded): number {
+  return weaponTicks(p, SATELLITE_REHIT);
 }

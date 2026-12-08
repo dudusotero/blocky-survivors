@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import { HERO_KINDS } from '../../src/core/heroes';
 import { UPGRADE_KINDS } from '../../src/core/upgrades';
-import { formatTime, levelShort, UPGRADE_TEXT, upgradeLevel } from '../../src/ui/text';
+import {
+  formatTime,
+  HERO_TEXT,
+  levelShort,
+  TEXT,
+  UPGRADE_TEXT,
+  upgradeLevel,
+} from '../../src/ui/text';
 
 describe('formatTime', () => {
   it('shows whole minutes and two-digit seconds of run ticks', () => {
@@ -19,6 +27,16 @@ describe('upgrade and level text', () => {
       expect(UPGRADE_TEXT[kind].name.length).toBeGreaterThan(0);
       expect(UPGRADE_TEXT[kind].description.length).toBeGreaterThan(0);
     }
+  });
+
+  it('names every hero with its weapon and passive lines', () => {
+    for (const hero of HERO_KINDS) {
+      expect(HERO_TEXT[hero].name.length).toBeGreaterThan(0);
+      expect(HERO_TEXT[hero].weapon.length).toBeGreaterThan(0);
+      expect(HERO_TEXT[hero].passive.length).toBeGreaterThan(0);
+    }
+    expect(TEXT.selectHint.length).toBeGreaterThan(0);
+    expect(TEXT.changeHero.length).toBeGreaterThan(0);
   });
 
   it('formats levels', () => {

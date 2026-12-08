@@ -12,7 +12,7 @@ import { spawnCubes, spawnInterval } from '../../src/core/spawn';
 import type { RunState } from '../../src/core/types';
 
 function readyToSpawn(seed: number): RunState {
-  const state = createRun({ seed, playerCount: 1, invulnerable: false });
+  const state = createRun({ seed, heroes: ['dash'], invulnerable: false });
   state.nextSpawnTick = 0;
   return state;
 }
@@ -32,7 +32,7 @@ describe('spawning', () => {
   });
 
   it('waits until the spawn tick, then schedules the next one', () => {
-    const state = createRun({ seed: 3, playerCount: 1, invulnerable: false });
+    const state = createRun({ seed: 3, heroes: ['dash'], invulnerable: false });
     spawnCubes(state);
     expect(state.cubes).toHaveLength(0);
     state.tick = state.nextSpawnTick;
@@ -69,7 +69,7 @@ describe('spawning', () => {
   });
 
   it('keeps Cubes arriving near a hero who holds one direction for 10 minutes', () => {
-    const state = createRun({ seed: 12345, playerCount: 1, invulnerable: true });
+    const state = createRun({ seed: 12345, heroes: ['dash'], invulnerable: true });
     const right = [{ moveX: 127, moveY: 0 }];
     const nearHero = () =>
       state.cubes.some(

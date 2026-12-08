@@ -1,4 +1,4 @@
-import { HERO_MAX_HEALTH, MOVE_AXIS_MAX, SPAWN_FIRST_TICK } from './balance';
+import { MOVE_AXIS_MAX, SPAWN_FIRST_TICK } from './balance';
 import { applyContactDamage, fireWeapons, moveCubes, updateBolts } from './combat';
 import { updateGems } from './gems';
 import { applyChoices, drawOffers } from './offers';
@@ -11,28 +11,33 @@ import {
   type RunConfig,
   type RunState,
 } from './types';
-import { heroSpeed, noUpgrades } from './upgrades';
+import { heroSpeed, maxHealth, noUpgrades } from './upgrades';
 
-/** A fresh run: every player as Dash at (0, 0) with full health at level 1, no enemies, tick 0. */
+/**
+ * A fresh run: one player per entry of `config.heroes` (id = index) at (0, 0) with its hero's full
+ * health at level 1, no enemies, tick 0. Every player has the same fields whatever its hero.
+ */
 export function createRun(config: RunConfig): RunState {
-  const players: Player[] = [];
-  for (let id = 0; id < config.playerCount; id++) {
-    players.push({
+  const players: Player[] = config.heroes.map((hero, id) => {
+    const upgrades = noUpgrades();
+    return {
       id,
-      hero: 'dash',
+      hero,
       x: 0,
       y: 0,
       px: 0,
       py: 0,
-      health: HERO_MAX_HEALTH,
+      health: maxHealth({ hero, upgrades }),
       cooldown: 0,
+      orbitAngle: 0,
+      rehits: [],
       level: 1,
       xp: 0,
-      upgrades: noUpgrades(),
+      upgrades,
       offersOwed: 0,
       offer: null,
-    });
-  }
+    };
+  });
   return {
     tick: 0,
     phase: 'running',
