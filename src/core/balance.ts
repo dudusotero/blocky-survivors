@@ -8,16 +8,17 @@ export const TICKS_PER_SECOND = 60;
 
 /**
  * Half side of the target square around each hero: the largest area the view guarantees to show
- * on every screen shape. Bolt only targets Cubes inside it and is removed when it leaves it.
+ * on every screen shape. Bolt only targets enemies inside it and is removed when it leaves it.
  */
 export const TARGET_HALF = 300;
 /** The view never shows more than this from the hero along its longer screen side. */
 export const VIEW_MAX_HALF = 720;
-/** Half side of the spawn square: Cubes appear on its perimeter, always beyond the view. */
+/** Half side of the spawn square: enemies appear on its perimeter, always beyond the view. */
 export const SPAWN_HALF = 760;
 /**
- * A Cube farther than this from every living hero is moved to a fresh spawn point. Larger than the
- * spawn square's corner distance (760 * sqrt(2) ~ 1075), so a new Cube is never recycled at once.
+ * An enemy farther than this from every living hero is moved to a fresh spawn point. Larger than
+ * the spawn square's corner distance (760 * sqrt(2) ~ 1075), so a new enemy is never recycled at
+ * once.
  */
 export const RECYCLE_DISTANCE = 1400;
 
@@ -54,7 +55,9 @@ export const ENEMY_CAP = 100;
  * Orbit: a Chip on Orbit's centre overlaps a satellite on the ring of 28 only while |28 cos| and
  * |28 sin| are both below 12 + 10, an arc of about 13.6° (190 turn units) around each diagonal,
  * longer than the fastest Swift Orbit step (154 units), so every satellite still hits it within a
- * quarter turn. Half 8 or less would leave no such arc (28 × 0.7071 > 12 + 8).
+ * quarter turn. A smaller half shrinks the arc below that step (half 8 leaves about 1.2°, 16
+ * units, which faster speeds can step over), and at half 7.8 or less there is no arc at all
+ * (28 × 0.7071 ≈ 19.8 ≥ 12 + half).
  */
 export const CHIP_HALF = 10;
 export const CHIP_SPEED = 2.4;
@@ -129,15 +132,18 @@ export const BRICK_REGEN = 0.0625;
 export const ORBIT_COOLDOWN_FACTOR = 0.75;
 export const ORBIT_XP_MULTIPLIER = 1.5;
 
-/** Pulse (Brick): ticks between pulses; it fires whether or not a Cube is near (research.md R2). */
+/** Pulse (Brick): ticks between pulses; it fires whether or not an enemy is near (research.md R2). */
 export const PULSE_COOLDOWN = 150;
 /** Half side of the square a pulse reaches around Brick. */
 export const PULSE_HALF = 80;
 export const PULSE_DAMAGE = 1;
-/** Distance a Cube that survives a pulse is pushed away from Brick; more than `CUBE_SPEED`. */
+/**
+ * Distance an enemy of any kind that survives a pulse is pushed away from Brick; more than every
+ * kind's speed (the fastest, `CHIP_SPEED`, is 2.4).
+ */
 export const PULSE_PUSH = 32;
 /**
- * Push directions of a Cube exactly on Brick's centre, by `cube.id % 8`: right, down-right, down,
+ * Push directions of an enemy exactly on Brick's centre, by `enemy.id % 8`: right, down-right, down,
  * down-left, left, up-left, up, up-right, as unit vectors (no trigonometry at run time).
  */
 export const PUSH_FALLBACK: readonly { readonly x: number; readonly y: number }[] = [
@@ -156,7 +162,7 @@ export const PUSH_FALLBACK: readonly { readonly x: number; readonly y: number }[
  * Cube on Orbit's centre overlaps a satellite while |28 cos| and |28 sin| are both below 12 + 12, an
  * arc of about 28° (391 turn units) around each diagonal; every Swift Orbit speed (at most 154 units
  * per tick) is shorter than that arc, so each satellite hits such a Cube within a quarter turn
- * (review note b). Inner edge 28 − 12 = 16 stays outside Orbit's body (half 15).
+ * (review note b). The same holds for a Chip (see `CHIP_HALF`) and a Slab (always overlapping). Inner edge 28 − 12 = 16 stays outside Orbit's body (half 15).
  */
 export const SATELLITE_COUNT = 2;
 export const SATELLITE_RING = 28;
@@ -164,11 +170,11 @@ export const SATELLITE_HALF = 12;
 /** Turn speed in turn units per tick (`TURN` = 5040 units per turn): one turn in 60 ticks. */
 export const SATELLITE_SPEED = 84;
 export const SATELLITE_DAMAGE = 1;
-/** Ticks before the Satellites may hit the same Cube again (before Orbit's passive). */
+/** Ticks before the Satellites may hit the same enemy again (before Orbit's passive). */
 export const SATELLITE_REHIT = 32;
 
 /**
- * Turns of the extra Bolts that find no Cube of their own, aimed around the nearest Cube:
+ * Turns of the extra Bolts that find no enemy of their own, aimed around the nearest enemy:
  * +10°, −10°, +20°, −20°, +30°, as cosine and sine literals (no trigonometry at run time).
  */
 export const SPREAD_TURNS: readonly { readonly cos: number; readonly sin: number }[] = [
