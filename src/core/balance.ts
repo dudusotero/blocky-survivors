@@ -55,3 +55,45 @@ export const SPAWN_INTERVAL_START = 90;
 export const SPAWN_INTERVAL_MIN = 12;
 /** The spawn interval shrinks by one tick every this many ticks. */
 export const SPAWN_RAMP_TICKS = 120;
+
+/** Experience a gem gives. Every gem is worth the same. */
+export const GEM_XP = 1;
+/** Most gems on the field at once; a drop beyond it removes the oldest gem. */
+export const GEM_CAP = 200;
+/** Half the manifest size of `pickup.xp`. */
+export const GEM_HALF = 5;
+/** A gem is collected once it is this close to its hero (plus one flight step). */
+export const GEM_COLLECT = HERO_HALF + GEM_HALF;
+/** Flight speed of a pulled gem, in units per tick; faster than Dash's top speed. */
+export const GEM_SPEED = 6;
+/** Base pickup radius, centre to centre: a gem this close starts flying to the hero. */
+export const PICKUP_RADIUS = 64;
+
+/** Experience from level 1 to 2; each later level needs `XP_STEP` more. */
+export const XP_BASE = 5;
+export const XP_STEP = 4;
+
+/** Highest level of each upgrade. */
+export const UPGRADE_MAX_LEVEL = 5;
+/** Most upgrades offered at one level-up. */
+export const OFFER_SIZE = 3;
+
+/** Per-level steps of the upgrades (research.md R3). */
+export const DAMAGE_STEP = 1;
+export const COOLDOWN_STEP = 6;
+export const MULTISHOT_STEP = 1;
+export const SPEED_STEP = 0.25;
+export const VITALITY_STEP = 100;
+export const REACH_STEP = 24;
+
+/**
+ * Turns of the extra Bolts that find no Cube of their own, aimed around the nearest Cube:
+ * +10°, −10°, +20°, −20°, +30°, as cosine and sine literals (no trigonometry at run time).
+ */
+export const SPREAD_TURNS: readonly { readonly cos: number; readonly sin: number }[] = [
+  { cos: 0.984807753012208, sin: 0.17364817766693033 },
+  { cos: 0.984807753012208, sin: -0.17364817766693033 },
+  { cos: 0.9396926207859084, sin: 0.3420201433256687 },
+  { cos: 0.9396926207859084, sin: -0.3420201433256687 },
+  { cos: 0.8660254037844387, sin: 0.5 },
+];

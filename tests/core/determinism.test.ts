@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { hashState } from '../../src/core/hash';
 import { createRng, nextInt } from '../../src/core/rng';
 import { createRun, stepRun } from '../../src/core/run';
-import type { InputCommand, RunState } from '../../src/core/types';
+import type { InputCommand, RunState, UpgradeKind } from '../../src/core/types';
+import { walkToGems } from './scripts';
 
 /** A fixed, varied command sequence: a new random direction every half second. */
 function commandSequence(length: number): InputCommand[] {
@@ -66,5 +67,35 @@ describe('determinism (US5 scenario 1)', () => {
     const reseeded = copy();
     reseeded.rng.state = (reseeded.rng.state + 1) >>> 0;
     expect(hashState(reseeded)).not.toBe(hash);
+  });
+});
+
+describe('determinism with choices (US3 scenario 1, SC-004)', () => {
+  /** Runs 3600 ticks of the gem-walking script; records the hash after every call and each offer. */
+  function scriptedRun(pick: (offerLength: number) => number) {
+    const state = createRun({ seed: 12345, playerCount: 1, invulnerable: false });
+    const hashes: number[] = [];
+    const offers: UpgradeKind[][] = [];
+    while (state.tick < 3600 && state.phase === 'running') {
+      const offer = state.players[0]!.offer;
+      if (offer !== null && offers.at(-1) !== offer) offers.push(offer);
+      stepRun(state, walkToGems(state, pick));
+      hashes.push(hashState(state));
+    }
+    return { hashes, offers };
+  }
+
+  it('gives equal offers and equal hashes after every call for the same seed and choices', () => {
+    const a = scriptedRun(() => 0);
+    const b = scriptedRun(() => 0);
+    expect(a.offers.length).toBeGreaterThanOrEqual(2);
+    expect(b.offers).toEqual(a.offers);
+    expect(b.hashes).toEqual(a.hashes);
+  });
+
+  it('gives a different hash for a different choice sequence', () => {
+    const a = scriptedRun(() => 0);
+    const b = scriptedRun((length) => length - 1);
+    expect(b.hashes.at(-1)).not.toBe(a.hashes.at(-1));
   });
 });

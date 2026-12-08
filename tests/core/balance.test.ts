@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TARGET_HALF } from '../../src/core/balance';
 import { createRun, stepRun } from '../../src/core/run';
+import { walkToGems } from './scripts';
 
 describe('balance pins without input (SC-001, SC-003)', () => {
   it('brings a Cube into view by 10 s, a kill by 30 s and game over before 3 min', () => {
@@ -8,7 +9,8 @@ describe('balance pins without input (SC-001, SC-003)', () => {
     let firstInView = -1;
     let firstKill = -1;
     while (state.phase === 'running' && state.tick < 10800) {
-      stepRun(state, []);
+      // No movement; a level-up takes the first offered upgrade.
+      stepRun(state, [{ moveX: 0, moveY: 0, choice: 0 }]);
       const inView = state.cubes.some(
         (c) => Math.abs(c.x) <= TARGET_HALF && Math.abs(c.y) <= TARGET_HALF,
       );
@@ -21,5 +23,16 @@ describe('balance pins without input (SC-001, SC-003)', () => {
     expect(firstKill).toBeLessThanOrEqual(1800);
     expect(state.phase).toBe('over');
     expect(state.tick).toBeLessThan(10800);
+  });
+});
+
+describe('levels (SC-002)', () => {
+  it('reaches level 2 within the first minute when walking to the gems', () => {
+    const state = createRun({ seed: 12345, playerCount: 1, invulnerable: false });
+    while (state.players[0]!.level < 2 && state.tick < 3600 && state.phase === 'running') {
+      stepRun(state, walkToGems(state));
+    }
+    expect(state.players[0]!.level).toBe(2);
+    expect(state.tick).toBeLessThan(3600);
   });
 });

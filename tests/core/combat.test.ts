@@ -3,8 +3,10 @@ import {
   BOLT_COOLDOWN,
   BOLT_RANGE,
   BOLT_SPEED,
+  COOLDOWN_STEP,
   CUBE_HEALTH,
   HERO_MAX_HEALTH,
+  SPREAD_TURNS,
   TARGET_HALF,
 } from '../../src/core/balance';
 import { applyContactDamage, findTarget, fireWeapons, updateBolts } from '../../src/core/combat';
@@ -116,5 +118,54 @@ describe('contact damage', () => {
     addCube(state, 0, 0);
     applyContactDamage(state);
     expect(state.players[0]!.health).toBe(HERO_MAX_HEALTH);
+  });
+});
+
+describe('Bolt with upgrades', () => {
+  it('kills a Cube in one hit with a Heavy Bolt level and drops its gem', () => {
+    const state = newRun();
+    state.players[0]!.upgrades.damage = 1;
+    addCube(state, 100, 0);
+    addBolt(state, 100 - BOLT_SPEED, 0, 1, 0);
+    updateBolts(state);
+    expect(state.cubes).toHaveLength(0);
+    expect(state.kills).toBe(1);
+    expect(state.gems).toHaveLength(1);
+  });
+
+  it('fires more often with a Rapid Charge level', () => {
+    const state = newRun();
+    state.players[0]!.upgrades.cooldown = 1;
+    addCube(state, 200, 0);
+    fireWeapons(state);
+    expect(state.players[0]!.cooldown).toBe(BOLT_COOLDOWN - COOLDOWN_STEP);
+    for (let i = 1; i < BOLT_COOLDOWN - COOLDOWN_STEP; i++) fireWeapons(state);
+    expect(state.bolts).toHaveLength(1);
+    fireWeapons(state);
+    expect(state.bolts).toHaveLength(2);
+  });
+
+  it('aims two Bolts at the two nearest Cubes', () => {
+    const state = newRun();
+    state.players[0]!.upgrades.multishot = 1;
+    addCube(state, 200, 0);
+    addCube(state, 0, -100);
+    fireWeapons(state);
+    expect(state.bolts.map((b) => [b.id, b.dx, b.dy])).toEqual([
+      [3, 0, -1],
+      [4, 1, 0],
+    ]);
+  });
+
+  it('turns the second Bolt by the first spread entry when only one Cube is in range', () => {
+    const state = newRun();
+    state.players[0]!.upgrades.multishot = 1;
+    addCube(state, 100, 0);
+    fireWeapons(state);
+    const turn = SPREAD_TURNS[0]!;
+    expect(state.bolts.map((b) => [b.dx, b.dy])).toEqual([
+      [1, 0],
+      [turn.cos, turn.sin],
+    ]);
   });
 });

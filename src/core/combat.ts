@@ -1,6 +1,4 @@
 import {
-  BOLT_COOLDOWN,
-  BOLT_DAMAGE,
   BOLT_HALF,
   BOLT_RANGE,
   BOLT_SPEED,
@@ -8,9 +6,12 @@ import {
   CUBE_HALF,
   CUBE_SPEED,
   HERO_HALF,
+  SPREAD_TURNS,
   TARGET_HALF,
 } from './balance';
+import { dropGem } from './gems';
 import type { Cube, Player, RunState } from './types';
+import { boltCooldown, boltDamage, boltsPerShot } from './upgrades';
 
 function isLiving(player: Player): boolean {
   return player.health > 0;
@@ -39,23 +40,34 @@ function inTargetSquare(player: Player, x: number, y: number): boolean {
 }
 
 /**
- * Bolt's target for `player`: the nearest Cube whose centre is inside the player's target square
- * (squared distance; ties go to the lowest id, since Cubes are kept in id order).
+ * Bolt's targets for `player`: up to `count` Cubes whose centre is inside the player's target square,
+ * nearest first (squared distance; ties go to the lowest id, since Cubes are kept in id order).
  */
-export function findTarget(state: RunState, player: Player): Cube | undefined {
-  let best: Cube | undefined;
-  let bestDistance = 0;
+export function findTargets(state: RunState, player: Player, count: number): Cube[] {
+  const targets: Cube[] = [];
+  const distances: number[] = [];
   for (const cube of state.cubes) {
     if (!inTargetSquare(player, cube.x, cube.y)) continue;
     const dx = cube.x - player.x;
     const dy = cube.y - player.y;
     const distance = dx * dx + dy * dy;
-    if (best === undefined || distance < bestDistance) {
-      best = cube;
-      bestDistance = distance;
+    // Insert after every Cube at the same or a smaller distance (keeps the lower id first).
+    let at = targets.length;
+    while (at > 0 && distances[at - 1]! > distance) at -= 1;
+    if (at >= count) continue;
+    targets.splice(at, 0, cube);
+    distances.splice(at, 0, distance);
+    if (targets.length > count) {
+      targets.pop();
+      distances.pop();
     }
   }
-  return best;
+  return targets;
+}
+
+/** Bolt's main target for `player`: the nearest Cube inside the player's target square. */
+export function findTarget(state: RunState, player: Player): Cube | undefined {
+  return findTargets(state, player, 1)[0];
 }
 
 /** Every Cube walks `CUBE_SPEED` toward the nearest living player, stopping on its centre. */
@@ -83,8 +95,8 @@ function overlaps(ax: number, ay: number, aHalf: number, bx: number, by: number,
 
 /**
  * Bolts fly straight; a Bolt is removed when it reaches `BOLT_RANGE`, leaves its owner's target
- * square, or hits a Cube (the first overlapping one by id). A Cube at 0 health is removed and
- * counted as a kill.
+ * square, or hits a Cube (the first overlapping one by id) for its owner's Bolt damage. A Cube at
+ * 0 health is removed, counted as a kill and drops a gem where it stood.
  */
 export function updateBolts(state: RunState): void {
   const remaining = [];
@@ -104,45 +116,64 @@ export function updateBolts(state: RunState): void {
       remaining.push(bolt);
       continue;
     }
-    hit.health -= BOLT_DAMAGE;
+    hit.health -= boltDamage(owner);
     if (hit.health <= 0) {
       state.cubes.splice(hitIndex, 1);
       state.kills += 1;
+      dropGem(state, hit.x, hit.y);
     }
   }
   state.bolts = remaining;
 }
 
+function unitDirection(dx: number, dy: number): { x: number; y: number } {
+  const distance = Math.sqrt(dx * dx + dy * dy);
+  // A Cube standing exactly on the hero gets a Bolt that starts overlapping it; any direction works.
+  return distance > 0 ? { x: dx / distance, y: dy / distance } : { x: 1, y: 0 };
+}
+
 /**
- * Each living player's Bolt counts down its cooldown; at 0 it fires at its target, if any, and
- * resets the cooldown. Without a target it waits at 0.
+ * Each living player's Bolt counts down its cooldown; at 0 it fires, if it has a target, one shot of
+ * `boltsPerShot` Bolts and resets the cooldown to `boltCooldown`. Bolt `i` aims at the `i`-th nearest
+ * Cube in the target square; Bolts beyond the Cubes there aim at the nearest one, turned by the
+ * entries of `SPREAD_TURNS` in order. Without a target it waits at 0.
  */
 export function fireWeapons(state: RunState): void {
   for (const player of state.players) {
     if (!isLiving(player)) continue;
     if (player.cooldown > 0) player.cooldown -= 1;
     if (player.cooldown > 0) continue;
-    const target = findTarget(state, player);
-    if (target === undefined) continue;
-    const dx = target.x - player.x;
-    const dy = target.y - player.y;
-    const distance = Math.sqrt(dx * dx + dy * dy);
-    // A Cube standing exactly on the hero gets a Bolt that starts overlapping it; any direction works.
-    const dirX = distance > 0 ? dx / distance : 1;
-    const dirY = distance > 0 ? dy / distance : 0;
-    state.bolts.push({
-      id: state.nextId,
-      owner: player.id,
-      x: player.x,
-      y: player.y,
-      px: player.x,
-      py: player.y,
-      dx: dirX,
-      dy: dirY,
-      travelled: 0,
-    });
-    state.nextId += 1;
-    player.cooldown = BOLT_COOLDOWN;
+    const count = boltsPerShot(player);
+    const targets = findTargets(state, player, count);
+    const nearest = targets[0];
+    if (nearest === undefined) continue;
+    const main = unitDirection(nearest.x - player.x, nearest.y - player.y);
+    for (let i = 0; i < count; i++) {
+      const target = targets[i];
+      const turn = SPREAD_TURNS[i - targets.length];
+      let direction = main;
+      if (target !== undefined) {
+        direction = unitDirection(target.x - player.x, target.y - player.y);
+      } else if (turn !== undefined) {
+        direction = {
+          x: main.x * turn.cos - main.y * turn.sin,
+          y: main.x * turn.sin + main.y * turn.cos,
+        };
+      }
+      state.bolts.push({
+        id: state.nextId,
+        owner: player.id,
+        x: player.x,
+        y: player.y,
+        px: player.x,
+        py: player.y,
+        dx: direction.x,
+        dy: direction.y,
+        travelled: 0,
+      });
+      state.nextId += 1;
+    }
+    player.cooldown = boltCooldown(player);
   }
 }
 

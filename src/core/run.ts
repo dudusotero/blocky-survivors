@@ -1,5 +1,7 @@
-import { HERO_MAX_HEALTH, HERO_SPEED, MOVE_AXIS_MAX, SPAWN_FIRST_TICK } from './balance';
+import { HERO_MAX_HEALTH, MOVE_AXIS_MAX, SPAWN_FIRST_TICK } from './balance';
 import { applyContactDamage, fireWeapons, moveCubes, updateBolts } from './combat';
+import { updateGems } from './gems';
+import { applyChoices, drawOffers } from './offers';
 import { createRng } from './rng';
 import { recycleCubes, spawnCubes } from './spawn';
 import {
@@ -9,8 +11,9 @@ import {
   type RunConfig,
   type RunState,
 } from './types';
+import { heroSpeed, noUpgrades } from './upgrades';
 
-/** A fresh run: every player as Dash at (0, 0) with full health, no enemies, tick 0. */
+/** A fresh run: every player as Dash at (0, 0) with full health at level 1, no enemies, tick 0. */
 export function createRun(config: RunConfig): RunState {
   const players: Player[] = [];
   for (let id = 0; id < config.playerCount; id++) {
@@ -23,6 +26,11 @@ export function createRun(config: RunConfig): RunState {
       py: 0,
       health: HERO_MAX_HEALTH,
       cooldown: 0,
+      level: 1,
+      xp: 0,
+      upgrades: noUpgrades(),
+      offersOwed: 0,
+      offer: null,
     });
   }
   return {
@@ -36,18 +44,19 @@ export function createRun(config: RunConfig): RunState {
     players,
     cubes: [],
     bolts: [],
+    gems: [],
     kills: 0,
   };
 }
 
-/** Moves living players by their command; every direction shares the top speed `HERO_SPEED`. */
+/** Moves living players by their command; every direction shares the player's top `heroSpeed`. */
 function movePlayers(state: RunState, commands: readonly InputCommand[]): void {
   for (const player of state.players) {
     if (player.health <= 0) continue;
     const { moveX, moveY } = commands[player.id] ?? EMPTY_COMMAND;
     if (moveX === 0 && moveY === 0) continue;
     const length = Math.sqrt(moveX * moveX + moveY * moveY);
-    const scale = HERO_SPEED / Math.max(MOVE_AXIS_MAX, length);
+    const scale = heroSpeed(player) / Math.max(MOVE_AXIS_MAX, length);
     player.x += moveX * scale;
     player.y += moveY * scale;
   }
@@ -66,13 +75,24 @@ function copyPreviousPositions(state: RunState): void {
     entity.px = entity.x;
     entity.py = entity.y;
   }
+  for (const entity of state.gems) {
+    entity.px = entity.x;
+    entity.py = entity.y;
+  }
 }
 
 /**
  * Advances the run by one tick, consuming one command per player (indexed by player id; a missing
  * command counts as no input). Mutates `state`. Does nothing once the run is over.
+ *
+ * While any player has a pending offer the call is a decision step instead: valid `choice` values
+ * are applied and nothing else changes, the tick included (data-model.md, tick order).
  */
 export function stepRun(state: RunState, commands: readonly InputCommand[]): void {
+  if (state.players.some((player) => player.offer !== null)) {
+    applyChoices(state, commands);
+    return;
+  }
   if (state.phase === 'over') return;
   copyPreviousPositions(state);
   movePlayers(state, commands);
@@ -82,6 +102,8 @@ export function stepRun(state: RunState, commands: readonly InputCommand[]): voi
   updateBolts(state);
   fireWeapons(state);
   applyContactDamage(state);
+  updateGems(state);
   state.tick += 1;
   if (state.players.every((player) => player.health <= 0)) state.phase = 'over';
+  if (state.phase === 'running') drawOffers(state);
 }
