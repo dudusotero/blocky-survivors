@@ -42,6 +42,20 @@ describe('Satellites (Orbit, US3-1, SC-002, SC-004)', () => {
     }
   });
 
+  it('hit at the half of the kind: a Slab at (60, 0) is hit on the first call, a Cube there is not', () => {
+    // A satellite reaches 12 + 22 = 34 into a Slab's centre but only 12 + 12 = 24 into a Cube's.
+    for (const [kind, hit] of [
+      ['slab', true],
+      ['cube', false],
+    ] as const) {
+      const state = orbitRun();
+      const health = ENEMY_STATS[kind].health;
+      addCube(state, 60, 0, health, kind);
+      fireSatellites(state, state.players[0]!);
+      expect(state.enemies[0]!.health < health, kind).toBe(hit);
+    }
+  });
+
   it.each<EnemyKind>(['cube', 'chip'])(
     'hit a %s on Orbit’s centre within one turn at every Swift Orbit level and satellite count (review note b)',
     (kind) => {

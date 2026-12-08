@@ -43,6 +43,11 @@ describe('determinism (US5 scenario 1)', () => {
     }
   });
 
+  it('gives the same state hash after every tick over 3 minutes of the wave schedule (SC-006)', () => {
+    const long = commandSequence(10800);
+    expect(hashesPerTick(2468, long)).toEqual(hashesPerTick(2468, long));
+  });
+
   it('gives different Cube positions for a different seed', () => {
     // The seed field is part of the hash, so compare what the seed reaches only through the RNG.
     // Spawn points of the first Cubes: the hero walks the same path under both seeds (no contact

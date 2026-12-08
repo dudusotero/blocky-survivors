@@ -1,19 +1,8 @@
-import {
-  ENEMY_CAP,
-  RECYCLE_DISTANCE,
-  SPAWN_HALF,
-  SPAWN_INTERVAL_MIN,
-  SPAWN_INTERVAL_START,
-  SPAWN_RAMP_TICKS,
-} from './balance';
+import { ENEMY_CAP, RECYCLE_DISTANCE, SPAWN_HALF } from './balance';
 import { ENEMY_STATS } from './enemies';
 import { nextFloat, nextInt } from './rng';
 import type { Player, RunState } from './types';
-
-/** Ticks until the next spawn after a spawn at `tick`; shrinks slowly as the run goes on. */
-export function spawnInterval(tick: number): number {
-  return Math.max(SPAWN_INTERVAL_MIN, SPAWN_INTERVAL_START - Math.floor(tick / SPAWN_RAMP_TICKS));
-}
+import { drawKind, waveAt } from './waves';
 
 /**
  * Picks a spawn point on the perimeter of the spawn square around a random living player. Draws
@@ -52,32 +41,36 @@ function spawnPoint(
 }
 
 /**
- * Spawn step of a tick: when the spawn tick has come and the cap is not reached, adds one enemy on
- * the perimeter of the spawn square around a random living player and schedules the next spawn.
- * At the cap the spawn waits and is retried every tick. Only Cubes spawn until the wave schedule
- * lands (specs/004-waves, slice 2).
+ * Spawn step of a tick: when the spawn tick has come and the cap is not reached, adds up to
+ * `group` enemies of the wave in force (`waveAt(tick)`), stopping at `ENEMY_CAP`. For each enemy
+ * the RNG draws, in this fixed order, its kind (`drawKind`) and then its own spawn point on the
+ * perimeter of the spawn square around a random living player. Then schedules the next spawn
+ * `interval` ticks later. At the cap the spawn waits and is retried every tick; with no living
+ * player nothing is drawn.
  */
 export function spawnEnemies(state: RunState): void {
   if (state.tick < state.nextSpawnTick || state.enemies.length >= ENEMY_CAP) return;
-  const point = spawnPoint(
-    state,
-    state.players.filter((p) => p.health > 0),
-  );
-  if (point === undefined) return;
+  const living = state.players.filter((p) => p.health > 0);
+  if (living.length === 0) return;
 
-  const { x, y } = point;
-  const kind = 'cube';
-  state.enemies.push({
-    id: state.nextId,
-    kind,
-    x,
-    y,
-    px: x,
-    py: y,
-    health: ENEMY_STATS[kind].health,
-  });
-  state.nextId += 1;
-  state.nextSpawnTick = state.tick + spawnInterval(state.tick);
+  const wave = waveAt(state.tick);
+  for (let i = 0; i < wave.group && state.enemies.length < ENEMY_CAP; i += 1) {
+    const kind = drawKind(state.rng, wave.weights);
+    const point = spawnPoint(state, living);
+    if (point === undefined) return;
+    const { x, y } = point;
+    state.enemies.push({
+      id: state.nextId,
+      kind,
+      x,
+      y,
+      px: x,
+      py: y,
+      health: ENEMY_STATS[kind].health,
+    });
+    state.nextId += 1;
+  }
+  state.nextSpawnTick = state.tick + wave.interval;
 }
 
 /**

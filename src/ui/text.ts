@@ -22,12 +22,12 @@ export const HERO_TEXT: Readonly<
 > = {
   dash: {
     name: 'Dash',
-    weapon: 'Bolt: shoots the nearest Cube',
+    weapon: 'Bolt: shoots the nearest enemy',
     passive: 'Quick feet and a long gem pull',
   },
   brick: {
     name: 'Brick',
-    weapon: 'Pulse: a shockwave that pushes Cubes back',
+    weapon: 'Pulse: a shockwave that pushes enemies back',
     passive: 'Armor and slow healing',
   },
   orbit: {
