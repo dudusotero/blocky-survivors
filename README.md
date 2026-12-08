@@ -2,13 +2,16 @@
 
 An original browser game in the survivor genre, drawn with simple blocks. Your hero attacks on its own; you only move. Waves of enemies grow over time, defeated enemies drop experience, and every level-up offers a choice of three upgrades. Survive as long as you can.
 
-> Work in progress: today the game shows a placeholder title screen. It is built by an autonomous team of AI agents that turn the issues of this repository into specs, code, reviews and browser tests.
+> Work in progress: today you can play the core loop as Dash (move, auto-attack, survive, game over and restart). It is built by an autonomous team of AI agents that turn the issues of this repository into specs, code, reviews and browser tests.
 
 ## How to play
 
+Press Play (Enter, Space, a click or a tap) to start a run as Dash. Dash's Bolt fires at the nearest Cube on its own; you only move. Touching Cubes costs health; when the health bar runs out, the game-over screen shows how long you survived and offers Restart (Enter, Space or a tap).
+
 - Desktop: move with WASD or the arrow keys.
-- Phone or tablet: touch the left half of the screen and drag; a virtual joystick appears under your thumb.
-- Portrait and landscape both work.
+- Phone or tablet: touch the left half of the screen and drag; a virtual joystick appears under your thumb and hides when you let go.
+- Pause: P or Escape, or the pause button at the top right on touch screens. Switching to another tab or app pauses too. Resume with P, Escape, Enter, Space or a tap.
+- Portrait and landscape both work, and rotating the phone does not interrupt the run.
 
 ## Heroes (planned)
 
@@ -44,7 +47,7 @@ pnpm preview      # serve dist/ at http://localhost:4173
 
 ### Debug and test mode
 
-Open the game with `?debug=1` to get a read-only debug API as `window.__blocky` (for example `__blocky.snapshot()`), used by automated browser tests. Add `&seed=<number>` to make the game's randomness reproducible.
+Open the game with `?debug=1` to get a debug API as `window.__blocky`, used by automated browser tests: `snapshot()` returns the scene, the seed and the run state (tick, phase, players, enemies, kills and a state hash), and `pause()`, `resume()` and `step(ticks)` control the run. In this mode every run starts paused at tick 0. Add `&seed=<number>` to give every run in the page the same seed, and `&invulnerable=1` (only with `debug=1`) so the hero takes no damage.
 
 ## Architecture
 
