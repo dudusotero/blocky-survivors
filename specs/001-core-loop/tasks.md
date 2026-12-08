@@ -103,6 +103,8 @@ description: "Task list for the core loop as Dash"
 - [ ] T029 [US4] Pause on Phaser's `HIDDEN` event and on P/Escape; resume only with P, Escape, Enter, Space or a tap on the paused overlay or pause button; reset the fixed-step accumulator on pause and resume so no ticks are caught up, in src/scenes/GameScene.ts
 - [ ] T030 [US4] Draw the paused overlay ("Paused" and the resume hint from src/ui/text.ts) on the UI camera in src/scenes/GameScene.ts
 
+Note for slice 3 (T028–T030): extend the existing `keydown-P` handler in src/scenes/GameScene.ts instead of adding a second P handler (two toggles would cancel out), and ignore `event.repeat` for Escape, Enter and Space too (an Enter still held from the title must not resume a test-mode run or trigger Restart).
+
 **Checkpoint**: hidden and paused time never advances the tick.
 
 ---

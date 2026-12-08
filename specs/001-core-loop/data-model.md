@@ -74,4 +74,4 @@ Each tick moves `CUBE_SPEED` toward the nearest living player (ties → lowest p
 
 ## View-only state (not in the core)
 
-`GameScene` holds: `paused` (boolean), the fixed-step accumulator, the touch-seen flag, the game-over input delay, and object pools. The debug snapshot's `phase` is `'paused'` when `paused` is true, otherwise the core phase (`'running'` or `'over'`).
+`GameScene` holds: `paused` (boolean), the fixed-step accumulator, the touch-seen flag, the game-over input delay, and object pools. The debug snapshot's `phase` is `'over'` once the run has ended, even while `paused` is true; otherwise it is `'paused'` when `paused` is true and `'running'` when not.

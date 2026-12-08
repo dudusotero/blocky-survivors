@@ -76,5 +76,21 @@ describe('debug API (contracts/debug-api.md)', () => {
     const end = api.step(10800);
     expect(end.run?.phase).toBe('over');
     expect(end.run?.tick).toBeLessThan(10800);
+    expect(api.step(1)).toEqual(end);
+  });
+
+  it('returns the snapshot without advancing when the run ended in real time', () => {
+    const session = fakeSession(12345);
+    const api = createDebugApi(
+      () => 'game',
+      () => session,
+      1,
+    );
+    api.resume();
+    while (session.state.phase === 'running') stepRun(session.state, []);
+    expect(session.paused).toBe(false);
+    const before = api.snapshot();
+    expect(before.run?.phase).toBe('over');
+    expect(api.step(5)).toEqual(before);
   });
 });

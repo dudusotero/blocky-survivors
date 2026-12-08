@@ -35,4 +35,4 @@ Same effect as the player's pause and resume; no-op without a run or after game 
 
 ## `step(ticks: number): DebugSnapshot`
 
-Only while the run is paused: runs exactly `ticks` core ticks (integer ≥ 1) with an empty command for every player, stopping early if the run reaches `over`; the run stays paused. Returns the new snapshot. Throws if there is no paused run or `ticks` is not a positive integer.
+Only while the run is paused: runs exactly `ticks` core ticks (integer ≥ 1) with an empty command for every player, stopping early if the run reaches `over`; the run stays paused. Returns the new snapshot. After game over it returns the current snapshot without advancing, whether the run ended during `step()` or in real time. Throws if `ticks` is not a positive integer, or if there is no run or the run is running.

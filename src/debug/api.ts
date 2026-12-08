@@ -87,6 +87,8 @@ export function createDebugApi(
         throw new RangeError(`step(ticks): ticks must be a positive integer, got ${ticks}`);
       }
       const session = getSession();
+      // After game over the run never advances, however it ended: report it as it is.
+      if (session?.state.phase === 'over') return snapshot();
       if (session === null || !session.paused) {
         throw new Error('step(ticks): needs a paused run; call pause() first');
       }

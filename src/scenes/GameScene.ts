@@ -96,7 +96,12 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.cameras.main.ignore(uiObjects);
 
     this.keyboard = new KeyboardInput(this);
-    this.input.keyboard?.on('keydown-P', () => (this.paused ? this.resume() : this.pause()));
+    // Key auto-repeat would flip pause on every repeat while P is held.
+    this.input.keyboard?.on('keydown-P', (event: KeyboardEvent) => {
+      if (event.repeat) return;
+      if (this.paused) this.resume();
+      else this.pause();
+    });
 
     this.layout(this.scale.width, this.scale.height);
     const onResize = (size: Phaser.Structs.Size): void => this.layout(size.width, size.height);
