@@ -20,6 +20,7 @@ export const WAVE_TICKS: number; // 3600
 export interface Wave { readonly interval: number; readonly group: number; readonly weights: Readonly<Record<EnemyKind, number>>; }
 export const WAVES: readonly Wave[];
 export function waveAt(tick: number): Wave;
+export function drawKind(rng: Rng, weights: Readonly<Record<EnemyKind, number>>): EnemyKind; // one nextInt over the weight sum, walked in ENEMY_KINDS order
 
 // spawn.ts
 export function spawnEnemies(state: RunState): void;   // was spawnCubes
