@@ -66,6 +66,7 @@ Each tick moves `CUBE_SPEED` toward the nearest living player (ties → lowest p
 2. Move living players by their command.
 3. Spawn: if `tick >= nextSpawnTick` and fewer than `CUBE_CAP` Cubes, add one and schedule the next; at the cap, the spawn waits (retried each tick).
 4. Move Cubes toward the nearest living player.
+   Then recycle: in list order (ascending id), a Cube farther than `RECYCLE_DISTANCE` (1400) from every living player moves to a fresh point on the spawn-square perimeter, drawn as for a spawn (RNG: player index, then the point along the perimeter); it keeps its id and health, and `px/py` are set to the new position.
 5. Bolts: advance, remove if out of range or outside the owner's target square, otherwise hit the first overlapping Cube (lowest id), damage it, remove the Bolt; dead Cubes are removed and counted.
 6. Weapons: per living player, decrement cooldown; at 0, if a target exists in its target square, fire and reset to `BOLT_COOLDOWN`.
 7. Contact: each living player loses `CUBE_CONTACT_DAMAGE` per overlapping Cube (unless `invulnerable`), floored at 0.

@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { CUBE_CAP, CUBE_HALF, SPAWN_HALF, VIEW_MAX_HALF } from '../../src/core/balance';
-import { createRun } from '../../src/core/run';
+import {
+  CUBE_CAP,
+  CUBE_HALF,
+  SPAWN_HALF,
+  TARGET_HALF,
+  TICKS_PER_SECOND,
+  VIEW_MAX_HALF,
+} from '../../src/core/balance';
+import { createRun, stepRun } from '../../src/core/run';
 import { spawnCubes, spawnInterval } from '../../src/core/spawn';
 import type { RunState } from '../../src/core/types';
 
@@ -59,5 +66,27 @@ describe('spawning', () => {
     expect(state.cubes).toHaveLength(CUBE_CAP);
     expect(state.cubes.at(-1)!.id).toBe(CUBE_CAP + 1);
     expect(state.nextSpawnTick).toBe(501 + spawnInterval(501));
+  });
+
+  it('keeps Cubes arriving near a hero who holds one direction for 10 minutes', () => {
+    const state = createRun({ seed: 12345, playerCount: 1, invulnerable: true });
+    const right = [{ moveX: 127, moveY: 0 }];
+    const nearHero = () =>
+      state.cubes.some(
+        (c) =>
+          Math.abs(c.x - state.players[0]!.x) <= TARGET_HALF &&
+          Math.abs(c.y - state.players[0]!.y) <= TARGET_HALF,
+      );
+    const seen: boolean[] = [];
+    for (const seconds of [300, 600]) {
+      // Any Cube inside the target square during the last second before the checkpoint.
+      let found = false;
+      while (state.tick < seconds * TICKS_PER_SECOND) {
+        stepRun(state, right);
+        if (state.tick >= (seconds - 1) * TICKS_PER_SECOND && nearHero()) found = true;
+      }
+      seen.push(found);
+    }
+    expect(seen).toEqual([true, true]);
   });
 });

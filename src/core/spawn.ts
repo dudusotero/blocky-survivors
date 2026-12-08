@@ -1,13 +1,14 @@
 import {
   CUBE_CAP,
   CUBE_HEALTH,
+  RECYCLE_DISTANCE,
   SPAWN_HALF,
   SPAWN_INTERVAL_MIN,
   SPAWN_INTERVAL_START,
   SPAWN_RAMP_TICKS,
 } from './balance';
 import { nextFloat, nextInt } from './rng';
-import type { RunState } from './types';
+import type { Player, RunState } from './types';
 
 /** Ticks until the next spawn after a spawn at `tick`; shrinks slowly as the run goes on. */
 export function spawnInterval(tick: number): number {
@@ -15,15 +16,17 @@ export function spawnInterval(tick: number): number {
 }
 
 /**
- * Spawn step of a tick: when the spawn tick has come and the cap is not reached, adds one Cube on
- * the perimeter of the spawn square around a random living player and schedules the next spawn.
- * At the cap the spawn waits and is retried every tick.
+ * Picks a spawn point on the perimeter of the spawn square around a random living player. Draws
+ * from the RNG in a fixed order: first the player (`nextInt`), then the point along the perimeter
+ * (`nextFloat`). Returns undefined, without drawing, when no player is living.
  */
-export function spawnCubes(state: RunState): void {
-  if (state.tick < state.nextSpawnTick || state.cubes.length >= CUBE_CAP) return;
-  const living = state.players.filter((p) => p.health > 0);
+function spawnPoint(
+  state: RunState,
+  living: readonly Player[],
+): { x: number; y: number } | undefined {
+  if (living.length === 0) return undefined;
   const anchor = living[nextInt(state.rng, living.length)];
-  if (anchor === undefined) return;
+  if (anchor === undefined) return undefined;
 
   // One draw picks a point along the square's perimeter (no trigonometry needed).
   const side = 2 * SPAWN_HALF;
@@ -45,10 +48,51 @@ export function spawnCubes(state: RunState): void {
     x = -SPAWN_HALF;
     y = -offset;
   }
-  x += anchor.x;
-  y += anchor.y;
+  return { x: x + anchor.x, y: y + anchor.y };
+}
 
+/**
+ * Spawn step of a tick: when the spawn tick has come and the cap is not reached, adds one Cube on
+ * the perimeter of the spawn square around a random living player and schedules the next spawn.
+ * At the cap the spawn waits and is retried every tick.
+ */
+export function spawnCubes(state: RunState): void {
+  if (state.tick < state.nextSpawnTick || state.cubes.length >= CUBE_CAP) return;
+  const point = spawnPoint(
+    state,
+    state.players.filter((p) => p.health > 0),
+  );
+  if (point === undefined) return;
+
+  const { x, y } = point;
   state.cubes.push({ id: state.nextId, x, y, px: x, py: y, health: CUBE_HEALTH });
   state.nextId += 1;
   state.nextSpawnTick = state.tick + spawnInterval(state.tick);
+}
+
+/**
+ * Recycle step of a tick: a Cube farther than `RECYCLE_DISTANCE` from every living player (heroes
+ * outrun Cubes) is moved to a fresh spawn point, keeping its id and health, so a hero who keeps
+ * running still meets Cubes. Cubes are checked in list order (ascending id) and each recycled Cube
+ * draws its spawn point as a new spawn does. Its previous position is set to the new one so the
+ * view does not draw it sliding across the field. One pass over at most `CUBE_CAP` Cubes.
+ */
+export function recycleCubes(state: RunState): void {
+  const living = state.players.filter((p) => p.health > 0);
+  if (living.length === 0) return;
+  const limit = RECYCLE_DISTANCE * RECYCLE_DISTANCE;
+  for (const cube of state.cubes) {
+    const far = living.every((p) => {
+      const dx = p.x - cube.x;
+      const dy = p.y - cube.y;
+      return dx * dx + dy * dy > limit;
+    });
+    if (!far) continue;
+    const point = spawnPoint(state, living);
+    if (point === undefined) return;
+    cube.x = point.x;
+    cube.y = point.y;
+    cube.px = point.x;
+    cube.py = point.y;
+  }
 }

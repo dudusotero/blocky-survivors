@@ -31,8 +31,18 @@ describe('determinism (US5 scenario 1)', () => {
     expect(hashesPerTick(12345, commands)).toEqual(hashesPerTick(12345, commands));
   });
 
-  it('gives a different hash for a different seed', () => {
-    expect(hashesPerTick(12346, commands).at(-1)).not.toBe(hashesPerTick(12345, commands).at(-1));
+  it('gives different Cube positions for a different seed', () => {
+    // The seed field is part of the hash, so compare what the seed reaches only through the RNG.
+    const cubePositions = (seed: number) => {
+      const state = createRun({ seed, playerCount: 1, invulnerable: true });
+      for (const command of commands.slice(0, 600)) stepRun(state, [command]);
+      return state.cubes.map((c) => [c.id, c.x, c.y]);
+    };
+    const a = cubePositions(12345);
+    const b = cubePositions(12346);
+    expect(a.length).toBeGreaterThan(0);
+    expect(b.map(([id]) => id)).toEqual(a.map(([id]) => id));
+    expect(b).not.toEqual(a);
   });
 
   it('hashes to an unsigned 32-bit integer that survives a JSON round trip', () => {

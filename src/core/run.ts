@@ -1,7 +1,7 @@
 import { HERO_MAX_HEALTH, HERO_SPEED, MOVE_AXIS_MAX, SPAWN_FIRST_TICK } from './balance';
 import { applyContactDamage, fireWeapons, moveCubes, updateBolts } from './combat';
 import { createRng } from './rng';
-import { spawnCubes } from './spawn';
+import { recycleCubes, spawnCubes } from './spawn';
 import {
   EMPTY_COMMAND,
   type InputCommand,
@@ -78,6 +78,7 @@ export function stepRun(state: RunState, commands: readonly InputCommand[]): voi
   movePlayers(state, commands);
   spawnCubes(state);
   moveCubes(state);
+  recycleCubes(state);
   updateBolts(state);
   fireWeapons(state);
   applyContactDamage(state);

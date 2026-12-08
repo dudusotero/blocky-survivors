@@ -42,6 +42,7 @@ No `NEEDS CLARIFICATION` remained in the Technical Context; these are the design
 | `BOLT_SPEED` | 8 units/tick | |
 | `BOLT_RANGE` | 420 units | |
 | Spawn interval | `max(12, 90 - floor(tick / 120))` ticks, first spawn at tick 30 | grows slowly; overwhelms a still hero within 3 minutes |
+| `RECYCLE_DISTANCE` | 1400 units | the hero outruns Cubes, so a Cube farther than this from every living hero moves to a fresh spawn point (keeping id and health); beyond the spawn square's corner (~1075) so new Cubes are never recycled at once; keeps FR-003 holding for a hero who runs one way with the cap reached |
 
 Unit tests pin the success criteria (Cubes inside the visible area by 10 s, a kill by 30 s, game over before 3 minutes without input) so tuning cannot silently break them.
 

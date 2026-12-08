@@ -15,6 +15,11 @@ export const TARGET_HALF = 300;
 export const VIEW_MAX_HALF = 720;
 /** Half side of the spawn square: Cubes appear on its perimeter, always beyond the view. */
 export const SPAWN_HALF = 760;
+/**
+ * A Cube farther than this from every living hero is moved to a fresh spawn point. Larger than the
+ * spawn square's corner distance (760 * sqrt(2) ~ 1075), so a new Cube is never recycled at once.
+ */
+export const RECYCLE_DISTANCE = 1400;
 
 /** Dash: hero speed in units per tick. */
 export const HERO_SPEED = 2.5;
