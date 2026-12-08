@@ -33,7 +33,7 @@ No `NEEDS CLARIFICATION` remained in the Technical Context; these are the design
 | `HERO_SPEED` | 2.5 units/tick (150/s) | "fast" |
 | `HERO_MAX_HEALTH` | 600 | |
 | `HERO_HALF` / `CUBE_HALF` / `BOLT_HALF` | 12 / 12 / 4 | collision boxes, equal to manifest sizes / 2 |
-| `CUBE_SPEED` | 0.8 units/tick | |
+| `CUBE_SPEED` | 1.2 units/tick | raised from the start value 0.8 so a Cube without input reaches the target square within 10 s (SC-001 pin) |
 | `CUBE_HEALTH` | 2 | dies in two hits |
 | `CUBE_CONTACT_DAMAGE` | 1 per touching Cube per tick | crowds hurt more |
 | `CUBE_CAP` | 100 | spec |
