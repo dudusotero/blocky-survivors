@@ -4,7 +4,7 @@ export interface UrlFlags {
   readonly debug: boolean;
   /** `?seed=<n>` fixes the random seed of the game rules (an unsigned 32-bit integer). */
   readonly seed: number | undefined;
-  /** `?invulnerable=1`, honoured only with `?debug=1`: heroes take no contact damage. */
+  /** `?invulnerable=1`, honoured only with `?debug=1`: heroes take no contact damage and collect no gems. */
   readonly invulnerable: boolean;
 }
 

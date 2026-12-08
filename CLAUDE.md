@@ -63,9 +63,9 @@ Online co-op is planned for after the single-player features, as deterministic l
 
 ## Debug and test mode
 
-- `?debug=1` installs `window.__blocky`, a frozen API: `snapshot()` returns the current scene, the current run's seed and the run state (tick, phase, players, enemies, kills, state hash); `pause()`, `resume()` and `step(ticks)` let Web QA verify runs exactly (`specs/001-core-loop/contracts/debug-api.md`). In test mode every run, the first and each Restart, starts paused at tick 0.
+- `?debug=1` installs `window.__blocky`, a frozen API: `snapshot()` returns the current scene, the current run's seed and the run state (tick, phase, players with their level, experience, upgrades and pending offer, enemies, gems, kills, state hash); `pause()`, `resume()` and `step(ticks)` let Web QA verify runs exactly; `step` stops at a level-up, since a pending offer holds the run until a choice (`specs/001-core-loop/contracts/debug-api.md`, `specs/002-xp-levels/contracts/debug-api.md`). In test mode every run, the first and each Restart, starts paused at tick 0.
 - `?seed=<n>` (unsigned 32-bit integer) fixes the seed of every run in the page load; without it each run gets a new random seed. An invalid seed is ignored, so compare `snapshot().seed` with the requested one.
-- `?invulnerable=1`, honoured only with `?debug=1`: heroes take no contact damage (for frame-rate checks with the maximum number of Cubes).
+- `?invulnerable=1`, honoured only with `?debug=1`: heroes take no contact damage and collect no gems (for frame-rate checks with the maximum number of Cubes and gems).
 - Web QA builds with `pnpm build`, serves with `pnpm preview` and drives the game with Playwright (Chromium; WebKit for Safari checks), at 1280×720 with keyboard and 390×844 with touch. On a new machine, install the browsers once with `pnpm exec playwright install chromium webkit`.
 
 ## Deploy

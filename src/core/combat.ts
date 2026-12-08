@@ -65,11 +65,6 @@ export function findTargets(state: RunState, player: Player, count: number): Cub
   return targets;
 }
 
-/** Bolt's main target for `player`: the nearest Cube inside the player's target square. */
-export function findTarget(state: RunState, player: Player): Cube | undefined {
-  return findTargets(state, player, 1)[0];
-}
-
 /** Every Cube walks `CUBE_SPEED` toward the nearest living player, stopping on its centre. */
 export function moveCubes(state: RunState): void {
   for (const cube of state.cubes) {
