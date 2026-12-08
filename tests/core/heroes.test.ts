@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { GEM_SPEED, HERO_SPEED, PICKUP_RADIUS } from '../../src/core/balance';
+import { GEM_SPEED, HERO_SPEED, PICKUP_RADIUS, SATELLITE_REHIT } from '../../src/core/balance';
 import { HERO_KINDS, HERO_STATS } from '../../src/core/heroes';
 import { createRun, stepRun } from '../../src/core/run';
 import type { HeroKind } from '../../src/core/types';
-import { heroSpeed, noUpgrades, pickupRadius, UPGRADE_MAX_LEVEL } from '../../src/core/upgrades';
+import {
+  heroSpeed,
+  noUpgrades,
+  pickupRadius,
+  rehitInterval,
+  UPGRADE_MAX_LEVEL,
+} from '../../src/core/upgrades';
 
 /** Distance from the start after holding the same direction for `ticks` ticks. */
 function distanceHeld(hero: HeroKind, ticks: number): number {
@@ -43,5 +49,11 @@ describe('heroes (US1, SC-001, SC-003)', () => {
       upgrades.speed = UPGRADE_MAX_LEVEL;
       expect(GEM_SPEED).toBeGreaterThan(heroSpeed({ hero, upgrades }));
     }
+  });
+
+  it("shortens Orbit's weapon timer: its re-hit interval is 24 ticks (Orbit's passive)", () => {
+    const orbit = { hero: 'orbit' as const, upgrades: noUpgrades() };
+    expect(rehitInterval(orbit)).toBe(24);
+    expect(rehitInterval(orbit)).toBeLessThan(SATELLITE_REHIT);
   });
 });
