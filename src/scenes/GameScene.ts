@@ -209,14 +209,15 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.pulses = this.runHeroes().map(() =>
       addVisual(this, 'effect.pulse', 0, 0).setVisible(false),
     );
-    this.heroes = this.runHeroes().map((hero) => addVisual(this, heroVisual(hero), 0, 0));
     this.cubes = new VisualPool(this, 'enemy.cube', CUBE_CAP);
+    this.bolts = new VisualPool(this, 'projectile.bolt', BOLT_POOL);
+    // Created after the Cubes, so a Cube walking onto the hero never hides it; satellites on top.
+    this.heroes = this.runHeroes().map((hero) => addVisual(this, heroVisual(hero), 0, 0));
     this.satellites = new VisualPool(
       this,
       'weapon.satellite',
       PLAYER_COUNT * SATELLITES_PER_PLAYER,
     );
-    this.bolts = new VisualPool(this, 'projectile.bolt', BOLT_POOL);
 
     const uiObjects = this.createInterface();
 
@@ -225,10 +226,10 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.grid,
       ...this.gems.objects,
       ...this.pulses,
-      ...this.heroes,
       ...this.cubes.objects,
-      ...this.satellites.objects,
       ...this.bolts.objects,
+      ...this.heroes,
+      ...this.satellites.objects,
     ];
     this.uiCamera = this.cameras.add(0, 0, this.scale.width, this.scale.height);
     this.uiCamera.ignore(worldObjects);
