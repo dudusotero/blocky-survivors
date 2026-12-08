@@ -1,19 +1,47 @@
 import type Phaser from 'phaser';
+import { hashState } from '../core/hash';
+import type { GameSession } from '../scenes/GameScene';
+
+/** The current run as automated checks see it (contracts/debug-api.md). */
+export interface RunSnapshot {
+  readonly tick: number;
+  /** `paused` while the scene does not step the run; `over` wins once the run has ended. */
+  readonly phase: 'running' | 'paused' | 'over';
+  readonly players: readonly {
+    readonly id: number;
+    readonly x: number;
+    readonly y: number;
+    readonly health: number;
+  }[];
+  /** Cubes alive. */
+  readonly enemies: number;
+  readonly kills: number;
+  /** `hashState` of the core state, unsigned 32-bit. */
+  readonly hash: number;
+}
 
 /** Read-only view of the game for automated checks and developers. */
 export interface DebugSnapshot {
-  /** Key of the scene drawn on top, for example `title`. */
+  /** Key of the scene drawn on top, for example `title` or `game`. */
   readonly scene: string | undefined;
-  /** Seed of the game rules (`?seed=<n>`, or picked at load). */
+  /** Seed of the current run, or the page seed before a run exists. */
   readonly seed: number;
+  /** The current run, or null until a run exists. */
+  readonly run: RunSnapshot | null;
 }
 
-/**
- * Debug and test API, installed only with `?debug=1` as `window.__blocky`. Features extend the
- * snapshot with the run state and a state hash, and add pause and step controls.
- */
+/** Debug and test API, installed only with `?debug=1` as `window.__blocky`. */
 export interface DebugApi {
   snapshot(): DebugSnapshot;
+  /** Same effect as the player's pause; no-op without a run or after game over. */
+  pause(): void;
+  /** Same effect as the player's resume; no-op without a run or after game over. */
+  resume(): void;
+  /**
+   * Only while the run is paused: runs exactly `ticks` core ticks (integer ≥ 1) with no input for
+   * every player, stopping early at game over; the run stays paused. Returns the new snapshot.
+   */
+  step(ticks: number): DebugSnapshot;
 }
 
 declare global {
@@ -22,10 +50,58 @@ declare global {
   }
 }
 
-export function installDebugApi(getScene: () => string | undefined, seed: number): DebugApi {
-  const api: DebugApi = Object.freeze({
-    snapshot: () => Object.freeze({ scene: getScene(), seed }),
+function runSnapshot(session: GameSession): RunSnapshot {
+  const { state } = session;
+  return Object.freeze({
+    tick: state.tick,
+    phase: state.phase === 'over' ? 'over' : session.paused ? 'paused' : 'running',
+    players: Object.freeze(
+      state.players.map((p) => Object.freeze({ id: p.id, x: p.x, y: p.y, health: p.health })),
+    ),
+    enemies: state.cubes.length,
+    kills: state.kills,
+    hash: hashState(state),
   });
+}
+
+/** Builds the frozen debug API over the scene key and the active game session. */
+export function createDebugApi(
+  getScene: () => string | undefined,
+  getSession: () => GameSession | null,
+  pageSeed: number,
+): DebugApi {
+  const snapshot = (): DebugSnapshot => {
+    const session = getSession();
+    return Object.freeze({
+      scene: getScene(),
+      seed: session?.state.seed ?? pageSeed,
+      run: session === null ? null : runSnapshot(session),
+    });
+  };
+  return Object.freeze({
+    snapshot,
+    pause: () => getSession()?.pause(),
+    resume: () => getSession()?.resume(),
+    step: (ticks: number) => {
+      if (!Number.isInteger(ticks) || ticks < 1) {
+        throw new RangeError(`step(ticks): ticks must be a positive integer, got ${ticks}`);
+      }
+      const session = getSession();
+      if (session === null || !session.paused) {
+        throw new Error('step(ticks): needs a paused run; call pause() first');
+      }
+      session.step(ticks);
+      return snapshot();
+    },
+  });
+}
+
+export function installDebugApi(
+  getScene: () => string | undefined,
+  getSession: () => GameSession | null,
+  pageSeed: number,
+): DebugApi {
+  const api = createDebugApi(getScene, getSession, pageSeed);
   window.__blocky = api;
   return api;
 }

@@ -37,3 +37,13 @@ export const UI_COLORS = {
   button: 0x2a2e3a,
   buttonText: 0xffffff,
 } as const;
+
+/** Side of one cell of the field's grid, in world units. */
+export const GRID_CELL_SIZE = 64;
+
+/** Font and colors of interface text (CSS values, as Phaser text styles take them). */
+export const TEXT_STYLE = {
+  fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+  color: '#f5f7fa',
+  mutedColor: '#9aa4b2',
+} as const;

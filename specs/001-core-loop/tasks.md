@@ -54,13 +54,13 @@ description: "Task list for the core loop as Dash"
 
 **Independent Test**: quickstart.md checks US1-1, US1-2, US1-3.
 
-- [ ] T016 [P] [US1] Implement `axesFromKeys` and `axesFromJoystick` (contracts/core-api.md, research.md R6) in src/input/command.ts, with unit tests in tests/input/command.test.ts
-- [ ] T017 [P] [US1] Implement `cameraZoom(width, height)` (plan.md decision 2) in src/render/view.ts, with unit tests for 1280×720, 390×844 and 844×390 in tests/render/view.test.ts
-- [ ] T018 [P] [US1] Implement the pure fixed-step accumulator (`min(delta, 250)`, at most 5 ticks per frame, returns ticks to run and `alpha`) in src/scenes/fixedStep.ts, with unit tests in tests/scenes/fixedStep.test.ts
-- [ ] T019 [P] [US1] Implement the keyboard adapter (WASD and arrows → `axesFromKeys`) in src/input/keyboard.ts
-- [ ] T020 [P] [US1] Extend src/render/visuals.ts with fixed pools (100 Cubes, 16 Bolts) that are created once and matched to entities by id each frame, and an interpolated position helper (`px/py` → `x/y` by `alpha`)
-- [ ] T021 [US1] Create `GameScene` (key `game`): creates a run (seed from the page flags or a new random seed in the adapter), steps it with the fixed-step helper and the keyboard command, draws the grid TileSprite, Dash, Cubes and Bolts through visual keys, main camera follows Dash at `cameraZoom` and updates on resize, a UI camera for the HUD, in src/scenes/GameScene.ts
-- [ ] T022 [US1] Change `TitleScene` to show Play (from src/ui/text.ts) and start `GameScene` on Enter, Space or a click/tap, and register `GameScene` in src/main.ts (src/scenes/TitleScene.ts, src/main.ts)
+- [x] T016 [P] [US1] Implement `axesFromKeys` and `axesFromJoystick` (contracts/core-api.md, research.md R6) in src/input/command.ts, with unit tests in tests/input/command.test.ts
+- [x] T017 [P] [US1] Implement `cameraZoom(width, height)` (plan.md decision 2) in src/render/view.ts, with unit tests for 1280×720, 390×844 and 844×390 in tests/render/view.test.ts
+- [x] T018 [P] [US1] Implement the pure fixed-step accumulator (`min(delta, 250)`, at most 5 ticks per frame, returns ticks to run and `alpha`) in src/scenes/fixedStep.ts, with unit tests in tests/scenes/fixedStep.test.ts
+- [x] T019 [P] [US1] Implement the keyboard adapter (WASD and arrows → `axesFromKeys`) in src/input/keyboard.ts
+- [x] T020 [P] [US1] Extend src/render/visuals.ts with fixed pools (100 Cubes, 16 Bolts) that are created once and matched to entities by id each frame, and an interpolated position helper (`px/py` → `x/y` by `alpha`)
+- [x] T021 [US1] Create `GameScene` (key `game`): creates a run (seed from the page flags or a new random seed in the adapter), steps it with the fixed-step helper and the keyboard command, draws the grid TileSprite, Dash, Cubes and Bolts through visual keys, main camera follows Dash at `cameraZoom` and updates on resize, a UI camera for the HUD, in src/scenes/GameScene.ts
+- [x] T022 [US1] Change `TitleScene` to show Play (from src/ui/text.ts) and start `GameScene` on Enter, Space or a click/tap, and register `GameScene` in src/main.ts (src/scenes/TitleScene.ts, src/main.ts)
 
 **Checkpoint**: a desktop run is playable, Cubes die to Bolt.
 
@@ -72,9 +72,9 @@ description: "Task list for the core loop as Dash"
 
 **Independent Test**: quickstart.md check US5-2 / SC-005 in Chromium and WebKit; US5-1 is T015.
 
-- [ ] T023 [P] [US5] Parse `invulnerable=1` (only honoured with `debug=1`) in src/debug/flags.ts, with tests in tests/debug/flags.test.ts
-- [ ] T024 [US5] Expose a small game-session interface from `GameScene` (current `RunState`, `paused`, `pause()`, `resume()`, `step(ticks)` running exact ticks with `EMPTY_COMMAND` per player and stopping at `'over'`) and make every run start paused at tick 0 when `?debug=1`, passing `RunConfig.invulnerable` (data-model.md) from the flags, in src/scenes/GameScene.ts
-- [ ] T025 [US5] Extend `DebugSnapshot` with `run: RunSnapshot | null` (tick, phase incl. `'paused'`, players' id/x/y/health, enemies, kills, `hashState`) and add `pause()`, `resume()`, `step(ticks)` per contracts/debug-api.md (frozen; `step` throws without a paused run or with a non-positive-integer argument; `seed` is the current run's seed, read from the session rather than fixed at load) in src/debug/api.ts and src/main.ts
+- [x] T023 [P] [US5] Parse `invulnerable=1` (only honoured with `debug=1`) in src/debug/flags.ts, with tests in tests/debug/flags.test.ts
+- [x] T024 [US5] Expose a small game-session interface from `GameScene` (current `RunState`, `paused`, `pause()`, `resume()`, `step(ticks)` running exact ticks with `EMPTY_COMMAND` per player and stopping at `'over'`) and make every run start paused at tick 0 when `?debug=1`, passing `RunConfig.invulnerable` (data-model.md) from the flags, in src/scenes/GameScene.ts
+- [x] T025 [US5] Extend `DebugSnapshot` with `run: RunSnapshot | null` (tick, phase incl. `'paused'`, players' id/x/y/health, enemies, kills, `hashState`) and add `pause()`, `resume()`, `step(ticks)` per contracts/debug-api.md (frozen; `step` throws without a paused run or with a non-positive-integer argument; `seed` is the current run's seed, read from the session rather than fixed at load) in src/debug/api.ts and src/main.ts
 
 **Checkpoint**: the SC-005 cross-browser procedure can run.
 
