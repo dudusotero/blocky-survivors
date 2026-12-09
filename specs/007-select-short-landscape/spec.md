@@ -18,9 +18,9 @@ None. Spec 003 (FR-001 and its Assumptions) already requires the character selec
 
 - Q: On a short landscape screen, may the three hero cards leave the side-by-side row (for example two rows, or a scrolling strip) to fit? → A: No; they stay side by side in the order Dash, Brick, Orbit, as spec 003 sets for landscape, and shrink to fit instead, so no earlier spec changes and the player sees all three at once. (auto-answered by agent)
 - Q: May the hint or the card text be shortened or hidden when the screen is short? → A: No; every text keeps its full wording (the hint is the only key guide a keyboard player in a short window has), and only spacing, card size and text size may shrink. (auto-answered by agent)
-- Q: How small may text and touch targets get on short screens? → A: Text at least 12 px, and each card and the Options button at least 44 × 44 px, the common floor for readable phone text and a thumb (constitution VII). (auto-answered by agent)
+- Q: How small may text and touch targets get on short screens? → A: Text at least 12 px, and each card and the Options button at least 44 × 44 px, the common floor for readable phone text and a thumb; constitution VII asks only for targets large enough for a thumb, so the 44 × 44 floor is this spec's choice. (auto-answered by agent)
 - Q: Which screen sizes must keep exactly the v0.6.0 layout? → A: Desktop 1280×720 and portrait 390×844, the two sizes Web QA plays every feature at; landscape phone sizes, including 844×390, only need to fit, so the plan may change them. (auto-answered by agent)
-- Q: Should the level-up offer, pause, Options and results screens be fitted to short landscape screens in this feature too? → A: No; the issue reports only the character select and the results screen was fitted in #31; other screens get their own issue if found not to fit in play (listed under Later). (auto-answered by agent)
+- Q: Should the level-up offer, pause, Options and results screens be fitted to short landscape screens in this feature too? → A: No; the issue is about the character select, and the results screen was fitted in #31. The owner's comment on #32 also records that at 640×280 the hero square sits over the pause hint; that is tracked separately in #50. Other screens get their own issue if found not to fit in play (listed under Later). (auto-answered by agent)
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -71,7 +71,7 @@ A player opens the game in portrait, turns the phone to landscape while still on
 
 - The screen is rotated while the Options screen is open over the select: when the player goes back, the select is laid out for the current screen size and fits.
 - A finger is on a card while the screen rotates: that touch does not start a run (as today, a press from before a resize no longer matches the cards); a new tap works on the new layout.
-- A tall desktop window or a phone in portrait: the select looks as it does today; only short landscape screens change.
+- A tall desktop window or a phone in portrait: at 1280×720 and 390×844 the select looks as it does today (FR-003); other landscape sizes may change.
 
 ## Requirements *(mandatory)*
 
@@ -93,7 +93,7 @@ A player opens the game in portrait, turns the phone to landscape while still on
 
 - **SC-001**: At 844×390, 667×375, 568×320 and 640×250 with touch, in test mode: every rectangle of the select layout lies inside the screen, no two of the title, hint, Options button and cards overlap, each card's content rectangle lies inside its card, and the page's scroll height and width equal the viewport; a screenshot at each size shows every card's name, weapon line and passive line in full. A tap on each card (one per page load) starts a run with that hero (snapshot hero kind), and a tap on Options shows scene `options`.
 - **SC-002**: At 640×250 and 568×320 with the keyboard, the right arrow (or D) moves the highlight from Dash to Brick to Orbit and the left arrow (or A) back, as reported by the snapshot, Enter then starts a run with the highlighted hero, and O on a fresh select shows scene `options`.
-- **SC-003**: At 1280×720 with the keyboard and at 390×844 with touch, the select layout equals the v0.6.0 layout at the same size (unit tests of the layout rules pin those numbers, and Web QA screenshots match v0.6.0), and choosing each hero still starts a run with it.
+- **SC-003**: At 1280×720 with the keyboard and at 390×844 with touch, the select has the same card rectangles and the same title, hint and Options positions as v0.6.0 in Web QA's Chromium, within 1 px (unit tests of the layout rules pin those numbers), and screenshots match v0.6.0 when compared by eye, and choosing each hero still starts a run with it.
 - **SC-004**: Without reloading, resizing the viewport from 390×844 to 844×390, to 640×250 and back to 390×844 leaves the highlighted hero unchanged and the scene `title` after each step, and the checks of SC-001 pass at each landscape size; the unit tests of the layout rules also show every landscape size from 250 to 720 px tall at widths 568, 640, 844 and 1280 fitting as FR-001 requires.
 
 ## Assumptions
@@ -101,10 +101,10 @@ A player opens the game in portrait, turns the phone to landscape while still on
 - The fix concerns only the character select (scene `title`); the level-up offer, the pause screen, Options and the results screen keep their own layouts (the results screen was already fitted to short landscape screens in #31).
 - "Short landscape" means the viewport the browser gives the page, not the physical screen; Web QA checks it at fixed viewports, since the visible height of mobile browsers in landscape varies with their toolbars.
 - The supported range is landscape screens at least 250 px tall and 568 px wide (the smallest phone widths in landscape); smaller screens are listed under Later.
-- On short landscape screens the select may use less space between elements, smaller cards and smaller text than today (down to the 12 px floor), and may move the Options button beside the title or hint; the plan chooses how. The hint keeps its full text, so a keyboard player in a short window still sees the keys.
+- On short landscape screens the select may use less space between elements, smaller cards and smaller text than today (down to the 12 px floor), and may move the Options button beside the title or hint; the plan chooses how. The hint keeps its full text, so a keyboard player in a short window still sees the keys. The weapon and passive lines may wrap onto more lines, as they do today.
 - The card text keeps the same wording from the central text module; no player-facing string is added or shortened.
 - 44 × 44 px is the touch target floor, the common minimum for a thumb; today's cards and Options button are already larger and stay so on tall screens.
-- The layout depends only on the screen size, so the same size always gives the same rectangles; this is a view rule and never enters the game core (constitution III).
+- The layout depends only on the screen size and the text as drawn (wrapping follows the device's font), so the same size always gives the same rectangles on a given device; this is a view rule and never enters the game core (constitution III).
 - The test-mode layout field is read-only, like the rest of the snapshot, and its exact name and shape are fixed in the plan's debug API contract.
 
 ## Later
@@ -112,5 +112,6 @@ A player opens the game in portrait, turns the phone to landscape while still on
 Not in this feature; neither built nor tested here.
 
 - Landscape screens under 250 px tall or under 568 px wide, and portrait screens under 568 px tall.
-- The level-up offer cards, the pause screen and the Options screen on screens under 390 px tall, if they turn out not to fit; each gets its own issue when found in play.
+- The pause screen at 640×280, where the hero square sits over the pause hint (owner's comment on #32), tracked in #50.
+- The level-up offer cards and the Options screen on screens under 390 px tall, if they turn out not to fit; each gets its own issue when found in play.
 - A scrolling or paged select for many more heroes.
