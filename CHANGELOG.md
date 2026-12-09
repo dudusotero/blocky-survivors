@@ -1,6 +1,43 @@
 # Changelog
 
 All notable changes to Blocky Survivors, newest first.
+## v0.8.0
+
+Every hero now builds a loadout during a run: up to six weapons and six passive items, and any hero can pick up the other heroes' weapons.
+
+**Play it in the browser:** https://blocky-survivors.dudusotero.workers.dev
+
+### What you can do
+
+- Collect up to **six weapons and six passive items** in build slots. You start with your hero's own weapon, and any hero can take Bolt, Pulse or Satellites from the level-up cards.
+- Each level-up offers three cards: a NEW weapon, a NEW passive item, or the next level of something you already hold. When you hold something that can level up, the first card is always such a level card. When fewer than three cards are left, a **Breather** card fills in and heals 5% of your health.
+- Weapons grow to level 8 and passive items to level 5. Ten passive items are available: Hard Edge, Tight Spring, Wide Grid, Spare Parts, Quick Step, Sturdy Frame, Gem Pull, Thick Plating, Self Repair and Fast Learner. Passives apply to every weapon in your build.
+- See your build all the time: two rows of six slots in the HUD show each item's icon and its level, or MAX. The pause screen lists your weapons and passives, and it also fits short and narrow screens.
+- Offer cards show the item name, NEW or its level, and what the level changes.
+
+### What changed
+
+- The early game is harder than before: in the balance lab, runs now end from about 2.7 minutes, and 4 to 8 of 20 runs per hero end before 10 minutes.
+- A hero standing still dies again: Orbit in about 27 seconds, Brick in about a minute, Dash in about 2 minutes 17 seconds.
+- Weapons grow slowly from level 2 to 7 and jump at level 8.
+- Card texts follow the new numbers, for example Sturdy Frame reads "+20 max health, and heal 20 now." and Breather reads "Heal 5% of your health".
+
+### Known issues
+
+- The early game is harder than before for a moving player (see above).
+- Level 8 is a big power spike: Bolt goes from about 28 to 142 damage per second against one dummy, and Pulse from about 25 to 119 against 30.
+- Self Repair (+0.12 health per second per level) and Thick Plating (-2% damage taken per level) are weak.
+- Pulse level 2 to 3 adds no damage (only a bigger area).
+- Some card lines start with a lowercase letter, such as "weapons fire more often" (Tight Spring) and "move faster" (Quick Step).
+
+### Under the hood
+
+- Build slots (#43): spec #58, build state, card offers and other heroes' weapons #59, passive items #60, HUD slots, pause list and the `?build=` debug flag #61, balance lab per level, tuning and polish #63.
+- Spec only, no code: give up from the pause screen (#62, #50), spec #64.
+- The upgrade list is replaced by build state in the core (`src/core/items.ts`, `src/core/stats.ts`); level-up choices still enter the core as input commands, and offers are drawn from the run's seeded random numbers.
+- The balance lab measures every weapon at levels 1 to 8 and the passive items, and its report gains a mean time column, a spread line and a targets line. State hashes differ from v0.7.0 for the same seed and inputs.
+- The test mode's `snapshot()` now includes the build, the offer cards and a per-weapon summary, and `?debug=1&build=<item:level,...>` starts every run with given items.
+
 ## v0.7.0
 
 Brick and Orbit now play as strong as Dash: Brick's Pulse is a constant area with its own sound, and Orbit's satellites circle farther out and are joined to the hero by tethers.
