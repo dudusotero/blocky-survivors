@@ -101,8 +101,11 @@ describe('eligible cards (FR-002, SC-002)', () => {
       { item: 'sturdyFrame', card: 'level', level: 3 },
       { item: 'pulse', card: 'new', level: 1 },
       { item: 'satellites', card: 'new', level: 1 },
-      { item: 'quickStep', card: 'new', level: 1 },
-      { item: 'gemPull', card: 'new', level: 1 },
+      ...PASSIVE_KINDS.filter((item) => item !== 'sturdyFrame').map((item) => ({
+        item,
+        card: 'new',
+        level: 1,
+      })),
     ]);
   });
 
@@ -128,13 +131,7 @@ describe('drawing an offer (FR-002, SC-002)', () => {
       for (const card of offer.slice(1)) later.add(card.item);
     }
     // The other places come from every remaining card.
-    expect([...later].sort()).toEqual([
-      'gemPull',
-      'pulse',
-      'quickStep',
-      'satellites',
-      'sturdyFrame',
-    ]);
+    expect([...later].sort()).toEqual(['pulse', 'satellites', ...PASSIVE_KINDS].sort());
   });
 
   it('draws the first card from all cards when no level card is eligible', () => {
@@ -159,7 +156,8 @@ describe('drawing an offer (FR-002, SC-002)', () => {
     expect(drawCards(rng, one)).toEqual([one[0], BREATHER]);
     expect(rng).toEqual(createRng(3));
 
-    giveItem(player, 'gemPull', 4);
+    const lastPassive = player.build.passives.at(-1)!.item;
+    giveItem(player, lastPassive, topLevel(lastPassive) - 1);
     const two = eligibleCards(player.build);
     expect(two).toHaveLength(2);
     expect(drawCards(rng, two)).toEqual([...two, BREATHER]);
