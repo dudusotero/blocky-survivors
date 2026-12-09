@@ -3,7 +3,12 @@ import { readUrlFlags } from '../../src/debug/flags';
 
 describe('url flags', () => {
   it('are off without parameters', () => {
-    expect(readUrlFlags('')).toEqual({ debug: false, seed: undefined, invulnerable: false });
+    expect(readUrlFlags('')).toEqual({
+      debug: false,
+      seed: undefined,
+      invulnerable: false,
+      build: [],
+    });
   });
 
   it('read debug mode and a fixed seed', () => {
@@ -11,6 +16,7 @@ describe('url flags', () => {
       debug: true,
       seed: 42,
       invulnerable: false,
+      build: [],
     });
   });
 
@@ -19,6 +25,7 @@ describe('url flags', () => {
       debug: false,
       seed: 4294967295,
       invulnerable: false,
+      build: [],
     });
   });
 
@@ -37,5 +44,36 @@ describe('url flags', () => {
     expect(readUrlFlags('?debug=1&invulnerable=1').invulnerable).toBe(true);
     expect(readUrlFlags('?invulnerable=1').invulnerable).toBe(false);
     expect(readUrlFlags('?debug=1&invulnerable=true').invulnerable).toBe(false);
+  });
+
+  it('read the start build only together with debug mode', () => {
+    expect(readUrlFlags('?debug=1&build=bolt:8,pulse:3,spareParts:2').build).toEqual([
+      { item: 'bolt', level: 8 },
+      { item: 'pulse', level: 3 },
+      { item: 'spareParts', level: 2 },
+    ]);
+    expect(readUrlFlags('?build=bolt:8').build).toEqual([]);
+    expect(readUrlFlags('?debug=1').build).toEqual([]);
+  });
+
+  it('drop invalid build entries', () => {
+    const flags = readUrlFlags(
+      '?debug=1&build=laser:3,bolt:0,bolt:9,pulse:x,spareParts:3,hardEdge:5,hardEdge:2,,wideGrid',
+    );
+    expect(flags.build).toEqual([{ item: 'hardEdge', level: 5 }]);
+  });
+
+  it('keep at most six passives', () => {
+    const flags = readUrlFlags(
+      '?debug=1&build=hardEdge:1,tightSpring:1,wideGrid:1,spareParts:1,quickStep:1,sturdyFrame:1,gemPull:1',
+    );
+    expect(flags.build.map((entry) => entry.item)).toEqual([
+      'hardEdge',
+      'tightSpring',
+      'wideGrid',
+      'spareParts',
+      'quickStep',
+      'sturdyFrame',
+    ]);
   });
 });

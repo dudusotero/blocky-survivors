@@ -109,12 +109,12 @@ Phases 1 to 3 ship together: once upgrades become items (phase 1) the offer must
 
 **Independent Test**: tests/ui/hudLayout.test.ts and tests/ui/pauseLayout.test.ts; quickstart.md B3 to B5.
 
-- [ ] T034 [P] [US4] (visible) Create src/ui/hudLayout.ts `buildSlots(width, height, top)` per research.md R11 (two rows of six, 24 px icons, level under the icon, 30 px pitch) and tests/ui/hudLayout.test.ts: at 1280×720, 390×844, 844×390, 640×280 and 375×548 every slot is on screen and clear of the health bar, experience bar, level label, timer and pause button
-- [ ] T035 [P] [US4] (visible) Create src/ui/pauseLayout.ts `pauseLayout(width, height, hintHeight, weapons, passives)` per research.md R12 (one column, two columns, side by side; built on `pauseButtons`) and tests/ui/pauseLayout.test.ts with a full 6 + 6 build at the same five sizes: every row on screen and clear of the buttons, the label, the hint and the pause button
-- [ ] T036 [US4] (visible) Draw the HUD slots in src/scenes/GameScene.ts: icon per filled slot through its visual key, level or `TEXT.max` under it (12 px), `slot.empty` outlines; refresh when the build changes and on resize
-- [ ] T037 [US4] (visible) Draw the pause list in src/scenes/GameScene.ts from `pauseLayout`: weapons first, "Name  Lv n" or "Name  MAX", hidden when not paused; the hint wraps to the width the layout gives
-- [ ] T038 [P] [US4] Add `?build=<item:level,...>` to src/debug/flags.ts (only with `?debug=1`; invalid entries dropped per contracts/debug-api.md) with tests in tests/debug/flags.test.ts, and pass it as `startItems` in src/scenes/GameScene.ts for every run of the page load (research.md R8)
-- [ ] T039 [US4] Run lint, typecheck, test, build (no balance change in this slice)
+- [x] T034 [P] [US4] (visible) Create src/ui/hudLayout.ts `buildSlots(width, height, top)` per research.md R11 (two rows of six, 24 px icons, level under the icon, 32 px pitch) and tests/ui/hudLayout.test.ts: at 1280×720, 390×844, 844×390, 640×280 and 375×548 every slot is on screen and clear of the health bar, experience bar, level label, timer and pause button
+- [x] T035 [P] [US4] (visible) Create src/ui/pauseLayout.ts `pauseLayout(width, height, hintHeight, weapons, passives)` per research.md R12 (one column, two columns, side by side; built on `pauseButtons`) and tests/ui/pauseLayout.test.ts with a full 6 + 6 build at the same five sizes: every row on screen and clear of the buttons, the label, the hint and the pause button
+- [x] T036 [US4] (visible) Draw the HUD slots in src/scenes/GameScene.ts: icon per filled slot through its visual key, level or `TEXT.max` under it (12 px), `slot.empty` outlines; refresh when the build changes and on resize
+- [x] T037 [US4] (visible) Draw the pause list in src/scenes/GameScene.ts from `pauseLayout`: weapons first, "Name  Lv n" or "Name  MAX", hidden when not paused; the hint wraps to the width the layout gives
+- [x] T038 [P] [US4] Add `?build=<item:level,...>` to src/debug/flags.ts (only with `?debug=1`; invalid entries dropped per contracts/debug-api.md) with tests in tests/debug/flags.test.ts, and pass it as `startItems` in src/scenes/GameScene.ts for every run of the page load (research.md R8)
+- [x] T039 [US4] Run lint, typecheck, test, build (no balance change in this slice)
 - [ ] T040 [US4] Open slice 3's PR (label `ui`); Web QA per quickstart.md B3 (US4 scenario 1 and SC-005), B4 (SC-006 frame rate) and B5 (SC-006 hash)
 
 **Checkpoint**: the build is readable at every size; SC-005 and SC-006 verified.

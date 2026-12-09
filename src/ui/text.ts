@@ -1,6 +1,6 @@
 import { TICKS_PER_SECOND } from '../core/balance';
 import { HERO_KINDS, HERO_STATS } from '../core/heroes';
-import { levelAdditions, type StatKey } from '../core/items';
+import { levelAdditions, topLevel, type StatKey } from '../core/items';
 import type { Card, HeroKind, ItemKind, PassiveKind, WeaponKind } from '../core/types';
 
 /** Every player-facing string, in one place so the game can be translated later. */
@@ -163,4 +163,19 @@ export function formatTime(ticks: number): string {
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
   return `${minutes}:${seconds < 10 ? '0' : ''}${seconds}`;
+}
+
+/** Level under a HUD build slot: the number, or `MAX` at the item's top level. */
+export function slotLevel(item: ItemKind, level: number): string {
+  return level >= topLevel(item) ? TEXT.max : String(level);
+}
+
+/** One row of the paused screen's build list: "Name  Lv n", or "Name  MAX" at the top level. */
+export function buildRow(item: ItemKind, level: number): string {
+  return `${itemName(item)}  ${level >= topLevel(item) ? TEXT.max : levelShort(level)}`;
+}
+
+/** Last row of a paused-screen list column that does not fit: "+n more". */
+export function buildMore(count: number): string {
+  return `+${count} more`;
 }
