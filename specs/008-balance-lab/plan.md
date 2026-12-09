@@ -117,7 +117,7 @@ tests/
 ├── audio/select.test.ts
 ├── render/pulse.test.ts
 ├── debug/api.test.ts
-└── lab/report.test.ts, bot.test.ts, bench.test.ts, kills-brick.test.ts, kills-orbit.test.ts, kills-dash.test.ts
+└── lab/report.test.ts, play.test.ts, bench.test.ts, kills.ts, kills-dash.test.ts, kills-brick.test.ts, kills-orbit.test.ts
 ```
 
 **Structure Decision**: single project as in earlier features, plus a root `lab/` folder for the dev tool. It sits outside `src/` so the bundle cannot reach it and outside `tests/` because it is a command, not a test; `tsconfig.json` and the ESLint Node globals block include it. Tests import from `lab/` and `src/core/`.
