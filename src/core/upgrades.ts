@@ -8,6 +8,8 @@ import {
   PULSE_DAMAGE,
   PULSE_DAMAGE_STEP,
   PULSE_HALF,
+  PULSE_INTERVAL,
+  PULSE_PUSH,
   PULSE_SIZE_STEP,
   REACH_STEP,
   SATELLITE_COUNT,
@@ -137,4 +139,36 @@ export function satelliteSpeed(p: Upgraded): number {
 /** Ticks before the Satellites may hit the same enemy again (Orbit: 24). */
 export function rehitInterval(p: Upgraded): number {
   return weaponTicks(p, SATELLITE_REHIT);
+}
+
+/**
+ * A summary of `p`'s weapon for the debug snapshot (specs/008-balance-lab/contracts/debug-api.md),
+ * computed here so the view never derives these numbers itself. Orbit's Satellites summary comes
+ * with slice 3; until then it is null.
+ */
+export type WeaponSummary =
+  | { readonly kind: 'bolt'; readonly cooldown: number }
+  | {
+      readonly kind: 'pulse';
+      readonly half: number;
+      readonly interval: number;
+      readonly damage: number;
+      readonly push: number;
+      readonly nextPulse: number;
+    };
+
+export function weaponSummary(p: Player): WeaponSummary | null {
+  const weapon = HERO_STATS[p.hero].weapon;
+  if (weapon === 'bolt') return { kind: 'bolt', cooldown: p.cooldown };
+  if (weapon === 'pulse') {
+    return {
+      kind: 'pulse',
+      half: pulseHalf(p),
+      interval: PULSE_INTERVAL,
+      damage: pulseDamage(p),
+      push: PULSE_PUSH,
+      nextPulse: p.cooldown,
+    };
+  }
+  return null;
 }

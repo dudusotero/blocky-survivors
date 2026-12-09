@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import { VISUALS, type Visual, type VisualKey } from '../assets/manifest';
-import { PULSE_COOLDOWN } from '../core/balance';
+import { PULSE_INTERVAL } from '../core/balance';
 import { HERO_STATS } from '../core/heroes';
 import type { HeroKind, Player } from '../core/types';
 import { pulseHalf } from '../core/upgrades';
@@ -19,53 +19,46 @@ export function heroVisual(hero: HeroKind): VisualKey {
   return `hero.${hero}`;
 }
 
-/** Ticks a Pulse shockwave stays on screen after it fires (a view constant, research.md R2). */
-export const PULSE_SHOW_TICKS = 12;
+/** Ticks the Pulse flash stays on screen after each pulse, less than `PULSE_INTERVAL` (research.md R8). */
+export const PULSE_FLASH_TICKS = 6;
 
 /**
- * Side of the Pulse shockwave `age + alpha` ticks after it fired: it grows from the hero's side to
- * the full side of Pulse's reach (`2 × half`) over `PULSE_SHOW_TICKS`, then is gone (null).
+ * Whether the Pulse flash shows at `tick` for a Pulse whose next pulse is `cooldown` ticks away: for
+ * `PULSE_FLASH_TICKS` ticks from each pulse (the cooldown was just reset to `PULSE_INTERVAL`),
+ * never before the first pulse.
  */
-export function pulseWaveSide(
-  age: number,
-  alpha: number,
-  heroSide: number,
-  half: number,
-): number | null {
-  const t = age + alpha;
-  if (age < 0 || t > PULSE_SHOW_TICKS) return null;
-  return heroSide + (2 * half - heroSide) * (t / PULSE_SHOW_TICKS);
+export function pulseFlashShown(cooldown: number, tick: number): boolean {
+  return tick >= PULSE_INTERVAL && PULSE_INTERVAL - cooldown < PULSE_FLASH_TICKS;
 }
 
 /**
- * Shows `wave` (an `effect.pulse` object) around `player` drawn at (x, y) while its latest Pulse is
- * on screen, sized from the core's `pulseHalf`; hides it otherwise (and for heroes without Pulse).
- * The wave's age comes from the weapon's cooldown: 0 on the tick Pulse fired.
+ * Draws Brick's Pulse around `player` drawn at (x, y): `area` (an `effect.pulse` object) always
+ * shows while the hero lives, sized to the core's `2 × pulseHalf`, and `flash` (an
+ * `effect.pulseFlash` object) shows over it right after each pulse. Both stay hidden for heroes
+ * without Pulse and once the hero is down.
  */
 export function drawPulse(
-  wave: VisualObject,
+  area: VisualObject,
+  flash: VisualObject,
   player: Player,
   x: number,
   y: number,
-  alpha: number,
+  tick: number,
 ): void {
-  const side =
-    HERO_STATS[player.hero].weapon === 'pulse' && player.health > 0
-      ? pulseWaveSide(
-          PULSE_COOLDOWN - player.cooldown,
-          alpha,
-          2 * HERO_STATS[player.hero].half,
-          pulseHalf(player),
-        )
-      : null;
-  if (side === null) {
-    wave.setVisible(false);
+  if (HERO_STATS[player.hero].weapon !== 'pulse' || player.health <= 0) {
+    area.setVisible(false);
+    flash.setVisible(false);
     return;
   }
-  wave
+  const side = 2 * pulseHalf(player);
+  area
     .setPosition(x, y)
     .setScale(side / VISUALS['effect.pulse'].size)
     .setVisible(true);
+  flash
+    .setPosition(x, y)
+    .setScale(side / VISUALS['effect.pulseFlash'].size)
+    .setVisible(pulseFlashShown(player.cooldown, tick));
 }
 
 /** An entity with an id, its position at this tick and at the previous one. */

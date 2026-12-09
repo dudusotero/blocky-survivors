@@ -40,7 +40,7 @@ export const HERO_TEXT: Readonly<
   },
   brick: {
     name: 'Brick',
-    weapon: 'Pulse: a shockwave that pushes enemies back',
+    weapon: 'Pulse: an area that hurts every enemy around you',
     passive: 'Armor and slow healing',
   },
   orbit: {
@@ -71,7 +71,7 @@ export const UPGRADE_TEXT: Readonly<
   vitality: { name: 'Sturdy Frame', description: '+100 max health, and heal 100 now.' },
   reach: { name: 'Gem Pull', description: 'Pull gems in from farther away.' },
   pulseSize: { name: 'Wide Pulse', description: 'Pulse reaches farther.' },
-  pulseDamage: { name: 'Heavy Pulse', description: 'Pulse deals 1 more damage.' },
+  pulseDamage: { name: 'Heavy Pulse', description: 'Pulse hits harder.' },
   satelliteCount: { name: 'Extra Satellite', description: 'One more satellite circles you.' },
   satelliteSpeed: { name: 'Swift Orbit', description: 'Satellites circle faster.' },
 };

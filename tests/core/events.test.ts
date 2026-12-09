@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOLT_SPEED, CUBE_HEALTH, SLAB_HEALTH } from '../../src/core/balance';
+import { BOLT_SPEED, CUBE_HEALTH, PULSE_INTERVAL, SLAB_HEALTH } from '../../src/core/balance';
 import { updateBolts } from '../../src/core/combat';
 import { dropGem } from '../../src/core/gems';
 import { createRun, stepRun } from '../../src/core/run';
@@ -51,19 +51,22 @@ describe('game events (FR-002, data-model.md step order)', () => {
     expect(state.events).toEqual([{ kind: 'defeat', player: 0, enemy: 'chip', count: 1 }]);
   });
 
-  it('records fire when a Pulse fires with no enemy near', () => {
+  it('records nothing when a Pulse fires with no enemy near', () => {
     const state = newRun('brick');
+    state.players[0]!.cooldown = 1;
     expect(stepRun(state, [])).toBe(true);
-    expect(state.events).toEqual([{ kind: 'fire', player: 0, enemy: null, count: 1 }]);
+    expect(state.players[0]!.cooldown).toBe(PULSE_INTERVAL);
+    expect(state.events).toEqual([]);
   });
 
   it('aggregates a Pulse defeating 5 Cubes into one defeat entry with count 5', () => {
     const state = newRun('brick');
-    for (let i = 0; i < 5; i++) addEnemy(state, 'cube', 10 * i, 0, 1);
+    for (let i = 0; i < 5; i++) addEnemy(state, 'cube', 10 * i, 0, 0.2);
+    state.players[0]!.cooldown = 1;
     firePulse(state, state.players[0]!);
     expect(state.events).toEqual([
-      { kind: 'fire', player: 0, enemy: null, count: 1 },
       { kind: 'defeat', player: 0, enemy: 'cube', count: 5 },
+      { kind: 'pulse', player: 0, enemy: null, count: 1 },
     ]);
   });
 

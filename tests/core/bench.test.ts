@@ -59,7 +59,7 @@ describe('ordinary runs keep their hashes (the bench adds no state)', () => {
   // Values pinned when the bench landed; an ordinary run must not change.
   const PINNED: Record<HeroKind, { start: number; after600: number }> = {
     dash: { start: 126945212, after600: 3147458961 },
-    brick: { start: 547033008, after600: 2288758668 },
+    brick: { start: 1249523652, after600: 472539557 },
     orbit: { start: 1474097035, after600: 2084001006 },
   };
 

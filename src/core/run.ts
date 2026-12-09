@@ -1,4 +1,4 @@
-import { MOVE_AXIS_MAX, SPAWN_FIRST_TICK } from './balance';
+import { MOVE_AXIS_MAX, PULSE_INTERVAL, SPAWN_FIRST_TICK } from './balance';
 import {
   applyContactDamage,
   applyRegeneration,
@@ -9,6 +9,7 @@ import {
 import { crowdFactor, resolveCollisions } from './collision';
 import { recordEvent } from './events';
 import { updateGems } from './gems';
+import { HERO_STATS } from './heroes';
 import { applyChoices, drawOffers } from './offers';
 import { createRng } from './rng';
 import { recycleEnemies, spawnEnemies } from './spawn';
@@ -37,7 +38,7 @@ export function createRun(config: RunConfig): RunState {
       py: 0,
       crowd: 1,
       health: maxHealth({ hero, upgrades }),
-      cooldown: 0,
+      cooldown: HERO_STATS[hero].weapon === 'pulse' ? PULSE_INTERVAL : 0,
       orbitAngle: 0,
       rehits: [],
       level: 1,

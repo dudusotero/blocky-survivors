@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { SOUNDS } from '../../src/assets/manifest';
+import { SOUND_KEYS, SOUNDS } from '../../src/assets/manifest';
 import {
   clearVoices,
   createVoices,
+  EVENT_SOUNDS,
+  minGap,
   selectSounds,
   VOICE_LIMIT,
   voiceLimit,
@@ -41,7 +43,8 @@ describe('voice limit (research.md R6, FR-003)', () => {
       0,
     );
     expect(started.filter((key) => key === 'sound.defeat')).toHaveLength(4);
-    expect(started.filter((key) => key === 'sound.hit')).toHaveLength(4);
+    // The hit sound is also held to one start per 0.1 s (specs/008-balance-lab research.md R7).
+    expect(started.filter((key) => key === 'sound.hit')).toHaveLength(1);
   });
 
   it('frees every key when the voices are cleared', () => {
@@ -66,5 +69,53 @@ describe('voice limit (research.md R6, FR-003)', () => {
     // One second of hurt ticks: about one sound per hurt-sound length, not 32.
     expect(total).toBeLessThanOrEqual(Math.ceil(1 / SOUNDS['sound.hurt'].duration));
     expect(total).toBeGreaterThan(1);
+  });
+});
+
+describe('sound keys (specs/008-balance-lab, US5)', () => {
+  it('has 11 keys, every game event kind with its own sound', () => {
+    expect(SOUND_KEYS).toHaveLength(11);
+    expect(SOUND_KEYS).toContain('sound.pulse');
+    expect(EVENT_SOUNDS.pulse).toBe('sound.pulse');
+    for (const key of Object.values(EVENT_SOUNDS)) expect(SOUND_KEYS).toContain(key);
+    expect(SOUNDS['sound.pulse'].duration).toBeCloseTo(0.08);
+  });
+});
+
+describe('hit-sound gap (specs/008-balance-lab research.md R7, US5, SC-005)', () => {
+  it('starts at most 10 hit sounds in any 60 ticks, at least 0.1 s apart, for 50 hits every tick', () => {
+    const voices = createVoices();
+    const hits: GameEvent = { kind: 'hit', player: 0, enemy: 'cube', count: 50 };
+    const starts: number[] = [];
+    for (let tick = 0; tick < 300; tick++) {
+      const started = selectSounds([hits], voices, tick / 60);
+      for (const key of started) if (key === 'sound.hit') starts.push(tick);
+    }
+    expect(minGap('sound.hit')).toBe(0.1);
+    for (let i = 1; i < starts.length; i++) {
+      expect((starts[i]! - starts[i - 1]!) / 60).toBeGreaterThanOrEqual(0.1 - 1e-9);
+    }
+    for (let from = 0; from + 60 <= 300; from++) {
+      expect(starts.filter((t) => t >= from && t < from + 60).length).toBeLessThanOrEqual(10);
+    }
+    expect(starts.length).toBeGreaterThan(40);
+  });
+
+  it('starts one pulse sound and no hit sound for a pulse that hit 30 enemies', () => {
+    const started = selectSounds(
+      [{ kind: 'pulse', player: 0, enemy: null, count: 1 }],
+      createVoices(),
+      0,
+    );
+    expect(started).toEqual(['sound.pulse']);
+  });
+
+  it('forgets the last starts when the voices are cleared', () => {
+    const voices = createVoices();
+    const hit: GameEvent = { kind: 'hit', player: 0, enemy: 'cube', count: 1 };
+    expect(selectSounds([hit], voices, 1)).toEqual(['sound.hit']);
+    expect(selectSounds([hit], voices, 1.05)).toEqual([]);
+    clearVoices(voices);
+    expect(selectSounds([hit], voices, 1.05)).toEqual(['sound.hit']);
   });
 });

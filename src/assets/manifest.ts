@@ -26,8 +26,10 @@ export const VISUALS = {
   'projectile.bolt': { kind: 'rect', color: 0xeef6ff, size: 8 },
   'pickup.xp': { kind: 'rect', color: 0x8cf05a, size: 10 },
   'weapon.satellite': { kind: 'rect', color: 0xfff1a8, size: 24 },
-  // Drawn scaled to the shockwave's current side (src/render/visuals.ts, `drawPulse`).
-  'effect.pulse': { kind: 'rect', color: 0xe5484d, size: 24, alpha: 0.35 },
+  // Brick's Pulse area, always shown and scaled to `2 × pulseHalf` (src/render/visuals.ts).
+  'effect.pulse': { kind: 'rect', color: 0xe5484d, size: 24, alpha: 0.12 },
+  // Shown over the area for `PULSE_FLASH_TICKS` ticks after each pulse.
+  'effect.pulseFlash': { kind: 'rect', color: 0xe5484d, size: 24, alpha: 0.35 },
 } as const satisfies Record<string, Visual>;
 
 export type VisualKey = keyof typeof VISUALS;
@@ -154,6 +156,14 @@ export const SOUNDS = {
     glide: false,
     duration: 0.4,
     gain: 0.22,
+  },
+  'sound.pulse': {
+    kind: 'synth',
+    wave: 'sine',
+    notes: [180, 120],
+    glide: true,
+    duration: 0.08,
+    gain: 0.1,
   },
   'sound.sample': {
     kind: 'synth',

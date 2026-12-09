@@ -39,6 +39,12 @@ describe('upgrade and level text', () => {
     expect(TEXT.changeHero.length).toBeGreaterThan(0);
   });
 
+  it('describes Brick’s Pulse as an area and Heavy Pulse without a damage number (US1)', () => {
+    expect(HERO_TEXT.brick.weapon).toBe('Pulse: an area that hurts every enemy around you');
+    expect(UPGRADE_TEXT.pulseDamage.description).toBe('Pulse hits harder.');
+    expect(UPGRADE_TEXT.pulseDamage.description).not.toMatch(/\d/);
+  });
+
   it('labels every row of the results screen', () => {
     for (const label of [
       TEXT.gameOver,
