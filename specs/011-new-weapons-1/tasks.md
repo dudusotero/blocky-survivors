@@ -92,11 +92,11 @@ description: "Task list for three new weapons for the build (part 1)"
 
 **Independent Test**: `pnpm balance` and the CI pins.
 
-- [ ] T026 [US5] Run the full `pnpm balance` on the slice's base and save it as the "before" report
-- [ ] T027 [P] [US5] Create tests/lab/levels-hopwire.test.ts, tests/lab/levels-stamper.test.ts and tests/lab/levels-skimmer.test.ts with `expectLevelsRise` from tests/lab/levels.ts (target c)
-- [ ] T028 [P] [US5] Confirm tests/lab/targets.test.ts pins (a) over the six weapons and (b) with the crowd band for every crowd-role weapon; add the new names to the `--pick` test in tests/lab/play.test.ts or tests/lab/report.test.ts and check `lab/main.ts` accepts them (contracts/lab-cli.md)
-- [ ] T029 [US5] Tune only the numbers of the three new tables in src/core/items.ts per research.md R11 (level 8 toward 130–155 against 30 dummies and 4–12 against 1; Stamper through blocks and impact half side before damage; Skimmer through damage or tiles; every level a gain; each level's stat kind kept) until the `Targets`, band and spread lines read PASS and T027–T028 pass; to restore spec 008's band, T029 may also tune enemy and wave numbers (owner decision in FR-006), checking that earlier specs' criteria still hold (spec 001 SC-003 idle deaths); if they cannot all be met, escalate to the Coordinator with the report (FR-006)
-- [ ] T030 [US5] (visible) Update card text (including Wide Grid's description, which should mention Hopwire's jump like Spare Parts) and stat values in tests/ui/text.test.ts, tests/core/stats.test.ts and the weapon tests for the tuned numbers; run the full `pnpm balance` again as the "after" report
+- [x] T026 [US5] Run the full `pnpm balance` on the slice's base and save it as the "before" report
+- [x] T027 [P] [US5] Create tests/lab/levels-hopwire.test.ts, tests/lab/levels-stamper.test.ts and tests/lab/levels-skimmer.test.ts with `expectLevelsRise` from tests/lab/levels.ts (target c)
+- [x] T028 [P] [US5] Confirm tests/lab/targets.test.ts pins (a) over the six weapons and (b) with the crowd band for every crowd-role weapon; add the new names to the `--pick` test in tests/lab/play.test.ts or tests/lab/report.test.ts and check `lab/main.ts` accepts them (contracts/lab-cli.md)
+- [x] T029 [US5] Tune only the numbers of the three new tables in src/core/items.ts per research.md R11 (level 8 toward 130–155 against 30 dummies and 4–12 against 1; Stamper through blocks and impact half side before damage; Skimmer through damage or tiles; every level a gain; each level's stat kind kept) until the `Targets`, band and spread lines read PASS and T027–T028 pass; to restore spec 008's band, T029 may also tune enemy and wave numbers (owner decision in FR-006), checking that earlier specs' criteria still hold (spec 001 SC-003 idle deaths); if they cannot all be met, escalate to the Coordinator with the report (FR-006)
+- [x] T030 [US5] (visible) Update card text (including Wide Grid's description, which should mention Hopwire's jump like Spare Parts) and stat values in tests/ui/text.test.ts, tests/core/stats.test.ts and the weapon tests for the tuned numbers; run the full `pnpm balance` again as the "after" report
 
 **Checkpoint**: FR-006 met; before and after tables ready for the PR.
 
@@ -104,8 +104,8 @@ description: "Task list for three new weapons for the build (part 1)"
 
 ## Phase 6: User Story 6 and polish (P2; slice 4)
 
-- [ ] T031 [P] Update CLAUDE.md's debug section: `facing`, the new weapon summaries, `sound.fire` in `minGap`, and `specs/011-new-weapons-1/contracts/debug-api.md`; add `specs/011-new-weapons-1/contracts/lab-cli.md` to the lab options line
-- [ ] T032 Run quickstart.md A1 to A3, then lint, typecheck, test, build
+- [x] T031 [P] Update CLAUDE.md's debug section: `facing`, the new weapon summaries, `sound.fire` in `minGap`, and `specs/011-new-weapons-1/contracts/debug-api.md`; add `specs/011-new-weapons-1/contracts/lab-cli.md` to the lab options line
+- [x] T032 Run quickstart.md A1 to A3, then lint, typecheck, test, build
 - [ ] T033 Open slice 4's PR with the before and after per-hero table and damage bench in the description
 - [ ] T034 [US6] Web QA per quickstart.md B3 (SC-004), B4 (SC-005), B5 (SC-006) and B6
 
