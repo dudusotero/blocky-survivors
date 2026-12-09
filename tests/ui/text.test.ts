@@ -129,7 +129,18 @@ describe('hero and level text', () => {
     }
     expect(TEXT.resumeHint).toContain('O options');
     expect(TEXT.resumeHint).toContain('M mute');
+    expect(TEXT.resumeHint).toContain('Q give up');
     expect(TEXT.selectHint).toContain('O options');
+  });
+
+  it('labels the give-up button, confirmation and results (spec 010)', () => {
+    expect(TEXT.resumeHint).toBe(
+      'Press P, Esc, Enter or Space, or tap to resume · O options · M mute · Q give up',
+    );
+    expect(TEXT.giveUp).toBe('Give up');
+    expect(TEXT.giveUpHeading).toBe('Give up this run?');
+    expect(TEXT.giveUpHint).toBe('Y to give up · N or Esc to go back');
+    expect(TEXT.gaveUp).toBe('You gave up');
   });
 
   it('formats levels', () => {

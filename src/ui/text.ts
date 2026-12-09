@@ -13,8 +13,14 @@ import type { Card, HeroKind, ItemKind, PassiveKind, WeaponKind } from '../core/
 export const TEXT = {
   title: 'Blocky Survivors',
   paused: 'Paused',
-  resumeHint: 'Press P, Esc, Enter or Space, or tap to resume · O options · M mute',
+  resumeHint: 'Press P, Esc, Enter or Space, or tap to resume · O options · M mute · Q give up',
   gameOver: 'Game over',
+  /** Results heading after the player gave up (spec 010). */
+  gaveUp: 'You gave up',
+  /** Pause-screen button and the confirmation's confirm button (spec 010). */
+  giveUp: 'Give up',
+  giveUpHeading: 'Give up this run?',
+  giveUpHint: 'Y to give up · N or Esc to go back',
   timeSurvived: 'Time survived',
   restart: 'Restart',
   levelUp: 'Level up!',
