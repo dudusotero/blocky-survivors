@@ -9,7 +9,7 @@ You can now give up a run from the pause screen and see your results without rel
 
 ### What you can do
 
-- Press **Give up** (or Q) on the pause screen. A confirmation asks "Give up this run?" with Give up and Back. Back is highlighted at first, and keys and presses are ignored for half a second so a stray press cannot end the run. Y gives up; N, Esc and P go back; the arrows or WASD move the highlight, and Enter or Space follow it.
+- Press **Give up** (or Q) on the pause screen. A confirmation asks "Give up this run?" with Give up and Back. Back is highlighted at first, and keys and presses are ignored for half a second so a stray press cannot end the run. Y gives up; N, Esc and P go back; the arrow keys, A and D move the highlight, and Enter or Space follow it.
 - Giving up plays the game-over sound and shows the results screen headed **You gave up**. Your time counts toward your best time like any other run that ends.
 
 ### What changed
