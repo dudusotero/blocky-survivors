@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { SOUNDS } from '../../src/assets/manifest';
-import { clearVoices, createVoices, selectSounds, VOICE_LIMIT } from '../../src/audio/select';
+import {
+  clearVoices,
+  createVoices,
+  selectSounds,
+  VOICE_LIMIT,
+  voiceLimit,
+} from '../../src/audio/select';
 import type { GameEvent } from '../../src/core/types';
 
 const defeats = (count: number): GameEvent => ({ kind: 'defeat', player: 0, enemy: 'cube', count });
@@ -46,5 +52,19 @@ describe('voice limit (research.md R6, FR-003)', () => {
     expect(
       selectSounds([defeats(4), { kind: 'gem', player: 0, enemy: null, count: 4 }], voices, 0),
     ).toHaveLength(8);
+  });
+
+  it('plays the hurt sound one at a time for a hero hurt every tick', () => {
+    const voices = createVoices();
+    const hurt: GameEvent = { kind: 'hurt', player: 0, enemy: null, count: 1 };
+    let total = 0;
+    for (let tick = 0; tick < 60; tick++) {
+      total += selectSounds([hurt], voices, tick / 60).length;
+      expect(voices.endTimes['sound.hurt'].length).toBeLessThanOrEqual(1);
+    }
+    expect(voiceLimit('sound.hurt')).toBe(1);
+    // One second of hurt ticks: about one sound per hurt-sound length, not 32.
+    expect(total).toBeLessThanOrEqual(Math.ceil(1 / SOUNDS['sound.hurt'].duration));
+    expect(total).toBeGreaterThan(1);
   });
 });

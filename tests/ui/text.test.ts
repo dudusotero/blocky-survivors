@@ -53,6 +53,25 @@ describe('upgrade and level text', () => {
     }
   });
 
+  it('labels the Options screen and names its keys in the hints', () => {
+    for (const label of [
+      TEXT.options,
+      TEXT.volume,
+      TEXT.mute,
+      TEXT.back,
+      TEXT.soundOn,
+      TEXT.soundOff,
+      TEXT.on,
+      TEXT.off,
+      TEXT.optionsHint,
+    ]) {
+      expect(label.length).toBeGreaterThan(0);
+    }
+    expect(TEXT.resumeHint).toContain('O options');
+    expect(TEXT.resumeHint).toContain('M mute');
+    expect(TEXT.selectHint).toContain('O options');
+  });
+
   it('formats levels', () => {
     expect(levelShort(3)).toBe('Lv 3');
     expect(upgradeLevel(2)).toBe('Level 2');

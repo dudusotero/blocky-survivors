@@ -21,6 +21,7 @@ Defeated enemies drop green gems; walk near them and they fly to your hero. Gems
 - Desktop: move with WASD or the arrow keys.
 - Phone or tablet: touch the left half of the screen and drag; a virtual joystick appears under your thumb and hides when you let go.
 - Pause: P or Escape, or the pause button at the top right on touch screens. Switching to another tab or app pauses too; while upgrades are offered the offer screen stays instead and accepts a choice again shortly after you return. Resume with P, Escape, Enter, Space or a tap.
+- Sound: short synthesized sound effects play during a run. M mutes and unmutes at any time on desktop, and the pause screen has a quick Sound button. Options, opened with O or its button on the character select and on the pause screen, sets the effects volume (Left/Right or A/D, or the − and + buttons) and mute; Escape or Back returns. The volume and mute are kept for your next visit.
 - Portrait and landscape both work, and rotating the phone does not interrupt the run.
 
 ## Heroes
@@ -57,7 +58,7 @@ pnpm preview      # serve dist/ at http://localhost:4173
 
 ### Debug and test mode
 
-Open the game with `?debug=1` to get a debug API as `window.__blocky`, used by automated browser tests: `snapshot()` returns the scene, the seed and the run state (tick, phase, players with their hero, level, experience, upgrades and pending offer, enemies in total and per kind, gems, kills and a state hash), and `pause()`, `resume()` and `step(ticks)` control the run; `step` stops at a level-up, since a pending offer holds the run until a choice. In this mode every run starts paused at tick 0. Add `&seed=<number>` to give every run in the page the same seed, and `&invulnerable=1` (only with `debug=1`) so the hero takes no damage and collects no gems. The only data the game saves is one best time per hero, in the browser's local storage under `blocky-survivors.best`.
+Open the game with `?debug=1` to get a debug API as `window.__blocky`, used by automated browser tests: `snapshot()` returns the scene, the seed and the run state (tick, phase, players with their hero, level, experience, upgrades and pending offer, enemies in total and per kind, gems, kills and a state hash), and `pause()`, `resume()` and `step(ticks)` control the run; `step` stops at a level-up, since a pending offer holds the run until a choice. In this mode every run starts paused at tick 0. Add `&seed=<number>` to give every run in the page the same seed, and `&invulnerable=1` (only with `debug=1`) so the hero takes no damage and collects no gems. The only data the game saves is one best time per hero and the sound settings (volume and mute), in the browser's local storage under `blocky-survivors.best` and `blocky-survivors.sound`.
 
 ## Architecture
 

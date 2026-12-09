@@ -18,7 +18,7 @@ export interface Sound {
   toggleMute(): void;
   /** Output level applied to every sound: 0 while muted or at step 0. */
   level(): number;
-  /** Plays the sounds of one step's events, at most 4 of one key at once; nothing while silent. */
+  /** Plays the sounds of one step's events, at most `voiceLimit(key)` of one key at once; nothing while silent. */
   playEvents(events: readonly GameEvent[]): void;
   /** Plays one sound directly (run start, volume sample); nothing while silent. */
   play(key: SoundKey): void;
