@@ -98,7 +98,11 @@ const MAXED: Holder = {
     passives: PASSIVE_KINDS.map((item) => ({ item, level: topLevel(item) })),
   },
 };
-/** At most this many Bolts per player are alive at once (shots in the air × Bolts per shot). */
+/**
+ * At most this many Bolts per player are alive at once (shots in the air × Bolts per shot). The
+ * shortest timer is Orbit's Bolt 8 with Tight Spring 5, floor(15 × 70 × 75 / 10000) = 7 ticks, and
+ * a Bolt lives 420 / 8 = 52.5 ticks, so (ceil(7.5) + 1) × 8 = 72 Bolts; none is dropped from the pool.
+ */
 const BOLTS_PER_PLAYER =
   (Math.ceil(BOLT_RANGE / BOLT_SPEED / boltTicks(MAXED, MAXED.build.weapons[0]!)) + 1) *
   MAX_BOLTS_PER_SHOT;

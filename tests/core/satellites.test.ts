@@ -4,8 +4,15 @@ import { fireWeapons } from '../../src/core/combat';
 import { ENEMY_STATS } from '../../src/core/enemies';
 import { HERO_KINDS, HERO_STATS } from '../../src/core/heroes';
 import { WEAPON_LEVELS, WEAPON_TOP_LEVEL } from '../../src/core/items';
+import { giveItem } from '../../src/core/offers';
 import { createRun, stepRun } from '../../src/core/run';
-import { rehitTicks, satelliteDamage, satelliteRing, satelliteSpeed } from '../../src/core/stats';
+import {
+  rehitTicks,
+  satelliteCount,
+  satelliteDamage,
+  satelliteRing,
+  satelliteSpeed,
+} from '../../src/core/stats';
 import { TURN, turnCosSin } from '../../src/core/trig';
 import type { EnemyKind, HeroKind, RunState, WeaponSlot } from '../../src/core/types';
 import {
@@ -293,5 +300,66 @@ describe('Satellites (Orbit, spec 003 US3-1; specs/008-balance-lab US2, SC-003)'
       expect(state.bolts).toHaveLength(0);
     }
     expect(state.kills).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('Satellites with passive items (specs/009-build-slots US3)', () => {
+  it('reach 8 evenly spaced satellites at level 8 with Spare Parts 2', () => {
+    const state = orbitRun();
+    const orbit = state.players[0]!;
+    const slot = slotOf(state);
+    slot.level = WEAPON_TOP_LEVEL;
+    giveItem(orbit, 'spareParts', 2);
+    expect(satelliteCount(orbit, slot)).toBe(
+      WEAPON_LEVELS.satellites[WEAPON_TOP_LEVEL - 1]!.count + 2,
+    );
+    expect(satelliteCount(orbit, slot)).toBe(MAX_SATELLITES);
+    orbit.x = 40;
+    orbit.y = -25;
+    const ring = satelliteRing(orbit);
+    for (let tick = 0; tick < 40; tick++) {
+      fireWeapons(state);
+      const positions = satellitePositions(orbit, slot);
+      expect(positions).toHaveLength(8);
+      for (let i = 0; i < positions.length; i++) {
+        const p = positions[i]!;
+        const next = positions[(i + 1) % positions.length]!;
+        const opposite = positions[(i + 4) % positions.length]!;
+        expect(Math.hypot(p.x - orbit.x, p.y - orbit.y)).toBeCloseTo(ring, 9);
+        // Equal chords between neighbours (an eighth of a turn) and opposite pairs through Orbit.
+        expect(Math.hypot(next.x - p.x, next.y - p.y)).toBeCloseTo(
+          2 * ring * Math.sin(Math.PI / 8),
+          9,
+        );
+        expect(p.x + opposite.x).toBeCloseTo(2 * orbit.x, 9);
+        expect(p.y + opposite.y).toBeCloseTo(2 * orbit.y, 9);
+      }
+    }
+  });
+
+  it('keep a gap of at least 12 from every hero’s body with Wide Grid 0 and 5, at every count', () => {
+    for (const hero of HERO_KINDS) {
+      for (const wideGrid of [0, 5]) {
+        for (const spareParts of [0, 1, 2]) {
+          const state = satellitesRun(hero);
+          const p = state.players[0]!;
+          const slot = slotOf(state);
+          if (wideGrid > 0) giveItem(p, 'wideGrid', wideGrid);
+          if (spareParts > 0) giveItem(p, 'spareParts', spareParts);
+          for (let level = 1; level <= WEAPON_TOP_LEVEL; level++) {
+            slot.level = level;
+            let smallest = Infinity;
+            for (let angle = 0; angle < TURN; angle += 7) {
+              slot.angle = angle;
+              smallest = Math.min(smallest, satelliteGap(p, slot));
+            }
+            expect(
+              smallest,
+              `${hero}, Wide Grid ${wideGrid}, Spare Parts ${spareParts}, level ${level}`,
+            ).toBeGreaterThanOrEqual(12);
+          }
+        }
+      }
+    }
   });
 });

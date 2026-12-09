@@ -14,7 +14,7 @@ import {
   XP_STEP,
 } from './balance';
 import { HERO_STATS } from './heroes';
-import { PASSIVE_STATS, WEAPON_LEVELS } from './items';
+import { PASSIVE_STATS, SPARE_PARTS_PULSE_ECHO, WEAPON_LEVELS } from './items';
 import type { Build, HeroKind, ItemKind, PassiveKind, WeaponKind, WeaponSlot } from './types';
 
 /**
@@ -54,6 +54,26 @@ function passiveTotal(p: Holder, passive: PassiveKind): number {
   return itemLevel(p, passive) * PASSIVE_STATS[passive].step;
 }
 
+/** Whole percent a percentage passive changes its stat by at `p`'s level of it (levels add, R3). */
+function passivePercent(p: Holder, passive: PassiveKind): number {
+  return itemLevel(p, passive) * Math.round(PASSIVE_STATS[passive].step * 100);
+}
+
+/** Hard Edge: every weapon's damage is multiplied by this. */
+export function damageFactor(p: Holder): number {
+  return (100 + passivePercent(p, 'hardEdge')) / 100;
+}
+
+/** Tight Spring: weapon timers in percent (100 without it). */
+export function timerPercent(p: Holder): number {
+  return 100 - passivePercent(p, 'tightSpring');
+}
+
+/** Wide Grid: Bolt's hit square, Pulse's area and the satellite ring are multiplied by this. */
+export function areaFactor(p: Holder): number {
+  return (100 + passivePercent(p, 'wideGrid')) / 100;
+}
+
 /** The hero's weapon timers in percent: Orbit's passive shortens every weapon it holds. */
 function heroTimerPercent(p: Holder): number {
   return p.hero === 'orbit' ? ORBIT_TIMER_PERCENT : 100;
@@ -61,7 +81,7 @@ function heroTimerPercent(p: Holder): number {
 
 /** A weapon timer of `base` ticks for `p`, every factor applied in integers and floored once. */
 export function weaponTicks(p: Holder, base: number): number {
-  return Math.floor((base * heroTimerPercent(p)) / 100);
+  return Math.floor((base * timerPercent(p) * heroTimerPercent(p)) / 10000);
 }
 
 function boltRow(slot: Pick<WeaponSlot, 'level'>) {
@@ -79,28 +99,35 @@ function satellitesRow(slot: Pick<WeaponSlot, 'level'>) {
 /** Damage per Bolt of `p`; 0 without Bolt in the build. */
 export function boltDamage(p: Holder): number {
   const slot = weaponSlot(p, 'bolt');
-  return slot === undefined ? 0 : boltRow(slot).damage;
+  return slot === undefined ? 0 : boltRow(slot).damage * damageFactor(p);
 }
 
 export function boltTicks(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
   return weaponTicks(p, boltRow(slot).ticks);
 }
 
-export function boltsPerShot(_p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
-  return Math.min(MAX_BOLTS_PER_SHOT, boltRow(slot).count);
+/** Spare Parts: one more Bolt per shot and one more satellite per level. */
+function spareParts(p: Holder): number {
+  return passiveTotal(p, 'spareParts');
 }
 
-/** Half side of a Bolt's hit square. */
-export function boltHalf(): number {
-  return BOLT_HALF;
+export function boltsPerShot(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+  return Math.min(MAX_BOLTS_PER_SHOT, boltRow(slot).count + spareParts(p));
 }
 
-export function pulseHalf(_p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
-  return pulseRow(slot).half;
+/** Half side of `p`'s Bolts' hit square. */
+export function boltHalf(p: Holder): number {
+  return BOLT_HALF * areaFactor(p);
 }
 
-export function pulseDamage(_p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
-  return pulseRow(slot).damage;
+export function pulseHalf(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+  return pulseRow(slot).half * areaFactor(p);
+}
+
+/** Damage per pulse: Hard Edge and Spare Parts' echo multiply the row's damage. */
+export function pulseDamage(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+  const echo = 1 + itemLevel(p, 'spareParts') * SPARE_PARTS_PULSE_ECHO;
+  return pulseRow(slot).damage * damageFactor(p) * echo;
 }
 
 /** Ticks between pulses, never below `PULSE_MIN_TICKS`. */
@@ -108,12 +135,12 @@ export function pulseTicks(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
   return Math.max(PULSE_MIN_TICKS, weaponTicks(p, pulseRow(slot).ticks));
 }
 
-export function satelliteCount(_p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
-  return Math.min(MAX_SATELLITES, satellitesRow(slot).count);
+export function satelliteCount(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+  return Math.min(MAX_SATELLITES, satellitesRow(slot).count + spareParts(p));
 }
 
-export function satelliteDamage(_p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
-  return satellitesRow(slot).damage;
+export function satelliteDamage(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+  return satellitesRow(slot).damage * damageFactor(p);
 }
 
 /** Turn units the satellites advance per tick. */
@@ -126,9 +153,9 @@ export function rehitTicks(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
   return weaponTicks(p, satellitesRow(slot).rehit);
 }
 
-/** Distance of the satellites from the holder's centre: 45 past its body half. */
+/** Distance of the satellites from the holder's centre: 45 past its body half, grown by Wide Grid. */
 export function satelliteRing(p: Holder): number {
-  return SATELLITE_RING_PAST_BODY + heroHalf(p);
+  return (SATELLITE_RING_PAST_BODY + heroHalf(p)) * areaFactor(p);
 }
 
 export function heroSpeed(p: Holder): number {
@@ -143,17 +170,19 @@ export function pickupRadius(p: Holder): number {
   return PICKUP_RADIUS + HERO_STATS[p.hero].pickupBonus + passiveTotal(p, 'gemPull');
 }
 
-/** Share of contact damage `p` takes: Brick's armor. */
+/** Share of contact damage `p` takes: Brick's armor times Thick Plating. */
 export function contactFactor(p: Holder): number {
-  return p.hero === 'brick' ? BRICK_DAMAGE_TAKEN : 1;
+  const hero = p.hero === 'brick' ? BRICK_DAMAGE_TAKEN : 1;
+  return (hero * (100 - passivePercent(p, 'thickPlating'))) / 100;
 }
 
-/** Health `p` regains per tick: Brick's passive. */
+/** Health `p` regains per tick: Brick's passive plus Self Repair. */
 export function regenPerTick(p: Holder): number {
-  return p.hero === 'brick' ? BRICK_REGEN : 0;
+  return (p.hero === 'brick' ? BRICK_REGEN : 0) + passiveTotal(p, 'selfRepair');
 }
 
-/** Experience `p` gains per gem: Orbit's passive multiplies it by 1.5 (exact in binary). */
+/** Experience `p` gains per gem: Orbit's passive (1.5, exact in binary) times Fast Learner. */
 export function xpPerGem(p: Holder): number {
-  return p.hero === 'orbit' ? GEM_XP * ORBIT_XP_MULTIPLIER : GEM_XP;
+  const hero = p.hero === 'orbit' ? GEM_XP * ORBIT_XP_MULTIPLIER : GEM_XP;
+  return (hero * (100 + passivePercent(p, 'fastLearner'))) / 100;
 }

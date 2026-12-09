@@ -31,7 +31,17 @@ export type HeroKind = 'dash' | 'brick' | 'orbit';
 export type WeaponKind = 'bolt' | 'pulse' | 'satellites';
 
 /** Passive item kinds; `PASSIVE_KINDS` in `items.ts` fixes their order. */
-export type PassiveKind = 'quickStep' | 'sturdyFrame' | 'gemPull';
+export type PassiveKind =
+  | 'hardEdge'
+  | 'tightSpring'
+  | 'wideGrid'
+  | 'spareParts'
+  | 'quickStep'
+  | 'sturdyFrame'
+  | 'gemPull'
+  | 'thickPlating'
+  | 'selfRepair'
+  | 'fastLearner';
 
 /** Every item a build can hold. */
 export type ItemKind = WeaponKind | PassiveKind;

@@ -7,6 +7,7 @@ import {
   CUBE_CONTACT_DAMAGE,
   CUBE_HEALTH,
   DASH_MAX_HEALTH,
+  MAX_BOLTS_PER_SHOT,
   SPREAD_TURNS,
   TARGET_HALF,
 } from '../../src/core/balance';
@@ -18,10 +19,10 @@ import {
   updateBolts,
 } from '../../src/core/combat';
 import { ENEMY_STATS } from '../../src/core/enemies';
-import { WEAPON_LEVELS } from '../../src/core/items';
-import { eligibleCards } from '../../src/core/offers';
+import { WEAPON_LEVELS, WEAPON_TOP_LEVEL } from '../../src/core/items';
+import { eligibleCards, giveItem } from '../../src/core/offers';
 import { createRun, stepRun } from '../../src/core/run';
-import { pulseTicks, satelliteSpeed } from '../../src/core/stats';
+import { boltTicks, pulseTicks, satelliteSpeed } from '../../src/core/stats';
 import type {
   GameEventKind,
   HeroKind,
@@ -418,5 +419,53 @@ describe('a weapon taken mid-run starts as at run start (specs/009-build-slots r
     expect(slotOf(state, 'pulse').timer).toBe(
       pulseTicks(state.players[0]!, slotOf(state, 'pulse')),
     );
+  });
+});
+
+describe('passive items on Bolt (specs/009-build-slots US3)', () => {
+  it('gives Orbit’s Bolt fewer ticks between shots than Dash’s at every Bolt level (US3-2)', () => {
+    const dash = newRun(false, 'dash').players[0]!;
+    const orbit = newRun(false, 'orbit', [{ item: 'bolt', level: 1 }]).players[0]!;
+    for (let level = 1; level <= WEAPON_TOP_LEVEL; level++) {
+      expect(boltTicks(orbit, { level }), `level ${level}`).toBeLessThan(
+        boltTicks(dash, { level }),
+      );
+    }
+  });
+
+  it('fires 8 Bolts at Bolt level 8 with Spare Parts 2, main then the 7 spread turns for one enemy', () => {
+    expect(WEAPON_LEVELS.bolt[WEAPON_TOP_LEVEL - 1]!.count + 2).toBe(MAX_BOLTS_PER_SHOT);
+    const state = newRun();
+    const player = state.players[0]!;
+    slotOf(state).level = WEAPON_TOP_LEVEL;
+    giveItem(player, 'spareParts', 2);
+    addCube(state, 0, -100);
+    fireWeapons(state);
+    expect(state.bolts).toHaveLength(MAX_BOLTS_PER_SHOT);
+    // Main direction (0, −1); each turn rotates it: (x cos − y sin, x sin + y cos).
+    expect(state.bolts.map((b) => [b.dx, b.dy])).toEqual([
+      [0, -1],
+      ...SPREAD_TURNS.map((turn) => [turn.sin, -turn.cos]),
+    ]);
+  });
+
+  it('aims 8 Bolts at the enemies nearest first, then spreads the rest around the nearest', () => {
+    const state = newRun();
+    const player = state.players[0]!;
+    slotOf(state).level = WEAPON_TOP_LEVEL;
+    giveItem(player, 'spareParts', 2);
+    addCube(state, 200, 0);
+    addCube(state, 0, 150);
+    addCube(state, TARGET_HALF + 50, 0); // outside the target square: never aimed at
+    addCube(state, -100, 0);
+    fireWeapons(state);
+    const turns = SPREAD_TURNS.slice(0, MAX_BOLTS_PER_SHOT - 3);
+    expect(state.bolts.map((b) => [b.dx, b.dy])).toEqual([
+      [-1, 0],
+      [0, 1],
+      [1, 0],
+      ...turns.map((turn) => [-turn.cos, -turn.sin]),
+    ]);
+    expect(slotOf(state).timer).toBe(boltTicks(player, slotOf(state)));
   });
 });

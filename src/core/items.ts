@@ -11,9 +11,16 @@ export const WEAPON_KINDS: readonly WeaponKind[] = Object.freeze(['bolt', 'pulse
 
 /** Every passive in its fixed order: the order of NEW passive cards. */
 export const PASSIVE_KINDS: readonly PassiveKind[] = Object.freeze([
+  'hardEdge',
+  'tightSpring',
+  'wideGrid',
+  'spareParts',
   'quickStep',
   'sturdyFrame',
   'gemPull',
+  'thickPlating',
+  'selfRepair',
+  'fastLearner',
 ]);
 
 /** Highest level of every weapon. */
@@ -98,14 +105,28 @@ export interface PassiveStats {
 }
 
 /**
- * Quick Step: hero speed per tick; Sturdy Frame: maximum health (and health healed when taken); Gem
- * Pull: pickup radius.
+ * Hard Edge: damage share of every weapon; Tight Spring: weapon timer share cut (a whole percent per
+ * level, so timers stay integer maths); Wide Grid: area share (Bolt's hit square, Pulse's area,
+ * the satellite ring); Spare Parts: one more Bolt per shot and satellite (and `SPARE_PARTS_PULSE_ECHO`
+ * for Pulse); Quick Step: hero speed per tick; Sturdy Frame: maximum health (and health healed when
+ * taken); Gem Pull: pickup radius; Thick Plating: contact damage share cut; Self Repair: health
+ * regained per tick; Fast Learner: experience share per gem.
  */
 export const PASSIVE_STATS: Readonly<Record<PassiveKind, PassiveStats>> = Object.freeze({
+  hardEdge: { top: 5, step: 0.1 },
+  tightSpring: { top: 5, step: 0.06 },
+  wideGrid: { top: 5, step: 0.08 },
+  spareParts: { top: 2, step: 1 },
   quickStep: { top: 5, step: 0.25 },
   sturdyFrame: { top: 5, step: 100 },
   gemPull: { top: 5, step: 24 },
+  thickPlating: { top: 5, step: 0.06 },
+  selfRepair: { top: 5, step: 0.01 },
+  fastLearner: { top: 5, step: 0.08 },
 });
+
+/** Spare Parts on Pulse: each level folds an echo of this share into every pulse's damage. */
+export const SPARE_PARTS_PULSE_ECHO = 0.2;
 
 export function isWeapon(item: ItemKind): item is WeaponKind {
   return (WEAPON_KINDS as readonly string[]).includes(item);
@@ -128,9 +149,16 @@ export type StatKey =
   | 'satelliteDamage'
   | 'satelliteSpeed'
   | 'satelliteRehit'
+  | 'damageShare'
+  | 'timerShare'
+  | 'areaShare'
+  | 'amount'
   | 'moveSpeed'
   | 'maxHealth'
-  | 'pickupRadius';
+  | 'pickupRadius'
+  | 'contactShare'
+  | 'regen'
+  | 'xpShare';
 
 export interface StatChange {
   readonly stat: StatKey;
@@ -161,9 +189,16 @@ const WEAPON_STAT_ORDER: {
 };
 
 const PASSIVE_STAT: Readonly<Record<PassiveKind, StatKey>> = {
+  hardEdge: 'damageShare',
+  tightSpring: 'timerShare',
+  wideGrid: 'areaShare',
+  spareParts: 'amount',
   quickStep: 'moveSpeed',
   sturdyFrame: 'maxHealth',
   gemPull: 'pickupRadius',
+  thickPlating: 'contactShare',
+  selfRepair: 'regen',
+  fastLearner: 'xpShare',
 };
 
 function rounded(value: number): number {

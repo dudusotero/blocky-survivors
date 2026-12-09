@@ -77,9 +77,16 @@ export const WEAPON_TEXT: Readonly<Record<WeaponKind, { readonly name: string }>
 export const PASSIVE_TEXT: Readonly<
   Record<PassiveKind, { readonly name: string; readonly description: string }>
 > = {
+  hardEdge: { name: 'Hard Edge', description: 'Every weapon hits harder.' },
+  tightSpring: { name: 'Tight Spring', description: 'Every weapon fires more often.' },
+  wideGrid: { name: 'Wide Grid', description: 'Bigger Bolts, Pulse and orbit.' },
+  spareParts: { name: 'Spare Parts', description: 'One more Bolt and satellite.' },
   quickStep: { name: 'Quick Step', description: 'Move a little faster.' },
   sturdyFrame: { name: 'Sturdy Frame', description: '+100 max health, and heal 100 now.' },
   gemPull: { name: 'Gem Pull', description: 'Pull gems in from farther away.' },
+  thickPlating: { name: 'Thick Plating', description: 'Take less damage from enemies.' },
+  selfRepair: { name: 'Self Repair', description: 'Slowly regain health.' },
+  fastLearner: { name: 'Fast Learner', description: 'More experience from gems.' },
 };
 
 /** Breather, the fallback card. */
@@ -90,6 +97,11 @@ export function itemName(item: ItemKind): string {
   return item in WEAPON_TEXT
     ? WEAPON_TEXT[item as WeaponKind].name
     : PASSIVE_TEXT[item as PassiveKind].name;
+}
+
+/** A share as a whole signed percent: 0.06 reads "+6%". */
+function percent(share: number): string {
+  return `${signed(Math.round(share * 100))}%`;
 }
 
 function signed(amount: number): string {
@@ -109,9 +121,16 @@ const STAT_TEXT: Readonly<Record<StatKey, (amount: number) => string>> = {
   satelliteDamage: (n) => `${signed(n)} damage`,
   satelliteSpeed: () => 'circles faster',
   satelliteRehit: () => 'hits again sooner',
+  damageShare: (n) => `${percent(n)} damage`,
+  timerShare: () => 'weapons fire more often',
+  areaShare: (n) => `${percent(n)} area`,
+  amount: () => '+1 Bolt, +1 satellite, Pulse +20%',
   moveSpeed: () => 'move faster',
   maxHealth: (n) => `${signed(n)} max health, heal ${n} now`,
   pickupRadius: (n) => `${signed(n)} gem pull range`,
+  contactShare: (n) => `-${Math.round(n * 100)}% damage taken`,
+  regen: (n) => `${signed(n * TICKS_PER_SECOND)} health per second`,
+  xpShare: (n) => `${percent(n)} experience per gem`,
 };
 
 /** What going to `level` changes, as a card line: "+1 damage, +1 Bolt per shot". */
