@@ -24,6 +24,9 @@ export interface StartItem {
 
 export type RunPhase = 'running' | 'over';
 
+/** Why a run ended: every hero's health reached zero, or every player gave up. */
+export type EndReason = 'died' | 'gaveUp';
+
 /** Hero kinds; `HERO_KINDS` in `heroes.ts` fixes their order (the order of the select cards). */
 export type HeroKind = 'dash' | 'brick' | 'orbit';
 
@@ -171,6 +174,8 @@ export interface GameEvent {
 export interface RunState {
   tick: number;
   phase: RunPhase;
+  /** Null while running; set once with `phase = 'over'` and never changed after. */
+  endReason: EndReason | null;
   readonly seed: number;
   readonly invulnerable: boolean;
   readonly rng: Rng;
@@ -193,12 +198,14 @@ export interface RunState {
 
 /**
  * One player's input for one tick: movement axes as integers in [-127, 127], and while the player
- * has a pending offer, optionally the index of the chosen card in it.
+ * has a pending offer, optionally the index of the chosen card in it. `giveUp: true` asks to end
+ * the run (sent once, when the player confirms); it is absent otherwise, never `false`.
  */
 export interface InputCommand {
   readonly moveX: number;
   readonly moveY: number;
   readonly choice?: number;
+  readonly giveUp?: true;
 }
 
 export const EMPTY_COMMAND: InputCommand = Object.freeze({ moveX: 0, moveY: 0 });

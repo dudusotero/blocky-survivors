@@ -1,0 +1,50 @@
+/** Button highlighted on the give-up confirmation; it starts on Back. */
+export type GiveUpHighlight = 'giveUp' | 'back';
+
+/**
+ * Key names the scene maps its key codes to for the confirmation (specs/010-give-up/research.md
+ * R8). Any other name, O, Q and M included, does nothing here (M stays the global mute).
+ */
+export type GiveUpKeyName =
+  'Y' | 'N' | 'Escape' | 'P' | 'Left' | 'Up' | 'A' | 'Right' | 'Down' | 'D' | 'Enter' | 'Space';
+
+/** What a key does on the confirmation. */
+export type GiveUpKeyAction =
+  | { readonly action: 'giveUp' }
+  | { readonly action: 'back' }
+  | { readonly action: 'highlight'; readonly highlight: GiveUpHighlight }
+  | { readonly action: 'none' };
+
+const GIVE_UP: GiveUpKeyAction = { action: 'giveUp' };
+const BACK: GiveUpKeyAction = { action: 'back' };
+const NONE: GiveUpKeyAction = { action: 'none' };
+
+/**
+ * Maps a key on the give-up confirmation to its action (FR-002): Y gives up; N, Escape and P go
+ * back to the pause screen; Left, Up and A highlight Give up; Right, Down and D highlight Back;
+ * Enter and Space act on the highlighted button; any other key does nothing. The input delay is
+ * the scene's concern.
+ */
+export function giveUpKey(key: string, highlight: GiveUpHighlight): GiveUpKeyAction {
+  switch (key) {
+    case 'Y':
+      return GIVE_UP;
+    case 'N':
+    case 'Escape':
+    case 'P':
+      return BACK;
+    case 'Left':
+    case 'Up':
+    case 'A':
+      return { action: 'highlight', highlight: 'giveUp' };
+    case 'Right':
+    case 'Down':
+    case 'D':
+      return { action: 'highlight', highlight: 'back' };
+    case 'Enter':
+    case 'Space':
+      return highlight === 'giveUp' ? GIVE_UP : BACK;
+    default:
+      return NONE;
+  }
+}
