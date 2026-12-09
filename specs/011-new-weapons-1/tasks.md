@@ -10,7 +10,7 @@ description: "Task list for three new weapons for the build (part 1)"
 
 **Player-visible tasks** are marked **(visible)**: they change cards, the HUD or what the weapons draw; their slice carries the `ui` label and Web QA.
 
-**Organization**: four slices, one PR each, in dependency order; the plan docs ship in slice 1's PR. Each weapon slice delivers its weapon end to end (rule, stats, card text, look, snapshot), so no interim slice shows a card for a weapon that does nothing. Every slice keeps CI green, including spec 008's kill band (`tests/lab/kills-*.test.ts`); if a new weapon moves the band out, the slice adjusts only that weapon's table (FR-006) or escalates to the Coordinator.
+**Organization**: four slices, one PR each, in dependency order; the plan docs ship in slice 1's PR. Each weapon slice delivers its weapon end to end (rule, stats, card text, look, snapshot), so no interim slice shows a card for a weapon that does nothing. Every slice keeps CI green, including spec 008's kill band (`tests/lab/kills-*.test.ts`); spec 008's full-lab band (FR-006 (d)) is deferred to slice 4 by the owner's decision of 2026-12-09 (FR-006): slices 1 to 3 paste the band but need not pass it, and slice 4 restores it.
 
 ## Format: `[ID] [P?] [Story] Description`
 
@@ -95,8 +95,8 @@ description: "Task list for three new weapons for the build (part 1)"
 - [ ] T026 [US5] Run the full `pnpm balance` on the slice's base and save it as the "before" report
 - [ ] T027 [P] [US5] Create tests/lab/levels-hopwire.test.ts, tests/lab/levels-stamper.test.ts and tests/lab/levels-skimmer.test.ts with `expectLevelsRise` from tests/lab/levels.ts (target c)
 - [ ] T028 [P] [US5] Confirm tests/lab/targets.test.ts pins (a) over the six weapons and (b) with the crowd band for every crowd-role weapon; add the new names to the `--pick` test in tests/lab/play.test.ts or tests/lab/report.test.ts and check `lab/main.ts` accepts them (contracts/lab-cli.md)
-- [ ] T029 [US5] Tune only the numbers of the three new tables in src/core/items.ts per research.md R11 (level 8 toward 130–155 against 30 dummies and 4–12 against 1; Stamper through blocks and impact half side before damage; Skimmer through damage or tiles; every level a gain; each level's stat kind kept) until the `Targets`, band and spread lines read PASS and T027–T028 pass; if they cannot all be met, escalate to the Coordinator with the report (FR-006)
-- [ ] T030 [US5] (visible) Update card text and stat values in tests/ui/text.test.ts, tests/core/stats.test.ts and the weapon tests for the tuned numbers; run the full `pnpm balance` again as the "after" report
+- [ ] T029 [US5] Tune only the numbers of the three new tables in src/core/items.ts per research.md R11 (level 8 toward 130–155 against 30 dummies and 4–12 against 1; Stamper through blocks and impact half side before damage; Skimmer through damage or tiles; every level a gain; each level's stat kind kept) until the `Targets`, band and spread lines read PASS and T027–T028 pass; to restore spec 008's band, T029 may also tune enemy and wave numbers (owner decision in FR-006), checking that earlier specs' criteria still hold (spec 001 SC-003 idle deaths); if they cannot all be met, escalate to the Coordinator with the report (FR-006)
+- [ ] T030 [US5] (visible) Update card text (including Wide Grid's description, which should mention Hopwire's jump like Spare Parts) and stat values in tests/ui/text.test.ts, tests/core/stats.test.ts and the weapon tests for the tuned numbers; run the full `pnpm balance` again as the "after" report
 
 **Checkpoint**: FR-006 met; before and after tables ready for the PR.
 
@@ -139,6 +139,6 @@ description: "Task list for three new weapons for the build (part 1)"
 | 1. Foundations and Hopwire | T001–T012 (12) | high (game loop, determinism of `src/core`, state hash) | yes: B1, B2, B6 | – |
 | 2. Stamper | T013–T018 (6) | high (game loop, seeded generator, collision of impacts) | yes: B1, B2, B6 | Slice 1 |
 | 3. Skimmer and facing | T019–T025 (7) | high (input to facing, game loop, collision, hash) | yes: B1, B2, B6 | Slice 1 (after slice 2 to avoid conflicts) |
-| 4. Balance and full build | T026–T034 (9) | normal (table numbers and dev-only lab; no rule change) | yes: tuned card numbers; B3, B4, B5, B6 | Slices 1–3 |
+| 4. Balance and full build | T026–T034 (9) | high (table numbers plus enemy and wave tuning for spec 008's band, owner decision in FR-006; no rule change) | yes: tuned card numbers; B3, B4, B5, B6 | Slices 1–3 |
 
 Slices 2 and 3 are independent in logic and could be built in parallel worktrees, but they edit the same files; run them in sequence unless the Coordinator accepts a rebase. Visible text (names, descriptions, Spare Parts) lands in the slice that makes the weapon work.
