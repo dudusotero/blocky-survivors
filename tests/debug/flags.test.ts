@@ -55,6 +55,9 @@ describe('url flags', () => {
     expect(readUrlFlags('?build=bolt:8').build).toEqual([]);
     expect(readUrlFlags('?debug=1&build=hopwire:3').build).toEqual([{ item: 'hopwire', level: 3 }]);
     expect(readUrlFlags('?debug=1&build=swath:3').build).toEqual([{ item: 'swath', level: 3 }]);
+    expect(readUrlFlags('?debug=1&build=emberstep:3').build).toEqual([
+      { item: 'emberstep', level: 3 },
+    ]);
     expect(readUrlFlags('?debug=1&build=hopwire:9').build).toEqual([]);
     expect(readUrlFlags('?debug=1').build).toEqual([]);
   });

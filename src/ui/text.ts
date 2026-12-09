@@ -92,6 +92,7 @@ export const WEAPON_TEXT: Readonly<
   stamper: { name: 'Stamper', description: 'Blocks drop on enemies around you' },
   skimmer: { name: 'Skimmer', description: 'A tile flies where you move and comes back' },
   swath: { name: 'Swath', description: 'A wide swipe ahead of you' },
+  emberstep: { name: 'Emberstep', description: 'Your steps leave burning tiles' },
 };
 
 /** Name and one-line description of each passive item, as its NEW card shows them. */
@@ -106,7 +107,7 @@ export const PASSIVE_TEXT: Readonly<
   },
   spareParts: {
     name: 'Spare Parts',
-    description: 'More bolts, satellites, hops, blocks, tiles and swipes.',
+    description: 'More of every weapon; longer embers.',
   },
   quickStep: { name: 'Quick Step', description: 'Move a little faster.' },
   sturdyFrame: {
@@ -169,11 +170,14 @@ const STAT_TEXT: Readonly<Record<StatKey, (amount: number) => string>> = {
   swathDamage: (n) => `${signed(n)} damage`,
   swathTicks: () => 'swipes more often',
   swathWidth: (n) => `${signed(n)} swipe width`,
+  emberstepDamage: (n) => `${signed(n)} damage`,
+  emberstepHalf: (n) => `${signed(n)} tile size`,
+  emberstepLife: () => 'tiles burn longer',
   damageShare: (n) => `${percent(n)} damage`,
   timerShare: () => 'weapons fire more often',
   areaShare: (n) => `${percent(n)} area`,
   amount: (n) =>
-    `${signed(n)} Bolt, ${signed(n)} satellite, ${signed(n)} hop, ${signed(n)} block, ${signed(n)} tile, ${signed(n)} swipe, Pulse ${percent(n * SPARE_PARTS_PULSE_ECHO)}`,
+    `${signed(n)} Bolt, satellite, hop, block, tile and swipe; Pulse ${percent(n * SPARE_PARTS_PULSE_ECHO)}; embers ${percent(n / 2)}`,
   moveSpeed: () => 'move faster',
   maxHealth: (n) => `${signed(n)} max health, heal ${n} now`,
   pickupRadius: (n) => `${signed(n)} gem pull range`,

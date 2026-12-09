@@ -15,6 +15,7 @@ export const WEAPON_KINDS: readonly WeaponKind[] = Object.freeze([
   'stamper',
   'skimmer',
   'swath',
+  'emberstep',
 ]);
 
 /** Every passive in its fixed order: the order of NEW passive cards. */
@@ -104,6 +105,15 @@ export interface SwathRow {
   readonly width: number;
 }
 
+export interface EmberstepRow {
+  /** Damage per enemy per burn. */
+  readonly damage: number;
+  /** Half side of each new tile, before Wide Grid. */
+  readonly half: number;
+  /** Ticks each new tile lives, before Spare Parts. */
+  readonly life: number;
+}
+
 export interface WeaponRows {
   readonly bolt: readonly BoltRow[];
   readonly pulse: readonly PulseRow[];
@@ -112,6 +122,7 @@ export interface WeaponRows {
   readonly stamper: readonly StamperRow[];
   readonly skimmer: readonly SkimmerRow[];
   readonly swath: readonly SwathRow[];
+  readonly emberstep: readonly EmberstepRow[];
 }
 
 /**
@@ -198,6 +209,17 @@ export const WEAPON_LEVELS: WeaponRows = Object.freeze({
     { damage: 3.5, ticks: 42, width: 210 },
     { damage: 4.5, ticks: 30, width: 210 },
   ]),
+  // specs/012-new-weapons-2 "Weapon level tables"; burns every EMBERSTEP_BURN_TICKS at every level.
+  emberstep: Object.freeze([
+    { damage: 0.5, half: 24, life: 120 },
+    { damage: 0.75, half: 24, life: 120 },
+    { damage: 0.75, half: 28, life: 180 },
+    { damage: 1, half: 28, life: 180 },
+    { damage: 1, half: 32, life: 240 },
+    { damage: 1.5, half: 32, life: 240 },
+    { damage: 1.5, half: 36, life: 300 },
+    { damage: 4, half: 36, life: 300 },
+  ]),
 });
 
 /** A passive's top level and what each level adds (levels add; spec "Passive items"). */
@@ -266,6 +288,9 @@ export type StatKey =
   | 'swathDamage'
   | 'swathTicks'
   | 'swathWidth'
+  | 'emberstepDamage'
+  | 'emberstepHalf'
+  | 'emberstepLife'
   | 'damageShare'
   | 'timerShare'
   | 'areaShare'
@@ -325,6 +350,11 @@ const WEAPON_STAT_ORDER: {
     ['swathDamage', 'damage'],
     ['swathTicks', 'ticks'],
     ['swathWidth', 'width'],
+  ],
+  emberstep: [
+    ['emberstepDamage', 'damage'],
+    ['emberstepHalf', 'half'],
+    ['emberstepLife', 'life'],
   ],
 };
 

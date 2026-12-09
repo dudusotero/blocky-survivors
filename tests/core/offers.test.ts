@@ -22,6 +22,7 @@ import {
   skimmerTicks,
   stamperTicks,
   swathTicks,
+  emberstepTicks,
   xpToNext,
 } from '../../src/core/stats';
 import {
@@ -97,10 +98,11 @@ describe('eligible cards (FR-002, SC-002)', () => {
     giveItem(player, 'hopwire', 1);
     giveItem(player, 'stamper', 1);
     giveItem(player, 'skimmer', 1);
-    // Six weapons fill the six slots, so a seventh slot stands for a free one: only Swath is left.
+    // Six weapons fill the six slots, so a seventh slot stands for a free one: Swath and Emberstep
+    // are left.
     const cards = eligibleCards(player.build, { weapons: 7, passives: 6 });
     expect(player.build.weapons.length).toBeLessThan(7);
-    expect(newItems(cards)).toEqual(['swath', ...PASSIVE_KINDS]);
+    expect(newItems(cards)).toEqual(['swath', 'emberstep', ...PASSIVE_KINDS]);
   });
 
   it('offers no NEW passive card while every passive slot is full', () => {
@@ -114,6 +116,7 @@ describe('eligible cards (FR-002, SC-002)', () => {
       'stamper',
       'skimmer',
       'swath',
+      'emberstep',
     ]);
     expect(cards).toContainEqual({ item: 'quickStep', card: 'level', level: 2 });
   });
@@ -130,6 +133,7 @@ describe('eligible cards (FR-002, SC-002)', () => {
       { item: 'stamper', card: 'new', level: 1 },
       { item: 'skimmer', card: 'new', level: 1 },
       { item: 'swath', card: 'new', level: 1 },
+      { item: 'emberstep', card: 'new', level: 1 },
       ...PASSIVE_KINDS.filter((item) => item !== 'sturdyFrame').map((item) => ({
         item,
         card: 'new',
@@ -161,7 +165,16 @@ describe('drawing an offer (FR-002, SC-002)', () => {
     }
     // The other places come from every remaining card.
     expect([...later].sort()).toEqual(
-      ['pulse', 'satellites', 'hopwire', 'stamper', 'skimmer', 'swath', ...PASSIVE_KINDS].sort(),
+      [
+        'pulse',
+        'satellites',
+        'hopwire',
+        'stamper',
+        'skimmer',
+        'swath',
+        'emberstep',
+        ...PASSIVE_KINDS,
+      ].sort(),
     );
   });
 
@@ -642,5 +655,71 @@ describe('Swath in the build (specs/012-new-weapons-2 US1, SC-001)', () => {
       expect(itemLevel(player, 'swath')).toBe(level);
     }
     expect(eligibleCards(player.build).some((c) => c.item === 'swath')).toBe(false);
+  });
+});
+
+describe('Emberstep in the build (specs/012-new-weapons-2 US1, SC-001)', () => {
+  it('offers a NEW Emberstep card to every hero while a weapon slot is free', () => {
+    for (const hero of HERO_KINDS) {
+      const build = startBuild(hero, HERO_STATS[hero].weapon);
+      expect(eligibleCards(build), hero).toContainEqual({
+        item: 'emberstep',
+        card: 'new',
+        level: 1,
+      });
+      expect(eligibleCards(build, { weapons: 1, passives: 6 }), hero).not.toContainEqual({
+        item: 'emberstep',
+        card: 'new',
+        level: 1,
+      });
+    }
+  });
+
+  it('puts a NEW Emberstep at level 1 in the next free slot; it lays a tile at once and burns one interval later', () => {
+    for (const hero of HERO_KINDS) {
+      const state = createRun({ seed: 5, heroes: [hero], invulnerable: true });
+      state.nextSpawnTick = Number.MAX_SAFE_INTEGER;
+      const player = state.players[0]!;
+      player.offer = [
+        { item: 'emberstep', card: 'new', level: 1 },
+        { item: 'gemPull', card: 'new', level: 1 },
+        BREATHER,
+      ];
+      stepRun(state, [{ moveX: 0, moveY: 0, choice: 0 }]);
+      expect(
+        player.build.weapons.map((slot) => [slot.item, slot.level]),
+        hero,
+      ).toEqual([
+        [HERO_STATS[hero].weapon, 1],
+        ['emberstep', 1],
+      ]);
+      const slot = player.build.weapons[1]!;
+      const ticks = emberstepTicks(player);
+      expect(slot.timer).toBe(ticks);
+      expect(slot.embers).toEqual([]);
+      // Its first tick in the build lays a tile under the hero.
+      stepRun(state, [EMPTY_COMMAND]);
+      expect(
+        slot.embers.map((tile) => [tile.x, tile.y]),
+        hero,
+      ).toEqual([[player.x, player.y]]);
+      for (let i = 0; i < ticks - 2; i++) stepRun(state, [EMPTY_COMMAND]);
+      expect(slot.timer, hero).toBe(1);
+      // The first burn comes one interval after the card, and the timer resets.
+      stepRun(state, [EMPTY_COMMAND]);
+      expect(slot.timer, hero).toBe(ticks);
+    }
+  });
+
+  it('levels Emberstep from 1 to 8 through level cards, then offers it no more', () => {
+    const player = newRun().players[0]!;
+    giveItem(player, 'emberstep', 1);
+    for (let level = 2; level <= topLevel('emberstep'); level++) {
+      const card = eligibleCards(player.build).find((c) => c.item === 'emberstep')!;
+      expect(card).toEqual({ item: 'emberstep', card: 'level', level });
+      applyCard(player, card);
+      expect(itemLevel(player, 'emberstep')).toBe(level);
+    }
+    expect(eligibleCards(player.build).some((c) => c.item === 'emberstep')).toBe(false);
   });
 });

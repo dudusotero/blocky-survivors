@@ -206,6 +206,36 @@ export function drawSwathBar(object: VisualObject, bar: SwathBar): void {
     .setVisible(true);
 }
 
+/** Ticks Emberstep's tiles stay brighter after each burn (specs/012-new-weapons-2 FR-002). */
+export const EMBER_GLOW_TICKS = 4;
+
+/** Opacity of Emberstep's tiles while they glow after a burn (the resting one is the manifest's). */
+export const EMBER_GLOW_ALPHA = 0.55;
+
+/**
+ * Whether Emberstep's tiles glow for a burn timer `cooldown` of `ticks` ticks between burns: for
+ * `EMBER_GLOW_TICKS` ticks from each burn, when the timer was just reset to `ticks`.
+ */
+export function emberGlow(cooldown: number, ticks: number): boolean {
+  return cooldown <= ticks && ticks - cooldown < EMBER_GLOW_TICKS;
+}
+
+/** Draws `object` (a `weapon.emberTile` object) as a tile centred `x, y` of half side `half`. */
+export function drawEmberTile(
+  object: VisualObject,
+  x: number,
+  y: number,
+  half: number,
+  glow: boolean,
+): void {
+  const visual = VISUALS['weapon.emberTile'];
+  object
+    .setPosition(x, y)
+    .setScale((2 * half) / visual.size)
+    .setFillStyle(visual.color, glow ? EMBER_GLOW_ALPHA : visual.alpha)
+    .setVisible(true);
+}
+
 /** Ticks a Stamper impact flash stays on screen after its block lands (specs/011-new-weapons-1 FR-002). */
 export const STAMPER_FLASH_TICKS = 8;
 

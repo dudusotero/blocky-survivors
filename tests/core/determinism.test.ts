@@ -421,3 +421,27 @@ describe('determinism with Swath and movement (specs/012-new-weapons-2 SC-006)',
     expect(swathHashes()).toEqual(swathHashes());
   });
 });
+
+describe('determinism with Emberstep and movement (specs/012-new-weapons-2 SC-006)', () => {
+  function emberstepHashes(): number[] {
+    const state = createRun({
+      seed: 7,
+      heroes: ['dash'],
+      invulnerable: true,
+      startItems: [{ item: 'emberstep', level: 8 }],
+    });
+    const hashes: number[] = [];
+    let burns = 0;
+    for (const command of commandSequence(3600)) {
+      stepRun(state, [state.players[0]!.offer === null ? command : { ...command, choice: 0 }]);
+      hashes.push(hashState(state));
+      burns += state.events.filter((e) => e.kind === 'pulse').length;
+    }
+    expect(burns).toBeGreaterThan(0);
+    return hashes;
+  }
+
+  it('plays a seeded run with Emberstep and moves to the same hash after every tick twice', () => {
+    expect(emberstepHashes()).toEqual(emberstepHashes());
+  });
+});

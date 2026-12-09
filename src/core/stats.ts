@@ -18,6 +18,7 @@ import {
   SKIMMER_HALF,
   MAX_SWATH_SWIPES,
   SWATH_REACH,
+  EMBERSTEP_BURN_TICKS,
 } from './balance';
 import { HERO_STATS } from './heroes';
 import { PASSIVE_STATS, SPARE_PARTS_PULSE_ECHO, WEAPON_LEVELS } from './items';
@@ -271,6 +272,33 @@ export function swathReach(p: Holder): number {
 /** Width of a Swath swipe across the facing (Wide Grid). */
 export function swathWidth(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
   return swathRow(slot).width * areaFactor(p);
+}
+
+function emberstepRow(slot: Pick<WeaponSlot, 'level'>) {
+  return WEAPON_LEVELS.emberstep[slot.level - 1]!;
+}
+
+/** Damage per enemy per Emberstep burn (Hard Edge). */
+export function emberstepDamage(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+  return emberstepRow(slot).damage * damageFactor(p);
+}
+
+/** Ticks between Emberstep burns (Tight Spring and Orbit, floored once). */
+export function emberstepTicks(p: Holder): number {
+  return weaponTicks(p, EMBERSTEP_BURN_TICKS);
+}
+
+/** Half side of a new Emberstep tile (Wide Grid). */
+export function emberstepHalf(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+  return emberstepRow(slot).half * areaFactor(p);
+}
+
+/**
+ * Lifetime in ticks of a new Emberstep tile: each Spare Parts level adds half the level's lifetime,
+ * floored so lifetimes stay whole ticks (specs/012-new-weapons-2 research.md R6).
+ */
+export function emberstepLife(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+  return Math.floor((emberstepRow(slot).life * (2 + spareParts(p))) / 2);
 }
 
 export function heroSpeed(p: Holder): number {

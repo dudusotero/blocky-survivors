@@ -2,6 +2,7 @@ import { PULSE_PUSH, PULSE_PUSH_STEPS, PUSH_FALLBACK, SATELLITE_HALF } from './b
 import { resolveCollisions } from './collision';
 import { defeatEnemy, overlaps } from './combat';
 import { ENEMY_STATS } from './enemies';
+import { type EmberstepSummary, emberstepSummary } from './emberstep';
 import { HERO_STATS } from './heroes';
 import { type HopwireSummary, hopwireSummary } from './hopwire';
 import { type SkimmerSummary, skimmerSummary } from './skimmer';
@@ -210,7 +211,8 @@ export type WeaponSummary =
   | HopwireSummary
   | StamperSummary
   | SkimmerSummary
-  | SwathSummary;
+  | SwathSummary
+  | EmberstepSummary;
 
 export function weaponSummary(
   p: Placed & { readonly facing: Point },
@@ -244,6 +246,8 @@ export function weaponSummary(
       return skimmerSummary(p, slot);
     case 'swath':
       return swathSummary(p, slot);
+    case 'emberstep':
+      return emberstepSummary(p, slot);
     default: {
       const unknown: never = slot.item;
       throw new Error(`unknown weapon ${String(unknown)}`);

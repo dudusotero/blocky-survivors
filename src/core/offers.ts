@@ -3,6 +3,7 @@ import { recordEvent } from './events';
 import { isWeapon, PASSIVE_KINDS, PASSIVE_STATS, topLevel, WEAPON_KINDS } from './items';
 import { nextInt } from './rng';
 import {
+  emberstepTicks,
   hopwireTicks,
   itemLevel,
   maxHealth,
@@ -54,6 +55,8 @@ function startTimer(p: Holder, slot: WeaponSlot): number {
       return skimmerTicks(p, slot);
     case 'swath':
       return swathTicks(p, slot);
+    case 'emberstep':
+      return emberstepTicks(p);
     default: {
       const unknown: never = slot.item;
       return unknown;
@@ -63,8 +66,8 @@ function startTimer(p: Holder, slot: WeaponSlot): number {
 
 /**
  * A weapon as a run starts with it: its starting timer, satellites from angle 0 with no re-hit
- * memory, and no strike, block, tile, swipe, ember or volley. `p` is the holder with this weapon already in its build
- * (intervals depend on the holder).
+ * memory, and no strike, block, tile, swipe, ember or volley. `p` is the holder with this weapon
+ * already in its build (intervals depend on the holder).
  */
 function startWeapon(p: Holder, slot: WeaponSlot): void {
   slot.timer = startTimer(p, slot);

@@ -191,6 +191,12 @@ export const SWATH_REACH = 80;
 /** Most bars one Swath swipe can hold (specs/012-new-weapons-2 FR-004). */
 export const MAX_SWATH_SWIPES = 3;
 
+/** Ticks between two Emberstep burns before passives, at every level (specs/012-new-weapons-2 table). */
+export const EMBERSTEP_BURN_TICKS = 20;
+
+/** Most Emberstep tiles one weapon keeps alive; laying one more removes the oldest (FR-003). */
+export const MAX_EMBER_TILES = 100;
+
 /**
  * Turns of the extra Bolts that find no enemy of their own, aimed around the nearest enemy:
  * +10°, −10°, +20°, −20°, +30°, −30°, +40°, as cosine and sine literals (no trigonometry at run

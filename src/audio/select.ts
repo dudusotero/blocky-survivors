@@ -36,6 +36,8 @@ export const EVENT_SOUNDS: Readonly<Record<GameEventKind, SoundKey>> = Object.fr
 export const KEY_MIN_GAPS: Readonly<Partial<Record<SoundKey, number>>> = Object.freeze({
   'sound.hit': 0.1,
   'sound.fire': 0.1,
+  // Emberstep's burns record `pulse` every 20 ticks or less (specs/012-new-weapons-2 research.md R7).
+  'sound.pulse': 0.1,
 });
 
 /** Smallest gap in seconds between two starts of `key`; 0 when it has none. */
