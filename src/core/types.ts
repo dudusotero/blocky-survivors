@@ -43,6 +43,11 @@ export interface Player {
   /** Position at the previous tick, for drawing between ticks. */
   px: number;
   py: number;
+  /**
+   * Crowd speed factor of the player's last move, 0.4..1: 1 at the start, while standing still and
+   * once fallen (specs/006-collisions/research.md R5). Part of the hash.
+   */
+  crowd: number;
   /** 0 means not living: the player neither moves nor fires. */
   health: number;
   /** Ticks until the hero's timed weapon (Bolt or Pulse) fires; Bolt waits at 0 without a target. */
