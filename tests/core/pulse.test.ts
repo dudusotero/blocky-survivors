@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CUBE_HEALTH, PULSE_COOLDOWN, PULSE_HALF } from '../../src/core/balance';
+import { collisionStats } from '../../src/core/collision';
 import { fireWeapons } from '../../src/core/combat';
 import { ENEMY_STATS } from '../../src/core/enemies';
 import { hashState } from '../../src/core/hash';
@@ -72,6 +73,20 @@ describe('Pulse (Brick, US2-1, SC-002)', () => {
     expect(slab.kind).toBe('slab');
     expect(slab.health).toBe(ENEMY_STATS.slab.health - 1);
     expect(slab.x).toBeLessThan(-(PULSE_HALF + 20));
+  });
+
+  it('passes its push on: a reached Cube pushes an out-of-reach Cube behind it away (US1-3, SC-005)', () => {
+    const state = brickRun();
+    addCube(state, PULSE_HALF, 0); // reached
+    addCube(state, PULSE_HALF + 25, 0); // out of reach (80 + 12 = 92), just apart from the first
+    fireWeapons(state);
+    const [reached, behind] = state.enemies;
+    expect(reached!.health).toBe(CUBE_HEALTH - 1);
+    expect(behind!.health).toBe(CUBE_HEALTH);
+    expect(reached!.x).toBeGreaterThan(PULSE_HALF);
+    expect(behind!.x).toBeGreaterThan(PULSE_HALF + 25);
+    expect(behind!.y).toBe(0);
+    expect(collisionStats(state).overlapPairs).toBe(0);
   });
 
   it('kills a Cube within 30 s of a run without input, and never fires Bolts', () => {

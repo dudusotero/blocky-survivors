@@ -6,6 +6,7 @@ import {
   moveEnemies,
   updateBolts,
 } from './combat';
+import { resolveCollisions } from './collision';
 import { recordEvent } from './events';
 import { updateGems } from './gems';
 import { applyChoices, drawOffers } from './offers';
@@ -117,6 +118,7 @@ export function stepRun(state: RunState, commands: readonly InputCommand[]): boo
   spawnEnemies(state);
   moveEnemies(state);
   recycleEnemies(state);
+  resolveCollisions(state);
   updateBolts(state);
   fireWeapons(state);
   applyContactDamage(state);
