@@ -28,6 +28,7 @@ import {
   type EnemyKind,
   type HeroKind,
   type InputCommand,
+  type ItemKind,
   type Player,
   type RunState,
   type StartItem,
@@ -42,16 +43,27 @@ import {
   drawPulse,
   drawTether,
   heroVisual,
+  iconVisual,
   interpolate,
+  setVisual,
   VisualPool,
   type Positioned,
   type VisualObject,
 } from '../render/visuals';
 import { browserStorage, createBestTimeStore, recordRun } from '../save/bestTimes';
 import { cardAt, type CardRect } from '../ui/offerLayout';
-import { pauseButtons, rectContains, type ButtonRect } from '../ui/optionsLayout';
+import {
+  HEALTH_BAR_HEIGHT,
+  hudLayout,
+  SLOT_LABEL_SIZE,
+  SLOTS_PER_ROW,
+  THUMB,
+  XP_BAR_HEIGHT,
+} from '../ui/hudLayout';
+import { rectContains, type ButtonRect } from '../ui/optionsLayout';
+import { pauseLayout } from '../ui/pauseLayout';
 import { RESULT_ROWS, resultsLayout } from '../ui/resultsLayout';
-import { formatTime, HERO_TEXT, levelShort, TEXT } from '../ui/text';
+import { buildRow, formatTime, HERO_TEXT, levelShort, slotLevel, TEXT } from '../ui/text';
 import { advanceFixedStep } from './fixedStep';
 import { OfferPanel } from './OfferPanel';
 import { openOptions, type OptionsClosedData } from './OptionsScene';
@@ -136,14 +148,6 @@ const HIGHLIGHT_WIDTH = 4;
 const RESTART_DELAY_MS = 500;
 /** Real time a new offer ignores input, so a held key or a lifted thumb never chooses by accident. */
 const OFFER_INPUT_DELAY_MS = 500;
-/** Interface layout, in CSS pixels. */
-const MARGIN = 16;
-/** Side of the pause button: large enough for a thumb (the results buttons use `RESULTS_BUTTON_HEIGHT`). */
-const THUMB = 56;
-const HEALTH_BAR_HEIGHT = 12;
-const HEALTH_BAR_MAX_WIDTH = 240;
-const XP_BAR_HEIGHT = 8;
-const BAR_GAP = 4;
 const JOYSTICK_KNOB_RADIUS = 24;
 const OVERLAY_ALPHA = 0.75;
 
@@ -228,6 +232,15 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private xpFill!: Phaser.GameObjects.Rectangle;
   private levelLabel!: Phaser.GameObjects.Text;
   private timer!: Phaser.GameObjects.Text;
+  /** HUD build slots: weapon slots 1–6, then passive slots 1–6 (research.md R11). */
+  private slotIcons: VisualObject[] = [];
+  private slotLabels: Phaser.GameObjects.Text[] = [];
+  /** Paused screen's build list rows, weapons first (research.md R12). */
+  private buildRows: Phaser.GameObjects.Text[] = [];
+  /** The build the slots and the list were last drawn for ("item:level,…"); null forces a redraw. */
+  private drawnBuild: string | null = null;
+  /** How many weapons and passives the paused screen's list shows. */
+  private listed = { weapons: 0, passives: 0 };
   private offerPanel!: OfferPanel;
   private pauseButton!: Phaser.GameObjects.Container;
   private pausedOverlay!: Phaser.GameObjects.Container;
@@ -765,6 +778,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.healthFill.setScale(fraction(player.health, maxHealth(player)), 1);
       this.xpFill.setScale(fraction(player.xp, xpToNext(player.level)), 1);
       this.levelLabel.setText(levelShort(player.level));
+      this.syncBuild(player);
     }
     // Drawn from the tick, so it stops whenever the core stops stepping (research.md R4).
     this.timer.setVisible(!over).setText(formatTime(state.tick));
@@ -774,6 +788,10 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.pauseButton.setVisible(this.pauseButtonShown());
     // The offer screen is drawn instead of the paused screen.
     this.pausedOverlay.setVisible(this.paused && !over && !offerShown);
+    // The paused screen lists the build, so the slots give way to it (and to the results).
+    const slotsShown = !over && !this.pausedOverlay.visible;
+    for (const icon of this.slotIcons) icon.setVisible(slotsShown);
+    for (const label of this.slotLabels) label.setVisible(slotsShown);
     // M or Options may have changed mute: the quick mute always shows the current setting.
     this.pauseMuteLabel.setText(this.gameSound.settings().muted ? TEXT.soundOff : TEXT.soundOn);
 
@@ -790,6 +808,35 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.restartButton.setAlpha(ready);
       this.changeHeroButton.setAlpha(ready);
     }
+  }
+
+  /** Redraws the HUD slots and the paused screen's list when the build changed. */
+  private syncBuild(player: Player): void {
+    const { weapons, passives } = player.build;
+    const items = [...weapons, ...passives];
+    const key = items.map(({ item, level }) => `${item}:${level}`).join(',');
+    if (key === this.drawnBuild) return;
+    this.drawnBuild = key;
+    const slot = (filled: readonly { item: ItemKind; level: number }[], offset: number) => {
+      for (let i = 0; i < SLOTS_PER_ROW; i++) {
+        const entry = filled[i];
+        const icon = this.slotIcons[offset + i];
+        const label = this.slotLabels[offset + i];
+        if (icon === undefined || label === undefined) continue;
+        setVisual(icon, entry === undefined ? 'slot.empty' : iconVisual(entry.item));
+        label.setText(entry === undefined ? '' : slotLevel(entry.item, entry.level));
+      }
+    };
+    slot(weapons, 0);
+    slot(passives, SLOTS_PER_ROW);
+    this.listed = { weapons: weapons.length, passives: passives.length };
+    this.buildRows.forEach((row, i) => {
+      const entry = items[i];
+      row
+        .setVisible(entry !== undefined)
+        .setText(entry === undefined ? '' : buildRow(entry.item, entry.level));
+    });
+    this.layoutPause(this.scale.width, this.scale.height);
   }
 
   /**
@@ -839,6 +886,11 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.xpFill = this.add.rectangle(0, 0, 1, XP_BAR_HEIGHT, UI_COLORS.xpBarFill).setOrigin(0, 0);
     this.levelLabel = this.add.text(0, 0, levelShort(1), style(16)).setOrigin(0, 0);
     this.timer = this.add.text(0, 0, formatTime(0), style(20)).setOrigin(1, 0);
+    for (let i = 0; i < 2 * SLOTS_PER_ROW; i++) {
+      this.slotIcons.push(addVisual(this, 'slot.empty', 0, 0));
+      this.slotLabels.push(this.add.text(0, 0, '', style(SLOT_LABEL_SIZE)).setOrigin(0.5, 0));
+      this.buildRows.push(this.add.text(0, 0, '', { ...style(16), align: 'left' }).setOrigin(0, 0));
+    }
 
     // Two bars on a square: the pause symbol, no text needed.
     const bar = THUMB / 8;
@@ -867,6 +919,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.pauseOptionsLabel,
       this.pauseMuteButton,
       this.pauseMuteLabel,
+      ...this.buildRows,
     ]);
 
     this.dim = this.add.rectangle(0, 0, 1, 1, UI_COLORS.overlay, OVERLAY_ALPHA).setOrigin(0, 0);
@@ -915,6 +968,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.xpFill,
       this.levelLabel,
       this.timer,
+      ...this.slotIcons,
+      ...this.slotLabels,
       this.offerPanel.container,
       this.pauseButton,
       this.joystickBase,
@@ -934,40 +989,27 @@ export class GameScene extends Phaser.Scene implements GameSession {
       (Math.ceil(side / camera.zoom / GRID_CELL_SIZE) + 2) * GRID_CELL_SIZE;
     this.grid.setSize(cells(width), cells(height));
 
-    // Health bar, experience bar and level top left; pause button top right, out of the
-    // joystick's half.
-    const barWidth = Math.min(HEALTH_BAR_MAX_WIDTH, width - 3 * MARGIN - THUMB);
-    const barY = MARGIN + BAR_GAP;
-    const xpY = barY + HEALTH_BAR_HEIGHT + BAR_GAP;
-    this.healthBack.setPosition(MARGIN, barY).setSize(barWidth, HEALTH_BAR_HEIGHT);
-    this.healthFill.setPosition(MARGIN, barY).setSize(barWidth, HEALTH_BAR_HEIGHT);
-    this.xpBack.setPosition(MARGIN, xpY).setSize(barWidth, XP_BAR_HEIGHT);
-    this.xpFill.setPosition(MARGIN, xpY).setSize(barWidth, XP_BAR_HEIGHT);
-    this.levelLabel.setPosition(MARGIN, xpY + XP_BAR_HEIGHT + BAR_GAP);
+    // Health bar, experience bar, level and build slots top left; pause button top right, out of
+    // the joystick's half, with the run timer under it (research.md R4, R11).
+    const hud = hudLayout(width, height);
+    const bar = (back: Phaser.GameObjects.Rectangle, rect: ButtonRect) =>
+      back.setPosition(rect.x, rect.y).setSize(rect.width, rect.height);
+    bar(this.healthBack, hud.health);
+    bar(this.healthFill, hud.health);
+    bar(this.xpBack, hud.xp);
+    bar(this.xpFill, hud.xp);
+    this.levelLabel.setPosition(hud.level.x, hud.level.y);
+    hud.slots.forEach((slot, i) => {
+      this.slotIcons[i]?.setPosition(
+        slot.icon.x + slot.icon.width / 2,
+        slot.icon.y + slot.icon.height / 2,
+      );
+      this.slotLabels[i]?.setPosition(slot.label.x + slot.label.width / 2, slot.label.y);
+    });
     this.offerPanel.layout(width, height);
-    this.pauseButton.setPosition(width - MARGIN - THUMB / 2, MARGIN + THUMB / 2);
-    // The run timer sits under the pause button, clear of the bars and the level (research.md R4).
-    this.timer.setPosition(width - MARGIN, MARGIN + THUMB + 8);
-
-    const textWidth = Math.max(1, width - 2 * MARGIN);
-    const pausedY = Math.max(MARGIN + THUMB + 32, height * 0.25);
-    this.pausedLabel.setPosition(width / 2, pausedY);
-    this.resumeHint.setWordWrapWidth(textWidth).setPosition(width / 2, pausedY + 28);
-    // Options and the quick mute under the hint: side by side, or stacked on a narrow screen.
-    const rects = pauseButtons(width, height, this.resumeHint.y + this.resumeHint.height);
-    this.pauseRects = rects;
-    const placeButton = (
-      button: Phaser.GameObjects.Rectangle,
-      label: Phaser.GameObjects.Text,
-      rect: ButtonRect,
-    ): void => {
-      const x = rect.x + rect.width / 2;
-      const y = rect.y + rect.height / 2;
-      button.setSize(rect.width, rect.height).setPosition(x, y);
-      label.setPosition(x, y);
-    };
-    placeButton(this.pauseOptionsButton, this.pauseOptionsLabel, rects.options);
-    placeButton(this.pauseMuteButton, this.pauseMuteLabel, rects.mute);
+    this.pauseButton.setPosition(hud.pause.x + THUMB / 2, hud.pause.y + THUMB / 2);
+    this.timer.setPosition(hud.timer.x + hud.timer.width, hud.timer.y);
+    this.layoutPause(width, height);
 
     this.dim.setSize(width, height);
     // Restart above Change hero when the screen is tall enough, side by side otherwise (a phone in
@@ -1005,6 +1047,39 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.cardPress = null;
     this.overPress = null;
     this.pausePress = null;
+  }
+
+  /**
+   * The paused screen: label, hint, Options and quick mute, and the build list, in the first
+   * arrangement of research.md R12 that fits the screen and the build.
+   */
+  private layoutPause(width: number, height: number): void {
+    const { weapons, passives } = this.listed;
+    const hintHeight = (wrapWidth: number) =>
+      this.resumeHint.setWordWrapWidth(Math.max(1, wrapWidth)).height;
+    const pause = pauseLayout(width, height, hintHeight, weapons, passives);
+    this.pausedLabel.setPosition(pause.label.x, pause.label.y);
+    this.resumeHint.setWordWrapWidth(pause.hint.wrapWidth).setPosition(pause.hint.x, pause.hint.y);
+    this.pauseRects = pause.buttons;
+    const placeButton = (
+      button: Phaser.GameObjects.Rectangle,
+      label: Phaser.GameObjects.Text,
+      rect: ButtonRect,
+    ): void => {
+      const x = rect.x + rect.width / 2;
+      const y = rect.y + rect.height / 2;
+      button.setSize(rect.width, rect.height).setPosition(x, y);
+      label.setPosition(x, y);
+    };
+    placeButton(this.pauseOptionsButton, this.pauseOptionsLabel, pause.buttons.options);
+    placeButton(this.pauseMuteButton, this.pauseMuteLabel, pause.buttons.mute);
+    this.buildRows.forEach((row, i) => {
+      const rect = pause.rows[i];
+      if (rect === undefined) return;
+      row.setScale(1).setFontSize(pause.fontSize).setPosition(rect.x, rect.y);
+      // A font wider than the layout's estimate shrinks the row rather than crossing its column.
+      if (row.width > rect.width) row.setScale(rect.width / row.width);
+    });
   }
 
   /** One grid cell with its top and left lines, baked once into a texture the TileSprite repeats. */

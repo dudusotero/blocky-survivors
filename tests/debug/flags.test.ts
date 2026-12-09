@@ -3,7 +3,12 @@ import { readUrlFlags } from '../../src/debug/flags';
 
 describe('url flags', () => {
   it('are off without parameters', () => {
-    expect(readUrlFlags('')).toEqual({ debug: false, seed: undefined, invulnerable: false, build: [] });
+    expect(readUrlFlags('')).toEqual({
+      debug: false,
+      seed: undefined,
+      invulnerable: false,
+      build: [],
+    });
   });
 
   it('read debug mode and a fixed seed', () => {
