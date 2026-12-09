@@ -32,6 +32,18 @@ const BAND_KILLS_MIN = 0.8;
 const BAND_KILLS_MAX = 1.2;
 const DASH_SHARE_MIN = 25;
 const DASH_SHARE_MAX = 65;
+/** FR-008 (d): the lowest median time survived at least this share of the highest. */
+const SPREAD_MIN = 0.8;
+/** FR-008 (a): each weapon's level 8 against 30 dummies within this share of the median of the three. */
+const CROWD_MIN = 0.75;
+const CROWD_MAX = 1.25;
+/** FR-008 (b): today's fully upgraded Bolt against 1 dummy, and the band around it. */
+export const BOLT_REFERENCE_DPS = 142.0;
+const BOLT_MIN = 0.9;
+const BOLT_MAX = 1.1;
+/** FR-008 (b): crowd weapons against 1 dummy, damage per second. */
+const CROWD_SINGLE_MIN = 3;
+const CROWD_SINGLE_MAX = 15;
 
 /** Median; of an even count, the mean of the two middle values. */
 export function median(values: readonly number[]): number {
@@ -64,6 +76,8 @@ export interface HeroSummary {
   readonly capShare: number;
   /** Minutes played. */
   readonly timeMedian: number;
+  /** Minutes played, mean; a capped run counts as the cap. */
+  readonly timeMean: number;
   readonly timeMin: number;
   readonly timeMax: number;
   readonly levelMedian: number;
@@ -83,6 +97,7 @@ export function summarize(hero: HeroKind, rows: readonly RunRow[]): HeroSummary 
     capped,
     capShare: own.length === 0 ? NaN : (capped * 100) / own.length,
     timeMedian: median(minutes),
+    timeMean: mean(minutes),
     timeMin: Math.min(...minutes),
     timeMax: Math.max(...minutes),
     levelMedian: median(own.map((row) => row.level)),
@@ -157,6 +172,100 @@ export function bandLine(checks: readonly BandCheck[]): string {
   return `Band: ${groups.join('; ')}. Result: ${pass ? 'PASS' : 'FAIL'}`;
 }
 
+/** The spread line of FR-008 (d) (research.md R7), or null with fewer than two heroes. */
+export function spreadLine(summaries: readonly HeroSummary[]): string | null {
+  if (summaries.length < 2) return null;
+  const medians = summaries.map((s) => s.timeMedian);
+  const means = summaries.map((s) => s.timeMean);
+  const ratio = Math.min(...medians) / Math.max(...medians);
+  const meanRatio = Math.min(...means) / Math.max(...means);
+  const inside = ratio >= SPREAD_MIN;
+  return `Spread: lowest median time ${ratio.toFixed(2)} of highest (${where(inside)} ≥ ${SPREAD_MIN.toFixed(2)}); mean ${meanRatio.toFixed(2)} (informative). Result: ${inside ? 'PASS' : 'FAIL'}`;
+}
+
+function percent(value: number): string {
+  return `${Math.round(value * 100)}%`;
+}
+
+/** The weapon rows (no passive) of one weapon, by level and dummy count. */
+function ownDps(rows: readonly BenchRow[], weapon: WeaponKind, level: number, dummies: number) {
+  return rows.find(
+    (r) => r.passive === null && r.weapon === weapon && r.level === level && r.dummies === dummies,
+  )?.dps;
+}
+
+/**
+ * FR-008 (c) on the bench rows: every weapon level deals at least as much as the level before
+ * against every dummy group and more against at least one; every passive level raises its measure.
+ * Returns the failing steps, for example "pulse 4 (30 dummies 96.10 < 97.30)" or "wideGrid 3".
+ */
+export function risingFailures(rows: readonly BenchRow[]): string[] {
+  const failures: string[] = [];
+  const weapons = [...new Set(rows.filter((r) => r.passive === null).map((r) => r.weapon))];
+  for (const weapon of weapons) {
+    const own = rows.filter((r) => r.passive === null && r.weapon === weapon);
+    const levels = [...new Set(own.map((r) => r.level))].sort((a, b) => a - b);
+    for (let i = 1; i < levels.length; i += 1) {
+      const level = levels[i]!;
+      const groups = [...new Set(own.map((r) => r.dummies))];
+      let higher = false;
+      const lower: string[] = [];
+      for (const dummies of groups) {
+        const now = ownDps(rows, weapon, level, dummies);
+        const before = ownDps(rows, weapon, levels[i - 1]!, dummies);
+        if (now === undefined || before === undefined) continue;
+        if (now > before) higher = true;
+        if (now < before) lower.push(`${dummies} dummies ${now.toFixed(2)} < ${before.toFixed(2)}`);
+      }
+      if (lower.length > 0) failures.push(`${weapon} ${level} (${lower.join(', ')})`);
+      else if (!higher) failures.push(`${weapon} ${level} (no gain)`);
+    }
+  }
+  const passives = [...new Set(rows.flatMap((r) => (r.passive === null ? [] : [r.passive.item])))];
+  for (const item of passives) {
+    const line = rows
+      .filter((r) => r.passive?.item === item)
+      .sort((a, b) => a.passive!.level - b.passive!.level);
+    for (let i = 1; i < line.length; i += 1) {
+      if (!(line[i]!.dps > line[i - 1]!.dps)) failures.push(`${item} ${line[i]!.passive!.level}`);
+    }
+  }
+  return failures;
+}
+
+/** The Targets line of FR-008 (a), (b), (c) from the bench rows (contracts/lab-cli.md). */
+export function targetsLine(rows: readonly BenchRow[]): string {
+  const crowd = (['bolt', 'pulse', 'satellites'] as const).map((weapon) => ({
+    weapon,
+    dps: ownDps(rows, weapon, 8, 30) ?? NaN,
+  }));
+  const crowdMedian = median(crowd.map((c) => c.dps));
+  const aParts = crowd.map((c) => {
+    const share = c.dps / crowdMedian;
+    return {
+      text: `${c.weapon} ${percent(share)}`,
+      inside: share >= CROWD_MIN && share <= CROWD_MAX,
+    };
+  });
+  const aInside = aParts.every((p) => p.inside);
+  const bolt = (ownDps(rows, 'bolt', 8, 1) ?? NaN) / BOLT_REFERENCE_DPS;
+  const boltInside = bolt >= BOLT_MIN && bolt <= BOLT_MAX;
+  const singles = (['pulse', 'satellites'] as const).map(
+    (weapon) => ownDps(rows, weapon, 8, 1) ?? NaN,
+  );
+  const singlesInside = singles.every((v) => v >= CROWD_SINGLE_MIN && v <= CROWD_SINGLE_MAX);
+  const failures = risingFailures(rows);
+  const rising = failures.length === 0;
+  const pass = aInside && boltInside && singlesInside && rising;
+  return (
+    `Targets: (a) L8 vs 30 within ${percent(CROWD_MIN)}-${percent(CROWD_MAX)} of median ${crowdMedian.toFixed(2)}: ` +
+    `${aParts.map((p) => p.text).join(', ')} (${where(aInside)}); ` +
+    `(b) L8 vs 1: bolt ${percent(bolt)} of ${BOLT_REFERENCE_DPS.toFixed(1)} (${where(boltInside)} ${percent(BOLT_MIN)}-${percent(BOLT_MAX)}), ` +
+    `pulse ${singles[0]!.toFixed(2)}, satellites ${singles[1]!.toFixed(2)} (${where(singlesInside)} ${CROWD_SINGLE_MIN}-${CROWD_SINGLE_MAX}); ` +
+    `(c) every level rises: ${rising ? 'yes' : `no: ${failures.join('; ')}`}. Result: ${pass ? 'PASS' : 'FAIL'}`
+  );
+}
+
 function seedRange(seeds: readonly number[]): string {
   const first = seeds[0];
   const last = seeds[seeds.length - 1];
@@ -178,17 +287,19 @@ export function renderReport(
     '',
     `Settings: seeds ${seedRange(options.seeds)}, cap ${options.capMinutes} min, pick ${options.pick}, bot gap ${BOT_GAP} delay ${BOT_DELAY}.`,
     '',
-    '| Hero | Capped | Cap share | Time median | Time min | Time max | Level median | Kills/min (5 min) median | Kills/min (5 min) mean | Damage/min (5 min) median |',
-    '|---|---|---|---|---|---|---|---|---|---|',
+    '| Hero | Capped | Cap share | Time median | Time mean | Time min | Time max | Level median | Kills/min (5 min) median | Kills/min (5 min) mean | Damage/min (5 min) median |',
+    '|---|---|---|---|---|---|---|---|---|---|---|',
   ];
   const summaries = options.heroes.map((hero) => summarize(hero, rows));
   for (const s of summaries) {
     lines.push(
-      `| ${s.hero} | ${s.capped}/${s.runs} | ${Math.round(s.capShare)}% | ${s.timeMedian.toFixed(2)} | ${s.timeMin.toFixed(2)} | ${s.timeMax.toFixed(2)} | ${wholeOrOne(s.levelMedian)} | ${s.killsMedian.toFixed(1)} | ${s.killsMean.toFixed(1)} | ${s.damageMedian.toFixed(1)} |`,
+      `| ${s.hero} | ${s.capped}/${s.runs} | ${Math.round(s.capShare)}% | ${s.timeMedian.toFixed(2)} | ${s.timeMean.toFixed(2)} | ${s.timeMin.toFixed(2)} | ${s.timeMax.toFixed(2)} | ${wholeOrOne(s.levelMedian)} | ${s.killsMedian.toFixed(1)} | ${s.killsMean.toFixed(1)} | ${s.damageMedian.toFixed(1)} |`,
     );
   }
   const checks = bandChecks(summaries);
   if (checks !== null) lines.push('', bandLine(checks));
+  const spread = spreadLine(summaries);
+  if (spread !== null) lines.push('', spread);
   if (benchRows !== null) {
     lines.push(
       '',
@@ -209,6 +320,30 @@ export function renderReport(
         line.find((row) => row.dummies === dummies)?.dps.toFixed(2) ?? '-';
       lines.push(`| ${key} | ${dps(1)} | ${dps(5)} | ${dps(30)} |`);
     }
+    const passiveLines: string[] = [];
+    const items = [
+      ...new Set(benchRows.flatMap((r) => (r.passive === null ? [] : [r.passive.item]))),
+    ];
+    for (const item of items) {
+      const line = benchRows.filter((r) => r.passive?.item === item);
+      const first = line[0]!;
+      const cells = [0, 1, 2, 3, 4, 5].map(
+        (level) => line.find((r) => r.passive!.level === level)?.dps.toFixed(2) ?? '-',
+      );
+      const measure = `${first.weapon} ${first.level}, ${first.dummies} ${first.dummies === 1 ? 'dummy' : 'dummies'}`;
+      passiveLines.push(`| ${item} | ${measure} | ${cells.join(' | ')} |`);
+    }
+    if (passiveLines.length > 0) {
+      lines.push(
+        '',
+        '## Passive measures (damage per second, 30 s)',
+        '',
+        '| Passive | Measure | 0 | 1 | 2 | 3 | 4 | 5 |',
+        '|---|---|---|---|---|---|---|---|',
+        ...passiveLines,
+      );
+    }
+    lines.push('', targetsLine(benchRows));
   }
   return `${lines.join('\n')}\n`;
 }
