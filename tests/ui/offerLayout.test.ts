@@ -6,6 +6,9 @@ import {
   offerCards,
   type CardRect,
 } from '../../src/ui/offerLayout';
+import { WEAPON_TOP_LEVEL } from '../../src/core/items';
+import type { Card } from '../../src/core/types';
+import { cardText } from '../../src/ui/text';
 
 function expectInside(cards: readonly CardRect[], width: number, height: number): void {
   for (const c of cards) {
@@ -62,5 +65,52 @@ describe('cardAt', () => {
     expect(cardAt(cards, second.x + 10, second.y + 10)).toBe(1);
     expect(cardAt(cards, second.x + 10, second.y - 8)).toBe(-1);
     expect(cardAt(cards, 2, 2)).toBe(-1);
+  });
+});
+
+/**
+ * Lines a card description takes when wrapped at `width` pixels, with a generous estimate of the
+ * 15 px font's glyph width (9 px), so a pass here leaves room for wider fonts.
+ */
+function wrappedLines(text: string, width: number): number {
+  const perLine = Math.floor(width / 9);
+  let lines = 1;
+  let used = 0;
+  for (const word of text.split(' ')) {
+    const needed = used === 0 ? word.length : used + 1 + word.length;
+    if (needed <= perLine) used = needed;
+    else {
+      lines += 1;
+      used = word.length;
+    }
+  }
+  return lines;
+}
+
+describe('card text fits a stacked card at 390×844 (specs/011-new-weapons-1 T011)', () => {
+  // OfferPanel: 14 px padding, the description starts 50 px below it, 20 px per 15 px line.
+  const PADDING = 14;
+  const DESCRIPTION_TOP = 50;
+  const LINE_HEIGHT = 20;
+
+  it('fits Hopwire’s NEW and level cards and Spare Parts’ cards', () => {
+    const card = offerCards(390, 844, 3)[0]!;
+    const room = Math.floor((card.height - PADDING - DESCRIPTION_TOP) / LINE_HEIGHT);
+    const cards: Card[] = [
+      { item: 'hopwire', card: 'new', level: 1 },
+      { item: 'spareParts', card: 'new', level: 1 },
+      { item: 'spareParts', card: 'level', level: 2 },
+    ];
+    for (let level = 2; level <= WEAPON_TOP_LEVEL; level++) {
+      cards.push({ item: 'hopwire', card: 'level', level });
+    }
+    for (const c of cards) {
+      const { description } = cardText(c);
+      expect(description.length, `${c.item} ${c.level}`).toBeGreaterThan(0);
+      expect(
+        wrappedLines(description, card.width - 2 * PADDING),
+        `${c.item} ${c.level}: ${description}`,
+      ).toBeLessThanOrEqual(room);
+    }
   });
 });

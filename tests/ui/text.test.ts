@@ -148,3 +148,43 @@ describe('hero and level text', () => {
     expect(levelLabel(2)).toBe('Level 2');
   });
 });
+
+describe('new weapon text (specs/011-new-weapons-1 R8, FR-002)', () => {
+  it('shows a hero weapon’s select line on its NEW card and Hopwire’s own description', () => {
+    expect(cardText({ item: 'bolt', card: 'new', level: 1 }).description).toBe(
+      HERO_TEXT.dash.weapon,
+    );
+    expect(cardText({ item: 'pulse', card: 'new', level: 1 }).description).toBe(
+      HERO_TEXT.brick.weapon,
+    );
+    expect(cardText({ item: 'hopwire', card: 'new', level: 1 })).toEqual({
+      name: 'Hopwire',
+      label: 'NEW',
+      description: 'A spark leaps from enemy to enemy',
+    });
+    expect(itemName('hopwire')).toBe('Hopwire');
+  });
+
+  it('gives every weapon no hero starts with a description', () => {
+    for (const weapon of WEAPON_KINDS) {
+      const description = cardText({ item: weapon, card: 'new', level: 1 }).description;
+      expect(description.length, weapon).toBeGreaterThan(0);
+    }
+  });
+
+  it('words each Hopwire level from its table (US1 scenario 2)', () => {
+    expect([2, 3, 4, 5, 6, 7, 8].map((level) => levelLine('hopwire', level))).toEqual([
+      '+1 hit per strike',
+      '+0.5 damage',
+      '+1 hit per strike, strikes more often',
+      '+0.5 damage, +16 jump range',
+      '+1 hit per strike, strikes more often',
+      '+1 hit per strike, +0.5 damage',
+      '+5 hits per strike, +2.5 damage, strikes more often',
+    ]);
+  });
+
+  it('names the hop in Spare Parts’ description', () => {
+    expect(PASSIVE_TEXT.spareParts.description).toBe('One more Bolt, satellite and hop.');
+  });
+});

@@ -301,3 +301,26 @@ describe('determinism of a hero walking into a crowd (spec 006 SC-006)', () => {
     expect(hashState(changed)).not.toBe(hashState(a.state));
   });
 });
+
+describe('determinism with Hopwire (specs/011-new-weapons-1 SC-006)', () => {
+  function hopwireHashes(): number[] {
+    const state = createRun({
+      seed: 7,
+      heroes: ['dash'],
+      invulnerable: true,
+      startItems: [{ item: 'hopwire', level: 8 }],
+    });
+    const hashes: number[] = [];
+    for (const command of commandSequence(3600)) {
+      stepRun(state, [state.players[0]!.offer === null ? command : { ...command, choice: 0 }]);
+      hashes.push(hashState(state));
+    }
+    const slot = state.players[0]!.build.weapons.find((s) => s.item === 'hopwire')!;
+    expect(slot.strike).not.toBeNull();
+    return hashes;
+  }
+
+  it('plays a seeded run with Hopwire to the same hash after every tick twice', () => {
+    expect(hopwireHashes()).toEqual(hopwireHashes());
+  });
+});

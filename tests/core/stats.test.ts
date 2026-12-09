@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { GEM_XP, HERO_SPEED, PICKUP_RADIUS } from '../../src/core/balance';
 import { HERO_KINDS, HERO_STATS } from '../../src/core/heroes';
-import { PASSIVE_STATS, WEAPON_LEVELS, WEAPON_TOP_LEVEL } from '../../src/core/items';
+import {
+  levelAdditions,
+  PASSIVE_STATS,
+  WEAPON_LEVELS,
+  WEAPON_TOP_LEVEL,
+} from '../../src/core/items';
 import { giveItem, startBuild } from '../../src/core/offers';
 import {
   boltDamage,
@@ -9,6 +14,10 @@ import {
   boltTicks,
   heroHalf,
   heroSpeed,
+  hopwireDamage,
+  hopwireHits,
+  hopwireJump,
+  hopwireTicks,
   type Holder,
   itemLevel,
   maxHealth,
@@ -106,6 +115,48 @@ describe('weapon stats (specs/009-build-slots T009, FR-003)', () => {
   it('measures the satellite ring 45 past the holder’s body half (Dash 57, Brick 65, Orbit 60)', () => {
     expect(HERO_KINDS.map((hero) => satelliteRing(holder(hero)))).toEqual([57, 65, 60]);
     expect(HERO_KINDS.map((hero) => heroHalf({ hero }))).toEqual([12, 20, 15]);
+  });
+});
+
+describe('Hopwire stats (specs/011-new-weapons-1 T009, SC-001)', () => {
+  it('reads every level 1 to 8 from the table for every hero but Orbit, whose timers are shorter', () => {
+    for (const hero of HERO_KINDS) {
+      for (let level = 1; level <= WEAPON_TOP_LEVEL; level++) {
+        const p = holder(hero, [['hopwire', level]]);
+        const slot = weaponSlot(p, 'hopwire')!;
+        const row = WEAPON_LEVELS.hopwire[level - 1]!;
+        expect(
+          [hopwireHits(p, slot), hopwireDamage(p, slot), hopwireJump(p, slot)],
+          `${hero} ${level}`,
+        ).toEqual([row.hits, row.damage, row.jump]);
+        expect(hopwireTicks(p, slot), `${hero} ${level}`).toBe(weaponTicks(p, row.ticks));
+        if (hero !== 'orbit') expect(hopwireTicks(p, slot)).toBe(row.ticks);
+      }
+    }
+  });
+
+  it('raises a stat at every level and lists what each level adds', () => {
+    for (let level = 2; level <= WEAPON_TOP_LEVEL; level++) {
+      const changes = levelAdditions('hopwire', level);
+      expect(changes.length, `level ${level}`).toBeGreaterThan(0);
+      const before = WEAPON_LEVELS.hopwire[level - 2]!;
+      const after = WEAPON_LEVELS.hopwire[level - 1]!;
+      const field = {
+        hopwireHits: 'hits',
+        hopwireDamage: 'damage',
+        hopwireTicks: 'ticks',
+        hopwireJump: 'jump',
+      } as const;
+      for (const { stat, amount } of changes) {
+        const key = field[stat as keyof typeof field];
+        expect(amount).toBeCloseTo(after[key] - before[key], 9);
+      }
+    }
+    expect(levelAdditions('hopwire', 8)).toEqual([
+      { stat: 'hopwireHits', amount: 5 },
+      { stat: 'hopwireDamage', amount: 2.5 },
+      { stat: 'hopwireTicks', amount: -18 },
+    ]);
   });
 });
 
