@@ -59,7 +59,8 @@ export const VISUALS = {
   'icon.skimmer': { kind: 'rect', color: 0xd0ff00, size: 24 },
   'icon.swath': { kind: 'rect', color: 0x00ffc8, size: 24 },
   'icon.emberstep': { kind: 'rect', color: 0xff5a1f, size: 24 },
-  'icon.tagalong': { kind: 'rect', color: 0xc8d0dc, size: 24 },
+  // Tagalong's icon takes its tracer's colour, so the HUD slot is not read as Bolt's near-white.
+  'icon.tagalong': { kind: 'rect', color: 0xff3d7f, size: 24 },
   'icon.hardEdge': { kind: 'rect', color: 0xff9f43, size: 24 },
   'icon.tightSpring': { kind: 'rect', color: 0xc792ea, size: 24 },
   'icon.wideGrid': { kind: 'rect', color: 0x7aa2f7, size: 24 },

@@ -61,11 +61,12 @@ export const ENEMY_CAP = 100;
 export const CHIP_HALF = 10;
 /**
  * Speed and contact damage tuned in specs/011-new-weapons-1 slice 4 (from 2.4 and 0.5) to restore
- * spec 008's band with the six-weapon offer pool: as fast as Dash (3) and faster than Orbit (2.5)
- * and Brick (2), so Chips catch the slower heroes that the Satellites and Brick's health otherwise
- * kept safe, and hurt like a Slab when they do.
+ * spec 008's band with the six-weapon offer pool, so Chips catch the slower heroes that the
+ * Satellites and Brick's health otherwise kept safe, and hurt like a Slab when they do. Speed raised
+ * again in specs/012-new-weapons-2 slice 4 (from 3) with the nine-weapon pool: a little faster than
+ * Dash (3), so Dash can no longer outrun every Chip without Quick Step (research.md R13).
  */
-export const CHIP_SPEED = 3;
+export const CHIP_SPEED = 3.3;
 export const CHIP_HEALTH = 1;
 export const CHIP_CONTACT_DAMAGE = 2;
 

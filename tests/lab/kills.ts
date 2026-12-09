@@ -7,9 +7,10 @@ import type { HeroKind } from '../../src/core/types';
  * the medians are stable against unrelated core changes (specs/008-balance-lab research.md R11).
  * Re-picked in specs/011-new-weapons-1 slice 4 after the enemy and wave tuning: the first six seeds
  * on which Dash, Brick and Orbit all reach minute 5. Re-picked by the same rule in
- * specs/012-new-weapons-2 slice 2 (research.md R13), once Emberstep's cards entered the offers.
+ * specs/012-new-weapons-2 slice 2 (research.md R13), once Emberstep's cards entered the offers, and
+ * again in its slice 4 after the faster Chips.
  */
-export const BAND_SEEDS = [9, 12, 14, 15, 19, 20] as const;
+export const BAND_SEEDS = [12, 16, 20, 22, 25, 28] as const;
 /** Ticks of the CI runs: minute 5. */
 export const BAND_TICKS = 5 * 60 * 60;
 

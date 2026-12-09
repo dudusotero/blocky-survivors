@@ -98,9 +98,9 @@ description: "Task list for three more weapons for the build (part 2)"
 
 **Independent Test**: `pnpm balance` and the CI pins.
 
-- [ ] T032 [US5] Run the full `pnpm balance` on the slice's base and save it as the "before" report
-- [ ] T033 [US5] Restore spec 008's band and spec 009's spread per research.md R13: first the three new tables within (a) to (c), then enemy and wave numbers in src/core/balance.ts and src/core/waves.ts (enemy health, speed, contact damage, wave weights; never a rhythm or constant fixed by an earlier spec, never Cube speed, never an earlier weapon's table; FR-006) until the `Targets`, band and spread lines read PASS; if they cannot all be met, escalate to the Coordinator with the report
-- [ ] T034 [US5] (visible) After T033, re-run spec 001 SC-003's idle test (tests/core/balance.test.ts) and re-pick `BAND_SEEDS` in tests/lab/kills.ts by spec 008's rule if needed (Code Reviewer note 5); update tests that pin changed enemy, wave or table numbers (tests/core, tests/ui/text.test.ts); run the full `pnpm balance` again as the "after" report
+- [x] T032 [US5] Run the full `pnpm balance` on the slice's base and save it as the "before" report
+- [x] T033 [US5] Restore spec 008's band and spec 009's spread per research.md R13: first the three new tables within (a) to (c), then enemy and wave numbers in src/core/balance.ts and src/core/waves.ts (enemy health, speed, contact damage, wave weights; never a rhythm or constant fixed by an earlier spec, never Cube speed, never an earlier weapon's table; FR-006) until the `Targets`, band and spread lines read PASS; if they cannot all be met, escalate to the Coordinator with the report
+- [x] T034 [US5] (visible) After T033, re-run spec 001 SC-003's idle test (tests/core/balance.test.ts) and re-pick `BAND_SEEDS` in tests/lab/kills.ts by spec 008's rule if needed (Code Reviewer note 5); update tests that pin changed enemy, wave or table numbers (tests/core, tests/ui/text.test.ts); run the full `pnpm balance` again as the "after" report
 
 **Checkpoint**: FR-006 met; before and after tables ready for the PR.
 
@@ -108,11 +108,11 @@ description: "Task list for three more weapons for the build (part 2)"
 
 ## Phase 6: User Story 6 and polish (P2; slice 4)
 
-- [ ] T035 [P] Update README.md: list Swath, Emberstep and Tagalong with the other weapons, the Wide Grid and Spare Parts lines if the README quotes them, and move #45 from the Roadmap's Next list to Done
-- [ ] T036 [P] Update CLAUDE.md's debug section: the new weapon summaries, `sound.pulse` in `minGap`, the `?build=` example with the nine weapons and `specs/012-new-weapons-2/contracts/debug-api.md`; add `specs/012-new-weapons-2/contracts/lab-cli.md` to the lab options line
-- [ ] T037 Run quickstart.md A1 to A4, then lint, typecheck, test, build
-- [ ] T038 Open slice 4's PR with the before and after per-hero table and damage bench in the description
-- [ ] T039 [US6] Web QA per quickstart.md B3 (SC-004), B4 (SC-005), B5 (SC-006) and B6
+- [x] T035 [P] Update README.md: list Swath, Emberstep and Tagalong with the other weapons, the Wide Grid and Spare Parts lines if the README quotes them, and move #45 from the Roadmap's Next list to Done
+- [x] T036 [P] Update CLAUDE.md's debug section: the new weapon summaries, `sound.pulse` in `minGap`, the `?build=` example with the nine weapons and `specs/012-new-weapons-2/contracts/debug-api.md`; add `specs/012-new-weapons-2/contracts/lab-cli.md` to the lab options line
+- [x] T037 Run quickstart.md A1 to A4, then lint, typecheck, test, build
+- [x] T038 Open slice 4's PR with the before and after per-hero table and damage bench in the description
+- [x] T039 [US6] Web QA per quickstart.md B3 (SC-004), B4 (SC-005), B5 (SC-006) and B6
 
 ---
 
