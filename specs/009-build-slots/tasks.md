@@ -77,7 +77,7 @@ Phases 1 to 3 ship together: once upgrades become items (phase 1) the offer must
 - [x] T021 [P] [US2] Unit tests in tests/core/combat.test.ts: a weapon taken mid-run starts as at run start (Bolt fires on the next tick with a target, the first pulse one interval later, satellites from angle 0); an enemy hit by two weapons in one tick is defeated once and drops one gem
 - [x] T022 [US2] Run `pnpm balance` on main and on the branch and keep both reports for the PR description (FR-008); if spec 008's kill band (tests/lab/kills-*.test.ts) fails, retune within the slice following Phase 7's rules
 - [x] T023 [US2] Run `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`
-- [ ] T024 [US2] Open slice 1's PR (label `ui`) with the plan docs and the before and after lab tables; Web QA per quickstart.md B1, B2, B6
+- [x] T024 [US2] Open slice 1's PR (label `ui`) with the plan docs and the before and after lab tables; Web QA per quickstart.md B1, B2, B6
 
 **Checkpoint**: slice 1 complete.
 
@@ -97,7 +97,7 @@ Phases 1 to 3 ship together: once upgrades become items (phase 1) the offer must
 - [x] T030 [P] [US3] Unit test in tests/core/combat.test.ts for US3 scenario 2: Orbit's Bolt has fewer ticks between shots than Dash's at the same Bolt level
 - [x] T031 [P] [US3] Unit tests in tests/core/combat.test.ts and tests/core/satellites.test.ts: with Spare Parts 2, Bolt level 8 fires 8 Bolts aimed per the spread order; 8 satellites are evenly spaced and the gap stays ≥ 12 with Wide Grid 5 for every hero
 - [x] T032 [US3] Run `pnpm balance` before and after for the PR description; keep spec 008's kill band green (retune within the slice per Phase 7 if needed); run lint, typecheck, test, build
-- [ ] T033 [US3] Open slice 2's PR (label `ui`); Web QA per quickstart.md B6 (new passive cards appear and can be chosen)
+- [x] T033 [US3] Open slice 2's PR (label `ui`); Web QA per quickstart.md B6 (new passive cards appear and can be chosen)
 
 **Checkpoint**: all ten passives in play.
 
@@ -115,7 +115,7 @@ Phases 1 to 3 ship together: once upgrades become items (phase 1) the offer must
 - [x] T037 [US4] (visible) Draw the pause list in src/scenes/GameScene.ts from `pauseLayout`: weapons first, "Name  Lv n" or "Name  MAX", hidden when not paused; the hint wraps to the width the layout gives
 - [x] T038 [P] [US4] Add `?build=<item:level,...>` to src/debug/flags.ts (only with `?debug=1`; invalid entries dropped per contracts/debug-api.md) with tests in tests/debug/flags.test.ts, and pass it as `startItems` in src/scenes/GameScene.ts for every run of the page load (research.md R8)
 - [x] T039 [US4] Run lint, typecheck, test, build (no balance change in this slice)
-- [ ] T040 [US4] Open slice 3's PR (label `ui`); Web QA per quickstart.md B3 (US4 scenario 1 and SC-005), B4 (SC-006 frame rate) and B5 (SC-006 hash)
+- [x] T040 [US4] Open slice 3's PR (label `ui`); Web QA per quickstart.md B3 (US4 scenario 1 and SC-005), B4 (SC-006 frame rate) and B5 (SC-006 hash)
 
 **Checkpoint**: the build is readable at every size; SC-005 and SC-006 verified.
 
@@ -156,7 +156,7 @@ Phases 1 to 3 ship together: once upgrades become items (phase 1) the offer must
 - [x] T051 [P] Remove leftovers of the upgrade model (`UPGRADE_*` names, unused visual or text keys) across src/ and lab/; confirm `grep -r "upgrades" src lab` only finds the `upgrade` event and sound
 - [x] T052 Run quickstart.md A1 to A3
 - [x] T053 Run lint, typecheck, test, build
-- [ ] T054 Open slice 4's PR with the before and after per-hero table, damage bench and passive measures in the description
+- [x] T054 Open slice 4's PR with the before and after per-hero table, damage bench and passive measures in the description
 - [ ] T055 Web QA per quickstart.md B6 (smoke with the tuned numbers)
 
 ---
