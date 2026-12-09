@@ -209,16 +209,18 @@ export const WEAPON_LEVELS: WeaponRows = Object.freeze({
     { damage: 3.5, ticks: 42, width: 210 },
     { damage: 4.5, ticks: 30, width: 210 },
   ]),
-  // specs/012-new-weapons-2 "Weapon level tables"; burns every EMBERSTEP_BURN_TICKS at every level.
+  // specs/012-new-weapons-2 "Weapon level tables", tuned with the bench (research.md R12): a +8
+  // half-side step at level 5 (28 → 36, then 40 at level 7) so level 5 crosses a ring of packed
+  // dummies, level 8 damage 3. Burns every EMBERSTEP_BURN_TICKS at every level.
   emberstep: Object.freeze([
     { damage: 0.5, half: 24, life: 120 },
     { damage: 0.75, half: 24, life: 120 },
     { damage: 0.75, half: 28, life: 180 },
     { damage: 1, half: 28, life: 180 },
-    { damage: 1, half: 32, life: 240 },
-    { damage: 1.5, half: 32, life: 240 },
-    { damage: 1.5, half: 36, life: 300 },
-    { damage: 4, half: 36, life: 300 },
+    { damage: 1, half: 36, life: 240 },
+    { damage: 1.5, half: 36, life: 240 },
+    { damage: 1.5, half: 40, life: 300 },
+    { damage: 3, half: 40, life: 300 },
   ]),
 });
 

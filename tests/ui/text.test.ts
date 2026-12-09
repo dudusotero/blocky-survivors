@@ -235,6 +235,27 @@ describe('new weapon text (specs/011-new-weapons-1 R8, FR-002)', () => {
     ]);
   });
 
+  it('shows Emberstep’s name and description on its NEW card (specs/012-new-weapons-2 US1)', () => {
+    expect(cardText({ item: 'emberstep', card: 'new', level: 1 })).toEqual({
+      name: 'Emberstep',
+      label: 'NEW',
+      description: 'Your steps leave burning tiles',
+    });
+    expect(itemName('emberstep')).toBe('Emberstep');
+  });
+
+  it('words each Emberstep level from its table', () => {
+    expect([2, 3, 4, 5, 6, 7, 8].map((level) => levelLine('emberstep', level))).toEqual([
+      '+0.25 damage',
+      '+4 tile size, tiles burn longer',
+      '+0.25 damage',
+      '+8 tile size, tiles burn longer',
+      '+0.5 damage',
+      '+4 tile size, tiles burn longer',
+      '+1.5 damage',
+    ]);
+  });
+
   it('shows Stamper’s name and description on its NEW card (US1 for Stamper)', () => {
     expect(cardText({ item: 'stamper', card: 'new', level: 1 })).toEqual({
       name: 'Stamper',
