@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { stepUntil } from '../bounded';
 import { CUBE_HEALTH, PULSE_PUSH } from '../../src/core/balance';
 import { collisionStats } from '../../src/core/collision';
 import { fireWeapons } from '../../src/core/combat';
@@ -31,12 +32,17 @@ function addCube(state: RunState, x: number, y: number, health = CUBE_HEALTH): v
 
 /** Runs `fireWeapons` until the next pulse; returns how many calls it took. */
 function untilPulse(state: RunState): number {
-  let calls = 0;
-  do {
-    fireWeapons(state);
-    calls += 1;
-  } while (pulseSlot(state).timer !== PULSE_INTERVAL);
-  return calls;
+  fireWeapons(state);
+  // A pulse comes at most every PULSE_INTERVAL calls; ten times that is a safe bound.
+  return (
+    1 +
+    stepUntil(
+      () => pulseSlot(state).timer === PULSE_INTERVAL,
+      () => fireWeapons(state),
+      10 * PULSE_INTERVAL,
+      'next pulse',
+    )
+  );
 }
 
 const distance = (x: number, y: number) => Math.sqrt(x * x + y * y);

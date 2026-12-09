@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { stepUntil } from '../bounded';
 import { hashState } from '../../src/core/hash';
 import { dropGem } from '../../src/core/gems';
 import { HERO_KINDS, HERO_STATS } from '../../src/core/heroes';
@@ -17,6 +18,9 @@ import type { GameSession } from '../../src/scenes/GameScene';
 function fakePlayer(): SoundPlayer {
   return { ready: true, unlock() {}, now: () => 0, setLevel() {}, start: () => true, stopAll() {} };
 }
+
+/** Upper bound for a run standing still to end (about 8,230 ticks today). */
+const MAX_TICKS_TO_RUN_END = 100_000;
 
 /** A session like GameScene's in test mode: the run starts paused at tick 0. */
 function fakeSession(
@@ -162,9 +166,12 @@ describe('debug API (contracts/debug-api.md)', () => {
       createSound(fakePlayer(), createSoundSettingsStore(null)),
     );
     api.resume();
-    while (session.state.phase === 'running') {
-      stepRun(session.state, [{ moveX: 0, moveY: 0, choice: 0 }]);
-    }
+    stepUntil(
+      () => session.state.phase !== 'running',
+      () => stepRun(session.state, [{ moveX: 0, moveY: 0, choice: 0 }]),
+      MAX_TICKS_TO_RUN_END,
+      'end of the run',
+    );
     expect(session.paused).toBe(false);
     const before = api.snapshot();
     expect(before.run?.phase).toBe('over');
