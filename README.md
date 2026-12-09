@@ -20,7 +20,7 @@ Defeated enemies drop green gems; walk near them and they fly to your hero. Gems
 
 - Desktop: move with WASD or the arrow keys.
 - Phone or tablet: touch the left half of the screen and drag; a virtual joystick appears under your thumb and hides when you let go.
-- Pause: P or Escape, or the pause button at the top right on touch screens. Switching to another tab or app pauses too; while cards are offered the offer screen stays instead and accepts a choice again shortly after you return. Resume with P, Escape, Enter, Space or a tap.
+- Pause: P or Escape, or the pause button at the top right on touch screens. Switching to another tab or app pauses too; while cards are offered the offer screen stays instead and accepts a choice again shortly after you return. Resume with P, Escape, Enter, Space or a tap. To end a run early, press Q or Give up on the pause screen and confirm with Y or the Give up button (N or Escape goes back); the results screen then reads "You gave up", and the time still counts for your best time.
 - Sound: short synthesized sound effects play during a run. M mutes and unmutes at any time on desktop, and the pause screen has a quick Sound button. Options, opened with O or its button on the character select and on the pause screen, sets the effects volume (Left/Right or A/D, or the − and + buttons) and mute; Escape or Back returns. The volume and mute are kept for your next visit.
 - Portrait and landscape both work, and rotating the phone does not interrupt the run.
 
@@ -36,11 +36,26 @@ Everything is drawn with geometric shapes for now. Each entity refers to a key i
 
 ## Roadmap
 
-1. Core loop: one hero, movement with keyboard and touch, one enemy type, an automatic weapon, game over and restart.
-2. Experience, levels and the level-up choice of three upgrades.
-3. All three heroes with their weapons and passives, and character select.
-4. Enemy variety, growing waves, a run timer and a results screen.
-5. Online co-op with friends.
+Done:
+
+- The core loop: a hero, movement with keyboard and touch, an automatic weapon, game over and restart.
+- Experience, levels and the level-up choice of three cards.
+- Three heroes with their own weapons and passives, and a character select.
+- Three kinds of enemies, growing waves, a run timer, a results screen and a best time per hero.
+- Synthesized sound effects and an options screen.
+- Crowds: enemies push each other apart and slow the hero down without trapping it.
+- A build of up to six weapons and six passive items, balanced with a lab where a bot plays every hero.
+- Giving up a run from the pause screen.
+
+Next, in the order the team builds them:
+
+1. Three new weapons: Hopwire, Stamper and Skimmer ([#44](https://github.com/dudusotero/blocky-survivors/issues/44)).
+2. Three more weapons: Swath, Emberstep and Tagalong ([#45](https://github.com/dudusotero/blocky-survivors/issues/45)).
+3. Pixel art for the heroes, the enemies and the item icons ([#76](https://github.com/dudusotero/blocky-survivors/issues/76)).
+4. An option to skip level-ups that only offer Breather ([#72](https://github.com/dudusotero/blocky-survivors/issues/72)).
+5. Light and glow for the powers: the build lights up the arena ([#77](https://github.com/dudusotero/blocky-survivors/issues/77)).
+6. Fusions: each weapon evolves with its partner passive ([#46](https://github.com/dudusotero/blocky-survivors/issues/46)).
+7. Online co-op with a friend ([#5](https://github.com/dudusotero/blocky-survivors/issues/5)), then reviving a downed friend and up to four players ([#6](https://github.com/dudusotero/blocky-survivors/issues/6)).
 
 ## Development
 
@@ -54,6 +69,7 @@ pnpm lint         # ESLint and Prettier check
 pnpm typecheck    # TypeScript, strict
 pnpm build        # production bundle in dist/
 pnpm preview      # serve dist/ at http://localhost:4173
+pnpm balance      # balance lab: a bot plays every hero on seeds 1-20 and prints a report
 ```
 
 ### Debug and test mode
@@ -65,6 +81,7 @@ Open the game with `?debug=1` to get a debug API as `window.__blocky`, used by a
 - `src/core/`: the game rules, deterministic and engine-free (fixed ticks, a seeded random number generator, input commands per player), unit-tested with Vitest. The core supports several players, so online co-op can run the same simulation on every player's device.
 - `src/scenes/`: Phaser 4 scenes that draw the state and collect input.
 - `src/assets/manifest.ts`: visual keys, mapped to shapes today and sprites later.
+- `lab/`: the balance lab behind `pnpm balance`, for development only: a standard bot plays the core in Node and reports survival times and damage per weapon.
 - `specs/`: feature specifications (GitHub Spec Kit); `.specify/memory/constitution.md` holds the project rules.
 
 ## Feedback and contributions
@@ -73,4 +90,4 @@ Bug reports and ideas are welcome: open an issue with one of the templates. The 
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). [CREDITS.md](CREDITS.md) records where the game's art and sounds come from.
