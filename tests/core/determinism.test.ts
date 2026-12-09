@@ -236,6 +236,28 @@ describe('determinism with choices (US3 scenario 1, SC-004)', () => {
   });
 });
 
+describe('determinism with a give-up (specs/010-give-up SC-005)', () => {
+  /** The gem-walking script with its choices, then a give-up request at tick 900; hash per call. */
+  function giveUpRun() {
+    const state = createRun({ seed: 1010, heroes: ['dash'], invulnerable: false });
+    const hashes: number[] = [];
+    while (state.phase === 'running') {
+      const commands: InputCommand[] =
+        state.tick === 900 ? [{ moveX: 0, moveY: 0, giveUp: true }] : walkToGems(state);
+      stepRun(state, commands);
+      hashes.push(hashState(state));
+    }
+    return { hashes, tick: state.tick, endReason: state.endReason };
+  }
+
+  it('gives the same hash after every call, the give-up step included, when played twice', () => {
+    const a = giveUpRun();
+    const b = giveUpRun();
+    expect([a.tick, a.endReason]).toEqual([900, 'gaveUp']);
+    expect(b.hashes).toEqual(a.hashes);
+  });
+});
+
 describe('determinism of a hero walking into a crowd (spec 006 SC-006)', () => {
   /** Dash walks right, then down-left, through 60 placed Cubes and Slabs; hash and factor per tick. */
   function crowdRun() {
