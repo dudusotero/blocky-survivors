@@ -63,11 +63,12 @@ describe('createBench (specs/008-balance-lab/research.md R4)', () => {
 
 describe('ordinary runs keep their hashes (the bench adds no state)', () => {
   // Values pinned when the bench landed and re-pinned for the build of slots (specs/009-build-slots:
-  // every player now holds a build); an ordinary run must not change.
+  // every player now holds a build) and for the end reason (specs/010-give-up: a new `endReason` key;
+  // without it the hashes equal the previous pins); an ordinary run must not change.
   const PINNED: Record<HeroKind, { start: number; after600: number }> = {
-    dash: { start: 3114126634, after600: 4029708559 },
-    brick: { start: 2016352492, after600: 1654223963 },
-    orbit: { start: 1083931522, after600: 899897177 },
+    dash: { start: 1993128458, after600: 868004879 },
+    brick: { start: 3372056780, after600: 2977288027 },
+    orbit: { start: 416874978, after600: 4016345177 },
   };
 
   it('gives the same hash at the start and after 600 still ticks for every hero', () => {

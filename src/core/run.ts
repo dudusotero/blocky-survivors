@@ -56,6 +56,7 @@ export function createRun(config: RunConfig): RunState {
   return {
     tick: 0,
     phase: 'running',
+    endReason: null,
     seed: config.seed >>> 0,
     invulnerable: config.invulnerable,
     rng: createRng(config.seed),
@@ -110,20 +111,38 @@ function copyPreviousPositions(state: RunState): void {
 
 /**
  * Advances the run by one tick, consuming one command per player (indexed by player id; a missing
- * command counts as no input). Mutates `state`. Does nothing once the run is over.
+ * command counts as no input). Mutates `state`. Steps in this order (specs/010-give-up/data-model.md,
+ * step order):
  *
- * While any player has a pending offer the call is a decision step instead: valid `choice` values
- * are applied and nothing else changes, the tick included (data-model.md, tick order).
+ * 1. Once the run is over nothing changes, choices and give-up requests included.
+ * 2. When every player's command has `giveUp: true` the call is a give-up step: every pending offer
+ *    is cleared, the run ends with `endReason = 'gaveUp'` and the only event is `gameOver`; the
+ *    tick and every other field stay as they were. A request from only some players is ignored.
+ * 3. While any player has a pending offer the call is a decision step instead: valid `choice` values
+ *    are applied and nothing else changes, the tick included (specs/002-xp-levels data-model.md).
+ * 4. Otherwise an ordinary tick; when every hero's health reaches zero the run ends with
+ *    `endReason = 'died'`.
  *
- * Returns whether this call replaced `state.events`: true after a tick or a decision step that
- * applied a choice; false when the run is over or a decision step had no valid choice (the state is
- * then unchanged).
+ * Returns whether this call replaced `state.events`: true after a tick, a give-up step or a decision
+ * step that applied a choice; false when the run is over or a decision step had no valid choice (the
+ * state is then unchanged).
  */
 export function stepRun(state: RunState, commands: readonly InputCommand[]): boolean {
+  if (state.phase === 'over') return false;
+  const giveUp =
+    state.players.length > 0 &&
+    state.players.every((player) => commands[player.id]?.giveUp === true);
+  if (giveUp) {
+    state.events = [];
+    for (const player of state.players) player.offer = null;
+    state.phase = 'over';
+    state.endReason = 'gaveUp';
+    recordEvent(state, 'gameOver', -1);
+    return true;
+  }
   if (state.players.some((player) => player.offer !== null)) {
     return applyChoices(state, commands);
   }
-  if (state.phase === 'over') return false;
   state.events = [];
   copyPreviousPositions(state);
   movePlayers(state, commands);
@@ -139,6 +158,7 @@ export function stepRun(state: RunState, commands: readonly InputCommand[]): boo
   state.tick += 1;
   if (state.players.every((player) => player.health <= 0)) {
     state.phase = 'over';
+    state.endReason = 'died';
     recordEvent(state, 'gameOver', -1);
   }
   if (state.phase === 'running') drawOffers(state);

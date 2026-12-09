@@ -44,6 +44,7 @@ describe('createRun', () => {
     expect(state).toMatchObject({
       tick: 0,
       phase: 'running',
+      endReason: null,
       seed: 1,
       nextId: 1,
       nextSpawnTick: SPAWN_FIRST_TICK,
@@ -126,6 +127,7 @@ describe('game over', () => {
     stepRun(state, []);
     expect(state.players[0]!.health).toBe(0);
     expect(state.phase).toBe('over');
+    expect(state.endReason).toBe('died');
     const tick = state.tick;
     const frozen = JSON.stringify(state);
     stepRun(state, [{ moveX: 127, moveY: 0 }]);
