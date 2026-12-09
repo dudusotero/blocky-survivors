@@ -40,10 +40,12 @@ import {
 } from '../render/visuals';
 import { browserStorage, createBestTimeStore, recordRun } from '../save/bestTimes';
 import { cardAt, type CardRect } from '../ui/offerLayout';
+import { pauseButtons, rectContains, type ButtonRect } from '../ui/optionsLayout';
 import { RESULT_ROWS, resultsLayout } from '../ui/resultsLayout';
 import { formatTime, HERO_TEXT, levelShort, TEXT } from '../ui/text';
 import { advanceFixedStep } from './fixedStep';
 import { OfferPanel } from './OfferPanel';
+import { openOptions, type OptionsClosedData } from './OptionsScene';
 import { TitleScene } from './TitleScene';
 
 /** Start data of the game scene: the hero chosen on the character select. */
@@ -177,6 +179,13 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private overPress: { readonly pointerId: number; readonly index: number } | null = null;
   /** True between the game's HIDDEN and VISIBLE events. */
   private pageHidden = false;
+  /** A pointer pressed on a pause-screen button: it acts if it is lifted over the same button. */
+  private pausePress: { readonly pointerId: number; readonly target: 'options' | 'mute' } | null =
+    null;
+  /** Where the pause screen's Options and quick-mute buttons are. */
+  private pauseRects: { options: ButtonRect; mute: ButtonRect } | null = null;
+  /** Key events older than this (the last Options close) never act: they belonged to Options. */
+  private ignoreKeysBefore = 0;
   /** Key events already handled: Phaser replays its queued events when several land in a frame. */
   private handledKeys = new WeakSet<KeyboardEvent>();
   private keyboard!: KeyboardInput;
@@ -205,6 +214,10 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private pausedOverlay!: Phaser.GameObjects.Container;
   private pausedLabel!: Phaser.GameObjects.Text;
   private resumeHint!: Phaser.GameObjects.Text;
+  private pauseOptionsButton!: Phaser.GameObjects.Rectangle;
+  private pauseOptionsLabel!: Phaser.GameObjects.Text;
+  private pauseMuteButton!: Phaser.GameObjects.Rectangle;
+  private pauseMuteLabel!: Phaser.GameObjects.Text;
   private gameOverOverlay!: Phaser.GameObjects.Container;
   private dim!: Phaser.GameObjects.Rectangle;
   private gameOverLabel!: Phaser.GameObjects.Text;
@@ -290,6 +303,13 @@ export class GameScene extends Phaser.Scene implements GameSession {
     };
     this.game.events.on(Phaser.Core.Events.HIDDEN, onHidden);
     this.game.events.on(Phaser.Core.Events.VISIBLE, onVisible);
+    // Back from Options: the run is still paused; the key that closed Options never acts here.
+    const onResume = (_sys: Phaser.Scenes.Systems, data?: OptionsClosedData): void => {
+      this.ignoreKeysBefore = Math.max(this.ignoreKeysBefore, data?.closedAt ?? performance.now());
+      this.pausePress = null;
+      this.joystick.reset();
+    };
+    this.events.on(Phaser.Scenes.Events.RESUME, onResume);
 
     this.layout(this.scale.width, this.scale.height);
     const onResize = (size: Phaser.Structs.Size): void => this.layout(size.width, size.height);
@@ -298,6 +318,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.scale.off(Phaser.Scale.Events.RESIZE, onResize);
       this.game.events.off(Phaser.Core.Events.HIDDEN, onHidden);
       this.game.events.off(Phaser.Core.Events.VISIBLE, onVisible);
+      this.events.off(Phaser.Scenes.Events.RESUME, onResume);
       this.session = null;
     });
 
@@ -399,12 +420,15 @@ export class GameScene extends Phaser.Scene implements GameSession {
    * P and Escape pause and resume; Enter and Space resume. On the game-over screen the arrows and
    * A/D move the highlight between Restart and Change hero, and Enter or Space acts on it. On the
    * offer screen 1, 2, 3 choose, the arrows move the highlight and Enter chooses it; P and Escape do
-   * nothing there, and while paused (test mode) any key resumes first.
+   * nothing there, and while paused (test mode) any key resumes first. On the pause screen O opens
+   * Options (M, which mutes, is handled for the whole page in main.ts).
    */
   private onKeyDown(event: KeyboardEvent): void {
-    // Auto-repeat of a held key (for example Enter still held from the title) never acts, and an
-    // event Phaser replays from its queue acts only once.
-    if (event.repeat || this.handledKeys.has(event)) return;
+    // Auto-repeat of a held key (for example Enter still held from the title) never acts, an
+    // event Phaser replays from its queue acts only once, and a key that closed Options never acts.
+    if (event.repeat || this.handledKeys.has(event) || event.timeStamp < this.ignoreKeysBefore) {
+      return;
+    }
     this.handledKeys.add(event);
     const code = event.keyCode;
     const pauseKey = code === KEY.P || code === KEY.ESC;
@@ -412,7 +436,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
     if (this.state.phase === 'over') {
       this.onGameOverKey(code, confirmKey);
     } else if (this.paused) {
-      if (pauseKey || confirmKey || this.shownOffer !== null) this.resume();
+      if (code === KEY.O && this.pauseScreenShown()) this.showOptions();
+      else if (pauseKey || confirmKey || this.shownOffer !== null) this.resume();
     } else if (this.shownOffer !== null) {
       this.onOfferKey(code);
     } else if (pauseKey) {
@@ -539,8 +564,14 @@ export class GameScene extends Phaser.Scene implements GameSession {
       if (index >= 0) this.setOverHighlight(index);
       return;
     }
-    // A tap anywhere on the paused screen (the pause button included) resumes.
+    // On the pause screen a press on Options or the quick mute acts when lifted over it; a tap
+    // anywhere else (the pause button included) resumes.
     if (this.paused) {
+      const target = this.pauseButtonAt(pointer.x, pointer.y);
+      if (target !== null) {
+        this.pausePress = { pointerId: pointer.id, target };
+        return;
+      }
       this.resume();
       return;
     }
@@ -566,6 +597,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private onPointerUp(pointer: Phaser.Input.Pointer): void {
     this.joystick.release(pointer);
     this.onOverPointerUp(pointer);
+    this.onPausePointerUp(pointer);
     const press = this.cardPress;
     if (press === null || press.pointerId !== pointer.id) return;
     this.cardPress = null;
@@ -583,6 +615,37 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.overPress = null;
     if (pointer.wasCanceled || this.state.phase !== 'over') return;
     if (this.overButtonAt(pointer.x, pointer.y) === press.index) this.gameOverAction(press.index);
+  }
+
+  /** The same pointer lifted over the same pause-screen button acts on it; the run stays paused. */
+  private onPausePointerUp(pointer: Phaser.Input.Pointer): void {
+    const press = this.pausePress;
+    if (press === null || press.pointerId !== pointer.id) return;
+    this.pausePress = null;
+    if (pointer.wasCanceled || this.pauseButtonAt(pointer.x, pointer.y) !== press.target) return;
+    if (press.target === 'options') this.showOptions();
+    else this.gameSound.toggleMute();
+  }
+
+  /** Whether the pause screen (not an offer or the results) is on screen. */
+  private pauseScreenShown(): boolean {
+    return this.paused && this.state.phase !== 'over' && this.shownOffer === null;
+  }
+
+  /** The pause-screen button under (x, y) while the pause screen is shown, or null. */
+  private pauseButtonAt(x: number, y: number): 'options' | 'mute' | null {
+    const rects = this.pauseRects;
+    if (rects === null || !this.pauseScreenShown()) return null;
+    if (rectContains(rects.options, x, y)) return 'options';
+    if (rectContains(rects.mute, x, y)) return 'mute';
+    return null;
+  }
+
+  /** Opens Options over the pause screen; the run stays paused under it. */
+  private showOptions(): void {
+    this.pausePress = null;
+    this.joystick.reset();
+    openOptions(this, 'game');
   }
 
   private restartReady(): boolean {
@@ -676,6 +739,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.pauseButton.setVisible(this.pauseButtonShown());
     // The offer screen is drawn instead of the paused screen.
     this.pausedOverlay.setVisible(this.paused && !over && !offerShown);
+    // M or Options may have changed mute: the quick mute always shows the current setting.
+    this.pauseMuteLabel.setText(this.gameSound.settings().muted ? TEXT.soundOff : TEXT.soundOn);
 
     const steering = this.joystick.active && !this.paused && !over && !offerShown;
     this.joystickBase
@@ -756,7 +821,18 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.resumeHint = this.add
       .text(0, 0, TEXT.resumeHint, style(16, TEXT_STYLE.mutedColor, false))
       .setOrigin(0.5, 0);
-    this.pausedOverlay = this.add.container(0, 0, [this.pausedLabel, this.resumeHint]);
+    this.pauseOptionsButton = this.add.rectangle(0, 0, 1, 1, UI_COLORS.button);
+    this.pauseOptionsLabel = this.add.text(0, 0, TEXT.options, style(20)).setOrigin(0.5);
+    this.pauseMuteButton = this.add.rectangle(0, 0, 1, 1, UI_COLORS.button);
+    this.pauseMuteLabel = this.add.text(0, 0, TEXT.soundOn, style(20)).setOrigin(0.5);
+    this.pausedOverlay = this.add.container(0, 0, [
+      this.pausedLabel,
+      this.resumeHint,
+      this.pauseOptionsButton,
+      this.pauseOptionsLabel,
+      this.pauseMuteButton,
+      this.pauseMuteLabel,
+    ]);
 
     this.dim = this.add.rectangle(0, 0, 1, 1, UI_COLORS.overlay, OVERLAY_ALPHA).setOrigin(0, 0);
     this.gameOverLabel = this.add.text(0, 0, TEXT.gameOver, style(40)).setOrigin(0.5);
@@ -842,6 +918,21 @@ export class GameScene extends Phaser.Scene implements GameSession {
     const pausedY = Math.max(MARGIN + THUMB + 32, height * 0.25);
     this.pausedLabel.setPosition(width / 2, pausedY);
     this.resumeHint.setWordWrapWidth(textWidth).setPosition(width / 2, pausedY + 28);
+    // Options and the quick mute under the hint: side by side, or stacked on a narrow screen.
+    const rects = pauseButtons(width, height, this.resumeHint.y + this.resumeHint.height);
+    this.pauseRects = rects;
+    const placeButton = (
+      button: Phaser.GameObjects.Rectangle,
+      label: Phaser.GameObjects.Text,
+      rect: ButtonRect,
+    ): void => {
+      const x = rect.x + rect.width / 2;
+      const y = rect.y + rect.height / 2;
+      button.setSize(rect.width, rect.height).setPosition(x, y);
+      label.setPosition(x, y);
+    };
+    placeButton(this.pauseOptionsButton, this.pauseOptionsLabel, rects.options);
+    placeButton(this.pauseMuteButton, this.pauseMuteLabel, rects.mute);
 
     this.dim.setSize(width, height);
     // Restart above Change hero when the screen is tall enough, side by side otherwise (a phone in
@@ -878,6 +969,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.joystick.reset();
     this.cardPress = null;
     this.overPress = null;
+    this.pausePress = null;
   }
 
   /** One grid cell with its top and left lines, baked once into a texture the TileSprite repeats. */

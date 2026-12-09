@@ -42,11 +42,12 @@ CI runs lint, typecheck, test and build on every PR; run them locally before ope
 - `src/core/` — game rules: deterministic TypeScript with no Phaser, DOM, clock, randomness, storage or network (lint-enforced). The seeded RNG is `src/core/rng.ts`. Unit-tested in `tests/`.
 - `src/scenes/` — Phaser scenes: they step the core, draw its state and collect input; they never decide game rules.
 - `src/render/` — draws visual keys (`addVisual`); scenes never set colors or sizes of entities themselves.
-- `src/assets/manifest.ts` — visual key → flat shape today, sprite later (constitution II).
+- `src/assets/manifest.ts` — visual key → flat shape today, sprite later; sound key → synthesized sound today, recorded sound later (constitution II).
 - `src/input/` — keyboard and touch joystick adapters that turn devices into per-player input commands (created by the first playable feature).
 - `src/debug/` — URL flags and the `window.__blocky` debug API.
-- `src/save/` — browser storage adapters (best time per hero); never imported by the core.
-- `src/ui/text.ts` — every player-facing string.
+- `src/audio/` — sound adapter: turns each step's game events into synthesized sounds through one Web Audio context (`player.ts`), with the per-key voice limit as a pure, unit-tested rule (`select.ts`) and the shared `Sound` service (`sound.ts`) holding volume and mute; never imported by the core.
+- `src/save/` — browser storage adapters (best time per hero, sound settings); never imported by the core.
+- `src/ui/` — every player-facing string (`text.ts`) and pure layout helpers for menus and overlays, unit-tested at phone and desktop sizes.
 - `tests/` — Vitest unit tests for pure modules; Phaser is never loaded in tests.
 
 Phaser 4 is the engine. Its official agent skills (scenes, input, scale, graphics, cameras, tweens, `v3-to-v4-migration`, `v4-new-features`, …) are linked into `.claude/skills/` by `pnpm install`; check them before using an API you know from Phaser 3, since some APIs changed.

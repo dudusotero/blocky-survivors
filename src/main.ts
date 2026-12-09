@@ -8,6 +8,7 @@ import { readUrlFlags } from './debug/flags';
 import { browserStorage } from './save/bestTimes';
 import { createSoundSettingsStore } from './save/soundSettings';
 import { GameScene } from './scenes/GameScene';
+import { OptionsScene } from './scenes/OptionsScene';
 import { TitleScene } from './scenes/TitleScene';
 
 const flags = readUrlFlags(window.location.search);
@@ -49,7 +50,8 @@ const game = new Phaser.Game({
   input: { activePointers: 2 },
   // Sounds are synthesized by src/audio, which owns the page's only audio context.
   audio: { noAudio: true },
-  scene: [new TitleScene(sound), gameScene],
+  // Options is last, so it is drawn over the select or the paused run it opens from.
+  scene: [new TitleScene(), gameScene, new OptionsScene(sound)],
 });
 
 // A hidden page is silent: whatever still plays stops at once.
