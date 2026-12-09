@@ -96,6 +96,6 @@ describe('damageDealt (data-model.md Lab, damage dealt)', () => {
     const before = state.enemies.map(({ id, health }) => ({ id, health }));
     stepRun(state, [EMPTY_COMMAND]);
     expect(state.kills).toBe(1);
-    expect(damageDealt(before, state.enemies)).toBeCloseTo(3 * 0.21 + 0.2, 9);
+    expect(damageDealt(before, state.enemies)).toBeCloseTo(3 * 0.2025 + 0.2, 9);
   });
 });

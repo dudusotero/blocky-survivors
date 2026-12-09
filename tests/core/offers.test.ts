@@ -287,11 +287,11 @@ describe('applying a card', () => {
     expect(player.build.weapons).toHaveLength(1);
   });
 
-  it('heals 25% of maximum health with Breather, never above the maximum', () => {
+  it('heals 5% of maximum health with Breather, never above the maximum', () => {
     const player = newRun().players[0]!;
     giveItem(player, 'sturdyFrame', 2);
     const max = maxHealth(player);
-    expect(max).toBe(DASH_MAX_HEALTH + 200);
+    expect(max).toBe(DASH_MAX_HEALTH + 40);
     player.health = 100;
     applyCard(player, BREATHER);
     expect(player.health).toBe(100 + BREATHER_HEAL * max);
@@ -300,7 +300,7 @@ describe('applying a card', () => {
     expect(player.health).toBe(max);
   });
 
-  it('heals 100 when Sturdy Frame is chosen, NEW or a level', () => {
+  it('heals 20 when Sturdy Frame is chosen, NEW or a level', () => {
     const state = newRun();
     const player = state.players[0]!;
     player.health = DASH_MAX_HEALTH - 300;
@@ -311,9 +311,9 @@ describe('applying a card', () => {
     ];
     stepRun(state, [{ moveX: 0, moveY: 0, choice: 1 }]);
     expect(itemLevel(player, 'sturdyFrame')).toBe(1);
-    expect(player.health).toBe(DASH_MAX_HEALTH - 200);
+    expect(player.health).toBe(DASH_MAX_HEALTH - 280);
     applyCard(player, { item: 'sturdyFrame', card: 'level', level: 2 });
-    expect(player.health).toBe(DASH_MAX_HEALTH - 100);
+    expect(player.health).toBe(DASH_MAX_HEALTH - 260);
     expect(maxHealth(player)).toBe(DASH_MAX_HEALTH + 2 * PASSIVE_STATS.sturdyFrame.step);
   });
 });

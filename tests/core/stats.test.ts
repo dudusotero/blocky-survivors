@@ -123,7 +123,7 @@ describe('hero and passive stats (spec 003 R1, specs/009-build-slots "Passive it
           ['gemPull', top],
         ]),
       ),
-    ).toEqual([4.25, 1100, 216]);
+    ).toEqual([4, 700, 216]);
     expect(stats(holder('brick'))).toEqual([2, 900, PICKUP_RADIUS]);
     expect(stats(holder('orbit'))).toEqual([HERO_SPEED, 700, PICKUP_RADIUS]);
   });

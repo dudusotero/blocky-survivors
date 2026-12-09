@@ -322,7 +322,7 @@ describe('debug API (contracts/debug-api.md)', () => {
       { kind: 'bolt', cooldown: session.state.players[0]!.build.weapons[0]!.timer },
     ]);
     expect(players[1]!.weapons).toEqual([
-      { kind: 'pulse', half: 60, interval: 15, damage: 0.21, push: 8, nextPulse: 10 },
+      { kind: 'pulse', half: 60, interval: 15, damage: 0.2025, push: 8, nextPulse: 10 },
     ]);
     expect(Object.isFrozen(players[1]!.weapons) && Object.isFrozen(players[1]!.weapons[0])).toBe(
       true,

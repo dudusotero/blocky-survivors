@@ -56,13 +56,13 @@ describe('Pulse: a constant area (US1, SC-002)', () => {
       kind: 'pulse',
       half: 60,
       interval: 15,
-      damage: 0.21,
+      damage: 0.2025,
       push: 8,
       nextPulse: 15,
     });
   });
 
-  it('takes 0.21 from an enemy held inside four times per second, below 1 per pulse', () => {
+  it('takes 0.2025 from an enemy held inside four times per second, below 1 per pulse', () => {
     const state = brickRun();
     addCube(state, 30, 0, 100);
     const cube = state.enemies[0]!;
@@ -75,9 +75,9 @@ describe('Pulse: a constant area (US1, SC-002)', () => {
     }
     const drops = healths.filter((h, i) => h !== (i === 0 ? 100 : healths[i - 1]));
     expect(drops).toHaveLength(4);
-    expect(PULSE_DAMAGE).toBe(0.21);
+    expect(PULSE_DAMAGE).toBe(0.2025);
     expect(PULSE_DAMAGE).toBeLessThan(1);
-    expect(cube.health).toBeCloseTo(100 - 4 * 0.21, 9);
+    expect(cube.health).toBeCloseTo(100 - 4 * 0.2025, 9);
     expect(4 * PULSE_DAMAGE).toBeGreaterThanOrEqual(0.8);
   });
 
@@ -92,7 +92,7 @@ describe('Pulse: a constant area (US1, SC-002)', () => {
     for (let i = 0; i < PULSE_INTERVAL - 2; i++) fireWeapons(state);
     expect(cube.health).toBe(CUBE_HEALTH);
     fireWeapons(state); // the next pulse
-    expect(cube.health).toBeCloseTo(CUBE_HEALTH - 0.21, 9);
+    expect(cube.health).toBeCloseTo(CUBE_HEALTH - 0.2025, 9);
     expect(cube.x).toBe(50 + PULSE_PUSH);
   });
 
@@ -148,7 +148,7 @@ describe('Pulse: a constant area (US1, SC-002)', () => {
     pulseSlot(state).timer = 1;
     const before = state.enemies.map((c) => distance(c.x, c.y));
     fireWeapons(state);
-    expect(state.enemies.map((c) => c.health)).toEqual([4.79, 4.79, 4.79, 4.79, 4.79, 5]);
+    expect(state.enemies.map((c) => c.health)).toEqual([4.7975, 4.7975, 4.7975, 4.7975, 4.7975, 5]);
     state.enemies.slice(0, 5).forEach((cube, i) => {
       expect(Number.isFinite(cube.x) && Number.isFinite(cube.y)).toBe(true);
       expect(distance(cube.x, cube.y)).toBeGreaterThan(before[i]!);
@@ -173,7 +173,7 @@ describe('Pulse: a constant area (US1, SC-002)', () => {
     expect(state.enemies).toHaveLength(1);
     const slab = state.enemies[0]!;
     expect(slab.kind).toBe('slab');
-    expect(slab.health).toBeCloseTo(ENEMY_STATS.slab.health - 0.21, 9);
+    expect(slab.health).toBeCloseTo(ENEMY_STATS.slab.health - 0.2025, 9);
     expect(slab.x).toBeLessThan(-(PULSE_HALF + 20));
     expect(state.events.map((e) => e.kind).sort()).toEqual(['defeat', 'pulse']);
   });
@@ -186,7 +186,7 @@ describe('Pulse: a constant area (US1, SC-002)', () => {
     pulseSlot(state).timer = 1;
     fireWeapons(state);
     const [reached, behind] = state.enemies;
-    expect(reached!.health).toBeCloseTo(CUBE_HEALTH - 0.21, 9);
+    expect(reached!.health).toBeCloseTo(CUBE_HEALTH - 0.2025, 9);
     expect(behind!.health).toBe(CUBE_HEALTH);
     expect(reached!.x).toBeGreaterThan(PULSE_HALF);
     expect(behind!.x).toBeGreaterThan(PULSE_HALF + 25);

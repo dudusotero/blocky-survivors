@@ -8,7 +8,10 @@ import {
   killMeasure,
   median,
   renderReport,
+  risingFailures,
+  spreadLine,
   summarize,
+  targetsLine,
   type BenchRow,
   type LabOptions,
 } from '../../lab/report';
@@ -82,6 +85,99 @@ describe('band (FR-004)', () => {
   });
 });
 
+describe('time mean and spread (FR-008 d, research.md R7)', () => {
+  it('counts a capped run as the cap in the mean', () => {
+    const s = summarize('dash', [
+      row('dash', 1, 10, 700),
+      row('dash', 2, 4, 400),
+      row('dash', 3, 7, 600),
+    ]);
+    expect(s.timeMean).toBeCloseTo(7, 10);
+    expect(s.timeMedian).toBe(7);
+  });
+
+  it('passes when the lowest median time is at least 0.80 of the highest', () => {
+    const rows = [
+      row('dash', 1, 10, 700),
+      row('dash', 2, 8, 600),
+      row('brick', 1, 10, 700),
+      row('brick', 2, 10, 700),
+    ];
+    const line = spreadLine([summarize('dash', rows), summarize('brick', rows)]);
+    expect(line).toBe(
+      'Spread: lowest median time 0.90 of highest (inside ≥ 0.80); mean 0.90 (informative). Result: PASS',
+    );
+  });
+
+  it('fails when the lowest median time is under 0.80 of the highest', () => {
+    const rows = [
+      row('dash', 1, 5, 400),
+      row('dash', 2, 6, 500),
+      row('orbit', 1, 10, 700),
+      row('orbit', 2, 10, 700),
+    ];
+    const line = spreadLine([summarize('dash', rows), summarize('orbit', rows)]);
+    expect(line).toBe(
+      'Spread: lowest median time 0.55 of highest (outside ≥ 0.80); mean 0.55 (informative). Result: FAIL',
+    );
+  });
+
+  it('has no spread line for one hero', () => {
+    expect(spreadLine([summarize('dash', [row('dash', 1, 10, 700)])])).toBeNull();
+  });
+});
+
+function own(weapon: BenchRow['weapon'], level: number, dps: [number, number, number]): BenchRow[] {
+  return ([1, 5, 30] as const).map((dummies, i) => ({
+    weapon,
+    level,
+    passive: null,
+    dummies,
+    dps: dps[i]!,
+  }));
+}
+
+/** Level 7 and 8 rows of the three weapons and one passive measure, every target inside. */
+const BENCH: BenchRow[] = [
+  ...own('bolt', 7, [70, 71, 71]),
+  ...own('bolt', 8, [142, 144, 144]),
+  ...own('pulse', 7, [4, 20, 120]),
+  ...own('pulse', 8, [4.8, 24, 144]),
+  ...own('satellites', 7, [5.3, 25.9, 133.4]),
+  ...own('satellites', 8, [5.97, 29.83, 157.17]),
+  { weapon: 'bolt', level: 8, passive: { item: 'spareParts', level: 0 }, dummies: 5, dps: 144 },
+  { weapon: 'bolt', level: 8, passive: { item: 'spareParts', level: 1 }, dummies: 5, dps: 168 },
+  { weapon: 'bolt', level: 8, passive: { item: 'spareParts', level: 2 }, dummies: 5, dps: 191.4 },
+];
+
+describe('targets line (FR-008 a, b, c)', () => {
+  it('passes when every target holds', () => {
+    expect(targetsLine(BENCH)).toBe(
+      'Targets: (a) L8 vs 30 within 75%-125% of median 144.00: bolt 100%, pulse 100%, satellites 109% (inside); (b) L8 vs 1: bolt 100% of 142.0 (inside 90%-110%), pulse 4.80, satellites 5.97 (inside 3-15); (c) every level rises: yes. Result: PASS',
+    );
+  });
+
+  it('fails and names the level that drops and the passive level that does not rise', () => {
+    const bench = BENCH.map((r) =>
+      r.weapon === 'pulse' && r.level === 8 && r.dummies === 30 ? { ...r, dps: 100 } : r,
+    ).map((r) => (r.passive?.level === 2 ? { ...r, dps: 168 } : r));
+    expect(risingFailures(bench)).toEqual(['pulse 8 (30 dummies 100.00 < 120.00)', 'spareParts 2']);
+    expect(targetsLine(bench)).toContain('pulse 69%');
+    expect(targetsLine(bench)).toContain('(outside)');
+    expect(targetsLine(bench)).toContain(
+      '(c) every level rises: no: pulse 8 (30 dummies 100.00 < 120.00); spareParts 2. Result: FAIL',
+    );
+  });
+
+  it('fails when Bolt level 8 against one dummy leaves 90-110% of 142.0', () => {
+    const bench = BENCH.map((r) =>
+      r.weapon === 'bolt' && r.level === 8 && r.dummies === 1 ? { ...r, dps: 160 } : r,
+    );
+    expect(targetsLine(bench)).toContain('bolt 113% of 142.0 (outside 90%-110%)');
+    expect(targetsLine(bench)).toMatch(/Result: FAIL$/);
+  });
+});
+
 describe('renderReport (contracts/lab-cli.md)', () => {
   it('renders the Markdown report of a small fixed set of rows', () => {
     const options: LabOptions = {
@@ -98,35 +194,39 @@ describe('renderReport (contracts/lab-cli.md)', () => {
       row('brick', 1, 10, 700, 28),
       row('brick', 2, 3, 300, 12),
     ];
-    const bench: BenchRow[] = [
-      { weapon: 'bolt', level: 1, passive: null, dummies: 1, dps: 4 / 3 },
-      { weapon: 'bolt', level: 1, passive: null, dummies: 5, dps: 4 / 3 },
-      { weapon: 'bolt', level: 1, passive: null, dummies: 30, dps: 4 / 3 },
-      { weapon: 'pulse', level: 8, passive: null, dummies: 1, dps: 2.4 },
-      { weapon: 'pulse', level: 8, passive: null, dummies: 5, dps: 12 },
-      { weapon: 'pulse', level: 8, passive: null, dummies: 30, dps: 72 },
-      // A passive measure row is not an own-hero row: the bench table leaves it out.
-      { weapon: 'bolt', level: 8, passive: { item: 'quickStep', level: 1 }, dummies: 1, dps: 99 },
-    ];
-    expect(renderReport(options, rows, bench)).toBe(
+    expect(renderReport(options, rows, BENCH)).toBe(
       [
         '# Blocky Survivors balance lab',
         '',
         'Settings: seeds 1-2, cap 10 min, pick random, bot gap 5 delay 2.',
         '',
-        '| Hero | Capped | Cap share | Time median | Time min | Time max | Level median | Kills/min (5 min) median | Kills/min (5 min) mean | Damage/min (5 min) median |',
-        '|---|---|---|---|---|---|---|---|---|---|',
-        '| dash | 1/2 | 50% | 7.00 | 4.00 | 10.00 | 22.5 | 125.0 | 125.0 | 250.0 |',
-        '| brick | 1/2 | 50% | 6.50 | 3.00 | 10.00 | 20 | 120.0 | 120.0 | 240.0 |',
+        '| Hero | Capped | Cap share | Time median | Time mean | Time min | Time max | Level median | Kills/min (5 min) median | Kills/min (5 min) mean | Damage/min (5 min) median |',
+        '|---|---|---|---|---|---|---|---|---|---|---|',
+        '| dash | 1/2 | 50% | 7.00 | 7.00 | 4.00 | 10.00 | 22.5 | 125.0 | 125.0 | 250.0 |',
+        '| brick | 1/2 | 50% | 6.50 | 6.50 | 3.00 | 10.00 | 20 | 120.0 | 120.0 | 240.0 |',
         '',
         'Band: brick cap share +0 pp (inside ±20), kills 0.96 (inside 0.80-1.20); dash cap share 50% (inside 25-65%). Result: PASS',
+        '',
+        'Spread: lowest median time 0.93 of highest (inside ≥ 0.80); mean 0.93 (informative). Result: PASS',
         '',
         '## Damage bench (damage per second, 30 s; own hero, no passive items)',
         '',
         '| Weapon | Level | 1 dummy | 5 dummies | 30 dummies |',
         '|---|---|---|---|---|',
-        '| bolt | 1 | 1.33 | 1.33 | 1.33 |',
-        '| pulse | 8 | 2.40 | 12.00 | 72.00 |',
+        '| bolt | 7 | 70.00 | 71.00 | 71.00 |',
+        '| bolt | 8 | 142.00 | 144.00 | 144.00 |',
+        '| pulse | 7 | 4.00 | 20.00 | 120.00 |',
+        '| pulse | 8 | 4.80 | 24.00 | 144.00 |',
+        '| satellites | 7 | 5.30 | 25.90 | 133.40 |',
+        '| satellites | 8 | 5.97 | 29.83 | 157.17 |',
+        '',
+        '## Passive measures (damage per second, 30 s)',
+        '',
+        '| Passive | Measure | 0 | 1 | 2 | 3 | 4 | 5 |',
+        '|---|---|---|---|---|---|---|---|',
+        '| spareParts | bolt 8, 5 dummies | 144.00 | 168.00 | 191.40 | - | - | - |',
+        '',
+        'Targets: (a) L8 vs 30 within 75%-125% of median 144.00: bolt 100%, pulse 100%, satellites 109% (inside); (b) L8 vs 1: bolt 100% of 142.0 (inside 90%-110%), pulse 4.80, satellites 5.97 (inside 3-15); (c) every level rises: yes. Result: PASS',
         '',
       ].join('\n'),
     );

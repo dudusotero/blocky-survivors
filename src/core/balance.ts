@@ -105,7 +105,7 @@ export const OFFER_SIZE = 3;
 export const WEAPON_SLOTS = 6;
 export const PASSIVE_SLOTS = 6;
 /** Breather, the fallback card: heals this share of maximum health, never above it. */
-export const BREATHER_HEAL = 0.25;
+export const BREATHER_HEAL = 0.05;
 
 /** Brick's passive: share of contact damage it takes (armor) and health regained per tick. */
 export const BRICK_DAMAGE_TAKEN = 0.625;

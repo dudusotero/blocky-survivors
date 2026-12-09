@@ -62,38 +62,40 @@ export interface WeaponRows {
 
 /**
  * Absolute stats of each weapon at levels 1 to 8 (index 0 is level 1). Level 1 is the weapon as a
- * run starts with it; Bolt's level 8 equals spec 008's Bolt with all its upgrades at 5. Satellites
- * start from research.md R6 (re-hit steps keep up with count and speed steps).
+ * run starts with it; Bolt's level 8 equals spec 008's fully upgraded Bolt. Tuned with the balance
+ * lab (specs/009-build-slots T048): levels 2 to 7 stay modest so a hero standing still dies (spec 001
+ * SC-003) and level 8 meets FR-008's bench targets; Satellites keep research.md R6's re-hit steps
+ * in step with count and speed steps.
  */
 export const WEAPON_LEVELS: WeaponRows = Object.freeze({
   bolt: Object.freeze([
     { damage: 1, ticks: 45, count: 1 },
-    { damage: 2, ticks: 45, count: 2 },
-    { damage: 3, ticks: 39, count: 2 },
-    { damage: 3, ticks: 33, count: 3 },
-    { damage: 4, ticks: 33, count: 4 },
-    { damage: 5, ticks: 27, count: 4 },
-    { damage: 5, ticks: 21, count: 5 },
+    { damage: 1.3, ticks: 45, count: 2 },
+    { damage: 1.5, ticks: 42, count: 2 },
+    { damage: 1.5, ticks: 39, count: 3 },
+    { damage: 1.7, ticks: 39, count: 4 },
+    { damage: 2.5, ticks: 33, count: 4 },
+    { damage: 2.5, ticks: 27, count: 5 },
     { damage: 6, ticks: 15, count: 6 },
   ]),
   pulse: Object.freeze([
+    { half: 60, damage: 0.2025, ticks: 15 },
     { half: 60, damage: 0.21, ticks: 15 },
-    { half: 60, damage: 0.3, ticks: 15 },
-    { half: 70, damage: 0.3, ticks: 15 },
-    { half: 70, damage: 0.45, ticks: 15 },
-    { half: 80, damage: 0.6, ticks: 15 },
-    { half: 80, damage: 0.8, ticks: 15 },
-    { half: 90, damage: 1, ticks: 15 },
-    { half: 90, damage: 1.2, ticks: 15 },
+    { half: 62, damage: 0.21, ticks: 15 },
+    { half: 62, damage: 0.215, ticks: 15 },
+    { half: 64, damage: 0.2275, ticks: 15 },
+    { half: 64, damage: 0.24, ticks: 15 },
+    { half: 66, damage: 0.26, ticks: 15 },
+    { half: 66, damage: 1.25, ticks: 15 },
   ]),
   satellites: Object.freeze([
-    { count: 2, damage: 0.6, speed: 72, rehit: 20 },
-    { count: 3, damage: 0.6, speed: 72, rehit: 20 },
-    { count: 3, damage: 0.7, speed: 72, rehit: 20 },
-    { count: 4, damage: 0.7, speed: 82, rehit: 20 },
-    { count: 4, damage: 0.8, speed: 82, rehit: 17 },
-    { count: 5, damage: 0.8, speed: 92, rehit: 17 },
-    { count: 5, damage: 0.9, speed: 92, rehit: 14 },
+    { count: 2, damage: 0.48, speed: 72, rehit: 20 },
+    { count: 3, damage: 0.48, speed: 72, rehit: 20 },
+    { count: 3, damage: 0.49, speed: 72, rehit: 20 },
+    { count: 4, damage: 0.49, speed: 82, rehit: 20 },
+    { count: 4, damage: 0.5, speed: 82, rehit: 17 },
+    { count: 5, damage: 0.5, speed: 92, rehit: 17 },
+    { count: 5, damage: 0.55, speed: 92, rehit: 14 },
     { count: 6, damage: 1, speed: 92, rehit: 14 },
   ]),
 });
@@ -113,15 +115,15 @@ export interface PassiveStats {
  * regained per tick; Fast Learner: experience share per gem.
  */
 export const PASSIVE_STATS: Readonly<Record<PassiveKind, PassiveStats>> = Object.freeze({
-  hardEdge: { top: 5, step: 0.1 },
-  tightSpring: { top: 5, step: 0.06 },
+  hardEdge: { top: 5, step: 0.17 },
+  tightSpring: { top: 5, step: 0.08 },
   wideGrid: { top: 5, step: 0.08 },
   spareParts: { top: 2, step: 1 },
-  quickStep: { top: 5, step: 0.25 },
-  sturdyFrame: { top: 5, step: 100 },
+  quickStep: { top: 5, step: 0.2 },
+  sturdyFrame: { top: 5, step: 20 },
   gemPull: { top: 5, step: 24 },
-  thickPlating: { top: 5, step: 0.06 },
-  selfRepair: { top: 5, step: 0.01 },
+  thickPlating: { top: 5, step: 0.02 },
+  selfRepair: { top: 5, step: 0.002 },
   fastLearner: { top: 5, step: 0.08 },
 });
 

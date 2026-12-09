@@ -199,10 +199,12 @@ describe("Brick's armor and regeneration (US2-2, SC-003)", () => {
 });
 
 describe('Bolt levels', () => {
-  it('kills a Cube in one hit at level 2 (damage 2, read at hit time) and drops its gem', () => {
+  it('kills a Cube in one hit at level 6, the first level whose damage (2.5) reaches its health (read at hit time), and drops its gem', () => {
     const state = newRun();
-    expect(WEAPON_LEVELS.bolt[1]!.damage).toBe(CUBE_HEALTH);
-    slotOf(state).level = 2;
+    expect(WEAPON_LEVELS.bolt[4]!.damage).toBeLessThan(CUBE_HEALTH);
+    expect(WEAPON_LEVELS.bolt[5]!.damage).toBe(2.5);
+    expect(WEAPON_LEVELS.bolt[5]!.damage).toBeGreaterThanOrEqual(CUBE_HEALTH);
+    slotOf(state).level = 6;
     addCube(state, 100, 0);
     addBolt(state, 100 - BOLT_SPEED, 0, 1, 0);
     updateBolts(state);
@@ -223,7 +225,7 @@ describe('Bolt levels', () => {
     expect(state.gems).toHaveLength(1);
   });
 
-  it('fires more often at level 3 (39 ticks between shots)', () => {
+  it('fires more often at level 3 (42 ticks between shots)', () => {
     const state = newRun();
     slotOf(state).level = 3;
     const ticks = WEAPON_LEVELS.bolt[2]!.ticks;
