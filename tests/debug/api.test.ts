@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { hashState } from '../../src/core/hash';
 import { dropGem } from '../../src/core/gems';
+import { HERO_KINDS, HERO_STATS } from '../../src/core/heroes';
 import { createRun, stepRun } from '../../src/core/run';
+import { xpToNext } from '../../src/core/stats';
 import type { HeroKind, RunState } from '../../src/core/types';
 import { satelliteGap, satellitePositions } from '../../src/core/weapons';
 import type { SoundKey } from '../../src/assets/manifest';
@@ -185,35 +187,36 @@ describe('debug API (contracts/debug-api.md)', () => {
           level: 1,
           xp: 0,
           xpToNext: 5,
-          upgrades: {
-            damage: 0,
-            cooldown: 0,
-            multishot: 0,
-            speed: 0,
-            vitality: 0,
-            reach: 0,
-            pulseSize: 0,
-            pulseDamage: 0,
-            satelliteCount: 0,
-            satelliteSpeed: 0,
+          build: {
+            weapons: [{ item: 'bolt', level: 1 }],
+            passives: [],
+            weaponSlots: 6,
+            passiveSlots: 6,
           },
           offer: null,
         },
       ],
     });
-    expect(Object.keys(api.snapshot().run!.players[0]!.upgrades)).toHaveLength(10);
     const player = session.state.players[0]!;
     player.xp = 4;
-    player.upgrades.reach = 2;
+    player.build.weapons[0]!.level = 2;
     dropGem(session.state, 0, 0);
     dropGem(session.state, 500, 0);
     const after = api.step(1);
     expect(after.run?.gems).toBe(1);
     const view = after.run!.players[0]!;
     expect([view.level, view.xp, view.xpToNext]).toEqual([2, 0, 9]);
-    expect(view.offer).toEqual(
-      player.offer!.map((kind) => ({ kind, level: kind === 'reach' ? 3 : 1 })),
-    );
+    expect(view.build.weapons).toEqual([{ item: 'bolt', level: 2 }]);
+    expect(view.offer).toEqual(player.offer);
+    expect(view.offer).not.toBe(player.offer);
+    expect(Object.isFrozen(view.offer) && Object.isFrozen(view.offer![0])).toBe(true);
+    for (const card of view.offer!) {
+      expect(card).toEqual(
+        card.item === 'bolt'
+          ? { item: 'bolt', card: 'level', level: 3 }
+          : { item: card.item, card: 'new', level: 1 },
+      );
+    }
     // A step with an offer pending never advances nor chooses.
     expect(api.step(5).run).toMatchObject({ tick: 1, players: [{ offer: view.offer }] });
   });
@@ -305,7 +308,7 @@ describe('debug API (contracts/debug-api.md)', () => {
     ).toBeNull();
   });
 
-  it('reports each player’s weapon and the hit-sound gap (specs/008-balance-lab)', () => {
+  it('reports each player’s weapon summaries and the hit-sound gap (specs 008 and 009)', () => {
     const session = fakeSession(4, ['dash', 'brick', 'orbit']);
     const api = createDebugApi(
       () => 'game',
@@ -315,32 +318,97 @@ describe('debug API (contracts/debug-api.md)', () => {
     );
     api.step(5);
     const players = api.snapshot().run!.players;
-    expect(players[0]!.weapon).toEqual({
-      kind: 'bolt',
-      cooldown: session.state.players[0]!.cooldown,
-    });
-    expect(players[1]!.weapon).toEqual({
-      kind: 'pulse',
-      half: 60,
-      interval: 15,
-      damage: 0.21,
-      push: 8,
-      nextPulse: 10,
-    });
-    expect(Object.isFrozen(players[1]!.weapon)).toBe(true);
+    expect(players[0]!.weapons).toEqual([
+      { kind: 'bolt', cooldown: session.state.players[0]!.build.weapons[0]!.timer },
+    ]);
+    expect(players[1]!.weapons).toEqual([
+      { kind: 'pulse', half: 60, interval: 15, damage: 0.21, push: 8, nextPulse: 10 },
+    ]);
+    expect(Object.isFrozen(players[1]!.weapons) && Object.isFrozen(players[1]!.weapons[0])).toBe(
+      true,
+    );
     const orbit = session.state.players[2]!;
-    expect(players[2]!.weapon).toEqual({
-      kind: 'satellites',
-      count: 2,
-      ring: 60,
-      gap: satelliteGap(orbit),
-      satellites: satellitePositions(orbit),
-    });
-    const satellites = players[2]!.weapon;
+    const slot = orbit.build.weapons[0]!;
+    expect(players[2]!.weapons).toEqual([
+      {
+        kind: 'satellites',
+        count: 2,
+        ring: 60,
+        gap: satelliteGap(orbit, slot),
+        satellites: satellitePositions(orbit, slot),
+      },
+    ]);
+    const satellites = players[2]!.weapons[0]!;
     if (satellites.kind !== 'satellites') throw new Error('Orbit has Satellites');
     expect(satellites.gap).toBeGreaterThanOrEqual(12);
     expect(Object.isFrozen(satellites.satellites)).toBe(true);
     expect(api.snapshot().sound.minGap).toEqual({ 'sound.hit': 0.1 });
     expect(Object.keys(api.snapshot().sound.started)).toHaveLength(11);
   });
+
+  it('lists every weapon of the build in slot order, with the snapshot fields removed (spec 009)', () => {
+    const session = fakeSession(4, ['dash']);
+    session.state = createRun({
+      seed: 4,
+      heroes: ['dash'],
+      invulnerable: false,
+      startItems: [
+        { item: 'pulse', level: 1 },
+        { item: 'quickStep', level: 2 },
+      ],
+    });
+    const api = createDebugApi(
+      () => 'game',
+      () => session,
+      1,
+      createSound(fakePlayer(), createSoundSettingsStore(null)),
+    );
+    const view = api.snapshot().run!.players[0]!;
+    expect(view.build).toEqual({
+      weapons: [
+        { item: 'bolt', level: 1 },
+        { item: 'pulse', level: 1 },
+      ],
+      passives: [{ item: 'quickStep', level: 2 }],
+      weaponSlots: 6,
+      passiveSlots: 6,
+    });
+    expect(view.weapons.map((w) => w.kind)).toEqual(['bolt', 'pulse']);
+    expect(Object.isFrozen(view.build) && Object.isFrozen(view.build.weapons[0])).toBe(true);
+    expect(view).not.toHaveProperty('upgrades');
+    expect(view).not.toHaveProperty('weapon');
+  });
+
+  it.each(HERO_KINDS)(
+    'starts %s with only its weapon at level 1 and a first offer of 3 item cards (SC-001)',
+    (hero) => {
+      const session = fakeSession(12345, [hero]);
+      const api = createDebugApi(
+        () => 'game',
+        () => session,
+        1,
+        createSound(fakePlayer(), createSoundSettingsStore(null)),
+      );
+      expect(api.snapshot().run!.players[0]!.build).toEqual({
+        weapons: [{ item: HERO_STATS[hero].weapon, level: 1 }],
+        passives: [],
+        weaponSlots: 6,
+        passiveSlots: 6,
+      });
+      // One gem short of level 2, then a gem on the hero: the first level-up draws the first offer.
+      session.state.players[0]!.xp = xpToNext(1) - 1;
+      dropGem(session.state, session.state.players[0]!.x, session.state.players[0]!.y);
+      const offer = api.step(1).run!.players[0]!.offer;
+      expect(offer).toHaveLength(3);
+      const items = offer!.map((card) => card.item);
+      expect(new Set(items).size).toBe(3);
+      for (const card of offer!) {
+        if (card.item === HERO_STATS[hero].weapon) {
+          expect(card).toEqual({ item: card.item, card: 'level', level: 2 });
+        } else {
+          expect(card).toEqual({ item: card.item, card: 'new', level: 1 });
+        }
+      }
+    },
+  );
 });

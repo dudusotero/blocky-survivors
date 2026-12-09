@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BOLT_COOLDOWN,
   BRICK_MAX_HEALTH,
   BOLT_RANGE,
   BOLT_SPEED,
   BRICK_DAMAGE_TAKEN,
-  COOLDOWN_STEP,
   CUBE_CONTACT_DAMAGE,
   CUBE_HEALTH,
   DASH_MAX_HEALTH,
@@ -20,11 +18,33 @@ import {
   updateBolts,
 } from '../../src/core/combat';
 import { ENEMY_STATS } from '../../src/core/enemies';
-import { createRun } from '../../src/core/run';
-import type { HeroKind, RunState } from '../../src/core/types';
+import { WEAPON_LEVELS } from '../../src/core/items';
+import { eligibleCards } from '../../src/core/offers';
+import { createRun, stepRun } from '../../src/core/run';
+import { pulseTicks, satelliteSpeed } from '../../src/core/stats';
+import type {
+  GameEventKind,
+  HeroKind,
+  RunState,
+  StartItem,
+  WeaponKind,
+  WeaponSlot,
+} from '../../src/core/types';
 
-function newRun(invulnerable = false, hero: HeroKind = 'dash'): RunState {
-  return createRun({ seed: 9, heroes: [hero], invulnerable });
+/** Ticks between Bolt shots at level 1. */
+const BOLT_COOLDOWN = WEAPON_LEVELS.bolt[0]!.ticks;
+
+function newRun(
+  invulnerable = false,
+  hero: HeroKind = 'dash',
+  startItems: readonly StartItem[] = [],
+): RunState {
+  return createRun({ seed: 9, heroes: [hero], invulnerable, startItems });
+}
+
+/** Player 0's slot of `weapon`. */
+function slotOf(state: RunState, weapon: WeaponKind = 'bolt'): WeaponSlot {
+  return state.players[0]!.build.weapons.find((slot) => slot.item === weapon)!;
 }
 
 function addCube(state: RunState, x: number, y: number): void {
@@ -42,7 +62,7 @@ describe('Bolt targeting', () => {
     const state = newRun();
     fireWeapons(state);
     expect(state.bolts).toHaveLength(0);
-    expect(state.players[0]!.cooldown).toBe(0);
+    expect(slotOf(state).timer).toBe(0);
   });
 
   it('never targets a Cube outside the target square, even when it is the nearest', () => {
@@ -55,7 +75,7 @@ describe('Bolt targeting', () => {
     expect(findTargets(state, state.players[0]!, 1)[0]?.id).toBe(2);
     fireWeapons(state);
     expect(state.bolts).toHaveLength(1);
-    expect(state.players[0]!.cooldown).toBe(BOLT_COOLDOWN);
+    expect(slotOf(state).timer).toBe(BOLT_COOLDOWN);
   });
 
   it('fires at the nearest Cube from the hero, then waits for its cooldown', () => {
@@ -177,10 +197,11 @@ describe("Brick's armor and regeneration (US2-2, SC-003)", () => {
   });
 });
 
-describe('Bolt with upgrades', () => {
-  it('kills a Cube in one hit with a Heavy Bolt level and drops its gem', () => {
+describe('Bolt levels', () => {
+  it('kills a Cube in one hit at level 2 (damage 2, read at hit time) and drops its gem', () => {
     const state = newRun();
-    state.players[0]!.upgrades.damage = 1;
+    expect(WEAPON_LEVELS.bolt[1]!.damage).toBe(CUBE_HEALTH);
+    slotOf(state).level = 2;
     addCube(state, 100, 0);
     addBolt(state, 100 - BOLT_SPEED, 0, 1, 0);
     updateBolts(state);
@@ -201,21 +222,25 @@ describe('Bolt with upgrades', () => {
     expect(state.gems).toHaveLength(1);
   });
 
-  it('fires more often with a Rapid Charge level', () => {
+  it('fires more often at level 3 (39 ticks between shots)', () => {
     const state = newRun();
-    state.players[0]!.upgrades.cooldown = 1;
+    slotOf(state).level = 3;
+    const ticks = WEAPON_LEVELS.bolt[2]!.ticks;
+    expect(ticks).toBeLessThan(BOLT_COOLDOWN);
     addCube(state, 200, 0);
     fireWeapons(state);
-    expect(state.players[0]!.cooldown).toBe(BOLT_COOLDOWN - COOLDOWN_STEP);
-    for (let i = 1; i < BOLT_COOLDOWN - COOLDOWN_STEP; i++) fireWeapons(state);
-    expect(state.bolts).toHaveLength(1);
+    expect(state.bolts).toHaveLength(WEAPON_LEVELS.bolt[2]!.count);
+    state.bolts = [];
+    expect(slotOf(state).timer).toBe(ticks);
+    for (let i = 1; i < ticks; i++) fireWeapons(state);
+    expect(state.bolts).toHaveLength(0);
     fireWeapons(state);
-    expect(state.bolts).toHaveLength(2);
+    expect(state.bolts).toHaveLength(WEAPON_LEVELS.bolt[2]!.count);
   });
 
   it('aims two Bolts at the two nearest Cubes', () => {
     const state = newRun();
-    state.players[0]!.upgrades.multishot = 1;
+    slotOf(state).level = 2; // 2 Bolts per shot
     addCube(state, 200, 0);
     addCube(state, 0, -100);
     fireWeapons(state);
@@ -227,7 +252,7 @@ describe('Bolt with upgrades', () => {
 
   it('turns the second Bolt by the first spread entry when only one Cube is in range', () => {
     const state = newRun();
-    state.players[0]!.upgrades.multishot = 1;
+    slotOf(state).level = 2; // 2 Bolts per shot
     addCube(state, 100, 0);
     fireWeapons(state);
     const turn = SPREAD_TURNS[0]!;
@@ -235,5 +260,163 @@ describe('Bolt with upgrades', () => {
       [1, 0],
       [turn.cos, turn.sin],
     ]);
+  });
+});
+
+/**
+ * Gives player 0 a pending offer of the first three eligible cards, which must hold the NEW card of
+ * `weapon`, and chooses that card through a decision step; returns the tick of the choice.
+ */
+function takeNewWeapon(state: RunState, weapon: WeaponKind): number {
+  const player = state.players[0]!;
+  player.offer = eligibleCards(player.build).slice(0, 3);
+  const choice = player.offer.findIndex((card) => card.item === weapon && card.card === 'new');
+  expect(choice, `NEW ${weapon} offered`).toBeGreaterThanOrEqual(0);
+  const tick = state.tick;
+  expect(stepRun(state, [{ moveX: 0, moveY: 0, choice }])).toBe(true);
+  expect(state.tick).toBe(tick);
+  expect(player.offer).toBeNull();
+  expect(state.events).toEqual([{ kind: 'upgrade', player: 0, enemy: null, count: 1 }]);
+  return tick;
+}
+
+/** Steps `ticks` ticks without input and without spawns. */
+function idle(state: RunState, ticks: number): void {
+  state.nextSpawnTick = Number.MAX_SAFE_INTEGER;
+  for (let i = 0; i < ticks; i++) stepRun(state, [{ moveX: 0, moveY: 0 }]);
+}
+
+function addEnemy(state: RunState, kind: 'cube' | 'slab', x: number, y: number, health: number) {
+  state.enemies.push({ id: state.nextId, kind, x, y, px: x, py: y, health });
+  state.nextId += 1;
+}
+
+const kinds = (state: RunState): GameEventKind[] => state.events.map((event) => event.kind);
+
+describe('a second weapon (specs/009-build-slots US2)', () => {
+  it('lets Dash take a NEW Pulse; within 60 ticks both a Bolt and a pulse damage enemies (US2-1, SC-003)', () => {
+    const state = newRun();
+    idle(state, 20);
+    takeNewWeapon(state, 'pulse');
+    expect(state.players[0]!.build.weapons.map((slot) => [slot.item, slot.level])).toEqual([
+      ['bolt', 1],
+      ['pulse', 1],
+    ]);
+    addEnemy(state, 'slab', 40, 0, 1000);
+    const slab = state.enemies[0]!;
+    const boltDamage = WEAPON_LEVELS.bolt[0]!.damage;
+    const pulseDamage = WEAPON_LEVELS.pulse[0]!.damage;
+    let boltDrops = 0;
+    let pulseDrops = 0;
+    for (let i = 0; i < 60; i++) {
+      const before = slab.health;
+      stepRun(state, [{ moveX: 0, moveY: 0 }]);
+      const drop = before - slab.health;
+      const hit = kinds(state).includes('hit');
+      const pulse = kinds(state).includes('pulse');
+      if (hit && !pulse) {
+        expect(drop).toBeCloseTo(boltDamage, 9);
+        boltDrops += 1;
+      } else if (pulse && !hit) {
+        expect(drop).toBeCloseTo(pulseDamage, 9);
+        pulseDrops += 1;
+      } else if (hit && pulse) {
+        expect(drop).toBeCloseTo(boltDamage + pulseDamage, 9);
+        boltDrops += 1;
+        pulseDrops += 1;
+      } else {
+        expect(drop).toBe(0);
+      }
+    }
+    expect(state.enemies).toEqual([slab]);
+    expect(boltDrops).toBeGreaterThanOrEqual(1);
+    expect(pulseDrops).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('a weapon taken mid-run starts as at run start (specs/009-build-slots research.md R4)', () => {
+  it('fires a NEW Bolt on the next tick with a target', () => {
+    const state = newRun(false, 'brick');
+    idle(state, 100);
+    takeNewWeapon(state, 'bolt');
+    expect(slotOf(state, 'bolt')).toEqual({
+      item: 'bolt',
+      level: 1,
+      timer: 0,
+      angle: 0,
+      rehits: [],
+    });
+    addEnemy(state, 'cube', 150, 0, CUBE_HEALTH);
+    stepRun(state, [{ moveX: 0, moveY: 0 }]);
+    expect(state.bolts).toHaveLength(1);
+    expect(kinds(state)).toContain('fire');
+    expect(slotOf(state, 'bolt').timer).toBe(BOLT_COOLDOWN);
+  });
+
+  it.each<HeroKind>(['dash', 'orbit'])(
+    'pulses a NEW Pulse of %s first one interval after the choice',
+    (hero) => {
+      const state = newRun(false, hero);
+      idle(state, 37);
+      const tick = takeNewWeapon(state, 'pulse');
+      const player = state.players[0]!;
+      const slot = slotOf(state, 'pulse');
+      const interval = pulseTicks(player, slot);
+      expect(interval).toBe(hero === 'orbit' ? 11 : 15);
+      expect([slot.timer, slot.angle, slot.rehits]).toEqual([interval, 0, []]);
+      addEnemy(state, 'slab', 40, 0, 1000);
+      const pulses: number[] = [];
+      for (let i = 0; i < 2 * interval; i++) {
+        stepRun(state, [{ moveX: 0, moveY: 0 }]);
+        if (kinds(state).includes('pulse')) pulses.push(state.tick - tick);
+      }
+      expect(pulses).toEqual([interval, 2 * interval]);
+    },
+  );
+
+  it('starts NEW Satellites from angle 0 with no re-hit memory', () => {
+    const state = newRun();
+    idle(state, 50);
+    takeNewWeapon(state, 'satellites');
+    const slot = slotOf(state, 'satellites');
+    expect([slot.level, slot.timer, slot.angle, slot.rehits]).toEqual([1, 0, 0, []]);
+    stepRun(state, [{ moveX: 0, moveY: 0 }]);
+    expect(slot.angle).toBe(satelliteSpeed(state.players[0]!, slot));
+  });
+
+  it('defeats an enemy hit by Pulse and Satellites in one tick once, with one gem', () => {
+    for (const pulseFirst of [true, false]) {
+      const state = newRun(false, 'brick', [{ item: 'satellites', level: 1 }]);
+      // The tether from Brick to satellite 0 crosses (30, 0) after this call's advance.
+      addEnemy(state, 'cube', 30, 0, 0.1);
+      slotOf(state, 'pulse').timer = pulseFirst ? 1 : 5;
+      fireWeapons(state);
+      expect(state.kills, `pulse first: ${pulseFirst}`).toBe(1);
+      expect(state.enemies).toHaveLength(0);
+      expect(state.gems).toHaveLength(1);
+      expect(state.events.filter((e) => e.kind === 'defeat')).toEqual([
+        { kind: 'defeat', player: 0, enemy: 'cube', count: 1 },
+      ]);
+      expect(slotOf(state, 'satellites').rehits).toEqual([]);
+    }
+  });
+
+  it('defeats an enemy hit by a Bolt and a pulse in one tick once, with one gem', () => {
+    const state = newRun(true, 'dash', [{ item: 'pulse', level: 1 }]);
+    state.nextSpawnTick = Number.MAX_SAFE_INTEGER;
+    addEnemy(state, 'cube', 40, 0, 0.2); // walks to 38.8 this tick, inside the pulse area
+    addBolt(state, 20, 0, 1, 0); // flies to 28 this tick and hits it
+    slotOf(state, 'pulse').timer = 1;
+    stepRun(state, [{ moveX: 0, moveY: 0 }]);
+    expect(state.kills).toBe(1);
+    expect(state.enemies).toHaveLength(0);
+    expect(state.gems).toHaveLength(1);
+    expect(state.events.filter((e) => e.kind === 'defeat')).toEqual([
+      { kind: 'defeat', player: 0, enemy: 'cube', count: 1 },
+    ]);
+    expect(kinds(state)).not.toContain('pulse');
+    expect(slotOf(state, 'pulse').timer).toBe(
+      pulseTicks(state.players[0]!, slotOf(state, 'pulse')),
+    );
   });
 });

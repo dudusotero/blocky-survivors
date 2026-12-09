@@ -1,17 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import {
-  CUBE_HEALTH,
-  ORBIT_HALF,
-  SATELLITE_DAMAGE,
-  SATELLITE_RING,
-  SATELLITE_SPEED_STEP,
-} from '../../src/core/balance';
+import { CUBE_HEALTH, MAX_SATELLITES, ORBIT_HALF, SATELLITE_HALF } from '../../src/core/balance';
 import { fireWeapons } from '../../src/core/combat';
 import { ENEMY_STATS } from '../../src/core/enemies';
+import { HERO_KINDS, HERO_STATS } from '../../src/core/heroes';
+import { WEAPON_LEVELS, WEAPON_TOP_LEVEL } from '../../src/core/items';
 import { createRun, stepRun } from '../../src/core/run';
-import { TURN } from '../../src/core/trig';
-import type { EnemyKind, RunState } from '../../src/core/types';
-import { rehitInterval, satelliteSpeed, UPGRADE_MAX_LEVEL } from '../../src/core/upgrades';
+import { rehitTicks, satelliteDamage, satelliteRing, satelliteSpeed } from '../../src/core/stats';
+import { TURN, turnCosSin } from '../../src/core/trig';
+import type { EnemyKind, HeroKind, RunState, WeaponSlot } from '../../src/core/types';
 import {
   fireSatellites,
   satelliteGap,
@@ -21,6 +17,41 @@ import {
 
 function orbitRun(): RunState {
   return createRun({ seed: 21, heroes: ['orbit'], invulnerable: false });
+}
+
+/** A run of `hero` holding the Satellites (Orbit's own, the others' as a start item). */
+function satellitesRun(hero: HeroKind): RunState {
+  const startItems = hero === 'orbit' ? [] : [{ item: 'satellites' as const, level: 1 }];
+  return createRun({ seed: 21, heroes: [hero], invulnerable: false, startItems });
+}
+
+/** Player 0's Satellites slot. */
+function slotOf(state: RunState): WeaponSlot {
+  return state.players[0]!.build.weapons.find((slot) => slot.item === 'satellites')!;
+}
+
+/** Lowest level of the Satellites with `count` satellites, if any level has it. */
+function levelWithCount(count: number): number | undefined {
+  const index = WEAPON_LEVELS.satellites.findIndex((row) => row.count === count);
+  return index < 0 ? undefined : index + 1;
+}
+
+/**
+ * Smallest Chebyshev gap between `hero`'s body and `count` satellite squares on its ring at
+ * `angle`, computed from the ring rule alone (45 past the body half, evenly spaced).
+ */
+function ringGap(hero: HeroKind, count: number, angle: number): number {
+  const body = HERO_STATS[hero].half;
+  const ring = 45 + body;
+  let gap = Infinity;
+  for (let i = 0; i < count; i++) {
+    const { cos, sin } = turnCosSin(angle + (i * TURN) / count);
+    gap = Math.min(
+      gap,
+      Math.max(Math.abs(ring * cos), Math.abs(ring * sin)) - body - SATELLITE_HALF,
+    );
+  }
+  return gap;
 }
 
 function addCube(
@@ -42,10 +73,10 @@ describe('Satellites (Orbit, spec 003 US3-1; specs/008-balance-lab US2, SC-003)'
     orbit.y = -40;
     for (let tick = 0; tick < 30; tick++) {
       fireWeapons(state);
-      const positions = satellitePositions(orbit);
+      const positions = satellitePositions(orbit, slotOf(state));
       expect(positions).toHaveLength(2);
       for (const p of positions) {
-        expect(Math.hypot(p.x - orbit.x, p.y - orbit.y)).toBeCloseTo(SATELLITE_RING, 9);
+        expect(Math.hypot(p.x - orbit.x, p.y - orbit.y)).toBeCloseTo(60, 9);
       }
       // Two satellites sit on opposite sides of Orbit.
       expect(positions[0]!.x + positions[1]!.x).toBeCloseTo(2 * orbit.x, 9);
@@ -63,63 +94,101 @@ describe('Satellites (Orbit, spec 003 US3-1; specs/008-balance-lab US2, SC-003)'
       const state = orbitRun();
       const health = ENEMY_STATS[kind].health;
       addCube(state, 90, 0, health, kind);
-      fireSatellites(state, state.players[0]!);
+      fireSatellites(state, state.players[0]!, slotOf(state));
       expect(state.enemies[0]!.health < health, kind).toBe(hit);
     }
   });
 
-  it('keep a gap of at least 12 from Orbit’s body for every count 2 to 7 at every angle (US2-1)', () => {
-    const state = orbitRun();
-    const orbit = state.players[0]!;
-    for (let extra = 0; extra <= UPGRADE_MAX_LEVEL; extra++) {
-      orbit.upgrades.satelliteCount = extra;
-      let smallest = Infinity;
-      for (let angle = 0; angle < TURN; angle++) {
-        orbit.orbitAngle = angle;
-        const gap = satelliteGap(orbit);
-        smallest = Math.min(smallest, gap);
-        for (const s of satellitePositions(orbit)) {
-          const distance = Math.max(Math.abs(s.x - orbit.x), Math.abs(s.y - orbit.y));
-          expect(distance - ORBIT_HALF - 12).toBeGreaterThanOrEqual(gap);
+  it('sit on a ring 45 past the holder’s body: Dash 57, Brick 65, Orbit 60 (spec "Satellite ring")', () => {
+    expect(
+      HERO_KINDS.map((hero) => [hero, satelliteRing(satellitesRun(hero).players[0]!)]),
+    ).toEqual([
+      ['dash', 57],
+      ['brick', 65],
+      ['orbit', 60],
+    ]);
+    for (const hero of HERO_KINDS) {
+      const state = satellitesRun(hero);
+      const p = state.players[0]!;
+      p.x = -30;
+      p.y = 70;
+      for (let tick = 0; tick < 20; tick++) {
+        fireWeapons(state);
+        for (const s of satellitePositions(p, slotOf(state))) {
+          expect(Math.hypot(s.x - p.x, s.y - p.y), hero).toBeCloseTo(45 + HERO_STATS[hero].half, 9);
         }
       }
-      expect(smallest, `count ${2 + extra}`).toBeGreaterThanOrEqual(12);
+    }
+  });
+
+  it('keep a gap of at least 12 from every hero’s body for every count 2 to 8 at every angle (US2-1)', () => {
+    expect(MAX_SATELLITES).toBe(8);
+    for (const hero of HERO_KINDS) {
+      for (let count = 2; count <= MAX_SATELLITES; count++) {
+        let smallest = Infinity;
+        for (let angle = 0; angle < TURN; angle++) {
+          smallest = Math.min(smallest, ringGap(hero, count, angle));
+        }
+        expect(smallest, `${hero}, count ${count}`).toBeGreaterThanOrEqual(12);
+      }
+    }
+  });
+
+  it('report the same gap as the ring rule at every level the table reaches, for every hero', () => {
+    for (const hero of HERO_KINDS) {
+      const state = satellitesRun(hero);
+      const p = state.players[0]!;
+      const slot = slotOf(state);
+      for (let level = 1; level <= WEAPON_TOP_LEVEL; level++) {
+        slot.level = level;
+        const count = WEAPON_LEVELS.satellites[level - 1]!.count;
+        expect(levelWithCount(count)).toBeLessThanOrEqual(level);
+        for (let angle = 0; angle < TURN; angle += 7) {
+          slot.angle = angle;
+          const gap = satelliteGap(p, slot);
+          expect(gap).toBeCloseTo(ringGap(hero, count, angle), 9);
+          for (const s of satellitePositions(p, slot)) {
+            const distance = Math.max(Math.abs(s.x - p.x), Math.abs(s.y - p.y));
+            expect(distance - HERO_STATS[hero].half - SATELLITE_HALF).toBeGreaterThanOrEqual(gap);
+          }
+        }
+      }
     }
   });
 
   it.each<EnemyKind>(['cube', 'chip', 'slab'])(
-    'hit a %s pressed against Orbit’s body within one turn at every Swift Orbit level and satellite count (US2-2)',
+    'hit a %s pressed against Orbit’s body within one turn at every Satellites level (US2-2)',
     (kind) => {
       const health = ENEMY_STATS[kind].health;
       const reach = ORBIT_HALF + ENEMY_STATS[kind].half;
       const sides = [-1, 0, 1].flatMap((sx) =>
         [-1, 0, 1].filter((sy) => sx !== 0 || sy !== 0).map((sy) => [sx * reach, sy * reach]),
       );
-      // Every angle the weapon can reach: speeds are multiples of SATELLITE_SPEED_STEP from 0.
-      for (let speed = 0; speed <= UPGRADE_MAX_LEVEL; speed++) {
-        for (let extra = 0; extra <= UPGRADE_MAX_LEVEL; extra++) {
-          const state = orbitRun();
-          const orbit = state.players[0]!;
-          orbit.upgrades.satelliteSpeed = speed;
-          orbit.upgrades.satelliteCount = extra;
-          const turn = Math.ceil(TURN / satelliteSpeed(orbit));
-          for (let phase = 0; phase < TURN; phase += SATELLITE_SPEED_STEP) {
-            for (const [x, y] of sides) {
-              state.enemies = [];
-              state.kills = 0;
-              orbit.rehits = [];
-              orbit.orbitAngle = phase;
-              addCube(state, x!, y!, health, kind);
-              let ticks = 0;
-              while (state.kills === 0 && state.enemies[0]!.health === health && ticks < turn) {
-                fireSatellites(state, orbit);
-                ticks += 1;
-              }
-              const after = state.enemies[0]?.health ?? 0;
-              expect(after, `speed ${speed}, extra ${extra}, phase ${phase}, at ${x}, ${y}`).toBe(
-                Math.max(0, health - SATELLITE_DAMAGE),
-              );
+      // Every angle the weapon can reach: every speed of the table is even, so the angle is even.
+      for (const row of WEAPON_LEVELS.satellites) expect(row.speed % 2).toBe(0);
+      for (let level = 1; level <= WEAPON_TOP_LEVEL; level++) {
+        const state = orbitRun();
+        const orbit = state.players[0]!;
+        const slot = slotOf(state);
+        slot.level = level;
+        const damage = satelliteDamage(orbit, slot);
+        const turn = Math.ceil(TURN / satelliteSpeed(orbit, slot));
+        for (let phase = 0; phase < TURN; phase += 2) {
+          for (const [x, y] of sides) {
+            state.enemies = [];
+            state.kills = 0;
+            slot.rehits = [];
+            slot.angle = phase;
+            addCube(state, x!, y!, health, kind);
+            let ticks = 0;
+            while (state.kills === 0 && state.enemies[0]!.health === health && ticks < turn) {
+              fireSatellites(state, orbit, slot);
+              ticks += 1;
             }
+            const after = state.enemies[0]?.health ?? 0;
+            expect(after, `level ${level}, phase ${phase}, at ${x}, ${y}`).toBe(
+              Math.max(0, health - damage),
+            );
           }
         }
       }
@@ -131,11 +200,12 @@ describe('Satellites (Orbit, spec 003 US3-1; specs/008-balance-lab US2, SC-003)'
     const orbit = state.players[0]!;
     // After this call's advance, satellite 0 sits at (60, 0): a Cube at (50, 0) overlaps it and
     // the tether from (0, 0) to (60, 0) crosses it.
-    orbit.orbitAngle = (TURN - satelliteSpeed(orbit)) % TURN;
+    const slot = slotOf(state);
+    slot.angle = (TURN - satelliteSpeed(orbit, slot)) % TURN;
     addCube(state, 50, 0, 100);
-    fireSatellites(state, orbit);
-    expect(state.enemies[0]!.health).toBe(100 - SATELLITE_DAMAGE);
-    expect(orbit.rehits).toHaveLength(1);
+    fireSatellites(state, orbit, slot);
+    expect(state.enemies[0]!.health).toBe(100 - satelliteDamage(orbit, slot));
+    expect(slot.rehits).toHaveLength(1);
     expect(state.events).toEqual([{ kind: 'hit', player: 0, enemy: 'cube', count: 1 }]);
   });
 
@@ -161,18 +231,20 @@ describe('Satellites (Orbit, spec 003 US3-1; specs/008-balance-lab US2, SC-003)'
     (kind) => {
       const state = orbitRun();
       const orbit = state.players[0]!;
+      const slot = slotOf(state);
+      const damage = satelliteDamage(orbit, slot);
       addCube(state, 0, 0, 100, kind);
       const hitTicks: number[] = [];
       for (let tick = 0; tick < 300; tick++) {
         const before = state.enemies[0]!.health;
-        fireSatellites(state, orbit);
+        fireSatellites(state, orbit, slot);
         if (state.enemies[0]!.health < before) hitTicks.push(state.tick);
-        expect(before - state.enemies[0]!.health).toBeLessThanOrEqual(SATELLITE_DAMAGE);
+        expect(before - state.enemies[0]!.health).toBeLessThanOrEqual(damage);
         state.tick += 1;
       }
       expect(hitTicks.length).toBeGreaterThan(2);
       for (let i = 1; i < hitTicks.length; i++) {
-        expect(hitTicks[i]! - hitTicks[i - 1]!).toBeGreaterThanOrEqual(rehitInterval(orbit));
+        expect(hitTicks[i]! - hitTicks[i - 1]!).toBeGreaterThanOrEqual(rehitTicks(orbit, slot));
       }
     },
   );
@@ -180,12 +252,13 @@ describe('Satellites (Orbit, spec 003 US3-1; specs/008-balance-lab US2, SC-003)'
   it('forget killed Cubes the next tick and never remember more than the live Cubes', () => {
     const state = orbitRun();
     const orbit = state.players[0]!;
+    const slot = slotOf(state);
     addCube(state, 0, 0);
-    while (orbit.rehits.length === 0) fireSatellites(state, orbit);
-    const id = orbit.rehits[0]!.enemy;
+    while (slot.rehits.length === 0) fireSatellites(state, orbit, slot);
+    const id = slot.rehits[0]!.enemy;
     state.enemies = []; // killed by another weapon
-    fireSatellites(state, orbit);
-    expect(orbit.rehits.some((entry) => entry.enemy === id)).toBe(false);
+    fireSatellites(state, orbit, slot);
+    expect(slot.rehits.some((entry) => entry.enemy === id)).toBe(false);
 
     const run = orbitRun();
     for (let tick = 0; tick < 3600 && run.phase === 'running'; tick++) {
@@ -193,17 +266,24 @@ describe('Satellites (Orbit, spec 003 US3-1; specs/008-balance-lab US2, SC-003)'
       const command =
         player.offer === null ? { moveX: 0, moveY: 0 } : { moveX: 0, moveY: 0, choice: 0 };
       stepRun(run, [command]);
-      expect(run.players[0]!.rehits.length).toBeLessThanOrEqual(run.enemies.length);
+      expect(slotOf(run).rehits.length).toBeLessThanOrEqual(run.enemies.length);
       expect(run.bolts).toHaveLength(0);
     }
   });
 
-  it('gain a third satellite with Extra Satellite', () => {
+  it('gain satellites with their levels: 2 at level 1, 3 at level 2, as the table says', () => {
     const state = orbitRun();
     const orbit = state.players[0]!;
-    expect(satellitePositions(orbit)).toHaveLength(2);
-    orbit.upgrades.satelliteCount = 1;
-    expect(satellitePositions(orbit)).toHaveLength(3);
+    const slot = slotOf(state);
+    expect(satellitePositions(orbit, slot)).toHaveLength(2);
+    slot.level = 2;
+    expect(satellitePositions(orbit, slot)).toHaveLength(3);
+    for (let level = 1; level <= WEAPON_TOP_LEVEL; level++) {
+      slot.level = level;
+      expect(satellitePositions(orbit, slot)).toHaveLength(
+        WEAPON_LEVELS.satellites[level - 1]!.count,
+      );
+    }
   });
 
   it('kill a Cube within 30 s of a run without input, and never fire Bolts', () => {

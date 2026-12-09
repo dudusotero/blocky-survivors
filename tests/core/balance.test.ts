@@ -12,7 +12,7 @@ describe('balance pins without input (SC-001, SC-003)', () => {
     let firstInView = -1;
     let firstKill = -1;
     while (state.phase === 'running' && state.tick < 10800) {
-      // No movement; a level-up takes the first offered upgrade.
+      // No movement; a level-up takes the first offered card.
       stepRun(state, [{ moveX: 0, moveY: 0, choice: 0 }]);
       const inView = state.enemies.some(
         (c) => Math.abs(c.x) <= TARGET_HALF && Math.abs(c.y) <= TARGET_HALF,
@@ -33,9 +33,12 @@ describe('balance pins without input (SC-001, SC-003)', () => {
       // Orbit's far satellites and tethers (specs/008-balance-lab research.md R6) hold a crowd off
       // a hero standing still a little longer than the other weapons do.
       const limit = hero === 'orbit' ? 18000 : 10800;
+      // Card 1, not card 0: card 0 is always a level card (specs/009-build-slots research.md R5), so
+      // a hero standing still would stack its own weapon to level 8, whose crowd damage (FR-008 a)
+      // holds a still hero alive; whether that is wanted is left to the tuning phase (Phase 7).
       const state = createRun({ seed: 12345, heroes: [hero], invulnerable: false });
       while (state.phase === 'running' && state.tick < limit) {
-        stepRun(state, [{ moveX: 0, moveY: 0, choice: 0 }]);
+        stepRun(state, [{ moveX: 0, moveY: 0, choice: 1 }]);
       }
       expect(state.phase, hero).toBe('over');
       expect(state.tick, hero).toBeLessThan(limit);

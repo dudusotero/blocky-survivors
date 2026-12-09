@@ -8,7 +8,7 @@ import { EMPTY_COMMAND, type HeroKind } from '../../src/core/types';
 
 describe('createBench (specs/008-balance-lab/research.md R4)', () => {
   it('places the dummies on the circle of BENCH_RADIUS with ids from nextId', () => {
-    const state = createBench({ hero: 'dash', levels: {}, dummies: 5 });
+    const state = createBench({ hero: 'dash', items: [], dummies: 5 });
     expect(state.enemies.map((e) => e.id)).toEqual([1, 2, 3, 4, 5]);
     expect(state.nextId).toBe(6);
     for (const enemy of state.enemies) {
@@ -18,22 +18,28 @@ describe('createBench (specs/008-balance-lab/research.md R4)', () => {
     }
   });
 
-  it('applies the chosen upgrade levels and leaves the others at 0', () => {
+  it("holds the given items after the hero's own weapon, at their levels", () => {
     const state = createBench({
       hero: 'brick',
-      levels: { pulseSize: 5, pulseDamage: 5 },
+      items: [
+        { item: 'pulse', level: 8 },
+        { item: 'bolt', level: 3 },
+        { item: 'gemPull', level: 2 },
+      ],
       dummies: 1,
     });
-    const upgrades = state.players[0]!.upgrades;
-    expect(upgrades.pulseSize).toBe(5);
-    expect(upgrades.pulseDamage).toBe(5);
-    expect(upgrades.damage).toBe(0);
+    const build = state.players[0]!.build;
+    expect(build.weapons.map((slot) => [slot.item, slot.level])).toEqual([
+      ['pulse', 8],
+      ['bolt', 3],
+    ]);
+    expect(build.passives).toEqual([{ item: 'gemPull', level: 2 }]);
   });
 
   it('spawns nothing, never draws from the generator, never hurts the hero or defeats a dummy over 1800 ticks', () => {
     for (const hero of HERO_KINDS) {
       for (const dummies of [1, 5, 30]) {
-        const state = createBench({ hero, levels: {}, dummies });
+        const state = createBench({ hero, items: [], dummies });
         const rng = state.rng.state;
         const health = state.players[0]!.health;
         const ids = state.enemies.map((e) => e.id);
@@ -56,11 +62,12 @@ describe('createBench (specs/008-balance-lab/research.md R4)', () => {
 });
 
 describe('ordinary runs keep their hashes (the bench adds no state)', () => {
-  // Values pinned when the bench landed; an ordinary run must not change.
+  // Values pinned when the bench landed and re-pinned for the build of slots (specs/009-build-slots:
+  // every player now holds a build); an ordinary run must not change.
   const PINNED: Record<HeroKind, { start: number; after600: number }> = {
-    dash: { start: 126945212, after600: 3147458961 },
-    brick: { start: 1249523652, after600: 472539557 },
-    orbit: { start: 1474097035, after600: 3617529080 }, // re-pinned for the ring of 60 and the tethers (slice 3)
+    dash: { start: 3114126634, after600: 4029708559 },
+    brick: { start: 2016352492, after600: 1654223963 },
+    orbit: { start: 1083931522, after600: 899897177 },
   };
 
   it('gives the same hash at the start and after 600 still ticks for every hero', () => {

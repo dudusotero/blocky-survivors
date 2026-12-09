@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { DASH_MAX_HEALTH, PULSE_INTERVAL, SPAWN_FIRST_TICK } from '../../src/core/balance';
+import { DASH_MAX_HEALTH, SPAWN_FIRST_TICK } from '../../src/core/balance';
 import { HERO_STATS } from '../../src/core/heroes';
+import { PASSIVE_STATS, WEAPON_LEVELS } from '../../src/core/items';
 import { createRun, stepRun } from '../../src/core/run';
 import type { HeroKind, InputCommand, RunState } from '../../src/core/types';
-import { noUpgrades } from '../../src/core/upgrades';
 
 /** Dash's speed without upgrades. */
 const HERO_SPEED = HERO_STATS.dash.speed;
@@ -24,16 +24,22 @@ function moveOnce(command: InputCommand): { x: number; y: number } {
 describe('createRun', () => {
   it('starts one player per hero at the origin with full health and an empty field', () => {
     const state = createRun({ seed: 1, heroes: ['dash', 'brick', 'orbit'], invulnerable: false });
-    expect(
-      state.players.map((p) => [p.id, p.hero, p.x, p.y, p.health, p.cooldown, p.orbitAngle]),
-    ).toEqual([
-      [0, 'dash', 0, 0, DASH_MAX_HEALTH, 0, 0],
-      [1, 'brick', 0, 0, HERO_STATS.brick.maxHealth, PULSE_INTERVAL, 0],
-      [2, 'orbit', 0, 0, HERO_STATS.orbit.maxHealth, 0, 0],
+    expect(state.players.map((p) => [p.id, p.hero, p.x, p.y, p.health])).toEqual([
+      [0, 'dash', 0, 0, DASH_MAX_HEALTH],
+      [1, 'brick', 0, 0, HERO_STATS.brick.maxHealth],
+      [2, 'orbit', 0, 0, HERO_STATS.orbit.maxHealth],
+    ]);
+    const start = (item: 'bolt' | 'pulse' | 'satellites', timer: number) => ({
+      weapons: [{ item, level: 1, timer, angle: 0, rehits: [] }],
+      passives: [],
+    });
+    expect(state.players.map((p) => p.build)).toEqual([
+      start('bolt', 0),
+      start('pulse', WEAPON_LEVELS.pulse[0]!.ticks),
+      start('satellites', 0),
     ]);
     for (const player of state.players) {
-      expect(player.rehits).toEqual([]);
-      expect(player.upgrades).toEqual(noUpgrades());
+      expect([player.level, player.xp, player.offersOwed, player.offer]).toEqual([1, 0, 0, null]);
     }
     expect(state).toMatchObject({
       tick: 0,
@@ -45,6 +51,28 @@ describe('createRun', () => {
       bolts: [],
       kills: 0,
     });
+  });
+
+  it('gives start items after the hero weapon, skips invalid levels and fills health after them', () => {
+    const state = createRun({
+      seed: 1,
+      heroes: ['dash'],
+      invulnerable: false,
+      startItems: [
+        { item: 'pulse', level: 3 },
+        { item: 'bolt', level: 8 },
+        { item: 'sturdyFrame', level: 2 },
+        { item: 'satellites', level: 9 },
+        { item: 'gemPull', level: 0 },
+      ],
+    });
+    const player = state.players[0]!;
+    expect(player.build.weapons.map((s) => [s.item, s.level, s.timer])).toEqual([
+      ['bolt', 8, 0],
+      ['pulse', 3, WEAPON_LEVELS.pulse[2]!.ticks],
+    ]);
+    expect(player.build.passives).toEqual([{ item: 'sturdyFrame', level: 2 }]);
+    expect(player.health).toBe(DASH_MAX_HEALTH + 2 * PASSIVE_STATS.sturdyFrame.step);
   });
 });
 

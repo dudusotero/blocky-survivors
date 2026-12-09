@@ -1,15 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { GEM_SPEED, HERO_SPEED, PICKUP_RADIUS, SATELLITE_REHIT } from '../../src/core/balance';
+import { GEM_SPEED, HERO_SPEED, PICKUP_RADIUS } from '../../src/core/balance';
 import { HERO_KINDS, HERO_STATS } from '../../src/core/heroes';
+import { PASSIVE_STATS, WEAPON_LEVELS } from '../../src/core/items';
+import { giveItem, startBuild } from '../../src/core/offers';
 import { createRun, stepRun } from '../../src/core/run';
+import { heroSpeed, pickupRadius, rehitTicks, weaponSlot } from '../../src/core/stats';
 import type { HeroKind } from '../../src/core/types';
-import {
-  heroSpeed,
-  noUpgrades,
-  pickupRadius,
-  rehitInterval,
-  UPGRADE_MAX_LEVEL,
-} from '../../src/core/upgrades';
 
 /** Distance from the start after holding the same direction for `ticks` ticks. */
 function distanceHeld(hero: HeroKind, ticks: number): number {
@@ -17,6 +13,11 @@ function distanceHeld(hero: HeroKind, ticks: number): number {
   for (let i = 0; i < ticks; i++) stepRun(state, [{ moveX: 127, moveY: -64 }]);
   const player = state.players[0]!;
   return Math.sqrt(player.x * player.x + player.y * player.y);
+}
+
+/** A holder of `hero` with only its own weapon. */
+function holder(hero: HeroKind) {
+  return { hero, build: startBuild(hero, HERO_STATS[hero].weapon) };
 }
 
 describe('heroes (US1, SC-001, SC-003)', () => {
@@ -38,22 +39,23 @@ describe('heroes (US1, SC-001, SC-003)', () => {
   });
 
   it("gives Dash more speed and a longer gem pull than the base values (Dash's passive)", () => {
-    const dash = { hero: 'dash' as const, upgrades: noUpgrades() };
+    const dash = holder('dash');
     expect(heroSpeed(dash)).toBeGreaterThan(HERO_SPEED);
     expect(pickupRadius(dash)).toBeGreaterThan(PICKUP_RADIUS);
   });
 
-  it('flies gems faster than every hero at max Quick Step (review note e)', () => {
+  it('flies gems faster than every hero at top Quick Step (review note e)', () => {
     for (const hero of HERO_KINDS) {
-      const upgrades = noUpgrades();
-      upgrades.speed = UPGRADE_MAX_LEVEL;
-      expect(GEM_SPEED).toBeGreaterThan(heroSpeed({ hero, upgrades }));
+      const p = holder(hero);
+      giveItem(p, 'quickStep', PASSIVE_STATS.quickStep.top);
+      expect(GEM_SPEED).toBeGreaterThan(heroSpeed(p));
     }
   });
 
-  it("shortens Orbit's weapon timer: its re-hit interval is 23 ticks (Orbit's passive)", () => {
-    const orbit = { hero: 'orbit' as const, upgrades: noUpgrades() };
-    expect(rehitInterval(orbit)).toBe(23);
-    expect(rehitInterval(orbit)).toBeLessThan(SATELLITE_REHIT);
+  it("shortens Orbit's weapon timers: its re-hit interval is 15 ticks (Orbit's passive)", () => {
+    const orbit = holder('orbit');
+    const slot = weaponSlot(orbit, 'satellites')!;
+    expect(rehitTicks(orbit, slot)).toBe(15);
+    expect(rehitTicks(orbit, slot)).toBeLessThan(WEAPON_LEVELS.satellites[0]!.rehit);
   });
 });

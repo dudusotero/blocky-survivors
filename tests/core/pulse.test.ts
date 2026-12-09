@@ -1,21 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import {
-  CUBE_HEALTH,
-  PULSE_DAMAGE,
-  PULSE_HALF,
-  PULSE_INTERVAL,
-  PULSE_PUSH,
-} from '../../src/core/balance';
+import { CUBE_HEALTH, PULSE_PUSH } from '../../src/core/balance';
 import { collisionStats } from '../../src/core/collision';
 import { fireWeapons } from '../../src/core/combat';
 import { ENEMY_STATS } from '../../src/core/enemies';
 import { hashState } from '../../src/core/hash';
 import { createRun, stepRun } from '../../src/core/run';
-import type { EnemyKind, RunState } from '../../src/core/types';
-import { pulseDamage, pulseHalf, weaponSummary } from '../../src/core/upgrades';
+import { WEAPON_LEVELS, WEAPON_TOP_LEVEL } from '../../src/core/items';
+import { pulseDamage, pulseHalf, pulseTicks } from '../../src/core/stats';
+import type { EnemyKind, RunState, WeaponSlot } from '../../src/core/types';
+import { weaponSummary } from '../../src/core/weapons';
+
+/** Pulse at level 1, as Brick starts with it. */
+const PULSE_INTERVAL = WEAPON_LEVELS.pulse[0]!.ticks;
+const PULSE_HALF = WEAPON_LEVELS.pulse[0]!.half;
+const PULSE_DAMAGE = WEAPON_LEVELS.pulse[0]!.damage;
 
 function brickRun(): RunState {
   return createRun({ seed: 11, heroes: ['brick'], invulnerable: false });
+}
+
+/** Brick's Pulse slot. */
+function pulseSlot(state: RunState): WeaponSlot {
+  return state.players[0]!.build.weapons[0]!;
 }
 
 function addCube(state: RunState, x: number, y: number, health = CUBE_HEALTH): void {
@@ -29,7 +35,7 @@ function untilPulse(state: RunState): number {
   do {
     fireWeapons(state);
     calls += 1;
-  } while (state.players[0]!.cooldown !== PULSE_INTERVAL);
+  } while (pulseSlot(state).timer !== PULSE_INTERVAL);
   return calls;
 }
 
@@ -39,14 +45,14 @@ describe('Pulse: a constant area (US1, SC-002)', () => {
   it('pulses first on tick 15, then every 15 ticks, with or without enemies', () => {
     const state = brickRun();
     state.nextSpawnTick = Number.MAX_SAFE_INTEGER;
-    expect(state.players[0]!.cooldown).toBe(PULSE_INTERVAL);
+    expect(pulseSlot(state).timer).toBe(PULSE_INTERVAL);
     const pulses: number[] = [];
     for (let i = 0; i < 4 * PULSE_INTERVAL; i++) {
       stepRun(state, [{ moveX: 0, moveY: 0 }]);
-      if (state.players[0]!.cooldown === PULSE_INTERVAL) pulses.push(state.tick);
+      if (pulseSlot(state).timer === PULSE_INTERVAL) pulses.push(state.tick);
     }
     expect(pulses).toEqual([15, 30, 45, 60]);
-    expect(weaponSummary(state.players[0]!)).toEqual({
+    expect(weaponSummary(state.players[0]!, pulseSlot(state))).toEqual({
       kind: 'pulse',
       half: 60,
       interval: 15,
@@ -111,13 +117,23 @@ describe('Pulse: a constant area (US1, SC-002)', () => {
     expect(state.events).toEqual([{ kind: 'pulse', player: 0, enemy: null, count: 1 }]);
   });
 
-  it('grows with Wide Pulse and Heavy Pulse: half 60 + 7 × level, damage 0.21 + 0.02 × level', () => {
-    const player = brickRun().players[0]!;
-    for (let level = 0; level <= 5; level++) {
-      player.upgrades.pulseSize = level;
-      player.upgrades.pulseDamage = level;
-      expect(pulseHalf(player)).toBe(60 + 7 * level);
-      expect(pulseDamage(player)).toBeCloseTo(0.21 + 0.02 * level, 12);
+  it('grows with its levels: area, damage and interval follow the level table', () => {
+    const state = brickRun();
+    const player = state.players[0]!;
+    const slot = pulseSlot(state);
+    for (let level = 1; level <= WEAPON_TOP_LEVEL; level++) {
+      slot.level = level;
+      const row = WEAPON_LEVELS.pulse[level - 1]!;
+      expect([
+        pulseHalf(player, slot),
+        pulseDamage(player, slot),
+        pulseTicks(player, slot),
+      ]).toEqual([row.half, row.damage, row.ticks]);
+      if (level > 1) {
+        const before = WEAPON_LEVELS.pulse[level - 2]!;
+        expect(row.half).toBeGreaterThanOrEqual(before.half);
+        expect(row.damage).toBeGreaterThanOrEqual(before.damage);
+      }
     }
   });
 
@@ -129,7 +145,7 @@ describe('Pulse: a constant area (US1, SC-002)', () => {
     addCube(state, 40, -30, 5);
     addCube(state, -PULSE_HALF, 10, 5);
     addCube(state, PULSE_HALF + 20, 0, 5); // out of reach
-    state.players[0]!.cooldown = 1;
+    pulseSlot(state).timer = 1;
     const before = state.enemies.map((c) => distance(c.x, c.y));
     fireWeapons(state);
     expect(state.enemies.map((c) => c.health)).toEqual([4.79, 4.79, 4.79, 4.79, 4.79, 5]);
@@ -150,7 +166,7 @@ describe('Pulse: a constant area (US1, SC-002)', () => {
     };
     add('chip', 40, 0.2);
     add('slab', -(PULSE_HALF + 20), ENEMY_STATS.slab.health); // reached through the Slab's larger half
-    state.players[0]!.cooldown = 1;
+    pulseSlot(state).timer = 1;
     fireWeapons(state);
     expect(state.kills).toBe(1);
     expect(state.gems).toHaveLength(1);
@@ -167,7 +183,7 @@ describe('Pulse: a constant area (US1, SC-002)', () => {
     addCube(state, PULSE_HALF, 0); // reached
     addCube(state, PULSE_HALF + 20, 0); // out of reach (60 + 12 = 72), apart from the first by less than its push
     state.enemies[1]!.x = PULSE_HALF + 25;
-    state.players[0]!.cooldown = 1;
+    pulseSlot(state).timer = 1;
     fireWeapons(state);
     const [reached, behind] = state.enemies;
     expect(reached!.health).toBeCloseTo(CUBE_HEALTH - 0.21, 9);

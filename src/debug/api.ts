@@ -186,7 +186,9 @@ function runSnapshot(session: GameSession): RunSnapshot {
           crowdFactor: p.crowd,
           touching: collisions.players[index]!.touching,
           overlapping: collisions.players[index]!.overlapping,
-          weapons: Object.freeze(p.build.weapons.map((slot) => Object.freeze(weaponSummary(p, slot)))),
+          weapons: Object.freeze(
+            p.build.weapons.map((slot) => Object.freeze(weaponSummary(p, slot))),
+          ),
         }),
       ),
     ),

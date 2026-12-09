@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { BOLT_SPEED, CUBE_HEALTH, PULSE_INTERVAL, SLAB_HEALTH } from '../../src/core/balance';
+import { BOLT_SPEED, CUBE_HEALTH, SLAB_HEALTH } from '../../src/core/balance';
 import { updateBolts } from '../../src/core/combat';
 import { dropGem } from '../../src/core/gems';
 import { createRun, stepRun } from '../../src/core/run';
 import { TURN } from '../../src/core/trig';
 import type { EnemyKind, HeroKind, RunState } from '../../src/core/types';
-import { satelliteSpeed, xpToNext } from '../../src/core/upgrades';
+import { pulseTicks, satelliteSpeed, weaponSlot, xpToNext } from '../../src/core/stats';
 import { firePulse, fireSatellites } from '../../src/core/weapons';
 
 function newRun(hero: HeroKind = 'dash', invulnerable = false): RunState {
@@ -53,17 +53,21 @@ describe('game events (FR-002, data-model.md step order)', () => {
 
   it('records nothing when a Pulse fires with no enemy near', () => {
     const state = newRun('brick');
-    state.players[0]!.cooldown = 1;
+    const brick = state.players[0]!;
+    const pulse = weaponSlot(brick, 'pulse')!;
+    pulse.timer = 1;
     expect(stepRun(state, [])).toBe(true);
-    expect(state.players[0]!.cooldown).toBe(PULSE_INTERVAL);
+    expect(pulse.timer).toBe(pulseTicks(brick, pulse));
     expect(state.events).toEqual([]);
   });
 
   it('aggregates a Pulse defeating 5 Cubes into one defeat entry with count 5', () => {
     const state = newRun('brick');
     for (let i = 0; i < 5; i++) addEnemy(state, 'cube', 10 * i, 0, 0.2);
-    state.players[0]!.cooldown = 1;
-    firePulse(state, state.players[0]!);
+    const brick = state.players[0]!;
+    const pulse = weaponSlot(brick, 'pulse')!;
+    pulse.timer = 1;
+    firePulse(state, brick, pulse);
     expect(state.events).toEqual([
       { kind: 'defeat', player: 0, enemy: 'cube', count: 5 },
       { kind: 'pulse', player: 0, enemy: null, count: 1 },
@@ -73,10 +77,11 @@ describe('game events (FR-002, data-model.md step order)', () => {
   it('records hit when the Satellites touch a Cube that survives', () => {
     const state = newRun('orbit');
     const orbit = state.players[0]!;
-    // After this call's advance, satellite 0 sits at (SATELLITE_RING, 0) = (60, 0).
-    orbit.orbitAngle = (TURN - satelliteSpeed(orbit)) % TURN;
+    // After this call's advance, satellite 0 sits on the ring at (45 + 15, 0) = (60, 0).
+    const satellites = weaponSlot(orbit, 'satellites')!;
+    satellites.angle = (TURN - satelliteSpeed(orbit, satellites)) % TURN;
     addEnemy(state, 'cube', 60, 0, CUBE_HEALTH);
-    fireSatellites(state, orbit);
+    fireSatellites(state, orbit, satellites);
     expect(state.events).toEqual([{ kind: 'hit', player: 0, enemy: 'cube', count: 1 }]);
   });
 
