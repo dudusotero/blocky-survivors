@@ -46,12 +46,12 @@ Details and alternatives in [research.md](./research.md), data in [data-model.md
 
 The Code Reviewer's seven non-blocking notes on [PR #71](https://github.com/dudusotero/blocky-survivors/pull/71#pullrequestreview-6265503372), each verified against the spec and `main` and resolved:
 
-1. **Swath level 3 equals level 2** (width 90 → 110 crosses no ring of the packed bench dummies): confirmed by the bench's dummy layout (`createBench` places dummies on rings, `src/core/bench.ts`). Research R12: width steps of about +40 at levels 3, 5 and 7; tuned in the Swath slice (task T016) and pinned by `tests/lab/levels-swath.test.ts` (target c).
-2. **Swath level 8 above (a)** (236.6 against 30, about 1.6 × a median near 144): R12 aims level 8 damage near 5; same task T016, pinned by `tests/lab/targets.test.ts`.
-3. **Emberstep level 4 → 5 rises by only 0.03**: R12 takes a +8 half-side step at level 5 (28 → 36) so (c) does not hang on the in-tick order; tuned in task T027.
-4. **FR-003 in-tick order and Tagalong's range**: Emberstep's order is fixed as expire, lay, burn (R4) and tested in T025; Tagalong fires when an enemy is in range of any drone and a drone with no enemy in its range does not shoot (R5), tested in T034; FR-003's wording is tightened in this branch.
-5. **Pins not listed in the spec** (`tests/core/balance.test.ts` idle test, `BAND_SEEDS` in `tests/lab/kills.ts`): confirmed (nine weapons put new cards in the idle hero's offers). R13: every slice keeps both green and re-picks the band seeds by spec 008's rule if a new card breaks one (tasks T017, T028, T038); slice 4 re-checks both after band tuning (T041).
-6. **Swath level 1 defeats a Cube** (damage 2.0 equals a Cube's health): R3 note; the US2 test expects the Cube ahead defeated and checks the damage on a Slab (T014).
+1. **Swath level 3 equals level 2** (width 90 → 110 crosses no ring of the packed bench dummies): confirmed by the bench's dummy layout (`createBench` places dummies on rings, `src/core/bench.ts`). Research R12: width steps of about +40 at levels 3, 5 and 7; tuned in the Swath slice (task T011) and pinned by `tests/lab/levels-swath.test.ts` (target c).
+2. **Swath level 8 above (a)** (236.6 against 30, about 1.6 × a median near 144): R12 aims level 8 damage near 5; same task T011, pinned by `tests/lab/targets.test.ts`.
+3. **Emberstep level 4 → 5 rises by only 0.03**: R12 takes a +8 half-side step at level 5 (28 → 36) so (c) does not hang on the in-tick order; tuned in task T021.
+4. **FR-003 in-tick order and Tagalong's range**: Emberstep's order is fixed as expire, lay, burn (R4) and tested in T016; Tagalong fires when an enemy is in range of any drone and a drone with no enemy in its range does not shoot (R5), tested in T025; FR-003's wording is tightened in this branch.
+5. **Pins not listed in the spec** (`tests/core/balance.test.ts` idle test, `BAND_SEEDS` in `tests/lab/kills.ts`): confirmed (nine weapons put new cards in the idle hero's offers). R13: every slice keeps both green and re-picks the band seeds by spec 008's rule if a new card breaks one (tasks T012, T022, T031); slice 4 re-checks both after band tuning (T034).
+6. **Swath level 1 defeats a Cube** (damage 2.0 equals a Cube's health): R3 note; the US2 test expects the Cube ahead defeated and checks the damage on a Slab (T006).
 7. **`lastSwipe.hits` and the Web QA hint**: `hits` is the ids of the enemies hit (R3, data-model.md, contracts/debug-api.md; FR-008's wording is tightened in this branch); quickstart B2 and B3 step one tick at a time until `lastSwipe.tick` is within the last 10 ticks before the screenshot (R14).
 
 ### Spec wording fixes in this branch
