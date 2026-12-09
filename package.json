@@ -17,7 +17,8 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . && prettier --check .",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "balance": "node lab/cli.mjs"
   },
   "dependencies": {
     "phaser": "^4.2.1"

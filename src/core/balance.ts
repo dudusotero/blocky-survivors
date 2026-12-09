@@ -204,3 +204,10 @@ export const CROWD_MIN_PERCENT = 40;
  * is no more than `CHIP_HALF`, so a pushed enemy cannot jump over a neighbour (research.md R7).
  */
 export const PULSE_PUSH_STEPS = 4;
+
+/**
+ * Damage bench (balance lab only, `bench.ts`): health of each dummy Cube, so no dummy is defeated
+ * during a bench, and the distance from the hero at which the dummies start.
+ */
+export const BENCH_DUMMY_HEALTH = 1e9;
+export const BENCH_RADIUS = 100;
