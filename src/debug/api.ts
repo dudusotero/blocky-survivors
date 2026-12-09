@@ -36,8 +36,8 @@ export interface RunSnapshot {
     readonly touching: number;
     /** Enemies overlapping the hero beyond the tolerance (a quarter of the smaller half); 0 when fallen. */
     readonly overlapping: number;
-    /** Summary of the hero's weapon (specs/008-balance-lab/contracts/debug-api.md); null for Orbit until slice 3. */
-    readonly weapon: WeaponSummary | null;
+    /** Summary of the hero's weapon (specs/008-balance-lab/contracts/debug-api.md). */
+    readonly weapon: WeaponSummary;
   }[];
   /** Enemy pairs overlapping beyond the tolerance (specs/006-collisions/contracts/debug-api.md). */
   readonly overlapPairs: number;
@@ -138,10 +138,6 @@ declare global {
   }
 }
 
-function frozen<T extends object>(value: T | null): Readonly<T> | null {
-  return value === null ? null : Object.freeze(value);
-}
-
 function runSnapshot(session: GameSession): RunSnapshot {
   const { state } = session;
   const collisions = collisionStats(state);
@@ -169,7 +165,7 @@ function runSnapshot(session: GameSession): RunSnapshot {
           crowdFactor: p.crowd,
           touching: collisions.players[index]!.touching,
           overlapping: collisions.players[index]!.overlapping,
-          weapon: frozen(weaponSummary(p)),
+          weapon: Object.freeze(weaponSummary(p)),
         }),
       ),
     ),

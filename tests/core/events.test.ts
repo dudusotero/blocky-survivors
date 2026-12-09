@@ -73,9 +73,9 @@ describe('game events (FR-002, data-model.md step order)', () => {
   it('records hit when the Satellites touch a Cube that survives', () => {
     const state = newRun('orbit');
     const orbit = state.players[0]!;
-    // After this call's advance, satellite 0 sits at (SATELLITE_RING, 0) = (28, 0).
+    // After this call's advance, satellite 0 sits at (SATELLITE_RING, 0) = (60, 0).
     orbit.orbitAngle = (TURN - satelliteSpeed(orbit)) % TURN;
-    addEnemy(state, 'cube', 28, 0, CUBE_HEALTH);
+    addEnemy(state, 'cube', 60, 0, CUBE_HEALTH);
     fireSatellites(state, orbit);
     expect(state.events).toEqual([{ kind: 'hit', player: 0, enemy: 'cube', count: 1 }]);
   });

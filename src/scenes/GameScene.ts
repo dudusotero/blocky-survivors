@@ -32,6 +32,7 @@ import { cameraZoom } from '../render/view';
 import {
   addVisual,
   drawPulse,
+  drawTether,
   heroVisual,
   interpolate,
   VisualPool,
@@ -195,6 +196,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private pulses: VisualObject[] = [];
   private pulseFlashes: VisualObject[] = [];
   private satellites!: VisualPool;
+  /** One `weapon.tether` per possible satellite, under the heroes and the satellites. */
+  private tethers: VisualObject[] = [];
   /** Satellite positions of the frame being drawn, reused every frame. */
   private satelliteEntities: Positioned[] = [];
   /** One pool per enemy kind, each sized for the whole cap (research.md R7). */
@@ -258,6 +261,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
       pools[kind] = new VisualPool(this, `enemy.${kind}`, ENEMY_CAP);
     this.enemyPools = pools as Record<EnemyKind, VisualPool>;
     this.bolts = new VisualPool(this, 'projectile.bolt', BOLT_POOL);
+    this.tethers = Array.from({ length: PLAYER_COUNT * SATELLITES_PER_PLAYER }, () =>
+      addVisual(this, 'weapon.tether', 0, 0).setVisible(false),
+    );
     // Created after the enemies, so an enemy walking onto the hero never hides it; satellites on top.
     this.heroes = this.runHeroes().map((hero) => addVisual(this, heroVisual(hero), 0, 0));
     this.satellites = new VisualPool(
@@ -276,6 +282,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       ...this.pulseFlashes,
       ...ENEMY_KINDS.flatMap((kind) => this.enemyPools[kind].objects),
       ...this.bolts.objects,
+      ...this.tethers,
       ...this.heroes,
       ...this.satellites.objects,
     ];
@@ -686,6 +693,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
     const state = this.state;
     const satellites = this.satelliteEntities;
     satellites.length = 0;
+    // Every tether is hidden, then the ones of the satellites drawn this frame are shown again.
+    for (const tether of this.tethers) tether.setVisible(false);
     state.players.forEach((player, i) => {
       const { x, y } = interpolate(player, alpha);
       this.heroes[i]?.setPosition(x, y);
@@ -700,6 +709,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
         (s, k) => {
           const id = player.id * SATELLITES_PER_PLAYER + k;
           satellites.push({ id, x: s.x, y: s.y, px: s.x, py: s.y });
+          const tether = this.tethers[id];
+          if (tether !== undefined) drawTether(tether, x, y, s.x, s.y);
         },
       );
     });

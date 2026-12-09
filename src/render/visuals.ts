@@ -61,6 +61,39 @@ export function drawPulse(
     .setVisible(pulseFlashShown(player.cooldown, tick));
 }
 
+/**
+ * Placement of a `weapon.tether` object (a square of side `VISUALS['weapon.tether'].size`) drawn
+ * from (fromX, fromY) to (toX, toY): centred between them, stretched along x to the distance and
+ * rotated to the direction. View-only math (`Math.atan2` is allowed outside `src/core/`).
+ */
+export function tetherTransform(
+  fromX: number,
+  fromY: number,
+  toX: number,
+  toY: number,
+): { x: number; y: number; scaleX: number; rotation: number } {
+  const dx = toX - fromX;
+  const dy = toY - fromY;
+  return {
+    x: fromX + dx / 2,
+    y: fromY + dy / 2,
+    scaleX: Math.sqrt(dx * dx + dy * dy) / VISUALS['weapon.tether'].size,
+    rotation: Math.atan2(dy, dx),
+  };
+}
+
+/** Draws `tether` (a `weapon.tether` object) from (fromX, fromY) to (toX, toY) and shows it. */
+export function drawTether(
+  tether: VisualObject,
+  fromX: number,
+  fromY: number,
+  toX: number,
+  toY: number,
+): void {
+  const t = tetherTransform(fromX, fromY, toX, toY);
+  tether.setPosition(t.x, t.y).setScale(t.scaleX, 1).setRotation(t.rotation).setVisible(true);
+}
+
 /** An entity with an id, its position at this tick and at the previous one. */
 export interface Positioned {
   readonly id: number;

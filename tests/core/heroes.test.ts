@@ -51,9 +51,9 @@ describe('heroes (US1, SC-001, SC-003)', () => {
     }
   });
 
-  it("shortens Orbit's weapon timer: its re-hit interval is 24 ticks (Orbit's passive)", () => {
+  it("shortens Orbit's weapon timer: its re-hit interval is 23 ticks (Orbit's passive)", () => {
     const orbit = { hero: 'orbit' as const, upgrades: noUpgrades() };
-    expect(rehitInterval(orbit)).toBe(24);
+    expect(rehitInterval(orbit)).toBe(23);
     expect(rehitInterval(orbit)).toBeLessThan(SATELLITE_REHIT);
   });
 });

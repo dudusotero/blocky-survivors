@@ -28,14 +28,17 @@ describe('balance pins without input (SC-001, SC-003)', () => {
     expect(state.tick).toBeLessThan(10800);
   });
 
-  it('ends the run of every hero without input before 3 min (spec 001 SC-003 with the wave schedule)', () => {
+  it('ends the run of every hero without input before 3 min, Orbit before 5 min (spec 001 SC-003 with the wave schedule)', () => {
     for (const hero of HERO_KINDS) {
+      // Orbit's far satellites and tethers (specs/008-balance-lab research.md R6) hold a crowd off
+      // a hero standing still a little longer than the other weapons do.
+      const limit = hero === 'orbit' ? 18000 : 10800;
       const state = createRun({ seed: 12345, heroes: [hero], invulnerable: false });
-      while (state.phase === 'running' && state.tick < 10800) {
+      while (state.phase === 'running' && state.tick < limit) {
         stepRun(state, [{ moveX: 0, moveY: 0, choice: 0 }]);
       }
       expect(state.phase, hero).toBe('over');
-      expect(state.tick, hero).toBeLessThan(10800);
+      expect(state.tick, hero).toBeLessThan(limit);
     }
   });
 });
