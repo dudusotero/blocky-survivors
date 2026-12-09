@@ -24,7 +24,7 @@ Production build: `pnpm build`, `pnpm preview` (http://localhost:4173), Playwrig
 
 At 390×844 and at 844×390 with touch (`/?debug=1&seed=7`, tap a hero card; the run starts paused):
 
-1. Tap Give up (rectangle from `pause.buttons`) → confirm. After 0.5 s tap a point outside both buttons (not on the hero square's area of a button) → still confirm. Tap Back → pause.
+1. Tap Give up (rectangle from `pause.buttons`) → confirm. After 0.5 s tap a point outside both buttons → still confirm. Tap Back → pause.
 2. Tap Give up, wait 0.5 s, tap Give up → "You gave up", `endReason === 'gaveUp'`. Tap Restart → new run at tick 0, `endReason === null`. Give up again and tap Change hero → `scene === 'title'`.
 
 At 1280×720 with the mouse: `resume()`, press P, then the same clicks as step 1 and the confirming click of step 2.
