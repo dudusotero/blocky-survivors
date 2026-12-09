@@ -75,6 +75,23 @@ describe('pick policies (specs/009-build-slots/contracts/lab-cli.md)', () => {
     }
   });
 
+  it('takes the weapons of spec 012 by name (specs/012-new-weapons-2/contracts/lab-cli.md)', () => {
+    const state = createRun({ seed: 1, heroes: ['dash'], invulnerable: true });
+    state.players[0]!.offer = [
+      { item: 'swath', card: 'new', level: 1 },
+      { item: 'emberstep', card: 'new', level: 1 },
+      { item: 'tagalong', card: 'new', level: 1 },
+    ];
+    const pickOf = (pick: PickPolicy) => createBot('dash', 1, pick).next(state).choice;
+    expect(pickOf('swath')).toBe(0);
+    expect(pickOf('emberstep')).toBe(1);
+    expect(pickOf('tagalong')).toBe(2);
+    for (const item of ['swath', 'emberstep', 'tagalong'] as const) {
+      const options = parseOptions(['--pick', item], 8);
+      expect(typeof options === 'string' ? options : options.pick).toBe(item);
+    }
+  });
+
   it('takes card 0 with first and a card of the offer with random', () => {
     expect(choiceOf('first')).toBe(0);
     expect([0, 1, 2]).toContain(choiceOf('random'));

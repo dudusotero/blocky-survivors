@@ -32,7 +32,15 @@ export type HeroKind = 'dash' | 'brick' | 'orbit';
 
 /** Weapon kinds; `WEAPON_KINDS` in `items.ts` fixes their order. Each hero starts with one of them. */
 export type WeaponKind =
-  'bolt' | 'pulse' | 'satellites' | 'hopwire' | 'stamper' | 'skimmer' | 'swath' | 'emberstep';
+  | 'bolt'
+  | 'pulse'
+  | 'satellites'
+  | 'hopwire'
+  | 'stamper'
+  | 'skimmer'
+  | 'swath'
+  | 'emberstep'
+  | 'tagalong';
 
 /** Passive item kinds; `PASSIVE_KINDS` in `items.ts` fixes their order. */
 export type PassiveKind =

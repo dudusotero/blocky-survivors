@@ -158,4 +158,25 @@ describe('card text fits a stacked card at 390×844 (specs/011-new-weapons-1 T01
       ).toBeLessThanOrEqual(room);
     }
   });
+
+  it('fits Tagalong’s NEW and level cards and the Spare Parts cards (specs/012-new-weapons-2 T028)', () => {
+    const card = offerCards(390, 844, 3)[0]!;
+    const room = Math.floor((card.height - PADDING - DESCRIPTION_TOP) / LINE_HEIGHT);
+    const cards: Card[] = [
+      { item: 'tagalong', card: 'new', level: 1 },
+      { item: 'spareParts', card: 'new', level: 1 },
+      { item: 'spareParts', card: 'level', level: 2 },
+    ];
+    for (let level = 2; level <= WEAPON_TOP_LEVEL; level++) {
+      cards.push({ item: 'tagalong', card: 'level', level });
+    }
+    for (const c of cards) {
+      const { description } = cardText(c);
+      expect(description.length, `${c.item} ${c.level}`).toBeGreaterThan(0);
+      expect(
+        wrappedLines(description, card.width - 2 * PADDING),
+        `${c.item} ${c.level}: ${description}`,
+      ).toBeLessThanOrEqual(room);
+    }
+  });
 });

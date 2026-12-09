@@ -6,6 +6,7 @@ import { fireEmberstep } from './emberstep';
 import { dropGem } from './gems';
 import { fireHopwire } from './hopwire';
 import { fireSkimmer } from './skimmer';
+import { fireTagalong } from './tagalong';
 import { fireStamper } from './stamper';
 import { fireSwath } from './swath';
 import {
@@ -232,6 +233,9 @@ export function fireWeapons(state: RunState): void {
           break;
         case 'emberstep':
           fireEmberstep(state, player, slot);
+          break;
+        case 'tagalong':
+          fireTagalong(state, player, slot);
           break;
         default: {
           const unknown: never = slot.item;

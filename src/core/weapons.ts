@@ -6,6 +6,7 @@ import { type EmberstepSummary, emberstepSummary } from './emberstep';
 import { HERO_STATS } from './heroes';
 import { type HopwireSummary, hopwireSummary } from './hopwire';
 import { type SkimmerSummary, skimmerSummary } from './skimmer';
+import { type TagalongSummary, tagalongSummary } from './tagalong';
 import { type StamperSummary, stamperSummary } from './stamper';
 import { type SwathSummary, swathSummary } from './swath';
 import { recordEvent } from './events';
@@ -212,7 +213,8 @@ export type WeaponSummary =
   | StamperSummary
   | SkimmerSummary
   | SwathSummary
-  | EmberstepSummary;
+  | EmberstepSummary
+  | TagalongSummary;
 
 export function weaponSummary(
   p: Placed & { readonly facing: Point },
@@ -248,6 +250,8 @@ export function weaponSummary(
       return swathSummary(p, slot);
     case 'emberstep':
       return emberstepSummary(p, slot);
+    case 'tagalong':
+      return tagalongSummary(p, slot);
     default: {
       const unknown: never = slot.item;
       throw new Error(`unknown weapon ${String(unknown)}`);

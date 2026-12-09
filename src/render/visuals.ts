@@ -155,6 +155,38 @@ export function hopwireLinks(
   return links;
 }
 
+/** Ticks Tagalong's tracers stay on screen after each volley (specs/012-new-weapons-2 FR-002). */
+export const TAGALONG_TRACER_TICKS = 8;
+
+/**
+ * The tracers to draw at run tick `tick` for a Tagalong summary: one per shot of the last volley,
+ * from the shooting drone's current spot to the target's centre at the shot, for
+ * `TAGALONG_TRACER_TICKS` ticks after the volley (shown from `lastVolley.tick + 1`, as Hopwire's
+ * links); none before the first volley or after that.
+ */
+export function tagalongTracers(
+  summary: {
+    readonly drones: readonly Point[];
+    readonly lastVolley: {
+      readonly tick: number;
+      readonly shots: readonly { readonly drone: number; readonly target: Point }[];
+    } | null;
+  },
+  tick: number,
+): Link[] {
+  const volley = summary.lastVolley;
+  if (volley === null) return [];
+  const age = tick - volley.tick;
+  if (age < 1 || age > TAGALONG_TRACER_TICKS) return [];
+  const tracers: Link[] = [];
+  for (const shot of volley.shots) {
+    const drone = summary.drones[shot.drone];
+    if (drone === undefined) continue;
+    tracers.push({ fromX: drone.x, fromY: drone.y, toX: shot.target.x, toY: shot.target.y });
+  }
+  return tracers;
+}
+
 /** Ticks Swath's bars stay on screen after each swipe (specs/012-new-weapons-2 FR-002). */
 export const SWATH_BAR_TICKS = 10;
 

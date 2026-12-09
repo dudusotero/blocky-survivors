@@ -4,7 +4,7 @@ import { BOLT_REFERENCE_DPS, CROWD_WEAPONS, median, SINGLE_WEAPONS } from '../..
 import { WEAPON_KINDS } from '../../src/core/items';
 
 describe('FR-008 (a) and (b): level 8 of each weapon on the damage bench', () => {
-  it('measures the eight weapons, every one but Bolt with the crowd role (spec 012 FR-006)', () => {
+  it('measures the nine weapons, Bolt and Tagalong with the single-target role (spec 012 FR-006)', () => {
     expect([...WEAPON_KINDS]).toEqual([
       'bolt',
       'pulse',
@@ -14,8 +14,9 @@ describe('FR-008 (a) and (b): level 8 of each weapon on the damage bench', () =>
       'skimmer',
       'swath',
       'emberstep',
+      'tagalong',
     ]);
-    expect([...SINGLE_WEAPONS]).toEqual(['bolt']);
+    expect([...SINGLE_WEAPONS]).toEqual(['bolt', 'tagalong']);
     expect([...CROWD_WEAPONS]).toEqual([
       'pulse',
       'satellites',

@@ -61,7 +61,7 @@ describe('offer card text (specs/009-build-slots T015)', () => {
       hardEdge: '+17% damage',
       tightSpring: 'weapons fire more often',
       wideGrid: '+8% area',
-      spareParts: '+1 Bolt, satellite, hop, block, tile and swipe; Pulse +20%; embers +50%',
+      spareParts: "+1 to every weapon's count; Pulse +20%; embers +50%",
       quickStep: 'move faster',
       sturdyFrame: '+20 max health, heal 20 now',
       gemPull: '+24 gem pull range',
@@ -253,6 +253,27 @@ describe('new weapon text (specs/011-new-weapons-1 R8, FR-002)', () => {
       '+0.5 damage',
       '+4 tile size, tiles burn longer',
       '+1.5 damage',
+    ]);
+  });
+
+  it('shows Tagalong’s name and description on its NEW card (specs/012-new-weapons-2 US1)', () => {
+    expect(cardText({ item: 'tagalong', card: 'new', level: 1 })).toEqual({
+      name: 'Tagalong',
+      label: 'NEW',
+      description: 'A drone zaps the toughest enemy',
+    });
+    expect(itemName('tagalong')).toBe('Tagalong');
+  });
+
+  it('words each Tagalong level from its table', () => {
+    expect([2, 3, 4, 5, 6, 7, 8].map((level) => levelLine('tagalong', level))).toEqual([
+      '+1 damage',
+      'zaps more often',
+      '+1 drone',
+      '+1 damage, +40 range',
+      'zaps more often',
+      '+2 damage',
+      '+6 damage, zaps more often',
     ]);
   });
 

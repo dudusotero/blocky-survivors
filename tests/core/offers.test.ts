@@ -23,6 +23,7 @@ import {
   stamperTicks,
   swathTicks,
   emberstepTicks,
+  tagalongTicks,
   xpToNext,
 } from '../../src/core/stats';
 import {
@@ -98,11 +99,11 @@ describe('eligible cards (FR-002, SC-002)', () => {
     giveItem(player, 'hopwire', 1);
     giveItem(player, 'stamper', 1);
     giveItem(player, 'skimmer', 1);
-    // Six weapons fill the six slots, so a seventh slot stands for a free one: Swath and Emberstep
-    // are left.
+    // Six weapons fill the six slots, so a seventh slot stands for a free one: Swath, Emberstep and
+    // Tagalong are left.
     const cards = eligibleCards(player.build, { weapons: 7, passives: 6 });
     expect(player.build.weapons.length).toBeLessThan(7);
-    expect(newItems(cards)).toEqual(['swath', 'emberstep', ...PASSIVE_KINDS]);
+    expect(newItems(cards)).toEqual(['swath', 'emberstep', 'tagalong', ...PASSIVE_KINDS]);
   });
 
   it('offers no NEW passive card while every passive slot is full', () => {
@@ -117,6 +118,7 @@ describe('eligible cards (FR-002, SC-002)', () => {
       'skimmer',
       'swath',
       'emberstep',
+      'tagalong',
     ]);
     expect(cards).toContainEqual({ item: 'quickStep', card: 'level', level: 2 });
   });
@@ -134,6 +136,7 @@ describe('eligible cards (FR-002, SC-002)', () => {
       { item: 'skimmer', card: 'new', level: 1 },
       { item: 'swath', card: 'new', level: 1 },
       { item: 'emberstep', card: 'new', level: 1 },
+      { item: 'tagalong', card: 'new', level: 1 },
       ...PASSIVE_KINDS.filter((item) => item !== 'sturdyFrame').map((item) => ({
         item,
         card: 'new',
@@ -173,6 +176,7 @@ describe('drawing an offer (FR-002, SC-002)', () => {
         'skimmer',
         'swath',
         'emberstep',
+        'tagalong',
         ...PASSIVE_KINDS,
       ].sort(),
     );
@@ -592,6 +596,12 @@ describe('Skimmer in the build (specs/011-new-weapons-1 US1, SC-001)', () => {
       giveItem(player, weapon, 1);
     }
     expect(player.build.weapons).toHaveLength(6);
+    // Swath, Emberstep and Tagalong are left unowned (specs/012-new-weapons-2 SC-001).
+    expect(WEAPON_KINDS.filter((w) => !player.build.weapons.some((s) => s.item === w))).toEqual([
+      'swath',
+      'emberstep',
+      'tagalong',
+    ]);
     for (let i = 0; i < 200; i++) {
       for (const card of drawCards(state.rng, eligibleCards(player.build))) {
         expect(card.card === 'new' && WEAPON_KINDS.includes(card.item as never), card.item).toBe(
@@ -721,5 +731,80 @@ describe('Emberstep in the build (specs/012-new-weapons-2 US1, SC-001)', () => {
       expect(itemLevel(player, 'emberstep')).toBe(level);
     }
     expect(eligibleCards(player.build).some((c) => c.item === 'emberstep')).toBe(false);
+  });
+});
+
+describe('Tagalong in the build (specs/012-new-weapons-2 US1, SC-001)', () => {
+  it('offers a NEW Tagalong card to every hero while a weapon slot is free', () => {
+    for (const hero of HERO_KINDS) {
+      const build = startBuild(hero, HERO_STATS[hero].weapon);
+      expect(eligibleCards(build), hero).toContainEqual({
+        item: 'tagalong',
+        card: 'new',
+        level: 1,
+      });
+      expect(eligibleCards(build, { weapons: 1, passives: 6 }), hero).not.toContainEqual({
+        item: 'tagalong',
+        card: 'new',
+        level: 1,
+      });
+    }
+  });
+
+  it('puts a NEW Tagalong at level 1 in the next free slot; its first volley comes one interval later', () => {
+    for (const hero of HERO_KINDS) {
+      const state = createRun({ seed: 5, heroes: [hero], invulnerable: true });
+      state.nextSpawnTick = Number.MAX_SAFE_INTEGER;
+      state.enemies = [];
+      const player = state.players[0]!;
+      player.offer = [
+        { item: 'tagalong', card: 'new', level: 1 },
+        { item: 'gemPull', card: 'new', level: 1 },
+        BREATHER,
+      ];
+      stepRun(state, [{ moveX: 0, moveY: 0, choice: 0 }]);
+      expect(
+        player.build.weapons.map((slot) => [slot.item, slot.level]),
+        hero,
+      ).toEqual([
+        [HERO_STATS[hero].weapon, 1],
+        ['tagalong', 1],
+      ]);
+      const slot = player.build.weapons[1]!;
+      const ticks = tagalongTicks(player, slot);
+      expect(slot.timer).toBe(ticks);
+      expect(slot.volley).toBeNull();
+      // An enemy far from the hero's own weapon but in a drone's range: the first volley comes one
+      // interval after the card, and the timer resets.
+      state.enemies.push({
+        id: state.nextId,
+        kind: 'slab',
+        x: player.x,
+        y: player.y - 200,
+        px: player.x,
+        py: player.y - 200,
+        health: 1000,
+      });
+      state.nextId += 1;
+      for (let i = 0; i < ticks - 1; i++) stepRun(state, [EMPTY_COMMAND]);
+      expect(slot.timer, hero).toBe(1);
+      expect(slot.volley, hero).toBeNull();
+      stepRun(state, [EMPTY_COMMAND]);
+      // The volley happens during the tick that `stepRun` then counts.
+      expect(slot.volley?.tick, hero).toBe(state.tick - 1);
+      expect(slot.timer, hero).toBe(ticks);
+    }
+  });
+
+  it('levels Tagalong from 1 to 8 through level cards, then offers it no more', () => {
+    const player = newRun().players[0]!;
+    giveItem(player, 'tagalong', 1);
+    for (let level = 2; level <= topLevel('tagalong'); level++) {
+      const card = eligibleCards(player.build).find((c) => c.item === 'tagalong')!;
+      expect(card).toEqual({ item: 'tagalong', card: 'level', level });
+      applyCard(player, card);
+      expect(itemLevel(player, 'tagalong')).toBe(level);
+    }
+    expect(eligibleCards(player.build).some((c) => c.item === 'tagalong')).toBe(false);
   });
 });

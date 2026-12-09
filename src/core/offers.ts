@@ -11,6 +11,7 @@ import {
   skimmerTicks,
   stamperTicks,
   swathTicks,
+  tagalongTicks,
   type Holder,
 } from './stats';
 import type {
@@ -57,6 +58,8 @@ function startTimer(p: Holder, slot: WeaponSlot): number {
       return swathTicks(p, slot);
     case 'emberstep':
       return emberstepTicks(p);
+    case 'tagalong':
+      return tagalongTicks(p, slot);
     default: {
       const unknown: never = slot.item;
       return unknown;
