@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
 import type { SoundKey } from '../assets/manifest';
 import type { Sound } from '../audio/sound';
+import { collisionStats } from '../core/collision';
 import { hashState } from '../core/hash';
 import type { EnemyKind, GameEventKind, HeroKind, UpgradeKind, UpgradeLevels } from '../core/types';
 import { xpToNext } from '../core/upgrades';
@@ -28,7 +29,15 @@ export interface RunSnapshot {
     readonly upgrades: Readonly<UpgradeLevels>;
     /** The pending offer with the level each upgrade would reach, or null when none is shown. */
     readonly offer: readonly { readonly kind: UpgradeKind; readonly level: number }[] | null;
+    /** Crowd speed factor of the player's last move (`Player.crowd`); 1 while standing still. */
+    readonly crowdFactor: number;
+    /** Enemies touching the hero's body (overlapping or within the contact margin); 0 when fallen. */
+    readonly touching: number;
+    /** Enemies overlapping the hero beyond the tolerance (a quarter of the smaller half); 0 when fallen. */
+    readonly overlapping: number;
   }[];
+  /** Enemy pairs overlapping beyond the tolerance (specs/006-collisions/contracts/debug-api.md). */
+  readonly overlapPairs: number;
   /** Enemies alive, all kinds together. */
   readonly enemies: number;
   /** Enemies alive of each kind; the three counts add up to `enemies`. */
@@ -94,11 +103,12 @@ declare global {
 
 function runSnapshot(session: GameSession): RunSnapshot {
   const { state } = session;
+  const collisions = collisionStats(state);
   return Object.freeze({
     tick: state.tick,
     phase: state.phase === 'over' ? 'over' : session.paused ? 'paused' : 'running',
     players: Object.freeze(
-      state.players.map((p) =>
+      state.players.map((p, index) =>
         Object.freeze({
           id: p.id,
           hero: p.hero,
@@ -115,6 +125,9 @@ function runSnapshot(session: GameSession): RunSnapshot {
               : Object.freeze(
                   p.offer.map((kind) => Object.freeze({ kind, level: p.upgrades[kind] + 1 })),
                 ),
+          crowdFactor: p.crowd,
+          touching: collisions.players[index]!.touching,
+          overlapping: collisions.players[index]!.overlapping,
         }),
       ),
     ),
@@ -126,6 +139,7 @@ function runSnapshot(session: GameSession): RunSnapshot {
     }),
     kills: state.kills,
     gems: state.gems.length,
+    overlapPairs: collisions.overlapPairs,
     hash: hashState(state),
     events: Object.freeze(state.events.map((event) => Object.freeze({ ...event }))),
   });

@@ -235,4 +235,24 @@ describe('debug API (contracts/debug-api.md)', () => {
     expect(after.started['sound.defeat' satisfies SoundKey]).toBe(2);
     expect(Object.isFrozen(after) && Object.isFrozen(after.started)).toBe(true);
   });
+  it('reports the collision fields: crowd factor, touching, overlapping and pairs (spec 006)', () => {
+    const session = fakeSession(12345);
+    const api = createDebugApi(
+      () => 'game',
+      () => session,
+      1,
+      createSound(fakePlayer(), createSoundSettingsStore(null)),
+    );
+    expect(api.snapshot().run).toMatchObject({
+      players: [{ crowdFactor: 1, touching: 0, overlapping: 0 }],
+      overlapPairs: 0,
+    });
+    session.state = createRun({ seed: 12345, heroes: ['dash'], invulnerable: true });
+    // Dash (half 12) and a Cube (half 12) pressed together at exactly the reach.
+    session.state.enemies.push({ id: 900, kind: 'cube', x: 24, y: 0, px: 24, py: 0, health: 2 });
+    expect(api.snapshot().run).toMatchObject({
+      players: [{ crowdFactor: 1, touching: 1, overlapping: 0 }],
+      overlapPairs: 0,
+    });
+  });
 });

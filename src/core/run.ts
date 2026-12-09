@@ -34,6 +34,7 @@ export function createRun(config: RunConfig): RunState {
       y: 0,
       px: 0,
       py: 0,
+      crowd: 1,
       health: maxHealth({ hero, upgrades }),
       cooldown: 0,
       orbitAngle: 0,

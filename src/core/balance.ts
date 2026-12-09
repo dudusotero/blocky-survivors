@@ -51,13 +51,12 @@ export const CUBE_CONTACT_DAMAGE = 1;
 export const ENEMY_CAP = 100;
 
 /**
- * Chip: small and fast, falls to one hit (research.md R1). Its half is 10, not smaller, because of
- * Orbit: a Chip on Orbit's centre overlaps a satellite on the ring of 28 only while |28 cos| and
- * |28 sin| are both below 12 + 10, an arc of about 13.6° (190 turn units) around each diagonal,
- * longer than the fastest Swift Orbit step (154 units), so every satellite still hits it within a
- * quarter turn. A smaller half shrinks the arc below that step (half 8 leaves about 1.2°, 16
- * units, which faster speeds can step over), and at half 7.8 or less there is no arc at all
- * (28 × 0.7071 ≈ 19.8 ≥ 12 + half).
+ * Chip: small and fast, falls to one hit (research.md R1). Enemies stop against a hero's body
+ * (specs/006-collisions/research.md R9), so a Chip pressed against Orbit's side sits 15 + 10 = 25
+ * from Orbit's centre, inside the Satellites' reach of 28 + 12 = 40: a satellite on the ring of 28
+ * overlaps it while |28 sin| (across the Chip's side) stays below 12 + 10, an arc of about 100°
+ * per turn, far longer than the fastest Swift Orbit step (154 turn units, 11°), so every satellite
+ * hits it each turn. Later rings of a crowd are mostly out of the Satellites' reach.
  */
 export const CHIP_HALF = 10;
 export const CHIP_SPEED = 2.4;
@@ -65,8 +64,9 @@ export const CHIP_HEALTH = 1;
 export const CHIP_CONTACT_DAMAGE = 0.5;
 
 /**
- * Slab: big and slow, takes several hits. Its reach on a satellite (12 + 22 = 34) exceeds the ring
- * (28), so a Slab on Orbit's centre always overlaps every satellite.
+ * Slab: big and slow, takes several hits. Pressed against Orbit it sits 15 + 22 = 37 from Orbit's
+ * centre, inside the Satellites' reach of 28 + 12 = 40, and its reach on a satellite (12 + 22 = 34)
+ * covers almost half of the ring, so every satellite hits it each turn.
  */
 export const SLAB_HALF = 22;
 export const SLAB_SPEED = 0.6;
@@ -152,11 +152,14 @@ export const PUSH_FALLBACK: readonly { readonly x: number; readonly y: number }[
 ];
 
 /**
- * Satellites (Orbit): count at the start, distance from Orbit's centre and collision half size. A
- * Cube on Orbit's centre overlaps a satellite while |28 cos| and |28 sin| are both below 12 + 12, an
- * arc of about 28° (391 turn units) around each diagonal; every Swift Orbit speed (at most 154 units
- * per tick) is shorter than that arc, so each satellite hits such a Cube within a quarter turn
- * (review note b). The same holds for a Chip (see `CHIP_HALF`) and a Slab (always overlapping). Inner edge 28 − 12 = 16 stays outside Orbit's body (half 15).
+ * Satellites (Orbit): count at the start, distance from Orbit's centre and collision half size.
+ * Enemies stop against Orbit's body, so the first ring of a crowd pressed against Orbit has its
+ * centres at 15 + half (a Cube at 27, a Chip at 25, a Slab at 37), inside the Satellites' reach of
+ * 28 + 12 = 40; a Cube there overlaps a satellite while |28 sin| stays below 12 + 12, an arc of
+ * about 118° per turn, far longer than every Swift Orbit step (at most 154 units per tick), so each
+ * satellite hits it each turn (see `CHIP_HALF` and `SLAB_HALF`). Later rings are mostly out of
+ * reach (specs/006-collisions/research.md R9). Inner edge 28 − 12 = 16 stays outside Orbit's body
+ * (half 15).
  */
 export const SATELLITE_COUNT = 2;
 export const SATELLITE_RING = 28;
@@ -178,3 +181,26 @@ export const SPREAD_TURNS: readonly { readonly cos: number; readonly sin: number
   { cos: 0.9396926207859084, sin: -0.3420201433256687 },
   { cos: 0.8660254037844387, sin: 0.5 },
 ];
+
+/**
+ * Collision passes per tick (specs/006-collisions/research.md R3): each pass separates the
+ * overlapping enemy pairs through the grid, then moves enemies out of every living hero. Twelve
+ * settle a crowd of 100 enemies within the tolerance, and the work per tick stays bounded.
+ */
+export const COLLISION_PASSES = 12;
+/**
+ * Side of a collision grid cell: at least the largest reach of two enemies (Slab + Slab = 44), so
+ * two overlapping enemies are always in the same or neighbouring cells (research.md R4).
+ */
+export const COLLISION_CELL = 48;
+/** A hero touches an enemy within this gap between their bodies, on both axes (research.md R6). */
+export const CONTACT_MARGIN = 1;
+/** Percentage points of hero speed lost per enemy in the way of its move (research.md R5). */
+export const CROWD_STEP_PERCENT = 15;
+/** Lowest crowd speed factor, in percent: a crowd slows a hero but never stops it (research.md R5). */
+export const CROWD_MIN_PERCENT = 40;
+/**
+ * Steps of a Pulse push, with one collision pass after each. `PULSE_PUSH / PULSE_PUSH_STEPS` (8)
+ * is no more than `CHIP_HALF`, so a pushed enemy cannot jump over a neighbour (research.md R7).
+ */
+export const PULSE_PUSH_STEPS = 4;
