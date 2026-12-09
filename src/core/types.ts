@@ -31,7 +31,7 @@ export type EndReason = 'died' | 'gaveUp';
 export type HeroKind = 'dash' | 'brick' | 'orbit';
 
 /** Weapon kinds; `WEAPON_KINDS` in `items.ts` fixes their order. Each hero starts with one of them. */
-export type WeaponKind = 'bolt' | 'pulse' | 'satellites';
+export type WeaponKind = 'bolt' | 'pulse' | 'satellites' | 'hopwire';
 
 /** Passive item kinds; `PASSIVE_KINDS` in `items.ts` fixes their order. */
 export type PassiveKind =
@@ -54,12 +54,60 @@ export interface WeaponSlot {
   readonly item: WeaponKind;
   /** 1..8. */
   level: number;
-  /** Bolt: ticks until it may fire (waits at 0 without a target). Pulse: ticks until the next pulse. */
+  /**
+   * Bolt and Hopwire: ticks until it may act (waits at 0 without a target). Pulse: ticks until the
+   * next pulse.
+   */
   timer: number;
   /** Satellites: angle of satellite 0 in turn units, in [0, TURN); 0 for the other weapons. */
   angle: number;
   /** Satellites' re-hit memory in insertion order, at most one entry per live enemy; empty otherwise. */
   rehits: Rehit[];
+  /** Hopwire's last strike, kept until the next one; null for other weapons and before the first. */
+  strike: HopwireStrike | null;
+  /** Stamper's falling blocks in drop order; empty for other weapons. */
+  blocks: FallingBlock[];
+  /** Skimmer's tiles in flight in throw order; empty for other weapons. */
+  tiles: Tile[];
+}
+
+/** A point of the run's plane. */
+export interface Point {
+  readonly x: number;
+  readonly y: number;
+}
+
+/** One Hopwire strike (specs/011-new-weapons-1 data-model.md). */
+export interface HopwireStrike {
+  /** Run tick of the strike. */
+  readonly tick: number;
+  /** The holder's centre, then each hit enemy's centre in hit order. */
+  readonly points: readonly Point[];
+}
+
+/** One Stamper block falling on its mark. */
+export interface FallingBlock {
+  readonly x: number;
+  readonly y: number;
+  /** Ticks left before it lands. */
+  landsIn: number;
+}
+
+/** One Skimmer tile in flight. */
+export interface Tile {
+  x: number;
+  y: number;
+  /** Unit direction of the outward flight. */
+  readonly dx: number;
+  readonly dy: number;
+  /** Distance flown outward. */
+  travelled: number;
+  /** Whether it is flying back to its holder. */
+  back: boolean;
+  /** Ticks alive. */
+  age: number;
+  /** Ids of the enemies hit on the current way. */
+  hit: number[];
 }
 
 /** A filled passive slot. */

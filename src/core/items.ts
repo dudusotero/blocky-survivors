@@ -7,7 +7,12 @@ import type { ItemKind, PassiveKind, WeaponKind } from './types';
  */
 
 /** Every weapon in its fixed order: the order of NEW weapon cards. */
-export const WEAPON_KINDS: readonly WeaponKind[] = Object.freeze(['bolt', 'pulse', 'satellites']);
+export const WEAPON_KINDS: readonly WeaponKind[] = Object.freeze([
+  'bolt',
+  'pulse',
+  'satellites',
+  'hopwire',
+]);
 
 /** Every passive in its fixed order: the order of NEW passive cards. */
 export const PASSIVE_KINDS: readonly PassiveKind[] = Object.freeze([
@@ -54,10 +59,22 @@ export interface SatellitesRow {
   readonly rehit: number;
 }
 
+export interface HopwireRow {
+  /** Enemies hit per strike. */
+  readonly hits: number;
+  /** Damage per hit. */
+  readonly damage: number;
+  /** Ticks between strikes, before hero passives and passive items. */
+  readonly ticks: number;
+  /** Largest distance from one hit enemy's centre to the next. */
+  readonly jump: number;
+}
+
 export interface WeaponRows {
   readonly bolt: readonly BoltRow[];
   readonly pulse: readonly PulseRow[];
   readonly satellites: readonly SatellitesRow[];
+  readonly hopwire: readonly HopwireRow[];
 }
 
 /**
@@ -97,6 +114,17 @@ export const WEAPON_LEVELS: WeaponRows = Object.freeze({
     { count: 5, damage: 0.5, speed: 92, rehit: 17 },
     { count: 5, damage: 0.55, speed: 92, rehit: 14 },
     { count: 6, damage: 1, speed: 92, rehit: 14 },
+  ]),
+  // Starting values of specs/011-new-weapons-1 "Weapon level tables", tuned in its balance slice.
+  hopwire: Object.freeze([
+    { hits: 3, damage: 2, ticks: 60, jump: 80 },
+    { hits: 4, damage: 2, ticks: 60, jump: 80 },
+    { hits: 4, damage: 2.5, ticks: 60, jump: 80 },
+    { hits: 5, damage: 2.5, ticks: 54, jump: 80 },
+    { hits: 5, damage: 3, ticks: 54, jump: 96 },
+    { hits: 6, damage: 3, ticks: 48, jump: 96 },
+    { hits: 7, damage: 3.5, ticks: 48, jump: 96 },
+    { hits: 12, damage: 6, ticks: 30, jump: 96 },
   ]),
 });
 
@@ -151,6 +179,10 @@ export type StatKey =
   | 'satelliteDamage'
   | 'satelliteSpeed'
   | 'satelliteRehit'
+  | 'hopwireHits'
+  | 'hopwireDamage'
+  | 'hopwireTicks'
+  | 'hopwireJump'
   | 'damageShare'
   | 'timerShare'
   | 'areaShare'
@@ -187,6 +219,12 @@ const WEAPON_STAT_ORDER: {
     ['satelliteDamage', 'damage'],
     ['satelliteSpeed', 'speed'],
     ['satelliteRehit', 'rehit'],
+  ],
+  hopwire: [
+    ['hopwireHits', 'hits'],
+    ['hopwireDamage', 'damage'],
+    ['hopwireTicks', 'ticks'],
+    ['hopwireJump', 'jump'],
   ],
 };
 

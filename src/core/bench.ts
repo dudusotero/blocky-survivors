@@ -1,4 +1,5 @@
 import { BENCH_DUMMY_HEALTH, BENCH_RADIUS } from './balance';
+import { giveItem } from './offers';
 import { createRun } from './run';
 import { TURN, turnCosSin } from './trig';
 import type { HeroKind, RunState, StartItem } from './types';
@@ -9,6 +10,11 @@ export interface BenchConfig {
   readonly items: readonly StartItem[];
   /** Dummy Cubes: 1, 5 or 30. */
   readonly dummies: number;
+  /**
+   * Whether the hero keeps its own weapon (default true); with false it is removed before `items`
+   * are given, so a weapon no hero starts with is measured alone (specs/011-new-weapons-1 R9).
+   */
+  readonly heroWeapon?: boolean;
 }
 
 /**
@@ -18,12 +24,10 @@ export interface BenchConfig {
  * circle of `BENCH_RADIUS` around the hero. Adds no field to the run state; never used by the game.
  */
 export function createBench(config: BenchConfig): RunState {
-  const state = createRun({
-    seed: 0,
-    heroes: [config.hero],
-    invulnerable: true,
-    startItems: config.items,
-  });
+  const state = createRun({ seed: 0, heroes: [config.hero], invulnerable: true });
+  const player = state.players[0]!;
+  if (config.heroWeapon === false) player.build.weapons = [];
+  for (const { item, level } of config.items) giveItem(player, item, level);
   state.nextSpawnTick = Number.MAX_SAFE_INTEGER;
   for (let i = 0; i < config.dummies; i += 1) {
     const { cos, sin } = turnCosSin(Math.floor((i * TURN) / config.dummies));

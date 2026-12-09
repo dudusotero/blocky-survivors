@@ -3,6 +3,7 @@ import { touches } from './collision';
 import { ENEMY_STATS } from './enemies';
 import { recordEvent } from './events';
 import { dropGem } from './gems';
+import { fireHopwire } from './hopwire';
 import {
   boltDamage,
   boltHalf,
@@ -37,7 +38,7 @@ function nearestLivingPlayer(players: readonly Player[], x: number, y: number): 
 }
 
 /** Whether (x, y) lies inside the target square centred on `player`. */
-function inTargetSquare(player: Player, x: number, y: number): boolean {
+export function inTargetSquare(player: Player, x: number, y: number): boolean {
   return Math.abs(x - player.x) <= TARGET_HALF && Math.abs(y - player.y) <= TARGET_HALF;
 }
 
@@ -203,9 +204,24 @@ export function fireWeapons(state: RunState): void {
   for (const player of state.players) {
     if (!isLiving(player)) continue;
     for (const slot of player.build.weapons) {
-      if (slot.item === 'bolt') fireBolt(state, player, slot);
-      else if (slot.item === 'pulse') firePulse(state, player, slot);
-      else fireSatellites(state, player, slot);
+      switch (slot.item) {
+        case 'bolt':
+          fireBolt(state, player, slot);
+          break;
+        case 'pulse':
+          firePulse(state, player, slot);
+          break;
+        case 'satellites':
+          fireSatellites(state, player, slot);
+          break;
+        case 'hopwire':
+          fireHopwire(state, player, slot);
+          break;
+        default: {
+          const unknown: never = slot.item;
+          throw new Error(`unknown weapon ${String(unknown)}`);
+        }
+      }
     }
   }
 }

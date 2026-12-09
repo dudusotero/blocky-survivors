@@ -7,6 +7,7 @@ import {
   ENEMY_CAP,
   GEM_CAP,
   MAX_BOLTS_PER_SHOT,
+  MAX_HOPWIRE_HITS,
   MAX_SATELLITES,
   TICKS_PER_SECOND,
 } from '../core/balance';
@@ -44,6 +45,7 @@ import {
   addVisual,
   drawPulse,
   drawTether,
+  hopwireLinks,
   heroVisual,
   iconVisual,
   interpolate,
@@ -123,7 +125,18 @@ const LOCAL_PLAYER = 0;
 const MAXED: Holder = {
   hero: 'orbit',
   build: {
-    weapons: [{ item: 'bolt', level: WEAPON_TOP_LEVEL, timer: 0, angle: 0, rehits: [] }],
+    weapons: [
+      {
+        item: 'bolt',
+        level: WEAPON_TOP_LEVEL,
+        timer: 0,
+        angle: 0,
+        rehits: [],
+        strike: null,
+        blocks: [],
+        tiles: [],
+      },
+    ],
     passives: PASSIVE_KINDS.map((item) => ({ item, level: topLevel(item) })),
   },
 };
@@ -136,6 +149,8 @@ const BOLTS_PER_PLAYER =
   (Math.ceil(BOLT_RANGE / BOLT_SPEED / boltTicks(MAXED, MAXED.build.weapons[0]!)) + 1) *
   MAX_BOLTS_PER_SHOT;
 const BOLT_POOL = PLAYER_COUNT * BOLTS_PER_PLAYER;
+/** Most Hopwire links a hero shows at once: one per hit of its largest strike. */
+const LINKS_PER_PLAYER = MAX_HOPWIRE_HITS;
 /** Most satellites a hero can have: one Satellites weapon at its largest count. */
 const SATELLITES_PER_PLAYER = MAX_SATELLITES;
 const GRID_TEXTURE = 'grid';
@@ -278,6 +293,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private satellites!: VisualPool;
   /** One `weapon.tether` per possible satellite, under the heroes and the satellites. */
   private tethers: VisualObject[] = [];
+  /** `LINKS_PER_PLAYER` `weapon.hopwireLink` objects per player, over the enemies. */
+  private linkObjects: VisualObject[] = [];
   /** Satellite positions of the frame being drawn, reused every frame. */
   private satelliteEntities: Positioned[] = [];
   /** One pool per enemy kind, each sized for the whole cap (research.md R7). */
@@ -359,6 +376,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.tethers = Array.from({ length: PLAYER_COUNT * SATELLITES_PER_PLAYER }, () =>
       addVisual(this, 'weapon.tether', 0, 0).setVisible(false),
     );
+    this.linkObjects = Array.from({ length: PLAYER_COUNT * LINKS_PER_PLAYER }, () =>
+      addVisual(this, 'weapon.hopwireLink', 0, 0).setVisible(false),
+    );
     // Created after the enemies, so an enemy walking onto the hero never hides it; satellites on top.
     this.heroes = this.runHeroes().map((hero) => addVisual(this, heroVisual(hero), 0, 0));
     this.satellites = new VisualPool(
@@ -378,6 +398,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       ...ENEMY_KINDS.flatMap((kind) => this.enemyPools[kind].objects),
       ...this.bolts.objects,
       ...this.tethers,
+      ...this.linkObjects,
       ...this.heroes,
       ...this.satellites.objects,
     ];
@@ -922,6 +943,21 @@ export class GameScene extends Phaser.Scene implements GameSession {
     return this.state.players.map((p) => (p.id === LOCAL_PLAYER ? local : EMPTY_COMMAND));
   }
 
+  /** Shows each living player's Hopwire links of its last strike for a moment, hides the rest. */
+  private drawHopwireLinks(): void {
+    const state = this.state;
+    for (const link of this.linkObjects) link.setVisible(false);
+    for (const player of state.players) {
+      const slot = weaponSlot(player, 'hopwire');
+      if (slot === undefined || player.health <= 0) continue;
+      hopwireLinks({ lastStrike: slot.strike }, state.tick).forEach((link, k) => {
+        const object = this.linkObjects[player.id * LINKS_PER_PLAYER + k];
+        if (object === undefined || k >= LINKS_PER_PLAYER) return;
+        drawTether(object, link.fromX, link.fromY, link.toX, link.toY, 'weapon.hopwireLink');
+      });
+    }
+  }
+
   private draw(alpha: number): void {
     const state = this.state;
     const satellites = this.satelliteEntities;
@@ -949,6 +985,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       );
     });
     this.satellites.sync(satellites, 1);
+    this.drawHopwireLinks();
     for (const kind of ENEMY_KINDS) this.enemiesByKind[kind].length = 0;
     for (const enemy of state.enemies) this.enemiesByKind[enemy.kind].push(enemy);
     for (const kind of ENEMY_KINDS) this.enemyPools[kind].sync(this.enemiesByKind[kind], alpha);

@@ -3,6 +3,7 @@ import { resolveCollisions } from './collision';
 import { defeatEnemy, overlaps } from './combat';
 import { ENEMY_STATS } from './enemies';
 import { HERO_STATS } from './heroes';
+import { type HopwireSummary, hopwireSummary } from './hopwire';
 import { recordEvent } from './events';
 import {
   type Holder,
@@ -202,25 +203,35 @@ export type WeaponSummary =
       readonly ring: number;
       readonly gap: number;
       readonly satellites: readonly { readonly x: number; readonly y: number }[];
-    };
+    }
+  | HopwireSummary;
 
 export function weaponSummary(p: Placed, slot: WeaponSlot): WeaponSummary {
-  if (slot.item === 'bolt') return { kind: 'bolt', cooldown: slot.timer };
-  if (slot.item === 'pulse') {
-    return {
-      kind: 'pulse',
-      half: pulseHalf(p, slot),
-      interval: pulseTicks(p, slot),
-      damage: pulseDamage(p, slot),
-      push: PULSE_PUSH,
-      nextPulse: slot.timer,
-    };
+  switch (slot.item) {
+    case 'bolt':
+      return { kind: 'bolt', cooldown: slot.timer };
+    case 'pulse':
+      return {
+        kind: 'pulse',
+        half: pulseHalf(p, slot),
+        interval: pulseTicks(p, slot),
+        damage: pulseDamage(p, slot),
+        push: PULSE_PUSH,
+        nextPulse: slot.timer,
+      };
+    case 'satellites':
+      return {
+        kind: 'satellites',
+        count: satelliteCount(p, slot),
+        ring: satelliteRing(p),
+        gap: satelliteGap(p, slot),
+        satellites: Object.freeze(satellitePositions(p, slot).map((s) => Object.freeze(s))),
+      };
+    case 'hopwire':
+      return hopwireSummary(p, slot);
+    default: {
+      const unknown: never = slot.item;
+      throw new Error(`unknown weapon ${String(unknown)}`);
+    }
   }
-  return {
-    kind: 'satellites',
-    count: satelliteCount(p, slot),
-    ring: satelliteRing(p),
-    gap: satelliteGap(p, slot),
-    satellites: Object.freeze(satellitePositions(p, slot).map((s) => Object.freeze(s))),
-  };
 }

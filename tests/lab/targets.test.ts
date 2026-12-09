@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { benchDps } from '../../lab/bench';
-import { BOLT_REFERENCE_DPS, median } from '../../lab/report';
+import { BOLT_REFERENCE_DPS, CROWD_WEAPONS, median } from '../../lab/report';
 import { WEAPON_KINDS } from '../../src/core/items';
 
 describe('FR-008 (a) and (b): level 8 of each weapon on the damage bench', () => {
-  it('(a) puts each weapon’s level 8 against 30 dummies within 75–125% of the median of the three', () => {
+  it('(a) puts each weapon’s level 8 against 30 dummies within 75–125% of the median of all weapons', () => {
     const crowd = WEAPON_KINDS.map((weapon) => ({ weapon, dps: benchDps(weapon, 8, 30) }));
     const middle = median(crowd.map((c) => c.dps));
     for (const { weapon, dps } of crowd) {
@@ -17,7 +17,7 @@ describe('FR-008 (a) and (b): level 8 of each weapon on the damage bench', () =>
     const bolt = benchDps('bolt', 8, 1);
     expect(bolt).toBeGreaterThanOrEqual(0.9 * BOLT_REFERENCE_DPS);
     expect(bolt).toBeLessThanOrEqual(1.1 * BOLT_REFERENCE_DPS);
-    for (const weapon of ['pulse', 'satellites'] as const) {
+    for (const weapon of CROWD_WEAPONS) {
       const dps = benchDps(weapon, 8, 1);
       expect(dps, weapon).toBeGreaterThanOrEqual(3);
       expect(dps, weapon).toBeLessThanOrEqual(15);

@@ -36,7 +36,9 @@ export const PASSIVE_MEASURES: readonly PassiveMeasure[] = Object.freeze([
 
 /**
  * Health removed per second from the dummies of one bench (specs/008-balance-lab research.md R4):
- * `weapon` at `level`, held by its own hero, with `passive` at its level or no passive item.
+ * `weapon` at `level`, held by the hero that starts with it, or by Dash without his Bolt for a
+ * weapon no hero starts with (specs/011-new-weapons-1 research.md R9), with `passive` at its level
+ * or no passive item.
  */
 export function benchDps(
   weapon: WeaponKind,
@@ -44,16 +46,21 @@ export function benchDps(
   dummies: number,
   passive: StartItem | null = null,
 ): number {
-  const hero = HERO_KINDS.find((kind) => HERO_STATS[kind].weapon === weapon)!;
+  const owner = HERO_KINDS.find((kind) => HERO_STATS[kind].weapon === weapon);
   const items: StartItem[] = [{ item: weapon, level }];
   if (passive !== null && passive.level > 0) items.push(passive);
-  const state = createBench({ hero, items, dummies });
+  const state = createBench({
+    hero: owner ?? 'dash',
+    items,
+    dummies,
+    heroWeapon: owner !== undefined,
+  });
   for (let tick = 0; tick < BENCH_TICKS; tick += 1) stepRun(state, [EMPTY_COMMAND]);
   const removed = state.enemies.reduce((sum, e) => sum + (BENCH_DUMMY_HEALTH - e.health), 0);
   return removed / (BENCH_TICKS / TICKS_PER_SECOND);
 }
 
-/** The bench rows of one weapon held by its own hero at levels 1 to 8, against 1, 5 and 30 dummies. */
+/** The bench rows of one weapon (held as `benchDps` says) at levels 1 to 8, against 1, 5 and 30 dummies. */
 export function weaponRows(weapon: WeaponKind): BenchRow[] {
   const rows: BenchRow[] = [];
   for (let level = 1; level <= WEAPON_TOP_LEVEL; level += 1) {

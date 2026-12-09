@@ -61,7 +61,7 @@ describe('offer card text (specs/009-build-slots T015)', () => {
       hardEdge: '+17% damage',
       tightSpring: 'weapons fire more often',
       wideGrid: '+8% area',
-      spareParts: '+1 Bolt, +1 satellite, Pulse +20%',
+      spareParts: '+1 Bolt, +1 satellite, +1 hop, Pulse +20%',
       quickStep: 'move faster',
       sturdyFrame: '+20 max health, heal 20 now',
       gemPull: '+24 gem pull range',

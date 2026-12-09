@@ -30,7 +30,9 @@ describe('createRun', () => {
       [2, 'orbit', 0, 0, HERO_STATS.orbit.maxHealth],
     ]);
     const start = (item: 'bolt' | 'pulse' | 'satellites', timer: number) => ({
-      weapons: [{ item, level: 1, timer, angle: 0, rehits: [] }],
+      weapons: [
+        { item, level: 1, timer, angle: 0, rehits: [], strike: null, blocks: [], tiles: [] },
+      ],
       passives: [],
     });
     expect(state.players.map((p) => p.build)).toEqual([

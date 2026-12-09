@@ -29,6 +29,7 @@ export const VISUALS = {
   // One per satellite from Orbit's centre, scaled to the distance and rotated (src/render/visuals.ts).
   'weapon.tether': { kind: 'rect', color: 0xfff1a8, size: 2, alpha: 0.5 },
   // Brick's Pulse area, always shown and scaled to `2 × pulseHalf` (src/render/visuals.ts).
+  'weapon.hopwireLink': { kind: 'rect', color: 0xff5ce1, size: 4 },
   'effect.pulse': { kind: 'rect', color: 0xe5484d, size: 24, alpha: 0.12 },
   // Shown over the area for `PULSE_FLASH_TICKS` ticks after each pulse.
   'effect.pulseFlash': { kind: 'rect', color: 0xe5484d, size: 24, alpha: 0.35 },
@@ -36,6 +37,7 @@ export const VISUALS = {
   'icon.bolt': { kind: 'rect', color: 0xeef6ff, size: 24 },
   'icon.pulse': { kind: 'rect', color: 0xff7a7e, size: 24 },
   'icon.satellites': { kind: 'rect', color: 0xfff1a8, size: 24 },
+  'icon.hopwire': { kind: 'rect', color: 0xff5ce1, size: 24 },
   'icon.hardEdge': { kind: 'rect', color: 0xff9f43, size: 24 },
   'icon.tightSpring': { kind: 'rect', color: 0xc792ea, size: 24 },
   'icon.wideGrid': { kind: 'rect', color: 0x7aa2f7, size: 24 },

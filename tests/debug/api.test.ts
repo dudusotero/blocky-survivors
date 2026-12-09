@@ -351,7 +351,7 @@ describe('debug API (contracts/debug-api.md)', () => {
     if (satellites.kind !== 'satellites') throw new Error('Orbit has Satellites');
     expect(satellites.gap).toBeGreaterThanOrEqual(12);
     expect(Object.isFrozen(satellites.satellites)).toBe(true);
-    expect(api.snapshot().sound.minGap).toEqual({ 'sound.hit': 0.1 });
+    expect(api.snapshot().sound.minGap).toEqual({ 'sound.hit': 0.1, 'sound.fire': 0.1 });
     expect(Object.keys(api.snapshot().sound.started)).toHaveLength(11);
   });
 

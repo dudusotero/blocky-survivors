@@ -80,6 +80,7 @@ describe('eligible cards (FR-002, SC-002)', () => {
     const player = newRun().players[0]!;
     giveItem(player, 'pulse', 1);
     giveItem(player, 'satellites', 1);
+    giveItem(player, 'hopwire', 1);
     const cards = eligibleCards(player.build);
     expect(player.build.weapons.length).toBeLessThan(6);
     expect(newItems(cards)).toEqual(PASSIVE_KINDS);
@@ -89,7 +90,7 @@ describe('eligible cards (FR-002, SC-002)', () => {
     const player = newRun().players[0]!;
     giveItem(player, 'quickStep', 1);
     const cards = eligibleCards(player.build, { weapons: 6, passives: 1 });
-    expect(newItems(cards)).toEqual(['pulse', 'satellites']);
+    expect(newItems(cards)).toEqual(['pulse', 'satellites', 'hopwire']);
     expect(cards).toContainEqual({ item: 'quickStep', card: 'level', level: 2 });
   });
 
@@ -101,6 +102,7 @@ describe('eligible cards (FR-002, SC-002)', () => {
       { item: 'sturdyFrame', card: 'level', level: 3 },
       { item: 'pulse', card: 'new', level: 1 },
       { item: 'satellites', card: 'new', level: 1 },
+      { item: 'hopwire', card: 'new', level: 1 },
       ...PASSIVE_KINDS.filter((item) => item !== 'sturdyFrame').map((item) => ({
         item,
         card: 'new',
@@ -131,7 +133,7 @@ describe('drawing an offer (FR-002, SC-002)', () => {
       for (const card of offer.slice(1)) later.add(card.item);
     }
     // The other places come from every remaining card.
-    expect([...later].sort()).toEqual(['pulse', 'satellites', ...PASSIVE_KINDS].sort());
+    expect([...later].sort()).toEqual(['pulse', 'satellites', 'hopwire', ...PASSIVE_KINDS].sort());
   });
 
   it('draws the first card from all cards when no level card is eligible', () => {

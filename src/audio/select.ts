@@ -30,10 +30,12 @@ export const EVENT_SOUNDS: Readonly<Record<GameEventKind, SoundKey>> = Object.fr
 
 /**
  * Smallest gap in seconds between two starts of a key: a hit sound starts at most ten times a
- * second however many enemies are hit (specs/008-balance-lab research.md R7).
+ * second however many enemies are hit (specs/008-balance-lab research.md R7), and a fire sound too
+ * however many weapons act (specs/011-new-weapons-1 research.md R7).
  */
 export const KEY_MIN_GAPS: Readonly<Partial<Record<SoundKey, number>>> = Object.freeze({
   'sound.hit': 0.1,
+  'sound.fire': 0.1,
 });
 
 /** Smallest gap in seconds between two starts of `key`; 0 when it has none. */

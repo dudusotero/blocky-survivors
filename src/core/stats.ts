@@ -4,6 +4,7 @@ import {
   BRICK_REGEN,
   GEM_XP,
   MAX_BOLTS_PER_SHOT,
+  MAX_HOPWIRE_HITS,
   MAX_SATELLITES,
   ORBIT_TIMER_PERCENT,
   ORBIT_XP_MULTIPLIER,
@@ -69,7 +70,7 @@ export function timerPercent(p: Holder): number {
   return 100 - passivePercent(p, 'tightSpring');
 }
 
-/** Wide Grid: Bolt's hit square, Pulse's area and the satellite ring are multiplied by this. */
+/** Wide Grid: Bolt's hit square, Pulse's area, the satellite ring and Hopwire's jump are multiplied by this. */
 export function areaFactor(p: Holder): number {
   return (100 + passivePercent(p, 'wideGrid')) / 100;
 }
@@ -106,7 +107,7 @@ export function boltTicks(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
   return weaponTicks(p, boltRow(slot).ticks);
 }
 
-/** Spare Parts: one more Bolt per shot and one more satellite per level. */
+/** Spare Parts: one more Bolt per shot, satellite and Hopwire hit per level. */
 function spareParts(p: Holder): number {
   return passiveTotal(p, 'spareParts');
 }
@@ -156,6 +157,30 @@ export function rehitTicks(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
 /** Distance of the satellites from the holder's centre: 45 past its body half, grown by Wide Grid. */
 export function satelliteRing(p: Holder): number {
   return (SATELLITE_RING_PAST_BODY + heroHalf(p)) * areaFactor(p);
+}
+
+function hopwireRow(slot: Pick<WeaponSlot, 'level'>) {
+  return WEAPON_LEVELS.hopwire[slot.level - 1]!;
+}
+
+/** Enemies one Hopwire strike hits at most: the row's hits plus Spare Parts, capped. */
+export function hopwireHits(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+  return Math.min(MAX_HOPWIRE_HITS, hopwireRow(slot).hits + spareParts(p));
+}
+
+/** Damage per Hopwire hit (Hard Edge). */
+export function hopwireDamage(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+  return hopwireRow(slot).damage * damageFactor(p);
+}
+
+/** Ticks between Hopwire strikes (Tight Spring and Orbit, floored once). */
+export function hopwireTicks(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+  return weaponTicks(p, hopwireRow(slot).ticks);
+}
+
+/** Hopwire's jump range (Wide Grid). */
+export function hopwireJump(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+  return hopwireRow(slot).jump * areaFactor(p);
 }
 
 export function heroSpeed(p: Holder): number {

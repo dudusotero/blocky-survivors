@@ -78,11 +78,17 @@ export function levelLabel(n: number): string {
   return `Level ${n}`;
 }
 
-/** Name of each weapon. */
-export const WEAPON_TEXT: Readonly<Record<WeaponKind, { readonly name: string }>> = {
+/**
+ * Name of each weapon, and the one-line description a NEW card shows for a weapon no hero starts
+ * with (a hero's own weapon reads as on that hero's select card; specs/011-new-weapons-1 R8).
+ */
+export const WEAPON_TEXT: Readonly<
+  Record<WeaponKind, { readonly name: string; readonly description?: string }>
+> = {
   bolt: { name: 'Bolt' },
   pulse: { name: 'Pulse' },
   satellites: { name: 'Satellites' },
+  hopwire: { name: 'Hopwire', description: 'A spark leaps from enemy to enemy' },
 };
 
 /** Name and one-line description of each passive item, as its NEW card shows them. */
@@ -92,7 +98,7 @@ export const PASSIVE_TEXT: Readonly<
   hardEdge: { name: 'Hard Edge', description: 'Every weapon hits harder.' },
   tightSpring: { name: 'Tight Spring', description: 'Every weapon fires more often.' },
   wideGrid: { name: 'Wide Grid', description: 'Bigger Bolts, Pulse and orbit.' },
-  spareParts: { name: 'Spare Parts', description: 'One more Bolt and satellite.' },
+  spareParts: { name: 'Spare Parts', description: 'One more Bolt, satellite and hop.' },
   quickStep: { name: 'Quick Step', description: 'Move a little faster.' },
   sturdyFrame: {
     name: 'Sturdy Frame',
@@ -139,11 +145,15 @@ const STAT_TEXT: Readonly<Record<StatKey, (amount: number) => string>> = {
   satelliteDamage: (n) => `${signed(n)} damage`,
   satelliteSpeed: () => 'circles faster',
   satelliteRehit: () => 'hits again sooner',
+  hopwireHits: (n) => `${signed(n)} hit${n === 1 ? '' : 's'} per strike`,
+  hopwireDamage: (n) => `${signed(n)} damage`,
+  hopwireTicks: () => 'strikes more often',
+  hopwireJump: (n) => `${signed(n)} jump range`,
   damageShare: (n) => `${percent(n)} damage`,
   timerShare: () => 'weapons fire more often',
   areaShare: (n) => `${percent(n)} area`,
   amount: (n) =>
-    `${signed(n)} Bolt, ${signed(n)} satellite, Pulse ${percent(n * SPARE_PARTS_PULSE_ECHO)}`,
+    `${signed(n)} Bolt, ${signed(n)} satellite, ${signed(n)} hop, Pulse ${percent(n * SPARE_PARTS_PULSE_ECHO)}`,
   moveSpeed: () => 'move faster',
   maxHealth: (n) => `${signed(n)} max health, heal ${n} now`,
   pickupRadius: (n) => `${signed(n)} gem pull range`,
@@ -169,9 +179,13 @@ export function cardText(card: Card): { name: string; label: string; description
     return { name, label: levelLabel(card.level), description: levelLine(card.item, card.level) };
   }
   if (card.item in WEAPON_TEXT) {
-    // A NEW weapon reads as on the character select card of the hero who starts with it.
-    const owner = HERO_KINDS.find((hero) => HERO_STATS[hero].weapon === card.item)!;
-    return { name, label: TEXT.new, description: HERO_TEXT[owner].weapon };
+    // A NEW hero weapon reads as on the character select card of the hero who starts with it.
+    const owner = HERO_KINDS.find((hero) => HERO_STATS[hero].weapon === card.item);
+    const description =
+      owner === undefined
+        ? (WEAPON_TEXT[card.item as WeaponKind].description ?? '')
+        : HERO_TEXT[owner].weapon;
+    return { name, label: TEXT.new, description };
   }
   return { name, label: TEXT.new, description: PASSIVE_TEXT[card.item as PassiveKind].description };
 }
