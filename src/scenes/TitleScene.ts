@@ -1,15 +1,12 @@
 import Phaser from 'phaser';
-import { TEXT_STYLE, UI_COLORS, VISUALS } from '../assets/manifest';
+import { TEXT_STYLE, UI_COLORS } from '../assets/manifest';
 import { HERO_KINDS } from '../core/heroes';
 import type { HeroKind } from '../core/types';
+import type { SelectSnapshot } from '../debug/api';
 import { addVisual, heroVisual, type VisualObject } from '../render/visuals';
-import { cardAt, offerCards, OFFER_MARGIN, type CardRect } from '../ui/offerLayout';
-import {
-  rectContains,
-  selectOptionsButton,
-  selectTitleSpan,
-  type ButtonRect,
-} from '../ui/optionsLayout';
+import { cardAt, type CardRect } from '../ui/offerLayout';
+import { rectContains, type ButtonRect } from '../ui/optionsLayout';
+import { selectLayout, unionRect, type Measure, type Rect } from '../ui/selectLayout';
 import { HERO_TEXT, TEXT } from '../ui/text';
 import { GameScene, TOUCH_SEEN, type GameStartData } from './GameScene';
 import { openOptions, type OptionsClosedData } from './OptionsScene';
@@ -20,17 +17,6 @@ export interface TitleStartData {
 }
 
 const HIGHLIGHT_WIDTH = 4;
-const CARD_PADDING = 14;
-/** Room for the hero's square at the top left of a card: the largest hero's side. */
-const HERO_BOX = Math.max(
-  VISUALS['hero.dash'].size,
-  VISUALS['hero.brick'].size,
-  VISUALS['hero.orbit'].size,
-);
-const LINE_GAP = 6;
-/** Smallest the title gets when it must make room for the Options button in the corner. */
-const TITLE_MIN_SIZE = 16;
-
 const KEY = Phaser.Input.Keyboard.KeyCodes;
 
 interface HeroCard {
@@ -39,6 +25,16 @@ interface HeroCard {
   readonly name: Phaser.GameObjects.Text;
   readonly weapon: Phaser.GameObjects.Text;
   readonly passive: Phaser.GameObjects.Text;
+}
+
+/** Drawn rectangle of a text object, from its position, origin and size. */
+function textRect(text: Phaser.GameObjects.Text): Rect {
+  return {
+    x: text.x - text.width * text.originX,
+    y: text.y - text.height * text.originY,
+    width: text.width,
+    height: text.height,
+  };
 }
 
 function textStyle(
@@ -66,12 +62,20 @@ export class TitleScene extends Phaser.Scene {
   static readonly KEY = 'title';
 
   private highlight = 0;
+  /** The drawn layout for test mode (contracts/debug-api.md); null while the select is not shown. */
+  private snapshot: SelectSnapshot | null = null;
+
   constructor() {
     super(TitleScene.KEY);
   }
 
   init(data: TitleStartData): void {
     this.highlight = Math.max(0, HERO_KINDS.indexOf(data.highlight ?? 'dash'));
+  }
+
+  /** The select's drawn layout and highlight, read by the debug API in test mode. */
+  selectSnapshot(): SelectSnapshot | null {
+    return this.snapshot;
   }
 
   create(): void {
@@ -120,58 +124,93 @@ export class TitleScene extends Phaser.Scene {
           card.back.setStrokeStyle(HIGHLIGHT_WIDTH, UI_COLORS.cardHighlight);
         else card.back.setStrokeStyle();
       });
+      publish();
     };
 
-    // Lay out from the current size: cards stacked in portrait, side by side otherwise.
+    // A hidden text object measures text as the select draws it (research.md R5).
+    const scratch = this.add
+      .text(0, 0, '', textStyle(14, TEXT_STYLE.color, false))
+      .setVisible(false);
+    const measure: Measure = (text, size, bold, wrapWidth) => {
+      scratch
+        .setFontSize(size)
+        .setFontStyle(bold ? 'bold' : 'normal')
+        .setWordWrapWidth(wrapWidth ?? null)
+        .setText(text);
+      return { width: scratch.width, height: scratch.height };
+    };
+    let screen = { width: this.scale.width, height: this.scale.height };
+    let sweeps: Rect[] = [];
+
+    // Test mode reads the drawn layout: the text objects' bounds and the cards' sweep boxes.
+    const publish = (): void => {
+      const hero = HERO_KINDS[this.highlight] ?? 'dash';
+      this.snapshot = Object.freeze({
+        width: screen.width,
+        height: screen.height,
+        highlight: hero,
+        title: Object.freeze(textRect(title)),
+        hint: Object.freeze(textRect(hint)),
+        options: Object.freeze({ ...optionsRect }),
+        cards: Object.freeze(
+          cards.map((card, i) =>
+            Object.freeze({
+              hero: HERO_KINDS[i]!,
+              rect: Object.freeze({ ...rects[i]! }),
+              content: Object.freeze(
+                unionRect([
+                  sweeps[i]!,
+                  textRect(card.name),
+                  textRect(card.weapon),
+                  textRect(card.passive),
+                ]),
+              ),
+            }),
+          ),
+        ),
+      });
+    };
+    // Lay out from the current size (src/ui/selectLayout.ts): today's layout wherever it fits,
+    // the compact one on short landscape screens.
     const layout = (width: number, height: number): void => {
-      rects = offerCards(width, height, cards.length);
-      const first = rects[0];
-      const last = rects[rects.length - 1];
-      if (first === undefined || last === undefined) return;
+      screen = { width, height };
+      const plan = selectLayout(width, height, measure);
+      title.setFontSize(plan.title.size).setPosition(plan.title.x, plan.title.bottom);
       hint
-        .setWordWrapWidth(Math.max(1, width - 2 * OFFER_MARGIN))
-        .setPosition(width / 2, last.y + last.height + 16);
-      optionsRect = selectOptionsButton(width, height, hint.y + hint.height);
+        .setFontSize(plan.hint.size)
+        .setWordWrapWidth(plan.hint.wrap)
+        .setPosition(plan.hint.x, plan.hint.y);
+      optionsRect = plan.options.rect;
       optionsBack
         .setPosition(optionsRect.x, optionsRect.y)
         .setSize(optionsRect.width, optionsRect.height);
-      optionsLabel.setPosition(
-        optionsRect.x + optionsRect.width / 2,
-        optionsRect.y + optionsRect.height / 2,
-      );
-      // The title is centred on the screen; when that would run under the Options button in the
-      // corner (a short screen), it is centred in the width left of the button and shrinks to fit.
-      let size = Math.round(Math.max(28, Math.min(48, width * 0.06)));
-      title.setFontSize(size).setPosition(width / 2, first.y - 16);
-      const overlaps =
-        title.x + title.width / 2 > optionsRect.x &&
-        title.y - title.height < optionsRect.y + optionsRect.height &&
-        optionsRect.y < title.y;
-      if (overlaps) {
-        const span = selectTitleSpan(width, optionsRect);
-        while (title.width > span.right - span.left && size > TITLE_MIN_SIZE) {
-          size -= 2;
-          title.setFontSize(size);
-        }
-        title.setX((span.left + span.right) / 2);
-      }
-      rects.forEach((rect, i) => {
+      optionsLabel
+        .setFontSize(plan.options.labelSize)
+        .setPosition(optionsRect.x + optionsRect.width / 2, optionsRect.y + optionsRect.height / 2);
+      rects = plan.cards.map((c) => c.rect);
+      sweeps = plan.cards.map((c) => c.sweep);
+      plan.cards.forEach((place, i) => {
         const card = cards[i];
         if (card === undefined) return;
-        const x = rect.x + CARD_PADDING;
-        const y = rect.y + CARD_PADDING;
-        const textWidth = Math.max(1, rect.width - 2 * CARD_PADDING);
+        const { rect } = place;
         card.back.setPosition(rect.x, rect.y).setSize(rect.width, rect.height);
-        card.hero.setPosition(x + HERO_BOX / 2, y + HERO_BOX / 2);
-        card.name.setPosition(x + HERO_BOX + 12, y + HERO_BOX / 2);
-        card.weapon.setWordWrapWidth(textWidth).setPosition(x, y + HERO_BOX + LINE_GAP);
+        card.hero.setPosition(place.heroX, place.heroY);
+        card.name
+          .setFontSize(place.name.size)
+          .setPosition(place.name.rect.x, place.name.rect.y + place.name.rect.height / 2);
+        card.weapon
+          .setFontSize(place.weapon.size)
+          .setWordWrapWidth(place.weapon.wrap)
+          .setPosition(place.weapon.rect.x, place.weapon.rect.y);
         card.passive
-          .setWordWrapWidth(textWidth)
-          .setPosition(x, card.weapon.y + card.weapon.height + LINE_GAP / 2);
+          .setFontSize(place.passive.size)
+          .setWordWrapWidth(place.passive.wrap)
+          .setPosition(place.passive.rect.x, place.passive.rect.y);
       });
       // A press that started before the resize no longer matches the cards.
       press = null;
       optionsPress = null;
+      publish();
     };
 
     layout(this.scale.width, this.scale.height);
@@ -188,6 +227,7 @@ export class TitleScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.scale.off(Phaser.Scale.Events.RESIZE, onResize);
       this.events.off(Phaser.Scenes.Events.RESUME, onResume);
+      this.snapshot = null;
     });
 
     let started = false;

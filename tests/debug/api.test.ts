@@ -6,7 +6,7 @@ import type { HeroKind, RunState } from '../../src/core/types';
 import type { SoundKey } from '../../src/assets/manifest';
 import type { SoundPlayer } from '../../src/audio/player';
 import { createSound } from '../../src/audio/sound';
-import { createDebugApi } from '../../src/debug/api';
+import { createDebugApi, type SelectSnapshot } from '../../src/debug/api';
 import { createSoundSettingsStore } from '../../src/save/soundSettings';
 import type { GameSession } from '../../src/scenes/GameScene';
 
@@ -254,5 +254,53 @@ describe('debug API (contracts/debug-api.md)', () => {
       players: [{ crowdFactor: 1, touching: 1, overlapping: 0 }],
       overlapPairs: 0,
     });
+  });
+  it('reports the select layout only while scene title is on top (spec 007)', () => {
+    const rect = { x: 16, y: 80, width: 170, height: 140 };
+    const layout: SelectSnapshot = {
+      width: 568,
+      height: 320,
+      highlight: 'brick',
+      title: { x: 100, y: 20, width: 220, height: 36 },
+      hint: { x: 50, y: 230, width: 460, height: 16 },
+      options: { x: 412, y: 16, width: 140, height: 44 },
+      cards: [
+        { hero: 'dash', rect, content: { x: 24, y: 88, width: 140, height: 120 } },
+        {
+          hero: 'brick',
+          rect: { ...rect, x: 199 },
+          content: { x: 207, y: 88, width: 150, height: 125 },
+        },
+        {
+          hero: 'orbit',
+          rect: { ...rect, x: 381 },
+          content: { x: 389, y: 88, width: 150, height: 120 },
+        },
+      ],
+    };
+    const sound = createSound(fakePlayer(), createSoundSettingsStore(null));
+    let scene = 'title';
+    const api = createDebugApi(
+      () => scene,
+      () => null,
+      1,
+      sound,
+      () => layout,
+    );
+    const select = api.snapshot().select;
+    expect(select).toEqual(layout);
+    expect(Object.isFrozen(select)).toBe(true);
+    for (const other of ['options', 'game']) {
+      scene = other;
+      expect(api.snapshot().select).toBeNull();
+    }
+    expect(
+      createDebugApi(
+        () => 'title',
+        () => null,
+        1,
+        sound,
+      ).snapshot().select,
+    ).toBeNull();
   });
 });
