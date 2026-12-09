@@ -1,6 +1,26 @@
 # Changelog
 
 All notable changes to Blocky Survivors, newest first.
+## v0.6.1
+
+The hero select screen now fits short screens: phones turned sideways and small windows no longer cut off or overlap the hero cards, the title or the Options button.
+
+**Play it in the browser:** https://blocky-survivors.dudusotero.workers.dev
+
+### What you can do
+
+- Choose your hero on **short landscape screens** (such as 640x250, 568x320 and 640x280) and **short portrait screens** (about 375x548) with every card, the title and the Options button fully on screen.
+- Nothing changes on other screens: 1280x720 and 390x844 look exactly as before.
+
+### Known issue
+
+- The pause screen still overlaps at 640x280 (#50).
+
+### Under the hood
+
+- Hero select fits short screens (#32): spec #49, layout module `src/ui/selectLayout.ts` that keeps the previous layout wherever it fits and otherwise switches to a compact landscape layout, with unit tests, #51.
+- The test mode's `snapshot()` now includes `select`, the character select as drawn (screen size, highlighted hero, title, hint, and the rectangles of Options and the cards).
+
 
 ## v0.6.0
 
