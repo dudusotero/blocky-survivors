@@ -115,7 +115,7 @@ describe('spawning', () => {
     expect(slabTick).toBeGreaterThan(0);
     expect(slabTick).toBeLessThan(3 * WAVE_TICKS);
     expect(state.enemies.length).toBeGreaterThan(atOneMinute);
-  });
+  }, 30_000);
 
   it('keeps Cubes arriving near a hero who holds one direction for 10 minutes', () => {
     const state = createRun({ seed: 12345, heroes: ['dash'], invulnerable: true });

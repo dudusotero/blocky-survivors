@@ -121,14 +121,20 @@ function forEachNearPair(grid: Grid, visit: (i: number, j: number) => void): voi
 }
 
 /**
- * Moves every enemy overlapping a living hero's body to exactly the reach on the axis of least
- * penetration (x on a tie; a zero offset takes its sign from the enemy's id). Heroes in id order,
- * enemies in id order; the hero never moves (research.md R2).
+ * Moves every enemy overlapping a living hero's body to exactly the reach on one axis (a zero
+ * offset takes its sign from the enemy's id). Heroes in id order, enemies in id order; the hero
+ * never moves (research.md R2). The axis is the one of least penetration (x on a tie), except for
+ * an enemy in the way of a moving hero (ahead of this tick's move, `x − px`, by the sign of the dot
+ * product): it is moved aside, along the axis the hero moves less on, so it ends beside the
+ * hero's path instead of being pushed ahead of it (an exact diagonal keeps the least penetration).
  */
 function pushOutOfHeroes(state: RunState): void {
   for (const player of state.players) {
     if (player.health <= 0) continue;
     const half = heroHalf(player);
+    const moveX = player.x - player.px;
+    const moveY = player.y - player.py;
+    const sideways = Math.abs(moveX) - Math.abs(moveY);
     for (const enemy of state.enemies) {
       const reach = half + ENEMY_STATS[enemy.kind].half;
       const dx = enemy.x - player.x;
@@ -136,7 +142,9 @@ function pushOutOfHeroes(state: RunState): void {
       const px = reach - Math.abs(dx);
       const py = reach - Math.abs(dy);
       if (px <= 0 || py <= 0) continue;
-      if (px <= py) enemy.x = player.x + offsetSign(dx, enemy.id) * reach;
+      let alongX = px <= py;
+      if (sideways !== 0 && dx * moveX + dy * moveY > 0) alongX = sideways < 0;
+      if (alongX) enemy.x = player.x + offsetSign(dx, enemy.id) * reach;
       else enemy.y = player.y + offsetSign(dy, enemy.id) * reach;
     }
   }
@@ -144,7 +152,8 @@ function pushOutOfHeroes(state: RunState): void {
 
 /**
  * Runs `passes` collision passes (default COLLISION_PASSES): enemy pairs through the spatial
- * grid in index order, then every enemy out of every living hero (heroes never move).
+ * grid in index order, then every enemy out of every living hero (heroes never move); an enemy
+ * ahead of a moving hero's move is moved aside, across the move (research.md R2).
  */
 export function resolveCollisions(state: RunState, passes: number = COLLISION_PASSES): void {
   const { enemies } = state;
