@@ -150,6 +150,8 @@ const RESTART_DELAY_MS = 500;
 const OFFER_INPUT_DELAY_MS = 500;
 const JOYSTICK_KNOB_RADIUS = 24;
 const OVERLAY_ALPHA = 0.75;
+/** Room around the paused screen's build list inside its panel. */
+const LIST_PADDING = 4;
 
 const KEY = Phaser.Input.Keyboard.KeyCodes;
 
@@ -237,6 +239,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private slotLabels: Phaser.GameObjects.Text[] = [];
   /** Paused screen's build list rows, weapons first (research.md R12). */
   private buildRows: Phaser.GameObjects.Text[] = [];
+  /** Dark panel behind the list, so it reads over the hero and the world. */
+  private buildPanel!: Phaser.GameObjects.Rectangle;
   /** The build the slots and the list were last drawn for ("item:level,…"); null forces a redraw. */
   private drawnBuild: string | null = null;
   /** How many weapons and passives the paused screen's list shows. */
@@ -886,6 +890,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.xpFill = this.add.rectangle(0, 0, 1, XP_BAR_HEIGHT, UI_COLORS.xpBarFill).setOrigin(0, 0);
     this.levelLabel = this.add.text(0, 0, levelShort(1), style(16)).setOrigin(0, 0);
     this.timer = this.add.text(0, 0, formatTime(0), style(20)).setOrigin(1, 0);
+    this.buildPanel = this.add
+      .rectangle(0, 0, 1, 1, UI_COLORS.overlay, OVERLAY_ALPHA)
+      .setOrigin(0, 0);
     for (let i = 0; i < 2 * SLOTS_PER_ROW; i++) {
       this.slotIcons.push(addVisual(this, 'slot.empty', 0, 0));
       this.slotLabels.push(this.add.text(0, 0, '', style(SLOT_LABEL_SIZE)).setOrigin(0.5, 0));
@@ -919,6 +926,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.pauseOptionsLabel,
       this.pauseMuteButton,
       this.pauseMuteLabel,
+      this.buildPanel,
       ...this.buildRows,
     ]);
 
@@ -1080,6 +1088,15 @@ export class GameScene extends Phaser.Scene implements GameSession {
       // A font wider than the layout's estimate shrinks the row rather than crossing its column.
       if (row.width > rect.width) row.setScale(rect.width / row.width);
     });
+    const listed = pause.rows.slice(0, weapons + passives);
+    const left = Math.min(...listed.map((rect) => rect.x));
+    const top = Math.min(...listed.map((rect) => rect.y));
+    const right = Math.max(...listed.map((rect) => rect.x + rect.width));
+    const bottom = Math.max(...listed.map((rect) => rect.y + rect.height));
+    this.buildPanel
+      .setPosition(left - LIST_PADDING, top - LIST_PADDING)
+      .setSize(right - left + 2 * LIST_PADDING, bottom - top + 2 * LIST_PADDING)
+      .setVisible(listed.length > 0);
   }
 
   /** One grid cell with its top and left lines, baked once into a texture the TileSprite repeats. */
