@@ -8,6 +8,12 @@ Everything in Blocky Survivors is original (constitution II). This file records 
 
 Original art made for this game in December 2026 with PixelLab (pixellab.ai), an AI pixel art tool, from descriptions written for this project; PixelLab's terms leave ownership of the output with its user. Cube's walking frames were touched up by hand (a few stray eye pixels recolored to its magenta).
 
+## Item icons
+
+`src/assets/sprites/icons.png` with its Phaser atlas `icons.json`: 32 px icons for the nine weapons (Bolt, Pulse, Satellites, Hopwire, Stamper, Skimmer, Swath, Emberstep and Tagalong), the ten passive items and Breather, frames `icon/<item>`.
+
+Original art made for this game in December 2026 with PixelLab, from descriptions written for this project and styled after the character sprites; PixelLab's terms leave ownership of the output with its user.
+
 ## Shapes and sounds
 
-Until their own art arrives, the game's other visuals (weapons, effects, gems and icons) are flat shapes defined in `src/assets/manifest.ts`, and every sound is synthesized in the browser from the numbers in the same file, with no audio files.
+Until their own art arrives, the game's other visuals (weapons, effects and gems) are flat shapes defined in `src/assets/manifest.ts`, and every sound is synthesized in the browser from the numbers in the same file, with no audio files.
