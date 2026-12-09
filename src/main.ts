@@ -41,6 +41,8 @@ const gameScene = new GameScene(
   sound,
 );
 
+const titleScene = new TitleScene();
+
 const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
@@ -51,7 +53,7 @@ const game = new Phaser.Game({
   // Sounds are synthesized by src/audio, which owns the page's only audio context.
   audio: { noAudio: true },
   // Options is last, so it is drawn over the select or the paused run it opens from.
-  scene: [new TitleScene(), gameScene, new OptionsScene(sound)],
+  scene: [titleScene, gameScene, new OptionsScene(sound)],
 });
 
 // A hidden page is silent: whatever still plays stops at once.
@@ -63,5 +65,6 @@ if (flags.debug) {
     () => gameScene.session,
     pageSeed,
     sound,
+    () => titleScene.selectSnapshot(),
   );
 }

@@ -56,6 +56,36 @@ export interface RunSnapshot {
   }[];
 }
 
+/** A rectangle in CSS px with a top-left origin. */
+export interface Rect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** The character select as drawn (specs/007-select-short-landscape/contracts/debug-api.md). */
+export interface SelectSnapshot {
+  /** Screen (game canvas) size in CSS px. */
+  readonly width: number;
+  readonly height: number;
+  /** Hero whose card is highlighted. */
+  readonly highlight: HeroKind;
+  /** Drawn bounds of the title and the hint text. */
+  readonly title: Rect;
+  readonly hint: Rect;
+  /** The Options button (its touch area). */
+  readonly options: Rect;
+  /** The three cards, in the order Dash, Brick, Orbit. */
+  readonly cards: readonly {
+    readonly hero: HeroKind;
+    /** The card (its touch area). */
+    readonly rect: Rect;
+    /** Smallest rectangle holding the hero square's sweep box and the drawn name, weapon and passive lines. */
+    readonly content: Rect;
+  }[];
+}
+
 /** Read-only view of the game for automated checks and developers. */
 export interface DebugSnapshot {
   /** Key of the scene drawn on top, for example `title` or `game`. */
@@ -66,6 +96,8 @@ export interface DebugSnapshot {
   readonly run: RunSnapshot | null;
   /** Sound as the game applies it; present before any run exists. */
   readonly sound: SoundSnapshot;
+  /** The character select's layout while scene `title` is drawn on top; null on any other scene. */
+  readonly select: SelectSnapshot | null;
 }
 
 /** Sound settings, output level and sounds started (specs/005-sound/contracts/debug-api.md). */
@@ -155,20 +187,27 @@ function soundSnapshot(sound: Sound): SoundSnapshot {
   });
 }
 
-/** Builds the frozen debug API over the scene key, the active game session and the sound. */
+/**
+ * Builds the frozen debug API over the scene key, the active game session, the sound and the
+ * character select's drawn layout.
+ */
 export function createDebugApi(
   getScene: () => string | undefined,
   getSession: () => GameSession | null,
   pageSeed: number,
   sound: Sound,
+  getSelect: () => SelectSnapshot | null = () => null,
 ): DebugApi {
   const snapshot = (): DebugSnapshot => {
     const session = getSession();
+    const scene = getScene();
+    const select = scene === 'title' ? getSelect() : null;
     return Object.freeze({
-      scene: getScene(),
+      scene,
       seed: session?.state.seed ?? pageSeed,
       run: session === null ? null : runSnapshot(session),
       sound: soundSnapshot(sound),
+      select: select === null ? null : Object.freeze(select),
     });
   };
   return Object.freeze({
@@ -196,8 +235,9 @@ export function installDebugApi(
   getSession: () => GameSession | null,
   pageSeed: number,
   sound: Sound,
+  getSelect: () => SelectSnapshot | null = () => null,
 ): DebugApi {
-  const api = createDebugApi(getScene, getSession, pageSeed, sound);
+  const api = createDebugApi(getScene, getSession, pageSeed, sound, getSelect);
   window.__blocky = api;
   return api;
 }
