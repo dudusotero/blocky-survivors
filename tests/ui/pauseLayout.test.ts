@@ -1,14 +1,22 @@
 import { describe, expect, it } from 'vitest';
+import { HERO_KINDS, HERO_STATS } from '../../src/core/heroes';
+import { heroScreenRect } from '../../src/render/view';
 import { hudLayout } from '../../src/ui/hudLayout';
 import { pauseButtons, type ButtonRect } from '../../src/ui/optionsLayout';
-import { PAUSE_LABEL_SIZE, pauseLayout } from '../../src/ui/pauseLayout';
+import {
+  giveUpLayout,
+  headingHeight,
+  PAUSE_LABEL_SIZE,
+  pauseLayout,
+  type GiveUpMeasure,
+} from '../../src/ui/pauseLayout';
 
 const SIZES = [
   [1280, 720, 'oneColumn'],
   [390, 844, 'oneColumn'],
   [844, 390, 'twoColumns'],
   [640, 280, 'sideBySide'],
-  [375, 548, 'oneColumn'],
+  [375, 548, 'twoColumns'],
   [600, 300, 'sideBySide'],
   [568, 320, 'sideBySide'],
 ] as const;
@@ -19,8 +27,11 @@ const SMALL_SIZES = [
   [480, 320],
 ] as const;
 
-/** The pause hint in 16 px is about 520 px long; each wrapped line is 20 px high. */
-const hintHeight = (wrapWidth: number): number => Math.ceil(520 / wrapWidth) * 20;
+/** The pause hint naming Q in 16 px is about 610 px long; each wrapped line is 20 px high. */
+const hintHeight = (wrapWidth: number): number => Math.ceil(610 / wrapWidth) * 20;
+/** Brick, the largest hero square, at a screen size. */
+const brick = (width: number, height: number): ButtonRect =>
+  heroScreenRect(width, height, HERO_STATS.brick.half);
 
 function overlaps(a: ButtonRect, b: ButtonRect): boolean {
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
@@ -33,7 +44,7 @@ function inside(box: ButtonRect, width: number, height: number): boolean {
 describe('pause layout with a full build of 6 weapons and 6 passives', () => {
   for (const [width, height, arrangement] of SIZES) {
     describe(`at ${width}×${height}`, () => {
-      const layout = pauseLayout(width, height, hintHeight, 6, 6);
+      const layout = pauseLayout(width, height, hintHeight, 6, 6, brick(width, height));
       const label: ButtonRect = {
         x: layout.label.x - PAUSE_LABEL_SIZE.width / 2,
         y: layout.label.y - PAUSE_LABEL_SIZE.height / 2,
@@ -46,7 +57,13 @@ describe('pause layout with a full build of 6 weapons and 6 passives', () => {
         height: hintHeight(layout.hint.wrapWidth),
       };
       const hud = hudLayout(width, height);
-      const fixed = [label, hint, layout.buttons.options, layout.buttons.mute];
+      const fixed = [
+        label,
+        hint,
+        layout.buttons.options,
+        layout.buttons.mute,
+        layout.buttons.giveUp,
+      ];
 
       it(`uses the ${arrangement} arrangement`, () => {
         expect(layout.arrangement).toBe(arrangement);
@@ -92,7 +109,7 @@ describe('pause layout on every checked size with a full build', () => {
   const sizes = [...SIZES.map(([width, height]) => [width, height] as const), ...SMALL_SIZES];
   for (const [width, height] of sizes) {
     describe(`at ${width}×${height}`, () => {
-      const layout = pauseLayout(width, height, hintHeight, 6, 6);
+      const layout = pauseLayout(width, height, hintHeight, 6, 6, brick(width, height));
       const shown = layout.rows.filter((row): row is ButtonRect => row !== null);
       const boxes = [...shown, ...layout.more.map((row) => row.rect)];
       const hud = hudLayout(width, height);
@@ -107,7 +124,13 @@ describe('pause layout on every checked size with a full build', () => {
         width: layout.hint.wrapWidth,
         height: hintHeight(layout.hint.wrapWidth),
       };
-      const fixed = [label, hint, layout.buttons.options, layout.buttons.mute];
+      const fixed = [
+        label,
+        hint,
+        layout.buttons.options,
+        layout.buttons.mute,
+        layout.buttons.giveUp,
+      ];
 
       it('lists every item, as a row or counted in a "+n more" row', () => {
         expect(layout.rows).toHaveLength(12);
@@ -142,6 +165,7 @@ describe('pause layout on every checked size with a full build', () => {
           expect(width).toBeGreaterThan(height);
           expect(layout.buttons.options.width).toBeGreaterThanOrEqual(112);
           expect(layout.buttons.mute.width).toBeGreaterThanOrEqual(112);
+          expect(layout.buttons.giveUp.x).toBeGreaterThanOrEqual(width / 2);
         } else {
           const hintBottom = layout.hint.y + hintHeight(layout.hint.wrapWidth);
           expect(layout.buttons).toEqual(pauseButtons(width, height, hintBottom));
@@ -149,4 +173,124 @@ describe('pause layout on every checked size with a full build', () => {
       });
     });
   }
+});
+
+/** The four Web QA sizes of spec 010 (FR-006, SC-004). */
+const QA_SIZES = [
+  [1280, 720],
+  [390, 844],
+  [844, 390],
+  [640, 280],
+] as const;
+/** Builds from the hero's own weapon alone to 6 weapons and 6 passives. */
+const BUILDS = [
+  [1, 0],
+  [6, 6],
+] as const;
+
+/** The confirmation's texts: the heading about 290 px wide in 32 px bold, the hint about 250 px. */
+const measure: GiveUpMeasure = {
+  headingWidth: (fontSize) => Math.ceil((290 * fontSize) / 32),
+  hintHeight: (wrapWidth) => Math.ceil(250 / wrapWidth) * 20,
+};
+
+/** No two boxes share area. */
+function expectApart(boxes: readonly ButtonRect[]): void {
+  for (let i = 0; i < boxes.length; i++) {
+    for (let j = i + 1; j < boxes.length; j++) {
+      expect(overlaps(boxes[i]!, boxes[j]!), `boxes ${i} and ${j} overlap`).toBe(false);
+    }
+  }
+}
+
+describe('pause screen and confirmation at the Web QA sizes (spec 010 FR-006, research.md R12)', () => {
+  for (const [width, height] of QA_SIZES) {
+    const hud = hudLayout(width, height);
+    const hudBoxes = [hud.pause, hud.timer, hud.level, hud.health, hud.xp];
+    for (const hero of HERO_KINDS) {
+      const heroRect = heroScreenRect(width, height, HERO_STATS[hero].half);
+      for (const [weapons, passives] of BUILDS) {
+        it(`lays the pause screen out at ${width}×${height} for ${hero} with ${weapons} + ${passives}`, () => {
+          const layout = pauseLayout(width, height, hintHeight, weapons, passives, heroRect);
+          const label: ButtonRect = {
+            x: layout.label.x - PAUSE_LABEL_SIZE.width / 2,
+            y: layout.label.y - PAUSE_LABEL_SIZE.height / 2,
+            ...PAUSE_LABEL_SIZE,
+          };
+          const hint: ButtonRect = {
+            x: layout.hint.x - layout.hint.wrapWidth / 2,
+            y: layout.hint.y,
+            width: layout.hint.wrapWidth,
+            height: hintHeight(layout.hint.wrapWidth),
+          };
+          const { options, mute, giveUp } = layout.buttons;
+          const rows = [
+            ...layout.rows.filter((row): row is ButtonRect => row !== null),
+            ...layout.more.map((row) => row.rect),
+          ];
+          const boxes = [label, hint, options, mute, giveUp, ...rows];
+          expect(rows.length).toBeGreaterThan(0);
+          expect(layout.fontSize).toBeGreaterThanOrEqual(12);
+          for (const box of boxes) {
+            expect(inside(box, width, height)).toBe(true);
+            for (const other of hudBoxes) expect(overlaps(box, other)).toBe(false);
+          }
+          expectApart(boxes);
+          for (const button of [options, mute, giveUp]) {
+            expect(button.width).toBeGreaterThanOrEqual(44);
+            expect(button.height).toBeGreaterThanOrEqual(44);
+          }
+          expect(overlaps(hint, heroRect)).toBe(false);
+        });
+
+        it(`lays the confirmation out at ${width}×${height} for ${hero}`, () => {
+          const layout = giveUpLayout(width, height, measure, heroRect);
+          const headingWidth = measure.headingWidth(layout.heading.fontSize);
+          const heading: ButtonRect = {
+            x: layout.heading.x - headingWidth / 2,
+            y: layout.heading.y - headingHeight(layout.heading.fontSize) / 2,
+            width: headingWidth,
+            height: headingHeight(layout.heading.fontSize),
+          };
+          const hint: ButtonRect = {
+            x: layout.hint.x - layout.hint.wrapWidth / 2,
+            y: layout.hint.y,
+            width: layout.hint.wrapWidth,
+            height: measure.hintHeight(layout.hint.wrapWidth),
+          };
+          const { giveUp, back } = layout.buttons;
+          const boxes = [heading, hint, giveUp, back];
+          for (const box of boxes) {
+            expect(inside(box, width, height)).toBe(true);
+            for (const other of hudBoxes) expect(overlaps(box, other)).toBe(false);
+          }
+          expectApart(boxes);
+          for (const button of [giveUp, back]) {
+            expect(button.width).toBeGreaterThanOrEqual(44);
+            expect(button.height).toBeGreaterThanOrEqual(44);
+          }
+          expect(giveUp.x).toBeLessThan(back.x);
+          expect(overlaps(heading, heroRect)).toBe(false);
+          expect(overlaps(hint, heroRect)).toBe(false);
+        });
+      }
+    }
+  }
+
+  it('moves the hint off the hero square at 640×280 with the starting build (#50)', () => {
+    const layout = pauseLayout(640, 280, hintHeight, 1, 0, brick(640, 280));
+    expect(layout.arrangement).toBe('sideBySide');
+    expect(layout.hint.x + layout.hint.wrapWidth / 2).toBeLessThanOrEqual(320);
+    expect(layout.buttons.giveUp).toEqual({ x: 392, y: 16, width: 160, height: 56 });
+    // The lone weapon row is centred in the right half, at the largest size.
+    expect(layout.fontSize).toBe(16);
+    expect(layout.rows[0]).toEqual({ x: 387, y: 112, width: 170, height: 20 });
+  });
+
+  it('uses the left half for the confirmation at 640×280 and the centred frame elsewhere', () => {
+    expect(giveUpLayout(640, 280, measure, brick(640, 280)).frame).toBe('side');
+    for (const [width, height] of QA_SIZES.slice(0, 3)) {
+      expect(giveUpLayout(width, height, measure, brick(width, height)).frame).toBe('centred');
+    }
+  });
 });

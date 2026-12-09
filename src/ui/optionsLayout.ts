@@ -22,6 +22,8 @@ const COMPACT = { titleSize: 24, titleHeight: 32, titleGap: 8, rowGap: 8 } as co
 /** Width of a pause-screen button and of the select's Options button. */
 const PAUSE_BUTTON_WIDTH = 160;
 const SELECT_BUTTON_WIDTH = 140;
+/** Narrowest pause-screen button that still holds "Sound: Off" in 20 px bold. */
+const PAUSE_BUTTON_MIN_WIDTH = 112;
 /** Gap between the hint above and the buttons, and between two buttons. */
 const BUTTON_GAP = 16;
 
@@ -88,38 +90,53 @@ export function optionsLayout(width: number, height: number): OptionsLayout {
   };
 }
 
+/** The pause screen's three buttons (specs/010-give-up research.md R5). */
+export interface PauseButtons {
+  readonly options: ButtonRect;
+  readonly mute: ButtonRect;
+  readonly giveUp: ButtonRect;
+}
+
 /**
- * The pause screen's Options and quick-mute buttons, `BUTTON_GAP` under `top` (the bottom of the
- * pause hint): side by side and centred when both fit across the screen, else stacked. Kept above
- * the bottom margin when the screen is short.
+ * The pause screen's Options, quick-mute and Give up buttons, `BUTTON_GAP` under `top` (the bottom
+ * of the pause hint): the three side by side and centred when they fit across the screen (160 px
+ * wide, narrower down to 112 px); else Options and Mute side by side (or stacked when even two do
+ * not fit) with Give up centred on the next row, last and away from Options. Kept above the bottom
+ * margin when the screen is short.
  */
-export function pauseButtons(
-  width: number,
-  height: number,
-  top: number,
-): { options: ButtonRect; mute: ButtonRect } {
+export function pauseButtons(width: number, height: number, top: number): PauseButtons {
   const free = width - 2 * MENU_MARGIN;
-  const sideBySide = 2 * PAUSE_BUTTON_WIDTH + BUTTON_GAP <= free;
-  const total = sideBySide ? MENU_BUTTON_HEIGHT : 2 * MENU_BUTTON_HEIGHT + BUTTON_GAP;
+  const row = (count: number, each: number) => count * each + (count - 1) * BUTTON_GAP;
+  // As many across as fit at the narrowest width that still holds "Sound: Off".
+  const across =
+    row(3, PAUSE_BUTTON_MIN_WIDTH) <= free ? 3 : row(2, PAUSE_BUTTON_MIN_WIDTH) <= free ? 2 : 1;
+  const buttonWidth = Math.min(
+    PAUSE_BUTTON_WIDTH,
+    Math.floor((free - (across - 1) * BUTTON_GAP) / across),
+  );
+  const rows = Math.ceil(3 / across);
+  const total = rows * MENU_BUTTON_HEIGHT + (rows - 1) * BUTTON_GAP;
   const y = Math.max(MENU_MARGIN, Math.min(top + BUTTON_GAP, height - MENU_MARGIN - total));
-  const buttonWidth = Math.min(PAUSE_BUTTON_WIDTH, free);
-  if (sideBySide) {
-    const x = Math.round((width - (2 * buttonWidth + BUTTON_GAP)) / 2);
+  const at = (x: number, line: number): ButtonRect => ({
+    x,
+    y: y + line * (MENU_BUTTON_HEIGHT + BUTTON_GAP),
+    width: buttonWidth,
+    height: MENU_BUTTON_HEIGHT,
+  });
+  const centred = Math.round((width - buttonWidth) / 2);
+  if (across === 3) {
+    const x = Math.round((width - row(3, buttonWidth)) / 2);
     return {
-      options: { x, y, width: buttonWidth, height: MENU_BUTTON_HEIGHT },
-      mute: { x: x + buttonWidth + BUTTON_GAP, y, width: buttonWidth, height: MENU_BUTTON_HEIGHT },
+      options: at(x, 0),
+      mute: at(x + buttonWidth + BUTTON_GAP, 0),
+      giveUp: at(x + 2 * (buttonWidth + BUTTON_GAP), 0),
     };
   }
-  const x = Math.round((width - buttonWidth) / 2);
-  return {
-    options: { x, y, width: buttonWidth, height: MENU_BUTTON_HEIGHT },
-    mute: {
-      x,
-      y: y + MENU_BUTTON_HEIGHT + BUTTON_GAP,
-      width: buttonWidth,
-      height: MENU_BUTTON_HEIGHT,
-    },
-  };
+  if (across === 2) {
+    const x = Math.round((width - row(2, buttonWidth)) / 2);
+    return { options: at(x, 0), mute: at(x + buttonWidth + BUTTON_GAP, 0), giveUp: at(centred, 1) };
+  }
+  return { options: at(centred, 0), mute: at(centred, 1), giveUp: at(centred, 2) };
 }
 
 /**

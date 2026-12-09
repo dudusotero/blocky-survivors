@@ -25,7 +25,7 @@ On `main`, `stepRun` checks for a pending offer first and returns `applyChoices(
 ## R3. End reason in the run state
 
 - **Decision**: `RunState.endReason: 'died' | 'gaveUp' | null`, `null` from `createRun` until the run ends. It sits right after `phase` in the object literal so `JSON.stringify` (and `hashState`) include it in a fixed key order.
-- **Rationale**: plain serializable data in the hash (FR-005). Every state hash changes value once because the key is new; no test pins a literal hash value (checked: `tests/` compares hashes of two runs only), so nothing else moves. The balance lab reads `phase` only, so its report is unchanged.
+- **Rationale**: plain serializable data in the hash (FR-005). Every state hash changes value once because the key is new; `tests/core/bench.test.ts` pins per-hero hashes, which slice 1 (PR #67) updated for the new key, and the other tests compare hashes of two runs only, so nothing else moves. The balance lab reads `phase` only, so its report is unchanged.
 
 ## R4. Results heading
 

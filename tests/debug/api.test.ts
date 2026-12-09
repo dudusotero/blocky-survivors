@@ -10,7 +10,7 @@ import { satelliteGap, satellitePositions } from '../../src/core/weapons';
 import type { SoundKey } from '../../src/assets/manifest';
 import type { SoundPlayer } from '../../src/audio/player';
 import { createSound } from '../../src/audio/sound';
-import { createDebugApi, type SelectSnapshot } from '../../src/debug/api';
+import { createDebugApi, type PauseSnapshot, type SelectSnapshot } from '../../src/debug/api';
 import { createSoundSettingsStore } from '../../src/save/soundSettings';
 import type { GameSession } from '../../src/scenes/GameScene';
 
@@ -26,10 +26,12 @@ const MAX_TICKS_TO_RUN_END = 100_000;
 function fakeSession(
   seed: number,
   heroes: readonly HeroKind[] = ['dash'],
-): GameSession & { state: RunState; paused: boolean } {
+): GameSession & { state: RunState; paused: boolean; view: PauseSnapshot | null } {
   const session = {
     state: createRun({ seed, heroes, invulnerable: false }),
     paused: true,
+    view: null as PauseSnapshot | null,
+    pauseView: () => session.view,
     pause() {
       if (session.state.phase !== 'over') session.paused = true;
     },
@@ -418,4 +420,48 @@ describe('debug API (contracts/debug-api.md)', () => {
       }
     },
   );
+
+  it('reports the end reason and the pause layout while scene game is on top (spec 010)', () => {
+    const session = fakeSession(12345);
+    let scene = 'game';
+    const api = createDebugApi(
+      () => scene,
+      () => session,
+      1,
+      createSound(fakePlayer(), createSoundSettingsStore(null)),
+    );
+    expect(api.snapshot().run!.endReason).toBeNull();
+    expect(api.snapshot().pause).toBeNull();
+    const view: PauseSnapshot = {
+      screen: 'confirm',
+      width: 640,
+      height: 280,
+      label: { x: 20, y: 72, width: 280, height: 40 },
+      hint: { x: 30, y: 120, width: 260, height: 20 },
+      buttons: [
+        { name: 'giveUp', rect: { x: 16, y: 156, width: 136, height: 56 } },
+        { name: 'back', rect: { x: 168, y: 156, width: 136, height: 56 } },
+      ],
+      list: null,
+      hero: { x: 310.7, y: 130.7, width: 18.7, height: 18.7 },
+      highlight: 'back',
+    };
+    session.view = view;
+    const pause = api.snapshot().pause;
+    expect(pause).toEqual(view);
+    expect(Object.isFrozen(pause)).toBe(true);
+    expect(Object.isFrozen(pause!.buttons[0]!.rect)).toBe(true);
+    // Options (or any other scene) on top: no pause layout.
+    scene = 'options';
+    expect(api.snapshot().pause).toBeNull();
+    scene = 'game';
+    // An over run given up: the snapshot says so and stepping changes nothing.
+    stepRun(session.state, [{ moveX: 0, moveY: 0, giveUp: true }]);
+    session.view = null;
+    const over = api.snapshot();
+    expect(over.run!.phase).toBe('over');
+    expect(over.run!.endReason).toBe('gaveUp');
+    expect(over.pause).toBeNull();
+    expect(api.step(10).run!.tick).toBe(over.run!.tick);
+  });
 });

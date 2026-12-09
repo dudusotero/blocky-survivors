@@ -64,18 +64,19 @@ describe('optionsLayout (research.md R10, SC-003)', () => {
   });
 });
 
-describe('pauseButtons (research.md R11)', () => {
+describe('pauseButtons (research.md R11; specs/010-give-up research.md R5)', () => {
   it.each(SIZES)(
-    'puts Options and the quick mute under the pause hint at %i×%i',
+    'puts Options, the quick mute and Give up under the pause hint at %i×%i',
     (width, height) => {
       // GameScene: the "Paused" label at max(104, 25 % of the height), the hint 28 px below it.
       const pausedY = Math.max(MENU_MARGIN + 56 + 32, height * 0.25);
       const hintBottom = pausedY + 28 + hintLines(width) * HINT_LINE;
-      const { options, mute } = pauseButtons(width, height, hintBottom);
-      for (const box of [options, mute]) {
+      const { options, mute, giveUp } = pauseButtons(width, height, hintBottom);
+      for (const box of [options, mute, giveUp]) {
         inside(box, width, height);
         expect(box.y).toBeGreaterThanOrEqual(hintBottom);
         expect(box.height).toBeGreaterThanOrEqual(MENU_BUTTON_HEIGHT);
+        expect(box.width).toBeGreaterThanOrEqual(MENU_BUTTON_HEIGHT);
       }
       // Clear of the game's pause button in the top-right corner.
       const corner: ButtonRect = {
@@ -84,9 +85,27 @@ describe('pauseButtons (research.md R11)', () => {
         width: 56,
         height: 56,
       };
-      apart([options, mute, corner]);
+      apart([options, mute, giveUp, corner]);
     },
   );
+
+  it.each([
+    [1280, 720],
+    [844, 390],
+  ] as const)('puts the three buttons in one row, Give up last, at %i×%i', (width, height) => {
+    const { options, mute, giveUp } = pauseButtons(width, height, 152);
+    expect(mute.y).toBe(options.y);
+    expect(giveUp.y).toBe(options.y);
+    expect(options.x).toBeLessThan(mute.x);
+    expect(mute.x).toBeLessThan(giveUp.x);
+  });
+
+  it('puts Give up centred on a second row at 390×844', () => {
+    const { options, mute, giveUp } = pauseButtons(390, 844, 299);
+    expect(mute.y).toBe(options.y);
+    expect(giveUp.y).toBe(options.y + MENU_BUTTON_HEIGHT + 16);
+    expect(giveUp.x + giveUp.width / 2).toBe(195);
+  });
 });
 
 describe('selectOptionsButton (research.md R11)', () => {

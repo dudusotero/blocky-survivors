@@ -11,6 +11,7 @@ import {
   TICKS_PER_SECOND,
 } from '../core/balance';
 import { ENEMY_KINDS } from '../core/enemies';
+import { HERO_STATS } from '../core/heroes';
 import { PASSIVE_KINDS, topLevel, WEAPON_TOP_LEVEL } from '../core/items';
 import { createRun, stepRun } from '../core/run';
 import {
@@ -37,7 +38,8 @@ import { JOYSTICK_RADIUS } from '../input/command';
 import { TouchJoystick } from '../input/joystick';
 import { KeyboardInput } from '../input/keyboard';
 import { satellitePositions } from '../core/weapons';
-import { cameraZoom } from '../render/view';
+import type { PauseSnapshot } from '../debug/api';
+import { cameraZoom, heroScreenRect } from '../render/view';
 import {
   addVisual,
   drawPulse,
@@ -60,7 +62,8 @@ import {
   THUMB,
   XP_BAR_HEIGHT,
 } from '../ui/hudLayout';
-import { rectContains, type ButtonRect } from '../ui/optionsLayout';
+import { giveUpKey, type GiveUpKeyName } from '../ui/giveUpInput';
+import { rectContains, type ButtonRect, type PauseButtons } from '../ui/optionsLayout';
 import { pauseLayout } from '../ui/pauseLayout';
 import { RESULT_ROWS, resultsLayout } from '../ui/resultsLayout';
 import {
@@ -73,6 +76,7 @@ import {
   TEXT,
 } from '../ui/text';
 import { advanceFixedStep } from './fixedStep';
+import { bounds, GiveUpPanel } from './GiveUpPanel';
 import { OfferPanel } from './OfferPanel';
 import { openOptions, type OptionsClosedData } from './OptionsScene';
 import { TitleScene } from './TitleScene';
@@ -105,6 +109,8 @@ export interface GameSession {
    * level-up: a pending offer holds the run until the player chooses (after `resume()`).
    */
   step(ticks: number): void;
+  /** The pause screen or the give-up confirmation as drawn, or null when neither is shown. */
+  pauseView(): PauseSnapshot | null;
 }
 
 /** Game registry key set once a touch has been seen in the page (the Play tap counts). */
@@ -156,6 +162,8 @@ const HIGHLIGHT_WIDTH = 4;
 const RESTART_DELAY_MS = 500;
 /** Real time a new offer ignores input, so a held key or a lifted thumb never chooses by accident. */
 const OFFER_INPUT_DELAY_MS = 500;
+/** Real time the give-up confirmation ignores input, so a double tap or a held key never confirms. */
+const CONFIRM_INPUT_DELAY_MS = OFFER_INPUT_DELAY_MS;
 const JOYSTICK_KNOB_RADIUS = 24;
 const OVERLAY_ALPHA = 0.75;
 /** Room around the paused screen's build list inside its panel. */
@@ -176,6 +184,26 @@ function sameBuild(drawn: readonly BuildEntry[], current: readonly BuildEntry[])
 }
 
 const KEY = Phaser.Input.Keyboard.KeyCodes;
+
+/**
+ * Key codes (`KeyboardEvent.keyCode`) of the give-up confirmation's keys (research.md R8): by code,
+ * as every other key of this scene, so the layout's Y is the key labelled Y on QWERTY and the
+ * numpad Enter and arrows count too.
+ */
+const GIVE_UP_KEYS: Partial<Record<number, GiveUpKeyName>> = {
+  [KEY.Y]: 'Y',
+  [KEY.N]: 'N',
+  [KEY.ESC]: 'Escape',
+  [KEY.P]: 'P',
+  [KEY.LEFT]: 'Left',
+  [KEY.UP]: 'Up',
+  [KEY.A]: 'A',
+  [KEY.RIGHT]: 'Right',
+  [KEY.DOWN]: 'Down',
+  [KEY.D]: 'D',
+  [KEY.ENTER]: 'Enter',
+  [KEY.SPACE]: 'Space',
+};
 
 /** Unsigned 32-bit seed from the browser's random source; the core only ever receives the seed. */
 function randomSeed(): number {
@@ -224,10 +252,19 @@ export class GameScene extends Phaser.Scene implements GameSession {
   /** True between the game's HIDDEN and VISIBLE events. */
   private pageHidden = false;
   /** A pointer pressed on a pause-screen button: it acts if it is lifted over the same button. */
-  private pausePress: { readonly pointerId: number; readonly target: 'options' | 'mute' } | null =
+  private pausePress: { readonly pointerId: number; readonly target: keyof PauseButtons } | null =
     null;
-  /** Where the pause screen's Options and quick-mute buttons are. */
-  private pauseRects: { options: ButtonRect; mute: ButtonRect } | null = null;
+  /** Where the pause screen's Options, quick-mute and Give up buttons are. */
+  private pauseRects: PauseButtons | null = null;
+  /**
+   * Scene time from which the give-up confirmation accepts input; null while it is hidden or the
+   * page is hidden (the update loop sets it again once the page is back).
+   */
+  private confirmShownAt: number | null = null;
+  /** A pointer pressed on a ready confirmation button: it acts if it is lifted over the same button. */
+  private confirmPress: { readonly pointerId: number; readonly target: 'giveUp' | 'back' } | null =
+    null;
+  private giveUpPanel!: GiveUpPanel;
   /** Key events older than this (the last Options close) never act: they belonged to Options. */
   private ignoreKeysBefore = 0;
   /** Key events already handled: Phaser replays its queued events when several land in a frame. */
@@ -278,6 +315,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private pauseOptionsLabel!: Phaser.GameObjects.Text;
   private pauseMuteButton!: Phaser.GameObjects.Rectangle;
   private pauseMuteLabel!: Phaser.GameObjects.Text;
+  private pauseGiveUpButton!: Phaser.GameObjects.Rectangle;
+  private pauseGiveUpLabel!: Phaser.GameObjects.Text;
   private gameOverOverlay!: Phaser.GameObjects.Container;
   private dim!: Phaser.GameObjects.Rectangle;
   private gameOverLabel!: Phaser.GameObjects.Text;
@@ -358,6 +397,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
     // offer already holds the run: it stays on screen and its input delay starts again on return.
     const onHidden = (): void => {
       this.pageHidden = true;
+      // The confirmation stays; its input delay starts again once the page is back.
+      this.confirmShownAt = null;
+      this.confirmPress = null;
       if (this.shownOffer === null) {
         this.pause();
         return;
@@ -422,6 +464,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.offerShownAt = null;
     this.cardPress = null;
     this.offerPanel.hide();
+    this.closeConfirm();
     this.draw(1);
     // Test-mode runs start paused and silent (spec assumption).
     if (!this.options.debug) this.gameSound.play('sound.start');
@@ -437,6 +480,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
 
   resume(): void {
     if (this.state.phase === 'over') return;
+    this.closeConfirm();
     this.paused = false;
     this.accumulator = 0;
     // An offer shown while paused accepts input only after its delay, counted from now.
@@ -478,6 +522,10 @@ export class GameScene extends Phaser.Scene implements GameSession {
     ) {
       this.offerShownAt = time;
     }
+    // Likewise for the confirmation, which is only ever shown while paused.
+    if (this.giveUpPanel.shown && this.confirmShownAt === null && !this.pageHidden) {
+      this.confirmShownAt = time;
+    }
     if (this.state.phase === 'over' && this.overAt === null) {
       this.overAt = time;
       this.joystick.reset();
@@ -490,7 +538,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
    * A/D move the highlight between Restart and Change hero, and Enter or Space acts on it. On the
    * offer screen 1, 2, 3 choose, the arrows move the highlight and Enter chooses it; P and Escape do
    * nothing there, and while paused (test mode) any key resumes first. On the pause screen O opens
-   * Options (M, which mutes, is handled for the whole page in main.ts).
+   * Options and Q the give-up confirmation, whose keys go to `giveUpKey` (M, which mutes, is handled
+   * for the whole page in main.ts).
    */
   private onKeyDown(event: KeyboardEvent): void {
     // Auto-repeat of a held key (for example Enter still held from the title) never acts, an
@@ -504,14 +553,63 @@ export class GameScene extends Phaser.Scene implements GameSession {
     const confirmKey = code === KEY.ENTER || code === KEY.SPACE;
     if (this.state.phase === 'over') {
       this.onGameOverKey(code, confirmKey);
+    } else if (this.giveUpPanel.shown) {
+      // Before the pause branch, so P, Escape, Enter and Space never also resume the run here.
+      this.onConfirmKey(code);
     } else if (this.paused) {
       if (code === KEY.O && this.pauseScreenShown()) this.showOptions();
+      else if (code === KEY.Q && this.pauseScreenShown()) this.openConfirm();
       else if (pauseKey || confirmKey || this.shownOffer !== null) this.resume();
     } else if (this.shownOffer !== null) {
       this.onOfferKey(code);
     } else if (pauseKey) {
       this.pause();
     }
+  }
+
+  /** Confirmation keys count only after its delay (research.md R8); every other key does nothing. */
+  private onConfirmKey(code: number): void {
+    if (!this.confirmReady()) return;
+    const key = giveUpKey(GIVE_UP_KEYS[code] ?? null, this.giveUpPanel.highlight);
+    if (key.action === 'giveUp') this.giveUp();
+    else if (key.action === 'back') this.closeConfirm();
+    else if (key.action === 'highlight') this.giveUpPanel.setHighlight(key.highlight);
+  }
+
+  /** Shows the give-up confirmation over the paused run, Back highlighted; the run stays paused. */
+  private openConfirm(): void {
+    this.pausePress = null;
+    this.confirmPress = null;
+    this.confirmShownAt = this.pageHidden ? null : this.time.now;
+    this.giveUpPanel.show();
+    this.draw(1);
+  }
+
+  /** Hides the confirmation; the pause screen comes back while the run is still paused. */
+  private closeConfirm(): void {
+    this.confirmShownAt = null;
+    this.confirmPress = null;
+    this.giveUpPanel.hide();
+  }
+
+  private confirmReady(): boolean {
+    return (
+      this.giveUpPanel.shown &&
+      this.confirmShownAt !== null &&
+      this.time.now - this.confirmShownAt >= CONFIRM_INPUT_DELAY_MS
+    );
+  }
+
+  /**
+   * The give-up enters the core as the local player's input command, in one decision step: the
+   * run ends at the tick it was paused at and the results screen follows (research.md R1, R4).
+   */
+  private giveUp(): void {
+    this.closeConfirm();
+    if (stepRun(this.state, this.localCommands({ ...EMPTY_COMMAND, giveUp: true }))) {
+      this.gameSound.playEvents(this.state.events);
+    }
+    this.draw(1);
   }
 
   /** Game-over keys count only after the delay, so a key held at the moment of death does nothing. */
@@ -633,8 +731,16 @@ export class GameScene extends Phaser.Scene implements GameSession {
       if (index >= 0) this.setOverHighlight(index);
       return;
     }
-    // On the pause screen a press on Options or the quick mute acts when lifted over it; a tap
-    // anywhere else (the pause button included) resumes.
+    // On the confirmation only a press that starts on Give up or Back once it is ready counts; it
+    // acts when lifted over the same button. A press anywhere else does nothing.
+    if (this.giveUpPanel.shown) {
+      const target = this.confirmReady() ? this.giveUpPanel.buttonAt(pointer.x, pointer.y) : null;
+      this.confirmPress = target === null ? null : { pointerId: pointer.id, target };
+      if (target !== null) this.giveUpPanel.setHighlight(target);
+      return;
+    }
+    // On the pause screen a press on Options, the quick mute or Give up acts when lifted over it; a
+    // tap anywhere else (the pause button included) resumes.
     if (this.paused) {
       const target = this.pauseButtonAt(pointer.x, pointer.y);
       if (target !== null) {
@@ -666,6 +772,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private onPointerUp(pointer: Phaser.Input.Pointer): void {
     this.joystick.release(pointer);
     this.onOverPointerUp(pointer);
+    this.onConfirmPointerUp(pointer);
     this.onPausePointerUp(pointer);
     const press = this.cardPress;
     if (press === null || press.pointerId !== pointer.id) return;
@@ -693,21 +800,90 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.pausePress = null;
     if (pointer.wasCanceled || this.pauseButtonAt(pointer.x, pointer.y) !== press.target) return;
     if (press.target === 'options') this.showOptions();
+    else if (press.target === 'giveUp') this.openConfirm();
     else this.gameSound.toggleMute();
   }
 
-  /** Whether the pause screen (not an offer or the results) is on screen. */
+  /** The same pointer lifted over the same confirmation button acts on it once it is ready. */
+  private onConfirmPointerUp(pointer: Phaser.Input.Pointer): void {
+    const press = this.confirmPress;
+    if (press === null || press.pointerId !== pointer.id) return;
+    this.confirmPress = null;
+    if (pointer.wasCanceled || !this.confirmReady()) return;
+    if (this.giveUpPanel.buttonAt(pointer.x, pointer.y) !== press.target) return;
+    if (press.target === 'giveUp') this.giveUp();
+    else this.closeConfirm();
+  }
+
+  /** Whether the pause screen (not the confirmation, an offer or the results) is on screen. */
   private pauseScreenShown(): boolean {
-    return this.paused && this.state.phase !== 'over' && this.shownOffer === null;
+    return (
+      this.paused &&
+      this.state.phase !== 'over' &&
+      this.shownOffer === null &&
+      !this.giveUpPanel.shown
+    );
   }
 
   /** The pause-screen button under (x, y) while the pause screen is shown, or null. */
-  private pauseButtonAt(x: number, y: number): 'options' | 'mute' | null {
+  private pauseButtonAt(x: number, y: number): keyof PauseButtons | null {
     const rects = this.pauseRects;
     if (rects === null || !this.pauseScreenShown()) return null;
     if (rectContains(rects.options, x, y)) return 'options';
     if (rectContains(rects.mute, x, y)) return 'mute';
+    if (rectContains(rects.giveUp, x, y)) return 'giveUp';
     return null;
+  }
+
+  /** The hero square on a `width` × `height` screen (the camera centres on the local hero). */
+  private heroRect(width: number, height: number): ButtonRect {
+    return heroScreenRect(width, height, HERO_STATS[this.hero].half);
+  }
+
+  pauseView(): PauseSnapshot | null {
+    const confirm = this.giveUpPanel.shown;
+    if (!confirm && !this.pauseScreenShown()) return null;
+    const { width, height } = this.scale;
+    const hero = this.heroRect(width, height);
+    if (confirm) {
+      const text = this.giveUpPanel.textBounds();
+      const { giveUp, back } = this.giveUpPanel.rects;
+      return {
+        screen: 'confirm',
+        width,
+        height,
+        label: text.heading,
+        hint: text.hint,
+        buttons: [
+          { name: 'giveUp', rect: { ...giveUp } },
+          { name: 'back', rect: { ...back } },
+        ],
+        list: null,
+        hero,
+        highlight: this.giveUpPanel.highlight,
+      };
+    }
+    const rects = this.pauseRects;
+    const panel = this.buildPanel;
+    return {
+      screen: 'pause',
+      width,
+      height,
+      label: bounds(this.pausedLabel),
+      hint: bounds(this.resumeHint),
+      buttons:
+        rects === null
+          ? []
+          : (['options', 'mute', 'giveUp'] as const).map((name) => ({
+              name,
+              rect: { ...rects[name] },
+            })),
+      list: panel.visible
+        ? { x: panel.x, y: panel.y, width: panel.width, height: panel.height }
+        : null,
+      hero,
+      highlight: null,
+    };
   }
 
   /** Opens Options over the pause screen; the run stays paused under it. */
@@ -814,10 +990,14 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.syncOffer();
     const offerShown = this.shownOffer !== null;
     this.pauseButton.setVisible(this.pauseButtonShown());
-    // The offer screen is drawn instead of the paused screen.
-    this.pausedOverlay.setVisible(this.paused && !over && !offerShown);
-    // The paused screen lists the build, so the slots give way to it (and to the results).
-    const slotsShown = !over && !this.pausedOverlay.visible;
+    // The confirmation lives only on a paused run with no offer (a debug step may change that).
+    if (this.giveUpPanel.shown && (!this.paused || over || offerShown)) this.closeConfirm();
+    const confirmShown = this.giveUpPanel.shown;
+    // The offer screen and the confirmation are drawn instead of the paused screen.
+    this.pausedOverlay.setVisible(this.paused && !over && !offerShown && !confirmShown);
+    // The paused screen lists the build, so the slots give way to it, to the confirmation (which
+    // may use the left half) and to the results.
+    const slotsShown = !over && !this.pausedOverlay.visible && !confirmShown;
     for (const icon of this.slotIcons) icon.setVisible(slotsShown);
     for (const label of this.slotLabels) label.setVisible(slotsShown);
     // M or Options may have changed mute: the quick mute always shows the current setting.
@@ -884,6 +1064,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       const recorded = recordRun(this.bestTimes.read(), hero, seconds);
       if (recorded.isNew) this.bestTimes.write(recorded.best);
       this.result = { best: recorded.best[hero] ?? seconds, isNew: recorded.isNew };
+      this.gameOverLabel.setText(state.endReason === 'gaveUp' ? TEXT.gaveUp : TEXT.gameOver);
       this.rowValues[ROW_HERO]?.setText(HERO_TEXT[hero].name);
       this.rowValues[ROW_TIME]?.setText(formatTime(state.tick));
       this.rowValues[ROW_LEVEL]?.setText(String(player?.level ?? 1));
@@ -957,6 +1138,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.pauseOptionsLabel = this.add.text(0, 0, TEXT.options, style(20)).setOrigin(0.5);
     this.pauseMuteButton = this.add.rectangle(0, 0, 1, 1, UI_COLORS.button);
     this.pauseMuteLabel = this.add.text(0, 0, TEXT.soundOn, style(20)).setOrigin(0.5);
+    this.pauseGiveUpButton = this.add.rectangle(0, 0, 1, 1, UI_COLORS.button);
+    this.pauseGiveUpLabel = this.add.text(0, 0, TEXT.giveUp, style(20)).setOrigin(0.5);
     this.pausedOverlay = this.add.container(0, 0, [
       this.pausedLabel,
       this.resumeHint,
@@ -964,6 +1147,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.pauseOptionsLabel,
       this.pauseMuteButton,
       this.pauseMuteLabel,
+      this.pauseGiveUpButton,
+      this.pauseGiveUpLabel,
       this.buildPanel,
       ...this.buildRows,
       ...this.moreRows,
@@ -1008,6 +1193,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.joystickKnob.setVisible(false);
     // Created last so the offer screen covers the rest of the interface.
     this.offerPanel = new OfferPanel(this);
+    this.giveUpPanel = new GiveUpPanel(this);
     return [
       this.healthBack,
       this.healthFill,
@@ -1022,6 +1208,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.joystickBase,
       this.joystickKnob,
       this.pausedOverlay,
+      this.giveUpPanel.container,
       this.gameOverOverlay,
     ];
   }
@@ -1057,6 +1244,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.pauseButton.setPosition(hud.pause.x + THUMB / 2, hud.pause.y + THUMB / 2);
     this.timer.setPosition(hud.timer.x + hud.timer.width, hud.timer.y);
     this.layoutPause(width, height);
+    this.giveUpPanel.layout(width, height, this.heroRect(width, height));
 
     this.dim.setSize(width, height);
     // Restart above Change hero when the screen is tall enough, side by side otherwise (a phone in
@@ -1094,6 +1282,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.cardPress = null;
     this.overPress = null;
     this.pausePress = null;
+    this.confirmPress = null;
   }
 
   /**
@@ -1104,7 +1293,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
     const { weapons, passives } = this.listed;
     const hintHeight = (wrapWidth: number) =>
       this.resumeHint.setWordWrapWidth(Math.max(1, wrapWidth)).height;
-    const pause = pauseLayout(width, height, hintHeight, weapons, passives);
+    const hero = this.heroRect(width, height);
+    const pause = pauseLayout(width, height, hintHeight, weapons, passives, hero);
     this.pausedLabel.setPosition(pause.label.x, pause.label.y);
     this.resumeHint.setWordWrapWidth(pause.hint.wrapWidth).setPosition(pause.hint.x, pause.hint.y);
     this.pauseRects = pause.buttons;
@@ -1120,6 +1310,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     };
     placeButton(this.pauseOptionsButton, this.pauseOptionsLabel, pause.buttons.options);
     placeButton(this.pauseMuteButton, this.pauseMuteLabel, pause.buttons.mute);
+    placeButton(this.pauseGiveUpButton, this.pauseGiveUpLabel, pause.buttons.giveUp);
     const place = (row: Phaser.GameObjects.Text, rect: ButtonRect | null | undefined): void => {
       row.setVisible(rect !== null && rect !== undefined);
       if (rect === null || rect === undefined) return;
