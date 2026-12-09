@@ -158,6 +158,9 @@ export const MAX_SATELLITES = 8;
 /** Most Bolts in one shot. */
 export const MAX_BOLTS_PER_SHOT = 8;
 
+/** Most enemies one Hopwire strike can hit (specs/011-new-weapons-1 FR-004). */
+export const MAX_HOPWIRE_HITS = 14;
+
 /**
  * Turns of the extra Bolts that find no enemy of their own, aimed around the nearest enemy:
  * +10°, −10°, +20°, −20°, +30°, −30°, +40°, as cosine and sine literals (no trigonometry at run

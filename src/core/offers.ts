@@ -2,7 +2,7 @@ import { BREATHER_HEAL, OFFER_SIZE, PASSIVE_SLOTS, WEAPON_SLOTS } from './balanc
 import { recordEvent } from './events';
 import { isWeapon, PASSIVE_KINDS, PASSIVE_STATS, topLevel, WEAPON_KINDS } from './items';
 import { nextInt } from './rng';
-import { itemLevel, maxHealth, pulseTicks, type Holder } from './stats';
+import { hopwireTicks, itemLevel, maxHealth, pulseTicks, type Holder } from './stats';
 import type {
   Build,
   Card,
@@ -26,14 +26,38 @@ export interface SlotLimits {
 const SLOT_LIMITS: SlotLimits = Object.freeze({ weapons: WEAPON_SLOTS, passives: PASSIVE_SLOTS });
 
 /**
- * A weapon as a run starts with it (research.md R4): Bolt ready to fire, the first pulse one
- * interval later, satellites from angle 0 with no re-hit memory. `p` is the holder with this
- * weapon already in its build (Pulse's interval depends on the holder).
+ * Ticks before a weapon just put into the build first acts (specs/009-build-slots research.md R4,
+ * specs/011-new-weapons-1 research.md R3): Bolt ready to fire, the first pulse one interval later,
+ * satellites at once; a weapon no hero starts with acts one interval after it is taken.
+ */
+function startTimer(p: Holder, slot: WeaponSlot): number {
+  switch (slot.item) {
+    case 'bolt':
+    case 'satellites':
+      return 0;
+    case 'pulse':
+      return pulseTicks(p, slot);
+    case 'hopwire':
+      return hopwireTicks(p, slot);
+    default: {
+      const unknown: never = slot.item;
+      return unknown;
+    }
+  }
+}
+
+/**
+ * A weapon as a run starts with it: its starting timer, satellites from angle 0 with no re-hit
+ * memory, and no strike, block or tile. `p` is the holder with this weapon already in its build
+ * (intervals depend on the holder).
  */
 function startWeapon(p: Holder, slot: WeaponSlot): void {
-  slot.timer = slot.item === 'pulse' ? pulseTicks(p, slot) : 0;
+  slot.timer = startTimer(p, slot);
   slot.angle = 0;
   slot.rehits = [];
+  slot.strike = null;
+  slot.blocks = [];
+  slot.tiles = [];
 }
 
 /**
@@ -48,7 +72,16 @@ export function giveItem(p: Holder, item: ItemKind, level: number): boolean {
   }
   if (isWeapon(item)) {
     if (p.build.weapons.length >= WEAPON_SLOTS) return false;
-    const slot: WeaponSlot = { item, level, timer: 0, angle: 0, rehits: [] };
+    const slot: WeaponSlot = {
+      item,
+      level,
+      timer: 0,
+      angle: 0,
+      rehits: [],
+      strike: null,
+      blocks: [],
+      tiles: [],
+    };
     p.build.weapons.push(slot);
     startWeapon(p, slot);
     return true;

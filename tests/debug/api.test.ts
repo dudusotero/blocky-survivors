@@ -11,6 +11,7 @@ import type { SoundKey } from '../../src/assets/manifest';
 import type { SoundPlayer } from '../../src/audio/player';
 import { createSound } from '../../src/audio/sound';
 import { createDebugApi, type PauseSnapshot, type SelectSnapshot } from '../../src/debug/api';
+import { readUrlFlags } from '../../src/debug/flags';
 import { createSoundSettingsStore } from '../../src/save/soundSettings';
 import type { GameSession } from '../../src/scenes/GameScene';
 
@@ -351,7 +352,7 @@ describe('debug API (contracts/debug-api.md)', () => {
     if (satellites.kind !== 'satellites') throw new Error('Orbit has Satellites');
     expect(satellites.gap).toBeGreaterThanOrEqual(12);
     expect(Object.isFrozen(satellites.satellites)).toBe(true);
-    expect(api.snapshot().sound.minGap).toEqual({ 'sound.hit': 0.1 });
+    expect(api.snapshot().sound.minGap).toEqual({ 'sound.hit': 0.1, 'sound.fire': 0.1 });
     expect(Object.keys(api.snapshot().sound.started)).toHaveLength(11);
   });
 
@@ -463,5 +464,40 @@ describe('debug API (contracts/debug-api.md)', () => {
     expect(over.run!.endReason).toBe('gaveUp');
     expect(over.pause).toBeNull();
     expect(api.step(10).run!.tick).toBe(over.run!.tick);
+  });
+
+  it('reports a Hopwire given by ?build=hopwire:3 and its last strike (specs/011-new-weapons-1 FR-008)', () => {
+    const session = fakeSession(4, ['dash']);
+    const startItems = readUrlFlags('?debug=1&build=hopwire:3').build;
+    session.state = createRun({ seed: 4, heroes: ['dash'], invulnerable: true, startItems });
+    session.state.nextSpawnTick = Number.MAX_SAFE_INTEGER;
+    session.state.enemies.push({ id: 99, kind: 'slab', x: 200, y: 0, px: 200, py: 0, health: 1e6 });
+    const api = createDebugApi(
+      () => 'game',
+      () => session,
+      1,
+      createSound(fakePlayer(), createSoundSettingsStore(null)),
+    );
+    const view = () => api.snapshot().run!.players[0]!;
+    expect(view().build.weapons).toEqual([
+      { item: 'bolt', level: 1 },
+      { item: 'hopwire', level: 3 },
+    ]);
+    expect(view().weapons[1]).toEqual({
+      kind: 'hopwire',
+      cooldown: 60,
+      hits: 4,
+      jump: 80,
+      damage: 2.5,
+      lastStrike: null,
+    });
+    api.step(60);
+    const hopwire = view().weapons[1]!;
+    if (hopwire.kind !== 'hopwire') throw new Error('slot 2 holds Hopwire');
+    expect(hopwire.cooldown).toBe(60);
+    expect(hopwire.lastStrike!.tick).toBe(59);
+    expect(hopwire.lastStrike!.points).toHaveLength(2);
+    expect(hopwire.lastStrike!.points[0]).toEqual({ x: 0, y: 0 });
+    expect(Object.isFrozen(hopwire.lastStrike)).toBe(true);
   });
 });

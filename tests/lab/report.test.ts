@@ -137,7 +137,7 @@ function own(weapon: BenchRow['weapon'], level: number, dps: [number, number, nu
   }));
 }
 
-/** Level 7 and 8 rows of the three weapons and one passive measure, every target inside. */
+/** Level 7 and 8 rows of every weapon and one passive measure, every target inside. */
 const BENCH: BenchRow[] = [
   ...own('bolt', 7, [70, 71, 71]),
   ...own('bolt', 8, [142, 144, 144]),
@@ -145,6 +145,8 @@ const BENCH: BenchRow[] = [
   ...own('pulse', 8, [4.8, 24, 144]),
   ...own('satellites', 7, [5.3, 25.9, 133.4]),
   ...own('satellites', 8, [5.97, 29.83, 157.17]),
+  ...own('hopwire', 7, [4.4, 15, 130]),
+  ...own('hopwire', 8, [9, 45, 144]),
   { weapon: 'bolt', level: 8, passive: { item: 'spareParts', level: 0 }, dummies: 5, dps: 144 },
   { weapon: 'bolt', level: 8, passive: { item: 'spareParts', level: 1 }, dummies: 5, dps: 168 },
   { weapon: 'bolt', level: 8, passive: { item: 'spareParts', level: 2 }, dummies: 5, dps: 191.4 },
@@ -153,7 +155,7 @@ const BENCH: BenchRow[] = [
 describe('targets line (FR-008 a, b, c)', () => {
   it('passes when every target holds', () => {
     expect(targetsLine(BENCH)).toBe(
-      'Targets: (a) L8 vs 30 within 75%-125% of median 144.00: bolt 100%, pulse 100%, satellites 109% (inside); (b) L8 vs 1: bolt 100% of 142.0 (inside 90%-110%), pulse 4.80, satellites 5.97 (inside 3-15); (c) every level rises: yes. Result: PASS',
+      'Targets: (a) L8 vs 30 within 75%-125% of median 144.00: bolt 100%, pulse 100%, satellites 109%, hopwire 100% (inside); (b) L8 vs 1: bolt 100% of 142.0 (inside 90%-110%), pulse 4.80, satellites 5.97, hopwire 9.00 (inside 3-15); (c) every level rises: yes. Result: PASS',
     );
   });
 
@@ -219,6 +221,8 @@ describe('renderReport (contracts/lab-cli.md)', () => {
         '| pulse | 8 | 4.80 | 24.00 | 144.00 |',
         '| satellites | 7 | 5.30 | 25.90 | 133.40 |',
         '| satellites | 8 | 5.97 | 29.83 | 157.17 |',
+        '| hopwire | 7 | 4.40 | 15.00 | 130.00 |',
+        '| hopwire | 8 | 9.00 | 45.00 | 144.00 |',
         '',
         '## Passive measures (damage per second, 30 s)',
         '',
@@ -226,7 +230,7 @@ describe('renderReport (contracts/lab-cli.md)', () => {
         '|---|---|---|---|---|---|---|---|',
         '| spareParts | bolt 8, 5 dummies | 144.00 | 168.00 | 191.40 | - | - | - |',
         '',
-        'Targets: (a) L8 vs 30 within 75%-125% of median 144.00: bolt 100%, pulse 100%, satellites 109% (inside); (b) L8 vs 1: bolt 100% of 142.0 (inside 90%-110%), pulse 4.80, satellites 5.97 (inside 3-15); (c) every level rises: yes. Result: PASS',
+        'Targets: (a) L8 vs 30 within 75%-125% of median 144.00: bolt 100%, pulse 100%, satellites 109%, hopwire 100% (inside); (b) L8 vs 1: bolt 100% of 142.0 (inside 90%-110%), pulse 4.80, satellites 5.97, hopwire 9.00 (inside 3-15); (c) every level rises: yes. Result: PASS',
         '',
       ].join('\n'),
     );

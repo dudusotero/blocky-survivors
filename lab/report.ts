@@ -1,4 +1,5 @@
 import { TICKS_PER_SECOND } from '../src/core/balance';
+import { WEAPON_KINDS } from '../src/core/items';
 import type { HeroKind, ItemKind, WeaponKind } from '../src/core/types';
 import { BOT_DELAY, BOT_GAP, type PickPolicy } from './bot';
 import type { RunRow } from './play';
@@ -13,7 +14,24 @@ export interface LabOptions {
   readonly bench: boolean;
 }
 
-/** One line of the damage bench: a weapon at a level, held by its own hero. */
+/**
+ * Role of each weapon in the balance targets (specs/009-build-slots FR-008, specs/011-new-weapons-1
+ * FR-006): Bolt is the single-target weapon, every other weapon a crowd weapon held to (b)'s band
+ * against one dummy.
+ */
+export const WEAPON_ROLE: Readonly<Record<WeaponKind, 'single' | 'crowd'>> = Object.freeze({
+  bolt: 'single',
+  pulse: 'crowd',
+  satellites: 'crowd',
+  hopwire: 'crowd',
+});
+
+/** The crowd-role weapons in `WEAPON_KINDS` order. */
+export const CROWD_WEAPONS: readonly WeaponKind[] = Object.freeze(
+  WEAPON_KINDS.filter((weapon) => WEAPON_ROLE[weapon] === 'crowd'),
+);
+
+/** One line of the damage bench: a weapon at a level, held as `benchDps` says. */
 export interface BenchRow {
   readonly weapon: WeaponKind;
   /** Weapon level, 1..8. */
@@ -34,7 +52,7 @@ const DASH_SHARE_MIN = 25;
 const DASH_SHARE_MAX = 65;
 /** FR-008 (d): the lowest median time survived at least this share of the highest. */
 const SPREAD_MIN = 0.8;
-/** FR-008 (a): each weapon's level 8 against 30 dummies within this share of the median of the three. */
+/** FR-008 (a): each weapon's level 8 against 30 dummies within this share of the median of all weapons. */
 const CROWD_MIN = 0.75;
 const CROWD_MAX = 1.25;
 /** FR-008 (b): today's fully upgraded Bolt against 1 dummy, and the band around it. */
@@ -235,7 +253,7 @@ export function risingFailures(rows: readonly BenchRow[]): string[] {
 
 /** The Targets line of FR-008 (a), (b), (c) from the bench rows (contracts/lab-cli.md). */
 export function targetsLine(rows: readonly BenchRow[]): string {
-  const crowd = (['bolt', 'pulse', 'satellites'] as const).map((weapon) => ({
+  const crowd = WEAPON_KINDS.map((weapon) => ({
     weapon,
     dps: ownDps(rows, weapon, 8, 30) ?? NaN,
   }));
@@ -250,10 +268,13 @@ export function targetsLine(rows: readonly BenchRow[]): string {
   const aInside = aParts.every((p) => p.inside);
   const bolt = (ownDps(rows, 'bolt', 8, 1) ?? NaN) / BOLT_REFERENCE_DPS;
   const boltInside = bolt >= BOLT_MIN && bolt <= BOLT_MAX;
-  const singles = (['pulse', 'satellites'] as const).map(
-    (weapon) => ownDps(rows, weapon, 8, 1) ?? NaN,
+  const singles = CROWD_WEAPONS.map((weapon) => ({
+    weapon,
+    dps: ownDps(rows, weapon, 8, 1) ?? NaN,
+  }));
+  const singlesInside = singles.every(
+    ({ dps }) => dps >= CROWD_SINGLE_MIN && dps <= CROWD_SINGLE_MAX,
   );
-  const singlesInside = singles.every((v) => v >= CROWD_SINGLE_MIN && v <= CROWD_SINGLE_MAX);
   const failures = risingFailures(rows);
   const rising = failures.length === 0;
   const pass = aInside && boltInside && singlesInside && rising;
@@ -261,7 +282,7 @@ export function targetsLine(rows: readonly BenchRow[]): string {
     `Targets: (a) L8 vs 30 within ${percent(CROWD_MIN)}-${percent(CROWD_MAX)} of median ${crowdMedian.toFixed(2)}: ` +
     `${aParts.map((p) => p.text).join(', ')} (${where(aInside)}); ` +
     `(b) L8 vs 1: bolt ${percent(bolt)} of ${BOLT_REFERENCE_DPS.toFixed(1)} (${where(boltInside)} ${percent(BOLT_MIN)}-${percent(BOLT_MAX)}), ` +
-    `pulse ${singles[0]!.toFixed(2)}, satellites ${singles[1]!.toFixed(2)} (${where(singlesInside)} ${CROWD_SINGLE_MIN}-${CROWD_SINGLE_MAX}); ` +
+    `${singles.map((s) => `${s.weapon} ${s.dps.toFixed(2)}`).join(', ')} (${where(singlesInside)} ${CROWD_SINGLE_MIN}-${CROWD_SINGLE_MAX}); ` +
     `(c) every level rises: ${rising ? 'yes' : `no: ${failures.join('; ')}`}. Result: ${pass ? 'PASS' : 'FAIL'}`
   );
 }

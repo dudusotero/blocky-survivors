@@ -1,7 +1,7 @@
 import type Phaser from 'phaser';
 import { VISUALS, type Visual, type VisualKey } from '../assets/manifest';
 import { pulseHalf, pulseTicks, weaponSlot } from '../core/stats';
-import type { HeroKind, ItemKind, Player } from '../core/types';
+import type { HeroKind, HopwireStrike, ItemKind, Player } from '../core/types';
 
 /** Game object that draws a visual key: a flat shape today, a sprite once art replaces it. */
 export type VisualObject = Phaser.GameObjects.Rectangle;
@@ -84,27 +84,66 @@ export function tetherTransform(
   fromY: number,
   toX: number,
   toY: number,
+  size: number = VISUALS['weapon.tether'].size,
 ): { x: number; y: number; scaleX: number; rotation: number } {
   const dx = toX - fromX;
   const dy = toY - fromY;
   return {
     x: fromX + dx / 2,
     y: fromY + dy / 2,
-    scaleX: Math.sqrt(dx * dx + dy * dy) / VISUALS['weapon.tether'].size,
+    scaleX: Math.sqrt(dx * dx + dy * dy) / size,
     rotation: Math.atan2(dy, dx),
   };
 }
 
-/** Draws `tether` (a `weapon.tether` object) from (fromX, fromY) to (toX, toY) and shows it. */
+/**
+ * Draws `tether` (a line object of the visual `key`, `weapon.tether` by default) from (fromX, fromY)
+ * to (toX, toY) and shows it.
+ */
 export function drawTether(
   tether: VisualObject,
   fromX: number,
   fromY: number,
   toX: number,
   toY: number,
+  key: VisualKey = 'weapon.tether',
 ): void {
-  const t = tetherTransform(fromX, fromY, toX, toY);
+  const t = tetherTransform(fromX, fromY, toX, toY, VISUALS[key].size);
   tether.setPosition(t.x, t.y).setScale(t.scaleX, 1).setRotation(t.rotation).setVisible(true);
+}
+
+/** Ticks Hopwire's links stay on screen after each strike (specs/011-new-weapons-1 FR-002). */
+export const HOPWIRE_LINK_TICKS = 12;
+
+/** One straight link of a Hopwire strike, in world units. */
+export interface Link {
+  readonly fromX: number;
+  readonly fromY: number;
+  readonly toX: number;
+  readonly toY: number;
+}
+
+/**
+ * The links to draw at run tick `tick` for a Hopwire summary: from the holder to the first hit
+ * enemy and between hit enemies, for `HOPWIRE_LINK_TICKS` ticks after the strike (the strike
+ * happens during tick `lastStrike.tick`, which the run shows next as `lastStrike.tick + 1`); none
+ * before the first strike or after that.
+ */
+export function hopwireLinks(
+  summary: { readonly lastStrike: HopwireStrike | null },
+  tick: number,
+): Link[] {
+  const strike = summary.lastStrike;
+  if (strike === null) return [];
+  const age = tick - strike.tick;
+  if (age < 1 || age > HOPWIRE_LINK_TICKS) return [];
+  const links: Link[] = [];
+  for (let i = 1; i < strike.points.length; i++) {
+    const from = strike.points[i - 1]!;
+    const to = strike.points[i]!;
+    links.push({ fromX: from.x, fromY: from.y, toX: to.x, toY: to.y });
+  }
+  return links;
 }
 
 /** An entity with an id, its position at this tick and at the previous one. */
