@@ -148,14 +148,14 @@ describe('passive items (specs/009-build-slots FR-008, US3)', () => {
     expect(satelliteRing(p)).toBeCloseTo((45 + HERO_STATS.dash.half) * 1.16, 9);
   });
 
-  it('gives Orbit with Tight Spring 5 a Pulse of 9 ticks (floor(20 × 60 × 75 / 10000))', () => {
+  it('gives Orbit with Tight Spring 5 a Pulse of 7 ticks (floor(15 × 60 × 75 / 10000) = 6, raised to PULSE_MIN_TICKS)', () => {
     const p = runPlayer('orbit');
     giveItem(p, 'pulse', 1);
     giveItem(p, 'tightSpring', 5);
     expect(timerPercent(p)).toBe(60);
-    expect(weaponTicks(p, 20)).toBe(Math.floor((20 * 60 * 75) / 10000));
-    expect(weaponTicks(p, 20)).toBe(9);
-    expect(pulseTicks(p, slot(p, 'pulse'))).toBe(9);
+    expect(weaponTicks(p, 15)).toBe(Math.floor((15 * 60 * 75) / 10000));
+    expect(weaponTicks(p, 15)).toBe(6);
+    expect(pulseTicks(p, slot(p, 'pulse'))).toBe(PULSE_MIN_TICKS);
     expect(pulseTicks(p, slot(p, 'pulse'))).toBeGreaterThanOrEqual(PULSE_MIN_TICKS);
   });
 

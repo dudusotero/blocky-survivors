@@ -102,10 +102,10 @@ All take a player (hero + build). `L(item)` is the item's level, 0 when absent. 
 | `rehitTicks(p, slot)` | `weaponTicks(p, row.rehit)` |
 | `satelliteRing(p)` | `(45 + hero half) × areaFactor` (Dash 57, Brick 65, Orbit 60 at Wide Grid 0) |
 | `heroSpeed(p)` | hero speed `+ PASSIVE_STATS.quickStep.step × L(quickStep)` (0.20 after tuning) |
-| `maxHealth(p)` | hero health `+ 100 × L(sturdyFrame)` |
-| `pickupRadius(p)` | `64 +` hero bonus `+ 24 × L(gemPull)` |
-| `contactFactor(p)` | (Brick 0.625 else 1) `× (1 − 0.06 × L(thickPlating))` |
-| `regenPerTick(p)` | (Brick 0.0625 else 0) `+ 0.01 × L(selfRepair)`; `applyRegeneration` now runs for every living player with a positive value |
+| `maxHealth(p)` | hero health `+ PASSIVE_STATS.sturdyFrame.step × L(sturdyFrame)` (20 after tuning) |
+| `pickupRadius(p)` | `64 +` hero bonus `+ PASSIVE_STATS.gemPull.step × L(gemPull)` (24) |
+| `contactFactor(p)` | (Brick 0.625 else 1) `× (1 − PASSIVE_STATS.thickPlating.step × L(thickPlating))` (0.02 after tuning) |
+| `regenPerTick(p)` | (Brick 0.0625 else 0) `+ PASSIVE_STATS.selfRepair.step × L(selfRepair)` (0.002 after tuning); `applyRegeneration` now runs for every living player with a positive value |
 | `xpPerGem(p)` | `1 ×` (Orbit 1.5 else 1) `× (1 + 0.08 × L(fastLearner))` |
 
 ## Weapon summary (debug)

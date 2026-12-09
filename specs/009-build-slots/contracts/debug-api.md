@@ -32,14 +32,14 @@ readonly offer:
 readonly weapons: readonly WeaponSummary[];
 ```
 
-`WeaponSummary` keeps spec 008's three shapes (`specs/008-balance-lab/contracts/debug-api.md`) with these value changes: Pulse `interval` is the current ticks between pulses (20 at every level after tuning, before cooldown effects such as Orbit's faster weapons; at least 7) and `half`/`damage` follow the Pulse level and passives; Satellites `ring` is the holder's ring (`(45 + half) × (1 + 0.08 × Wide Grid level)`: Dash 57, Brick 65, Orbit 60), `count` up to 8.
+`WeaponSummary` keeps spec 008's three shapes (`specs/008-balance-lab/contracts/debug-api.md`) with these value changes: Pulse `interval` is the current ticks between pulses (15 at every level before cooldown effects such as Orbit's faster weapons; at least 7) and `half`/`damage` follow the Pulse level and passives; Satellites `ring` is the holder's ring (`(45 + half) × (1 + 0.08 × Wide Grid level)`: Dash 57, Brick 65, Orbit 60), `count` up to 8.
 
 **Two "weapons" paths, on purpose** (FR-007 names): `build.weapons` lists items and levels; `weapons` lists the live summaries. Example for Dash after taking Pulse:
 
 ```json
 {
   "build": { "weapons": [{ "item": "bolt", "level": 3 }, { "item": "pulse", "level": 1 }], "passives": [], "weaponSlots": 6, "passiveSlots": 6 },
-  "weapons": [{ "kind": "bolt", "cooldown": 12 }, { "kind": "pulse", "half": 60, "interval": 20, "damage": 0.27, "push": 8, "nextPulse": 20 }]
+  "weapons": [{ "kind": "bolt", "cooldown": 12 }, { "kind": "pulse", "half": 60, "interval": 15, "damage": 0.2025, "push": 8, "nextPulse": 15 }]
 }
 ```
 

@@ -125,7 +125,7 @@ export const ORBIT_XP_MULTIPLIER = 1.5;
  */
 export const PULSE_MIN_TICKS = 7;
 /**
- * Distance an enemy that survives a pulse is pushed away from Brick: 24 units per second at Pulse's 20 ticks, less than
+ * Distance an enemy that survives a pulse is pushed away from Brick: 32 units per second, less than
  * a Cube walks (72), so the area slows the crowd without holding it off (research.md R5).
  */
 export const PULSE_PUSH = 8;

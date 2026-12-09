@@ -365,7 +365,7 @@ describe('a weapon taken mid-run starts as at run start (specs/009-build-slots r
       const player = state.players[0]!;
       const slot = slotOf(state, 'pulse');
       const interval = pulseTicks(player, slot);
-      expect(interval).toBe(hero === 'orbit' ? 15 : 20);
+      expect(interval).toBe(hero === 'orbit' ? 11 : 15);
       expect([slot.timer, slot.angle, slot.rehits]).toEqual([interval, 0, []]);
       addEnemy(state, 'slab', 40, 0, 1000);
       const pulses: number[] = [];

@@ -10,7 +10,7 @@ describe('Pulse flash (US1 scenario 2)', () => {
     const player = state.players[0]!;
     const slot = player.build.weapons[0]!;
     const interval = pulseTicks(player, slot);
-    expect(interval).toBe(20);
+    expect(interval).toBe(15);
     const shown: number[] = [];
     for (let i = 0; i < 3 * interval; i++) {
       if (pulseFlashShown(slot.timer, pulseTicks(player, slot), state.tick)) shown.push(state.tick);
