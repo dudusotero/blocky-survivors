@@ -91,7 +91,7 @@ export function boltsPerShot(_p: Holder, slot: Pick<WeaponSlot, 'level'>): numbe
 }
 
 /** Half side of a Bolt's hit square. */
-export function boltHalf(_p: Holder): number {
+export function boltHalf(): number {
   return BOLT_HALF;
 }
 

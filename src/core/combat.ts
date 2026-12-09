@@ -129,7 +129,7 @@ export function updateBolts(state: RunState): void {
     if (bolt.travelled >= BOLT_RANGE || owner === undefined) continue;
     if (!inTargetSquare(owner, bolt.x, bolt.y)) continue;
 
-    const half = boltHalf(owner);
+    const half = boltHalf();
     const hitIndex = state.enemies.findIndex((enemy) =>
       overlaps(bolt.x, bolt.y, half, enemy.x, enemy.y, ENEMY_STATS[enemy.kind].half),
     );
