@@ -105,7 +105,7 @@ export const OFFER_SIZE = 3;
 export const WEAPON_SLOTS = 6;
 export const PASSIVE_SLOTS = 6;
 /** Breather, the fallback card: heals this share of maximum health, never above it. */
-export const BREATHER_HEAL = 0.25;
+export const BREATHER_HEAL = 0.05;
 
 /** Brick's passive: share of contact damage it takes (armor) and health regained per tick. */
 export const BRICK_DAMAGE_TAKEN = 0.625;
@@ -125,7 +125,7 @@ export const ORBIT_XP_MULTIPLIER = 1.5;
  */
 export const PULSE_MIN_TICKS = 7;
 /**
- * Distance an enemy that survives a pulse is pushed away from Brick: 32 units per second, less than
+ * Distance an enemy that survives a pulse is pushed away from Brick: 24 units per second at Pulse's 20 ticks, less than
  * a Cube walks (72), so the area slows the crowd without holding it off (research.md R5).
  */
 export const PULSE_PUSH = 8;
