@@ -174,3 +174,8 @@ export function slotLevel(item: ItemKind, level: number): string {
 export function buildRow(item: ItemKind, level: number): string {
   return `${itemName(item)}  ${level >= topLevel(item) ? TEXT.max : levelShort(level)}`;
 }
+
+/** Last row of a paused-screen list column that does not fit: "+n more". */
+export function buildMore(count: number): string {
+  return `+${count} more`;
+}

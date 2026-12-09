@@ -63,7 +63,15 @@ import {
 import { rectContains, type ButtonRect } from '../ui/optionsLayout';
 import { pauseLayout } from '../ui/pauseLayout';
 import { RESULT_ROWS, resultsLayout } from '../ui/resultsLayout';
-import { buildRow, formatTime, HERO_TEXT, levelShort, slotLevel, TEXT } from '../ui/text';
+import {
+  buildMore,
+  buildRow,
+  formatTime,
+  HERO_TEXT,
+  levelShort,
+  slotLevel,
+  TEXT,
+} from '../ui/text';
 import { advanceFixedStep } from './fixedStep';
 import { OfferPanel } from './OfferPanel';
 import { openOptions, type OptionsClosedData } from './OptionsScene';
@@ -153,6 +161,20 @@ const OVERLAY_ALPHA = 0.75;
 /** Room around the paused screen's build list inside its panel. */
 const LIST_PADDING = 4;
 
+/** One slot of the build as the HUD and the paused list draw it. */
+interface BuildEntry {
+  readonly item: ItemKind;
+  readonly level: number;
+}
+
+/** True when both lists hold the same items at the same levels, in the same order. */
+function sameBuild(drawn: readonly BuildEntry[], current: readonly BuildEntry[]): boolean {
+  if (drawn.length !== current.length) return false;
+  return drawn.every(
+    (entry, i) => entry.item === current[i]?.item && entry.level === current[i]?.level,
+  );
+}
+
 const KEY = Phaser.Input.Keyboard.KeyCodes;
 
 /** Unsigned 32-bit seed from the browser's random source; the core only ever receives the seed. */
@@ -239,10 +261,12 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private slotLabels: Phaser.GameObjects.Text[] = [];
   /** Paused screen's build list rows, weapons first (research.md R12). */
   private buildRows: Phaser.GameObjects.Text[] = [];
+  /** "+n more" rows ending the list's columns when the whole build does not fit (small screens). */
+  private moreRows: Phaser.GameObjects.Text[] = [];
   /** Dark panel behind the list, so it reads over the hero and the world. */
   private buildPanel!: Phaser.GameObjects.Rectangle;
-  /** The build the slots and the list were last drawn for ("item:level,…"); null forces a redraw. */
-  private drawnBuild: string | null = null;
+  /** The build the slots and the list were last drawn for; null forces a redraw. */
+  private drawnBuild: { weapons: BuildEntry[]; passives: BuildEntry[] } | null = null;
   /** How many weapons and passives the paused screen's list shows. */
   private listed = { weapons: 0, passives: 0 };
   private offerPanel!: OfferPanel;
@@ -817,11 +841,18 @@ export class GameScene extends Phaser.Scene implements GameSession {
   /** Redraws the HUD slots and the paused screen's list when the build changed. */
   private syncBuild(player: Player): void {
     const { weapons, passives } = player.build;
+    const drawn = this.drawnBuild;
+    if (
+      drawn !== null &&
+      sameBuild(drawn.weapons, weapons) &&
+      sameBuild(drawn.passives, passives)
+    ) {
+      return;
+    }
+    const copy = (list: readonly BuildEntry[]) => list.map(({ item, level }) => ({ item, level }));
+    this.drawnBuild = { weapons: copy(weapons), passives: copy(passives) };
     const items = [...weapons, ...passives];
-    const key = items.map(({ item, level }) => `${item}:${level}`).join(',');
-    if (key === this.drawnBuild) return;
-    this.drawnBuild = key;
-    const slot = (filled: readonly { item: ItemKind; level: number }[], offset: number) => {
+    const slot = (filled: readonly BuildEntry[], offset: number) => {
       for (let i = 0; i < SLOTS_PER_ROW; i++) {
         const entry = filled[i];
         const icon = this.slotIcons[offset + i];
@@ -836,9 +867,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.listed = { weapons: weapons.length, passives: passives.length };
     this.buildRows.forEach((row, i) => {
       const entry = items[i];
-      row
-        .setVisible(entry !== undefined)
-        .setText(entry === undefined ? '' : buildRow(entry.item, entry.level));
+      row.setText(entry === undefined ? '' : buildRow(entry.item, entry.level));
     });
     this.layoutPause(this.scale.width, this.scale.height);
   }
@@ -890,6 +919,12 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.xpFill = this.add.rectangle(0, 0, 1, XP_BAR_HEIGHT, UI_COLORS.xpBarFill).setOrigin(0, 0);
     this.levelLabel = this.add.text(0, 0, levelShort(1), style(16)).setOrigin(0, 0);
     this.timer = this.add.text(0, 0, formatTime(0), style(20)).setOrigin(1, 0);
+    // `create()` runs again on this scene for each run after Change hero: start from fresh objects.
+    this.slotIcons = [];
+    this.slotLabels = [];
+    this.buildRows = [];
+    this.drawnBuild = null;
+    this.listed = { weapons: 0, passives: 0 };
     this.buildPanel = this.add
       .rectangle(0, 0, 1, 1, UI_COLORS.overlay, OVERLAY_ALPHA)
       .setOrigin(0, 0);
@@ -898,6 +933,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.slotLabels.push(this.add.text(0, 0, '', style(SLOT_LABEL_SIZE)).setOrigin(0.5, 0));
       this.buildRows.push(this.add.text(0, 0, '', { ...style(16), align: 'left' }).setOrigin(0, 0));
     }
+    this.moreRows = [0, 1].map(() =>
+      this.add.text(0, 0, '', style(16, TEXT_STYLE.mutedColor)).setOrigin(0, 0),
+    );
 
     // Two bars on a square: the pause symbol, no text needed.
     const bar = THUMB / 8;
@@ -928,6 +966,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.pauseMuteLabel,
       this.buildPanel,
       ...this.buildRows,
+      ...this.moreRows,
     ]);
 
     this.dim = this.add.rectangle(0, 0, 1, 1, UI_COLORS.overlay, OVERLAY_ALPHA).setOrigin(0, 0);
@@ -1081,14 +1120,23 @@ export class GameScene extends Phaser.Scene implements GameSession {
     };
     placeButton(this.pauseOptionsButton, this.pauseOptionsLabel, pause.buttons.options);
     placeButton(this.pauseMuteButton, this.pauseMuteLabel, pause.buttons.mute);
-    this.buildRows.forEach((row, i) => {
-      const rect = pause.rows[i];
-      if (rect === undefined) return;
+    const place = (row: Phaser.GameObjects.Text, rect: ButtonRect | null | undefined): void => {
+      row.setVisible(rect !== null && rect !== undefined);
+      if (rect === null || rect === undefined) return;
       row.setScale(1).setFontSize(pause.fontSize).setPosition(rect.x, rect.y);
       // A font wider than the layout's estimate shrinks the row rather than crossing its column.
       if (row.width > rect.width) row.setScale(rect.width / row.width);
+    };
+    this.buildRows.forEach((row, i) => place(row, i < weapons + passives ? pause.rows[i] : null));
+    this.moreRows.forEach((row, i) => {
+      const more = pause.more[i];
+      if (more !== undefined) row.setText(buildMore(more.count));
+      place(row, more?.rect);
     });
-    const listed = pause.rows.slice(0, weapons + passives);
+    const listed = [
+      ...pause.rows.slice(0, weapons + passives).filter((rect) => rect !== null),
+      ...pause.more.map((row) => row.rect),
+    ];
     const left = Math.min(...listed.map((rect) => rect.x));
     const top = Math.min(...listed.map((rect) => rect.y));
     const right = Math.max(...listed.map((rect) => rect.x + rect.width));
