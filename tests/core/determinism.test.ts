@@ -6,7 +6,11 @@ import { createRun, stepRun } from '../../src/core/run';
 import { HERO_KINDS } from '../../src/core/heroes';
 import { xpToNext } from '../../src/core/stats';
 import type { Card, HeroKind, InputCommand, RunState } from '../../src/core/types';
+import { stepUntil } from '../bounded';
 import { walkToGems } from './scripts';
+
+/** Upper bound for the first game event of a run (about 520 ticks today). */
+const MAX_TICKS_TO_FIRST_EVENT = 6000;
 
 /** A fixed, varied command sequence: a new random direction every half second. */
 function commandSequence(length: number): InputCommand[] {
@@ -161,7 +165,12 @@ describe('determinism of game events (spec 005, FR-008)', () => {
 
   it('changes the hash when an event count changes', () => {
     const state = createRun({ seed: 1, heroes: ['dash'], invulnerable: true });
-    while (state.events.length === 0) stepRun(state, []);
+    stepUntil(
+      () => state.events.length > 0,
+      () => stepRun(state, []),
+      MAX_TICKS_TO_FIRST_EVENT,
+      'first game event',
+    );
     const hash = hashState(state);
     const changed = JSON.parse(JSON.stringify(state)) as RunState;
     changed.events[0]!.count += 1;

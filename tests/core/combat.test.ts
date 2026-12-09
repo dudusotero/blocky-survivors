@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { stepUntil } from '../bounded';
 import {
   BRICK_MAX_HEALTH,
   BOLT_RANGE,
@@ -96,11 +97,14 @@ describe('Bolt flight', () => {
   it('is removed when it leaves the target square', () => {
     const state = newRun();
     addBolt(state, 0, 0, 1, 0);
-    let updates = 0;
-    while (state.bolts.length > 0) {
-      updateBolts(state);
-      updates += 1;
-    }
+    // Ten times the updates a bolt can live before its range removes it.
+    const maxUpdates = 10 * Math.ceil(BOLT_RANGE / BOLT_SPEED);
+    const updates = stepUntil(
+      () => state.bolts.length === 0,
+      () => updateBolts(state),
+      maxUpdates,
+      'bolt removed',
+    );
     expect(updates).toBe(Math.ceil((TARGET_HALF + 1) / BOLT_SPEED));
     expect(updates * BOLT_SPEED).toBeLessThan(BOLT_RANGE);
   });

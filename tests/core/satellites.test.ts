@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { stepUntil } from '../bounded';
 import { CUBE_HEALTH, MAX_SATELLITES, ORBIT_HALF, SATELLITE_HALF } from '../../src/core/balance';
 import { fireWeapons } from '../../src/core/combat';
 import { ENEMY_STATS } from '../../src/core/enemies';
@@ -21,6 +22,9 @@ import {
   satellitePositions,
   segmentHitsSquare,
 } from '../../src/core/weapons';
+
+/** Upper bound for the calls before a Cube on Orbit is first hit (1 today). */
+const MAX_CALLS_TO_FIRST_HIT = 60;
 
 function orbitRun(): RunState {
   return createRun({ seed: 21, heroes: ['orbit'], invulnerable: false });
@@ -262,7 +266,12 @@ describe('Satellites (Orbit, spec 003 US3-1; specs/008-balance-lab US2, SC-003)'
     const orbit = state.players[0]!;
     const slot = slotOf(state);
     addCube(state, 0, 0);
-    while (slot.rehits.length === 0) fireSatellites(state, orbit, slot);
+    stepUntil(
+      () => slot.rehits.length > 0,
+      () => fireSatellites(state, orbit, slot),
+      MAX_CALLS_TO_FIRST_HIT,
+      'first satellite hit',
+    );
     const id = slot.rehits[0]!.enemy;
     state.enemies = []; // killed by another weapon
     fireSatellites(state, orbit, slot);

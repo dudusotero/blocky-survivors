@@ -19,6 +19,7 @@ jobs:
     # Keep "typecheck" in this name: the factory's CI automation matches failing checks by it.
     name: lint · typecheck · test · build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
@@ -42,6 +43,7 @@ jobs:
         run: pnpm typecheck
 
       - name: Test
+        timeout-minutes: 10
         run: pnpm test
 
       - name: Build
@@ -54,6 +56,7 @@ jobs:
       - name: Preview
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         continue-on-error: true
+        timeout-minutes: 5
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
