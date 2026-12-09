@@ -5,6 +5,7 @@ import {
   GEM_XP,
   MAX_BOLTS_PER_SHOT,
   MAX_HOPWIRE_HITS,
+  MAX_SKIMMER_TILES,
   MAX_STAMPER_BLOCKS,
   MAX_SATELLITES,
   ORBIT_TIMER_PERCENT,
@@ -14,6 +15,7 @@ import {
   SATELLITE_RING_PAST_BODY,
   XP_BASE,
   XP_STEP,
+  SKIMMER_HALF,
 } from './balance';
 import { HERO_STATS } from './heroes';
 import { PASSIVE_STATS, SPARE_PARTS_PULSE_ECHO, WEAPON_LEVELS } from './items';
@@ -72,8 +74,8 @@ export function timerPercent(p: Holder): number {
 }
 
 /**
- * Wide Grid: Bolt's hit square, Pulse's area, the satellite ring, Hopwire's jump and Stamper's
- * impact square are multiplied by this.
+ * Wide Grid: Bolt's hit square, Pulse's area, the satellite ring, Hopwire's jump, Stamper's
+ * impact square and Skimmer's tile are multiplied by this.
  */
 export function areaFactor(p: Holder): number {
   return (100 + passivePercent(p, 'wideGrid')) / 100;
@@ -111,7 +113,7 @@ export function boltTicks(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
   return weaponTicks(p, boltRow(slot).ticks);
 }
 
-/** Spare Parts: one more Bolt per shot, satellite, Hopwire hit and Stamper block per level. */
+/** Spare Parts: one more Bolt per shot, satellite, Hopwire hit, Stamper block and Skimmer tile per level. */
 function spareParts(p: Holder): number {
   return passiveTotal(p, 'spareParts');
 }
@@ -209,6 +211,35 @@ export function stamperDamage(p: Holder, slot: Pick<WeaponSlot, 'level'>): numbe
 /** Ticks between Stamper drops (Tight Spring and Orbit, floored once); the fall is never shortened. */
 export function stamperTicks(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
   return weaponTicks(p, stamperRow(slot).ticks);
+}
+
+function skimmerRow(slot: Pick<WeaponSlot, 'level'>) {
+  return WEAPON_LEVELS.skimmer[slot.level - 1]!;
+}
+
+/** Tiles per Skimmer throw: the row's tiles plus Spare Parts, capped. */
+export function skimmerTiles(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+  return Math.min(MAX_SKIMMER_TILES, skimmerRow(slot).tiles + spareParts(p));
+}
+
+/** Half side of a Skimmer tile's hit square (Wide Grid). */
+export function skimmerHalf(p: Holder): number {
+  return SKIMMER_HALF * areaFactor(p);
+}
+
+/** Damage per Skimmer tile hit (Hard Edge). */
+export function skimmerDamage(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+  return skimmerRow(slot).damage * damageFactor(p);
+}
+
+/** Ticks between Skimmer throws (Tight Spring and Orbit, floored once). */
+export function skimmerTicks(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+  return weaponTicks(p, skimmerRow(slot).ticks);
+}
+
+/** Units a Skimmer tile flies per tick, out and back. */
+export function skimmerSpeed(slot: Pick<WeaponSlot, 'level'>): number {
+  return skimmerRow(slot).speed;
 }
 
 export function heroSpeed(p: Holder): number {

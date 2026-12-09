@@ -61,7 +61,7 @@ describe('offer card text (specs/009-build-slots T015)', () => {
       hardEdge: '+17% damage',
       tightSpring: 'weapons fire more often',
       wideGrid: '+8% area',
-      spareParts: '+1 Bolt, +1 satellite, +1 hop, +1 block, Pulse +20%',
+      spareParts: '+1 Bolt, +1 satellite, +1 hop, +1 block, +1 tile, Pulse +20%',
       quickStep: 'move faster',
       sturdyFrame: '+20 max health, heal 20 now',
       gemPull: '+24 gem pull range',
@@ -184,8 +184,31 @@ describe('new weapon text (specs/011-new-weapons-1 R8, FR-002)', () => {
     ]);
   });
 
-  it('names the hop and the block in Spare Parts’ description', () => {
-    expect(PASSIVE_TEXT.spareParts.description).toBe('One more Bolt, satellite, hop and block.');
+  it('names the hop, the block and the tile in Spare Parts’ description', () => {
+    expect(PASSIVE_TEXT.spareParts.description).toBe(
+      'One more Bolt, satellite, hop, block and tile.',
+    );
+  });
+
+  it('shows Skimmer’s name and description on its NEW card (US1 for Skimmer)', () => {
+    expect(cardText({ item: 'skimmer', card: 'new', level: 1 })).toEqual({
+      name: 'Skimmer',
+      label: 'NEW',
+      description: 'A tile flies where you move and comes back',
+    });
+    expect(itemName('skimmer')).toBe('Skimmer');
+  });
+
+  it('words each Skimmer level from its table', () => {
+    expect([2, 3, 4, 5, 6, 7, 8].map((level) => levelLine('skimmer', level))).toEqual([
+      '+1 tile per throw',
+      '+1 damage',
+      'throws more often, +1 speed',
+      '+1 tile per throw',
+      '+0.5 damage, +1 speed',
+      'throws more often',
+      '+1 tile per throw, +1 damage, throws more often',
+    ]);
   });
 
   it('shows Stamper’s name and description on its NEW card (US1 for Stamper)', () => {

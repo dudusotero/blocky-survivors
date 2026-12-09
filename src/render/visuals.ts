@@ -2,7 +2,7 @@ import type Phaser from 'phaser';
 import { VISUALS, type Visual, type VisualKey } from '../assets/manifest';
 import { pulseHalf, pulseTicks, weaponSlot } from '../core/stats';
 import { STAMPER_FALL_TICKS } from '../core/balance';
-import type { FallingBlock, HeroKind, HopwireStrike, ItemKind, Player } from '../core/types';
+import type { FallingBlock, HeroKind, HopwireStrike, ItemKind, Player, Tile } from '../core/types';
 
 /** Game object that draws a visual key: a flat shape today, a sprite once art replaces it. */
 export type VisualObject = Phaser.GameObjects.Rectangle;
@@ -206,6 +206,42 @@ export function trackLandings(
 /** The landings whose impact flash shows at run tick `tick`: for `STAMPER_FLASH_TICKS` ticks from the landing. */
 export function impactFlashes(landings: readonly Landing[], tick: number): Landing[] {
   return landings.filter((l) => tick >= l.tick && tick - l.tick < STAMPER_FLASH_TICKS);
+}
+
+/** A Skimmer tile as the view tracks it: an id of its own and its positions at two ticks. */
+export interface TrackedTile {
+  readonly id: number;
+  /** Run tick it was thrown and its direction: the same for one tile all its life, never shared. */
+  readonly key: string;
+  readonly x: number;
+  readonly y: number;
+  readonly px: number;
+  readonly py: number;
+  /** Run tick of `x`, `y`. */
+  readonly tick: number;
+}
+
+/**
+ * The Skimmer tiles the view draws at run tick `tick`, from those of `known`: a tile seen before
+ * keeps its id and, once the tick moves on, its last position becomes the previous one, so it is
+ * drawn between ticks like a Bolt; a new tile gets an id from `nextId` and starts where it is. Tiles
+ * no longer in flight are dropped.
+ */
+export function trackTiles(
+  known: readonly TrackedTile[],
+  tiles: readonly Tile[],
+  tick: number,
+  nextId: () => number,
+): TrackedTile[] {
+  return tiles.map((tile) => {
+    const key = `${tick - tile.age}:${tile.dx}:${tile.dy}`;
+    const seen = known.find((t) => t.key === key);
+    if (seen === undefined) {
+      return { id: nextId(), key, x: tile.x, y: tile.y, px: tile.x, py: tile.y, tick };
+    }
+    if (seen.tick === tick) return seen;
+    return { id: seen.id, key, x: tile.x, y: tile.y, px: seen.x, py: seen.y, tick };
+  });
 }
 
 /** An entity with an id, its position at this tick and at the previous one. */

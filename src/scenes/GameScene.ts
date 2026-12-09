@@ -9,6 +9,7 @@ import {
   MAX_BOLTS_PER_SHOT,
   MAX_HOPWIRE_HITS,
   MAX_SATELLITES,
+  MAX_SKIMMER_TILES,
   MAX_STAMPER_BLOCKS,
   TICKS_PER_SECOND,
 } from '../core/balance';
@@ -21,6 +22,7 @@ import {
   type Holder,
   maxHealth,
   satelliteSpeed,
+  skimmerHalf,
   stamperHalf,
   weaponSlot,
   xpToNext,
@@ -57,6 +59,8 @@ import {
   setVisual,
   stamperBlockSide,
   trackLandings,
+  trackTiles,
+  type TrackedTile,
   VisualPool,
   type Positioned,
   type VisualObject,
@@ -163,6 +167,11 @@ const LINKS_PER_PLAYER = MAX_HOPWIRE_HITS;
  * (specs/011-new-weapons-1 research.md R5).
  */
 const BLOCKS_PER_PLAYER = 2 * MAX_STAMPER_BLOCKS;
+/**
+ * Most Skimmer tiles a hero has in flight at once: two throws of the largest size (a tile lives
+ * about as long as the shortest interval between throws).
+ */
+const TILES_PER_PLAYER = 2 * MAX_SKIMMER_TILES;
 /** Most satellites a hero can have: one Satellites weapon at its largest count. */
 const SATELLITES_PER_PLAYER = MAX_SATELLITES;
 const GRID_TEXTURE = 'grid';
@@ -313,6 +322,11 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private stamperFlashes: VisualObject[] = [];
   /** Each player's Stamper landings the view remembers for their flashes, by player id. */
   private landings: Landing[][] = [];
+  /** `TILES_PER_PLAYER` `weapon.skimmerTile` objects per player, over the enemies. */
+  private tileObjects: VisualObject[] = [];
+  /** Each player's Skimmer tiles as the view tracks them for drawing between ticks, by player id. */
+  private tileTracks: TrackedTile[][] = [];
+  private nextTileId = 0;
   /** Satellite positions of the frame being drawn, reused every frame. */
   private satelliteEntities: Positioned[] = [];
   /** One pool per enemy kind, each sized for the whole cap (research.md R7). */
@@ -406,6 +420,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.stamperShadows = blockObjects('weapon.stamperShadow');
     this.stamperFlashes = blockObjects('effect.stamperImpact');
     this.stamperBlocks = blockObjects('weapon.stamperBlock');
+    this.tileObjects = Array.from({ length: PLAYER_COUNT * TILES_PER_PLAYER }, () =>
+      addVisual(this, 'weapon.skimmerTile', 0, 0).setVisible(false),
+    );
     // Created after the enemies, so an enemy walking onto the hero never hides it; satellites on top.
     this.heroes = this.runHeroes().map((hero) => addVisual(this, heroVisual(hero), 0, 0));
     this.satellites = new VisualPool(
@@ -429,6 +446,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       ...this.stamperShadows,
       ...this.stamperFlashes,
       ...this.stamperBlocks,
+      ...this.tileObjects,
       ...this.heroes,
       ...this.satellites.objects,
     ];
@@ -495,6 +513,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
   /** A fresh run; in test mode it waits, paused at tick 0, for `resume()` or `step()`. */
   private startRun(): void {
     this.landings = [];
+    this.tileTracks = [];
     this.state = createRun({
       seed: this.options.seed ?? randomSeed(),
       heroes: this.runHeroes(),
@@ -1025,6 +1044,34 @@ export class GameScene extends Phaser.Scene implements GameSession {
     }
   }
 
+  /**
+   * Shows each living player's Skimmer tiles in flight, sized to their hit square and drawn between
+   * ticks like Bolts; hides the rest.
+   */
+  private drawSkimmer(alpha: number): void {
+    const state = this.state;
+    for (const object of this.tileObjects) object.setVisible(false);
+    for (const player of state.players) {
+      const slot = weaponSlot(player, 'skimmer');
+      if (slot === undefined || player.health <= 0) continue;
+      const tracks = trackTiles(
+        this.tileTracks[player.id] ?? [],
+        slot.tiles,
+        state.tick,
+        () => this.nextTileId++,
+      );
+      this.tileTracks[player.id] = tracks;
+      const side = 2 * skimmerHalf(player);
+      const base = player.id * TILES_PER_PLAYER;
+      tracks.slice(0, TILES_PER_PLAYER).forEach((track, k) => {
+        const object = this.tileObjects[base + k];
+        if (object === undefined) return;
+        const { x, y } = interpolate(track, alpha);
+        drawSquare(object, 'weapon.skimmerTile', x, y, side);
+      });
+    }
+  }
+
   private draw(alpha: number): void {
     const state = this.state;
     const satellites = this.satelliteEntities;
@@ -1054,6 +1101,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.satellites.sync(satellites, 1);
     this.drawHopwireLinks();
     this.drawStamper(alpha);
+    this.drawSkimmer(alpha);
     for (const kind of ENEMY_KINDS) this.enemiesByKind[kind].length = 0;
     for (const enemy of state.enemies) this.enemiesByKind[enemy.kind].push(enemy);
     for (const kind of ENEMY_KINDS) this.enemyPools[kind].sync(this.enemiesByKind[kind], alpha);

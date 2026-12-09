@@ -535,4 +535,42 @@ describe('debug API (contracts/debug-api.md)', () => {
     expect(stamper.falling[0]!.landsIn).toBe(23);
     expect(Object.isFrozen(stamper.falling)).toBe(true);
   });
+
+  it('reports a Skimmer given by ?build=skimmer:2, its tiles and the facing (specs/011-new-weapons-1 FR-008)', () => {
+    const session = fakeSession(4, ['dash']);
+    const startItems = readUrlFlags('?debug=1&build=skimmer:2').build;
+    session.state = createRun({ seed: 4, heroes: ['dash'], invulnerable: true, startItems });
+    session.state.nextSpawnTick = Number.MAX_SAFE_INTEGER;
+    const api = createDebugApi(
+      () => 'game',
+      () => session,
+      1,
+      createSound(fakePlayer(), createSoundSettingsStore(null)),
+    );
+    const view = () => api.snapshot().run!.players[0]!;
+    expect(view().facing).toEqual({ x: 1, y: 0 });
+    expect(Object.isFrozen(view().facing)).toBe(true);
+    expect(view().build.weapons).toEqual([
+      { item: 'bolt', level: 1 },
+      { item: 'skimmer', level: 2 },
+    ]);
+    expect(view().weapons[1]).toEqual({
+      kind: 'skimmer',
+      cooldown: 90,
+      tiles: 2,
+      speed: 7,
+      damage: 2,
+      facing: { x: 1, y: 0 },
+      active: [],
+    });
+    api.step(91);
+    const skimmer = view().weapons[1]!;
+    if (skimmer.kind !== 'skimmer') throw new Error('slot 2 holds Skimmer');
+    // Thrown on step 90 from the hero's centre: ahead and behind, one tick flown.
+    expect(skimmer.cooldown).toBe(89);
+    expect(skimmer.active).toHaveLength(2);
+    expect(skimmer.active[0]).toEqual({ x: 7, y: 0, back: false });
+    expect(skimmer.active[1]!.x).toBeCloseTo(-7, 9);
+    expect(Object.isFrozen(skimmer.active)).toBe(true);
+  });
 });

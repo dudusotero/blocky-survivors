@@ -167,6 +167,18 @@ export const MAX_STAMPER_BLOCKS = 8;
 /** Ticks a Stamper block falls before it lands; never shortened by passives (FR-003, FR-004). */
 export const STAMPER_FALL_TICKS = 24;
 
+/** Most tiles one Skimmer throw can hold (specs/011-new-weapons-1 FR-004). */
+export const MAX_SKIMMER_TILES = 8;
+
+/** Distance a Skimmer tile flies out before it turns back (FR-003). */
+export const SKIMMER_REACH = 180;
+
+/** Half side of a Skimmer tile's hit square before Wide Grid (spec "Weapon level tables"). */
+export const SKIMMER_HALF = 10;
+
+/** Ticks a Skimmer tile lives at most: 3 seconds (FR-003). */
+export const SKIMMER_LIFE_TICKS = 180;
+
 /**
  * Turns of the extra Bolts that find no enemy of their own, aimed around the nearest enemy:
  * +10°, −10°, +20°, −20°, +30°, −30°, +40°, as cosine and sine literals (no trigonometry at run

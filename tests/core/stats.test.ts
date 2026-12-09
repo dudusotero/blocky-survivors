@@ -18,6 +18,11 @@ import {
   hopwireHits,
   hopwireJump,
   hopwireTicks,
+  skimmerDamage,
+  skimmerHalf,
+  skimmerSpeed,
+  skimmerTicks,
+  skimmerTiles,
   stamperBlocks,
   stamperDamage,
   stamperHalf,
@@ -204,6 +209,50 @@ describe('Stamper stats (specs/011-new-weapons-1 T016, SC-001)', () => {
       { stat: 'stamperBlocks', amount: 1 },
       { stat: 'stamperDamage', amount: 1 },
       { stat: 'stamperTicks', amount: -9 },
+    ]);
+  });
+});
+
+describe('Skimmer stats (specs/011-new-weapons-1 T023, SC-001)', () => {
+  it('reads every level 1 to 8 from the table for every hero but Orbit, whose timers are shorter', () => {
+    for (const hero of HERO_KINDS) {
+      for (let level = 1; level <= WEAPON_TOP_LEVEL; level++) {
+        const p = holder(hero, [['skimmer', level]]);
+        const slot = weaponSlot(p, 'skimmer')!;
+        const row = WEAPON_LEVELS.skimmer[level - 1]!;
+        expect(
+          [skimmerTiles(p, slot), skimmerDamage(p, slot), skimmerSpeed(slot), skimmerHalf(p)],
+          `${hero} ${level}`,
+        ).toEqual([row.tiles, row.damage, row.speed, 10]);
+        expect(skimmerTicks(p, slot), `${hero} ${level}`).toBe(weaponTicks(p, row.ticks));
+        if (hero !== 'orbit') expect(skimmerTicks(p, slot)).toBe(row.ticks);
+      }
+    }
+  });
+
+  it('raises a stat at every level and lists what each level adds', () => {
+    for (let level = 2; level <= WEAPON_TOP_LEVEL; level++) {
+      const changes = levelAdditions('skimmer', level);
+      expect(changes.length, `level ${level}`).toBeGreaterThan(0);
+      const before = WEAPON_LEVELS.skimmer[level - 2]!;
+      const after = WEAPON_LEVELS.skimmer[level - 1]!;
+      const field = {
+        skimmerTiles: 'tiles',
+        skimmerDamage: 'damage',
+        skimmerTicks: 'ticks',
+        skimmerSpeed: 'speed',
+      } as const;
+      for (const { stat, amount } of changes) {
+        const key = field[stat as keyof typeof field];
+        expect(amount).toBeCloseTo(after[key] - before[key], 9);
+        // Every change is a gain: more tiles, damage or speed, or fewer ticks.
+        expect(stat === 'skimmerTicks' ? amount < 0 : amount > 0, `${stat} ${level}`).toBe(true);
+      }
+    }
+    expect(levelAdditions('skimmer', 8)).toEqual([
+      { stat: 'skimmerTiles', amount: 1 },
+      { stat: 'skimmerDamage', amount: 1 },
+      { stat: 'skimmerTicks', amount: -8 },
     ]);
   });
 });

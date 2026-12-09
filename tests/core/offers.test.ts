@@ -15,7 +15,14 @@ import {
 } from '../../src/core/offers';
 import { createRng } from '../../src/core/rng';
 import { createRun, stepRun } from '../../src/core/run';
-import { hopwireTicks, itemLevel, maxHealth, stamperTicks, xpToNext } from '../../src/core/stats';
+import {
+  hopwireTicks,
+  itemLevel,
+  maxHealth,
+  skimmerTicks,
+  stamperTicks,
+  xpToNext,
+} from '../../src/core/stats';
 import {
   EMPTY_COMMAND,
   type Card,
@@ -88,8 +95,10 @@ describe('eligible cards (FR-002, SC-002)', () => {
     giveItem(player, 'satellites', 1);
     giveItem(player, 'hopwire', 1);
     giveItem(player, 'stamper', 1);
-    const cards = eligibleCards(player.build);
-    expect(player.build.weapons.length).toBeLessThan(6);
+    giveItem(player, 'skimmer', 1);
+    // Six weapons fill the six slots, so a seventh slot stands for a free one.
+    const cards = eligibleCards(player.build, { weapons: 7, passives: 6 });
+    expect(player.build.weapons.length).toBeLessThan(7);
     expect(newItems(cards)).toEqual(PASSIVE_KINDS);
   });
 
@@ -97,7 +106,7 @@ describe('eligible cards (FR-002, SC-002)', () => {
     const player = newRun().players[0]!;
     giveItem(player, 'quickStep', 1);
     const cards = eligibleCards(player.build, { weapons: 6, passives: 1 });
-    expect(newItems(cards)).toEqual(['pulse', 'satellites', 'hopwire', 'stamper']);
+    expect(newItems(cards)).toEqual(['pulse', 'satellites', 'hopwire', 'stamper', 'skimmer']);
     expect(cards).toContainEqual({ item: 'quickStep', card: 'level', level: 2 });
   });
 
@@ -111,6 +120,7 @@ describe('eligible cards (FR-002, SC-002)', () => {
       { item: 'satellites', card: 'new', level: 1 },
       { item: 'hopwire', card: 'new', level: 1 },
       { item: 'stamper', card: 'new', level: 1 },
+      { item: 'skimmer', card: 'new', level: 1 },
       ...PASSIVE_KINDS.filter((item) => item !== 'sturdyFrame').map((item) => ({
         item,
         card: 'new',
@@ -142,7 +152,7 @@ describe('drawing an offer (FR-002, SC-002)', () => {
     }
     // The other places come from every remaining card.
     expect([...later].sort()).toEqual(
-      ['pulse', 'satellites', 'hopwire', 'stamper', ...PASSIVE_KINDS].sort(),
+      ['pulse', 'satellites', 'hopwire', 'stamper', 'skimmer', ...PASSIVE_KINDS].sort(),
     );
   });
 
@@ -495,5 +505,77 @@ describe('Stamper in the build (specs/011-new-weapons-1 US1, SC-001)', () => {
       expect(itemLevel(player, 'stamper')).toBe(level);
     }
     expect(eligibleCards(player.build).some((c) => c.item === 'stamper')).toBe(false);
+  });
+});
+
+describe('Skimmer in the build (specs/011-new-weapons-1 US1, SC-001)', () => {
+  it('offers a NEW Skimmer card to every hero while a weapon slot is free', () => {
+    for (const hero of HERO_KINDS) {
+      const build = startBuild(hero, HERO_STATS[hero].weapon);
+      expect(eligibleCards(build), hero).toContainEqual({ item: 'skimmer', card: 'new', level: 1 });
+      expect(eligibleCards(build, { weapons: 1, passives: 6 }), hero).not.toContainEqual({
+        item: 'skimmer',
+        card: 'new',
+        level: 1,
+      });
+    }
+  });
+
+  it('puts a NEW Skimmer at level 1 in the next free slot with its timer at its interval; it throws one interval later', () => {
+    for (const hero of HERO_KINDS) {
+      const state = createRun({ seed: 5, heroes: [hero], invulnerable: true });
+      state.nextSpawnTick = Number.MAX_SAFE_INTEGER;
+      const player = state.players[0]!;
+      player.offer = [
+        { item: 'skimmer', card: 'new', level: 1 },
+        { item: 'gemPull', card: 'new', level: 1 },
+        BREATHER,
+      ];
+      stepRun(state, [{ moveX: 0, moveY: 0, choice: 0 }]);
+      expect(
+        player.build.weapons.map((slot) => [slot.item, slot.level]),
+        hero,
+      ).toEqual([
+        [HERO_STATS[hero].weapon, 1],
+        ['skimmer', 1],
+      ]);
+      const slot = player.build.weapons[1]!;
+      const ticks = skimmerTicks(player, slot);
+      expect(slot.timer).toBe(ticks);
+      expect(slot.tiles).toEqual([]);
+      // Skimmer throws without a target.
+      for (let i = 0; i < ticks - 1; i++) stepRun(state, [EMPTY_COMMAND]);
+      expect(slot.tiles, hero).toEqual([]);
+      stepRun(state, [EMPTY_COMMAND]);
+      expect(slot.tiles, hero).toHaveLength(1);
+    }
+  });
+
+  it('levels Skimmer from 1 to 8 through level cards, then offers it no more', () => {
+    const player = newRun().players[0]!;
+    giveItem(player, 'skimmer', 1);
+    for (let level = 2; level <= topLevel('skimmer'); level++) {
+      const card = eligibleCards(player.build).find((c) => c.item === 'skimmer')!;
+      expect(card).toEqual({ item: 'skimmer', card: 'level', level });
+      applyCard(player, card);
+      expect(itemLevel(player, 'skimmer')).toBe(level);
+    }
+    expect(eligibleCards(player.build).some((c) => c.item === 'skimmer')).toBe(false);
+  });
+
+  it('draws no NEW weapon card once all six weapons are owned', () => {
+    const state = newRun();
+    const player = state.players[0]!;
+    for (const weapon of ['pulse', 'satellites', 'hopwire', 'stamper', 'skimmer'] as const) {
+      giveItem(player, weapon, 1);
+    }
+    expect(player.build.weapons).toHaveLength(6);
+    for (let i = 0; i < 200; i++) {
+      for (const card of drawCards(state.rng, eligibleCards(player.build))) {
+        expect(card.card === 'new' && WEAPON_KINDS.includes(card.item as never), card.item).toBe(
+          false,
+        );
+      }
+    }
   });
 });

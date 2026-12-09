@@ -176,9 +176,9 @@ Starting values (FR-001); "ticks" are before hero passives and passive items. Al
 | 3 | +1 damage | 2 | 3.0 | 90 | 7 | 4.0 |
 | 4 | +1 speed, −10 ticks | 2 | 3.0 | 80 | 8 | 4.5 |
 | 5 | +1 tile | 3 | 3.0 | 80 | 8 | 4.5 |
-| 6 | +1 damage, +1 speed | 3 | 4.0 | 80 | 9 | 6.0 |
-| 7 | −10 ticks | 3 | 4.0 | 70 | 9 | 6.9 |
-| 8 | +1 tile, +2 damage, −10 ticks | 4 | 6.0 | 60 | 9 | 12.0 |
+| 6 | +0.5 damage, +1 speed | 3 | 3.5 | 80 | 9 | 5.3 |
+| 7 | −2 ticks | 3 | 3.5 | 78 | 9 | 5.4 |
+| 8 | +1 tile, +1 damage, −8 ticks | 4 | 4.5 | 70 | 9 | 7.7 |
 
 ### Key Entities
 

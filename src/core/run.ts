@@ -45,6 +45,7 @@ export function createRun(config: RunConfig): RunState {
       px: 0,
       py: 0,
       crowd: 1,
+      facing: { x: 1, y: 0 },
       health: maxHealth({ hero, build }),
       level: 1,
       xp: 0,
@@ -74,7 +75,8 @@ export function createRun(config: RunConfig): RunState {
 /**
  * Moves living players by their command; every direction shares the player's top `heroSpeed`,
  * scaled by the crowd speed factor counted before the move and kept as `player.crowd` (1 for a
- * still or fallen player; specs/006-collisions/research.md R5).
+ * still or fallen player; specs/006-collisions/research.md R5). A non-zero move also becomes the
+ * player's `facing` (specs/011-new-weapons-1 research.md R6).
  */
 function movePlayers(state: RunState, commands: readonly InputCommand[]): void {
   for (const player of state.players) {
@@ -82,6 +84,7 @@ function movePlayers(state: RunState, commands: readonly InputCommand[]): void {
     if (player.health <= 0) continue;
     const { moveX, moveY } = commands[player.id] ?? EMPTY_COMMAND;
     if (moveX === 0 && moveY === 0) continue;
+    player.facing = { x: moveX, y: moveY };
     player.crowd = crowdFactor(state, player, moveX, moveY);
     const length = Math.sqrt(moveX * moveX + moveY * moveY);
     const scale = (heroSpeed(player) * player.crowd) / Math.max(MOVE_AXIS_MAX, length);
