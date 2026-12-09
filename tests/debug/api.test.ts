@@ -3,6 +3,7 @@ import { hashState } from '../../src/core/hash';
 import { dropGem } from '../../src/core/gems';
 import { createRun, stepRun } from '../../src/core/run';
 import type { HeroKind, RunState } from '../../src/core/types';
+import { satelliteGap, satellitePositions } from '../../src/core/weapons';
 import type { SoundKey } from '../../src/assets/manifest';
 import type { SoundPlayer } from '../../src/audio/player';
 import { createSound } from '../../src/audio/sound';
@@ -327,6 +328,18 @@ describe('debug API (contracts/debug-api.md)', () => {
       nextPulse: 10,
     });
     expect(Object.isFrozen(players[1]!.weapon)).toBe(true);
+    const orbit = session.state.players[2]!;
+    expect(players[2]!.weapon).toEqual({
+      kind: 'satellites',
+      count: 2,
+      ring: 60,
+      gap: satelliteGap(orbit),
+      satellites: satellitePositions(orbit),
+    });
+    const satellites = players[2]!.weapon;
+    if (satellites.kind !== 'satellites') throw new Error('Orbit has Satellites');
+    expect(satellites.gap).toBeGreaterThanOrEqual(12);
+    expect(Object.isFrozen(satellites.satellites)).toBe(true);
     expect(api.snapshot().sound.minGap).toEqual({ 'sound.hit': 0.1 });
     expect(Object.keys(api.snapshot().sound.started)).toHaveLength(11);
   });

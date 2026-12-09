@@ -29,8 +29,8 @@ Defeated enemies drop green gems; walk near them and they fly to your hero. Gems
 | Hero | Look | Starting weapon | Passive |
 |---|---|---|---|
 | Dash | small cyan square, fast | Bolt: small squares fired at the nearest enemy | faster movement and a larger pickup radius |
-| Brick | big red square, slow and sturdy | Pulse: a square shockwave around the hero every few seconds that pushes enemies back | armor and slow health regeneration |
-| Orbit | yellow square | Satellites: two small squares circling the hero | shorter weapon cooldowns and more experience per gem |
+| Brick | big red square, slow and sturdy | Pulse: a square area around the hero that hurts the enemies inside four times a second and nudges them back | armor and slow health regeneration |
+| Orbit | yellow square | Satellites: two small squares circling the hero at a distance, joined to it by tethers that hit too | shorter weapon cooldowns and more experience per gem |
 
 Everything is drawn with geometric shapes for now. Each entity refers to a key in the asset manifest (`src/assets/manifest.ts`), so original pixel art can replace the shapes later without changing game code.
 

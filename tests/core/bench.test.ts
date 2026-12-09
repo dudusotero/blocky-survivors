@@ -60,7 +60,7 @@ describe('ordinary runs keep their hashes (the bench adds no state)', () => {
   const PINNED: Record<HeroKind, { start: number; after600: number }> = {
     dash: { start: 126945212, after600: 3147458961 },
     brick: { start: 1249523652, after600: 472539557 },
-    orbit: { start: 1474097035, after600: 2084001006 },
+    orbit: { start: 1474097035, after600: 3617529080 }, // re-pinned for the ring of 60 and the tethers (slice 3)
   };
 
   it('gives the same hash at the start and after 600 still ticks for every hero', () => {

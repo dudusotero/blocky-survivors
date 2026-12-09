@@ -15,6 +15,7 @@ import {
   SATELLITE_COUNT,
   SATELLITE_COUNT_STEP,
   SATELLITE_REHIT,
+  SATELLITE_RING,
   SATELLITE_SPEED,
   SATELLITE_SPEED_STEP,
   SPEED_STEP,
@@ -24,6 +25,7 @@ import {
   XP_STEP,
 } from './balance';
 import { HERO_STATS, weaponTicks } from './heroes';
+import { satelliteGap, satellitePositions } from './weapons';
 import type { Player, UpgradeKind, UpgradeLevels, WeaponKind } from './types';
 
 export { UPGRADE_MAX_LEVEL };
@@ -143,8 +145,7 @@ export function rehitInterval(p: Upgraded): number {
 
 /**
  * A summary of `p`'s weapon for the debug snapshot (specs/008-balance-lab/contracts/debug-api.md),
- * computed here so the view never derives these numbers itself. Orbit's Satellites summary comes
- * with slice 3; until then it is null.
+ * computed here so the view never derives these numbers itself.
  */
 export type WeaponSummary =
   | { readonly kind: 'bolt'; readonly cooldown: number }
@@ -155,9 +156,16 @@ export type WeaponSummary =
       readonly damage: number;
       readonly push: number;
       readonly nextPulse: number;
+    }
+  | {
+      readonly kind: 'satellites';
+      readonly count: number;
+      readonly ring: number;
+      readonly gap: number;
+      readonly satellites: readonly { readonly x: number; readonly y: number }[];
     };
 
-export function weaponSummary(p: Player): WeaponSummary | null {
+export function weaponSummary(p: Player): WeaponSummary {
   const weapon = HERO_STATS[p.hero].weapon;
   if (weapon === 'bolt') return { kind: 'bolt', cooldown: p.cooldown };
   if (weapon === 'pulse') {
@@ -170,5 +178,11 @@ export function weaponSummary(p: Player): WeaponSummary | null {
       nextPulse: p.cooldown,
     };
   }
-  return null;
+  return {
+    kind: 'satellites',
+    count: satelliteCount(p),
+    ring: SATELLITE_RING,
+    gap: satelliteGap(p),
+    satellites: Object.freeze(satellitePositions(p).map((s) => Object.freeze(s))),
+  };
 }

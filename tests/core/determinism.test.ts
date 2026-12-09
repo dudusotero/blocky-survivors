@@ -64,6 +64,22 @@ describe('determinism (US5 scenario 1)', () => {
     expect(b.hashes).toEqual(a.hashes);
   }, 60_000);
 
+  it.each<HeroKind>(['brick', 'orbit'])(
+    'gives the same state hash for a %s run stepped 3 minutes (specs/008-balance-lab SC-006)',
+    (hero) => {
+      const long = commandSequence(10800);
+      const run = () => {
+        const state = createRun({ seed: 2468, heroes: [hero], invulnerable: true });
+        for (const command of long) stepRun(state, [command]);
+        return { tick: state.tick, hash: hashState(state) };
+      };
+      const a = run();
+      expect(a.tick).toBe(10800);
+      expect(run()).toEqual(a);
+    },
+    60_000,
+  );
+
   it('gives different Cube positions for a different seed', () => {
     // The seed field is part of the hash, so compare what the seed reaches only through the RNG.
     // Spawn points of the first Cubes: the hero walks the same path under both seeds (no contact

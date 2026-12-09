@@ -119,7 +119,8 @@ export const PULSE_SIZE_STEP = 7;
 /** Heavy Pulse: damage added per level (0.21 → 0.31 at level 5). */
 export const PULSE_DAMAGE_STEP = 0.02;
 export const SATELLITE_COUNT_STEP = 1;
-export const SATELLITE_SPEED_STEP = 14;
+/** Swift Orbit: turn units per tick added per level (72 → 107 at level 5). */
+export const SATELLITE_SPEED_STEP = 7;
 
 /** Brick's passive: share of contact damage it takes (armor) and health regained per tick. */
 export const BRICK_DAMAGE_TAKEN = 0.625;
@@ -166,22 +167,27 @@ export const PUSH_FALLBACK: readonly { readonly x: number; readonly y: number }[
 
 /**
  * Satellites (Orbit): count at the start, distance from Orbit's centre and collision half size.
- * Enemies stop against Orbit's body, so the first ring of a crowd pressed against Orbit has its
- * centres at 15 + half (a Cube at 27, a Chip at 25, a Slab at 37), inside the Satellites' reach of
- * 28 + 12 = 40; a Cube there overlaps a satellite while |28 sin| stays below 12 + 12, an arc of
- * about 118° per turn, far longer than every Swift Orbit step (at most 154 units per tick), so each
- * satellite hits it each turn (see `CHIP_HALF` and `SLAB_HALF`). Later rings are mostly out of
- * reach (specs/006-collisions/research.md R9). Inner edge 28 − 12 = 16 stays outside Orbit's body
- * (half 15).
+ * Each satellite is joined to Orbit's centre by a tether that hits too (specs/008-balance-lab
+ * research.md R6), so the ring of 60 reaches far into the crowd while an enemy pressed against
+ * Orbit's body (half 15) is still swept by the tethers every turn. The satellite square is closest
+ * to Orbit's body at the diagonals, 60 × 0.7071 − 15 − 12 ≈ 15.4, so a gap of at least 12 always
+ * separates them.
  */
 export const SATELLITE_COUNT = 2;
-export const SATELLITE_RING = 28;
+export const SATELLITE_RING = 60;
 export const SATELLITE_HALF = 12;
-/** Turn speed in turn units per tick (`TURN` = 5040 units per turn): one turn in 60 ticks. */
-export const SATELLITE_SPEED = 84;
-export const SATELLITE_DAMAGE = 1;
-/** Ticks before the Satellites may hit the same enemy again (before Orbit's passive). */
-export const SATELLITE_REHIT = 32;
+/** Turn speed in turn units per tick (`TURN` = 5040 units per turn): one turn in 70 ticks. */
+export const SATELLITE_SPEED = 72;
+/**
+ * Damage per hit of a satellite or a tether, tuned with the balance lab (research.md R10): a Chip
+ * falls to one hit, a Cube to two and a Slab to five.
+ */
+export const SATELLITE_DAMAGE = 1.25;
+/**
+ * Ticks before the Satellites may hit the same enemy again (before Orbit's passive, 23 after): short
+ * enough that two satellites hit on every pass up to Swift Orbit level 5 (research.md R6).
+ */
+export const SATELLITE_REHIT = 31;
 
 /**
  * Turns of the extra Bolts that find no enemy of their own, aimed around the nearest enemy:

@@ -10,6 +10,7 @@ import {
 import { resolveCollisions } from './collision';
 import { defeatEnemy, overlaps } from './combat';
 import { ENEMY_STATS } from './enemies';
+import { HERO_STATS } from './heroes';
 import { recordEvent } from './events';
 import { TURN, turnCosSin } from './trig';
 import type { Enemy, Player, RunState } from './types';
@@ -80,11 +81,62 @@ export function satellitePositions(p: Player): { x: number; y: number }[] {
 }
 
 /**
- * Satellites (Orbit, research.md R4): advance the angle; drop re-hit entries that expired or whose
- * enemy is gone; then each enemy of any kind, in id order, that overlaps any satellite (at its
- * kind's half) and has no entry takes `SATELLITE_DAMAGE` once (one memory shared by all
- * satellites). A defeated enemy is removed, counted
- * and drops a gem; a survivor gets an entry until `tick + rehitInterval`.
+ * Smallest Chebyshev gap between `p`'s body and a satellite's square at the current angle (at least
+ * 12 at every count and angle on the ring of `SATELLITE_RING`); for the snapshot and tests.
+ */
+export function satelliteGap(p: Player): number {
+  const body = HERO_STATS[p.hero].half;
+  let gap = Infinity;
+  for (const s of satellitePositions(p)) {
+    const distance = Math.max(Math.abs(s.x - p.x), Math.abs(s.y - p.y));
+    gap = Math.min(gap, distance - body - SATELLITE_HALF);
+  }
+  return gap;
+}
+
+/**
+ * Whether the segment from (ax, ay) to (bx, by) meets the closed square of half `half` around
+ * (cx, cy): the segment's parameter range is clipped against the square's x and y slabs with
+ * `+ − × /` only.
+ */
+export function segmentHitsSquare(
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  cx: number,
+  cy: number,
+  half: number,
+): boolean {
+  let enter = 0;
+  let leave = 1;
+  for (const [a, b, c] of [
+    [ax, bx, cx],
+    [ay, by, cy],
+  ] as const) {
+    const d = b - a;
+    const low = c - half;
+    const high = c + half;
+    if (d === 0) {
+      if (a < low || a > high) return false;
+      continue;
+    }
+    const t0 = (low - a) / d;
+    const t1 = (high - a) / d;
+    enter = Math.max(enter, Math.min(t0, t1));
+    leave = Math.min(leave, Math.max(t0, t1));
+    if (enter > leave) return false;
+  }
+  return true;
+}
+
+/**
+ * Satellites (Orbit, specs/008-balance-lab research.md R6): advance the angle; drop re-hit entries
+ * that expired or whose enemy is gone; then each enemy of any kind, in id order, without an entry,
+ * that overlaps any satellite (at its kind's half) or whose square meets any tether (the segment from
+ * Orbit's centre to a satellite's centre) takes `SATELLITE_DAMAGE` once (one memory shared by all
+ * satellites and tethers). A defeated enemy is removed, counted and drops a gem; a survivor gets an
+ * entry until `tick + rehitInterval`.
  */
 export function fireSatellites(state: RunState, player: Player): void {
   player.orbitAngle = (player.orbitAngle + satelliteSpeed(player)) % TURN;
@@ -100,7 +152,11 @@ export function fireSatellites(state: RunState, player: Player): void {
     const half = ENEMY_STATS[enemy.kind].half;
     const touched =
       !remembered.has(enemy.id) &&
-      satellites.some((s) => overlaps(s.x, s.y, SATELLITE_HALF, enemy.x, enemy.y, half));
+      satellites.some(
+        (s) =>
+          overlaps(s.x, s.y, SATELLITE_HALF, enemy.x, enemy.y, half) ||
+          segmentHitsSquare(player.x, player.y, s.x, s.y, enemy.x, enemy.y, half),
+      );
     if (!touched) {
       index += 1;
       continue;

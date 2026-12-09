@@ -26,6 +26,8 @@ export const VISUALS = {
   'projectile.bolt': { kind: 'rect', color: 0xeef6ff, size: 8 },
   'pickup.xp': { kind: 'rect', color: 0x8cf05a, size: 10 },
   'weapon.satellite': { kind: 'rect', color: 0xfff1a8, size: 24 },
+  // One per satellite from Orbit's centre, scaled to the distance and rotated (src/render/visuals.ts).
+  'weapon.tether': { kind: 'rect', color: 0xfff1a8, size: 2, alpha: 0.5 },
   // Brick's Pulse area, always shown and scaled to `2 × pulseHalf` (src/render/visuals.ts).
   'effect.pulse': { kind: 'rect', color: 0xe5484d, size: 24, alpha: 0.12 },
   // Shown over the area for `PULSE_FLASH_TICKS` ticks after each pulse.

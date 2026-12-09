@@ -24,7 +24,7 @@ export interface Sound {
   play(key: SoundKey): void;
   /** Stops every sound still playing. */
   stopAll(): void;
-  /** Sounds actually started since the page loaded, per key (all ten keys). */
+  /** Sounds actually started since the page loaded, per key (all 11 keys). */
   started(): Readonly<Record<SoundKey, number>>;
 }
 
