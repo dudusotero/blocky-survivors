@@ -4,7 +4,9 @@ import {
   BRICK_MAX_HEALTH,
   BOLT_RANGE,
   BOLT_SPEED,
+  BRICK_DAMAGE_TAKEN,
   COOLDOWN_STEP,
+  CUBE_CONTACT_DAMAGE,
   CUBE_HEALTH,
   DASH_MAX_HEALTH,
   SPREAD_TURNS,
@@ -119,6 +121,22 @@ describe('contact damage', () => {
     addCube(state, 100, 0);
     applyContactDamage(state);
     expect(state.players[0]!.health).toBe(DASH_MAX_HEALTH - 3);
+  });
+
+  it('counts Cubes pressed at the reach and within the 1-unit margin, not beyond (US2-2, SC-005)', () => {
+    for (const [hero, reach, maxHealth, factor] of [
+      ['dash', 12 + 12, DASH_MAX_HEALTH, 1],
+      ['brick', 20 + 12, BRICK_MAX_HEALTH, BRICK_DAMAGE_TAKEN],
+    ] as const) {
+      const state = newRun(false, hero);
+      addCube(state, reach, 0);
+      addCube(state, -reach, 0);
+      addCube(state, 0, reach);
+      addCube(state, 0, -(reach + 0.5));
+      addCube(state, reach + 1.5, reach); // beyond the margin
+      applyContactDamage(state);
+      expect(maxHealth - state.players[0]!.health, hero).toBe(4 * CUBE_CONTACT_DAMAGE * factor);
+    }
   });
 
   it('does not hurt an invulnerable hero', () => {

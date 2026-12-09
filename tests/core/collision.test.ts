@@ -9,7 +9,7 @@ import {
 } from '../../src/core/collision';
 import { ENEMY_KINDS, ENEMY_STATS } from '../../src/core/enemies';
 import { createRng, nextFloat, nextInt } from '../../src/core/rng';
-import { createRun } from '../../src/core/run';
+import { createRun, stepRun } from '../../src/core/run';
 import type { Enemy, EnemyKind, HeroKind, RunState } from '../../src/core/types';
 
 function newRun(hero: HeroKind = 'dash', invulnerable = false): RunState {
@@ -49,6 +49,11 @@ describe('pair separation (research.md R1, R2, R4)', () => {
     const b = enemy(2, 'cube', 24, 0);
     separatePair(a, b);
     expect([a.x, a.y, b.x, b.y]).toEqual([0, 0, 24, 0]);
+    // Overlapping on one axis only is not an overlap (review of PR #40).
+    const c = enemy(3, 'cube', 0, 0);
+    const d = enemy(4, 'cube', 5, 100);
+    separatePair(c, d);
+    expect([c.x, c.y, d.x, d.y]).toEqual([0, 0, 5, 100]);
   });
 
   it('separates two Cubes on the same spot along x, in a direction fixed by their ids', () => {
@@ -70,6 +75,16 @@ describe('pair separation (research.md R1, R2, R4)', () => {
     resolveCollisions(state, 1);
     expect(cube.x).toBe(24);
     expect(cube.y).toBe(3);
+    expect(state.players[0]).toMatchObject({ x: 0, y: 0 });
+  });
+
+  it("pushes a Chip and a Slab out of Brick to the reach of each one's own half", () => {
+    const state = newRun('brick');
+    const chip = addEnemy(state, 'chip', 5, 3);
+    const slab = addEnemy(state, 'slab', -3, 40);
+    resolveCollisions(state, 1);
+    expect([chip.x, chip.y]).toEqual([20 + 10, 3]);
+    expect([slab.x, slab.y]).toEqual([-3, 20 + 22]);
     expect(state.players[0]).toMatchObject({ x: 0, y: 0 });
   });
 
@@ -136,6 +151,55 @@ describe('pair separation (research.md R1, R2, R4)', () => {
     }
     expect(brute).toBeGreaterThan(0);
     expect(collisionStats(state).overlapPairs).toBe(brute);
+  });
+});
+
+/** A run whose spawning is held off past any test, so only placed enemies are on the field. */
+function placedRun(hero: HeroKind): RunState {
+  const state = createRun({ seed: 9, heroes: [hero], invulnerable: true });
+  state.nextSpawnTick = Number.MAX_SAFE_INTEGER;
+  return state;
+}
+
+const STILL = [{ moveX: 0, moveY: 0, choice: 0 }];
+
+describe('crowds in the tick (US1-1, US2-1)', () => {
+  it('spreads 50 Cubes packed 3 units apart into a crowd with no overlapping pair (SC-001)', () => {
+    const state = placedRun('dash');
+    for (let row = 0; row < 5; row++) {
+      for (let column = 0; column < 10; column++) {
+        addEnemy(state, 'cube', 200 + column * 3, 100 + row * 3).health = 1e9;
+      }
+    }
+    expect(collisionStats(state).overlapPairs).toBeGreaterThan(0);
+    for (let tick = 0; tick < 600; tick++) stepRun(state, STILL);
+    expect(state.enemies).toHaveLength(50);
+    expect(collisionStats(state).overlapPairs).toBe(0);
+    expect(collisionStats(state).players[0]!.touching).toBeGreaterThanOrEqual(1);
+  });
+
+  it('never moves a still Dash among 30 Cubes and Slabs, and none overlaps it on any tick (SC-002)', () => {
+    const state = placedRun('dash');
+    const rng = createRng(77);
+    for (let i = 0; i < 30; i++) {
+      const kind: EnemyKind = i % 3 === 0 ? 'slab' : 'cube';
+      const x = nextFloat(rng) * 400 - 200;
+      const y = nextFloat(rng) * 400 - 200;
+      addEnemy(state, kind, x, y).health = 1e9;
+    }
+    for (let tick = 0; tick < 600; tick++) {
+      stepRun(state, STILL);
+      expect([state.players[0]!.x, state.players[0]!.y]).toEqual([0, 0]);
+      expect(collisionStats(state).players[0]!.overlapping).toBe(0);
+      // FR-002 holds exactly, not only within the tolerance: the hero pass runs last.
+      const inside = state.enemies.filter((e) => {
+        const reach = 12 + ENEMY_STATS[e.kind].half;
+        return Math.abs(e.x) < reach && Math.abs(e.y) < reach;
+      });
+      expect(inside).toEqual([]);
+    }
+    expect(state.enemies).toHaveLength(30);
+    expect(collisionStats(state).players[0]!.touching).toBeGreaterThanOrEqual(1);
   });
 });
 

@@ -7,12 +7,13 @@ import {
   SPREAD_TURNS,
   TARGET_HALF,
 } from './balance';
+import { touches } from './collision';
 import { ENEMY_STATS } from './enemies';
 import { recordEvent } from './events';
 import { dropGem } from './gems';
 import { HERO_STATS } from './heroes';
 import type { Enemy, Player, RunState } from './types';
-import { boltCooldown, boltDamage, boltsPerShot, heroHalf, maxHealth } from './upgrades';
+import { boltCooldown, boltDamage, boltsPerShot, maxHealth } from './upgrades';
 import { firePulse, fireSatellites } from './weapons';
 
 function isLiving(player: Player): boolean {
@@ -68,7 +69,10 @@ export function findTargets(state: RunState, player: Player, count: number): Ene
   return targets;
 }
 
-/** Every enemy walks its kind's speed toward the nearest living player, stopping on its centre. */
+/**
+ * Every enemy walks its kind's speed toward the nearest living player, at most up to its centre;
+ * collisions later in the tick stop it against the hero's body (specs/006-collisions R2).
+ */
 export function moveEnemies(state: RunState): void {
   for (const enemy of state.enemies) {
     const target = nearestLivingPlayer(state.players, enemy.x, enemy.y);
@@ -207,22 +211,18 @@ function contactFactor(player: Player): number {
 }
 
 /**
- * Each living player loses, for every enemy touching its hero's body (at the enemy's kind's half),
- * that kind's contact damage times its hero's contact factor (floored at 0), unless invulnerable;
- * a hero whose health went down records `hurt` once.
+ * Each living player loses, for every enemy touching its hero's body (overlapping it or within
+ * CONTACT_MARGIN, see `touches`), that kind's contact damage times its hero's contact factor
+ * (floored at 0), unless invulnerable; a hero whose health went down records `hurt` once.
  */
 export function applyContactDamage(state: RunState): void {
   if (state.invulnerable) return;
   for (const player of state.players) {
     if (!isLiving(player)) continue;
-    const half = heroHalf(player);
     const factor = contactFactor(player);
     let damage = 0;
     for (const enemy of state.enemies) {
-      const stats = ENEMY_STATS[enemy.kind];
-      if (overlaps(player.x, player.y, half, enemy.x, enemy.y, stats.half)) {
-        damage += stats.contactDamage * factor;
-      }
+      if (touches(player, enemy)) damage += ENEMY_STATS[enemy.kind].contactDamage * factor;
     }
     const health = Math.max(0, player.health - damage);
     if (health < player.health) recordEvent(state, 'hurt', player.id);

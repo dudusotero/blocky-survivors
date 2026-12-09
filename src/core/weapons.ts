@@ -1,24 +1,28 @@
 import {
   PULSE_COOLDOWN,
   PULSE_PUSH,
+  PULSE_PUSH_STEPS,
   PUSH_FALLBACK,
   SATELLITE_DAMAGE,
   SATELLITE_HALF,
   SATELLITE_RING,
 } from './balance';
+import { resolveCollisions } from './collision';
 import { defeatEnemy, overlaps } from './combat';
 import { ENEMY_STATS } from './enemies';
 import { recordEvent } from './events';
 import { TURN, turnCosSin } from './trig';
-import type { Player, RunState } from './types';
+import type { Enemy, Player, RunState } from './types';
 import { pulseDamage, pulseHalf, rehitInterval, satelliteCount, satelliteSpeed } from './upgrades';
 
 /**
  * Pulse (Brick, research.md R2): counts down the cooldown; at 0 it fires whether or not an enemy
  * is near. Every enemy overlapping the square of half `pulseHalf` around Brick (at its kind's half)
- * takes `pulseDamage` once; a defeated enemy is removed, counted and drops a gem; a survivor of any
- * kind is pushed `PULSE_PUSH` straight
- * away from Brick, or along `PUSH_FALLBACK[id % 8]` when it stands exactly on Brick's centre.
+ * takes `pulseDamage` once; a defeated enemy is removed, counted and drops a gem. Every survivor of
+ * any kind is then pushed `PULSE_PUSH` straight away from Brick, or along `PUSH_FALLBACK[id % 8]`
+ * when it stands exactly on Brick's centre. The push moves in `PULSE_PUSH_STEPS` equal steps with
+ * one collision pass after each, so pushed enemies pass it on to the ones behind them and never
+ * jump over a neighbour (specs/006-collisions research.md R7).
  */
 export function firePulse(state: RunState, player: Player): void {
   if (player.cooldown > 0) player.cooldown -= 1;
@@ -26,6 +30,7 @@ export function firePulse(state: RunState, player: Player): void {
   const half = pulseHalf(player);
   const damage = pulseDamage(player);
   recordEvent(state, 'fire', player.id);
+  const pushed: { enemy: Enemy; x: number; y: number }[] = [];
   for (let index = 0; index < state.enemies.length;) {
     const enemy = state.enemies[index]!;
     if (!overlaps(player.x, player.y, half, enemy.x, enemy.y, ENEMY_STATS[enemy.kind].half)) {
@@ -43,9 +48,16 @@ export function firePulse(state: RunState, player: Player): void {
     const distance = Math.sqrt(dx * dx + dy * dy);
     const push =
       distance > 0 ? { x: dx / distance, y: dy / distance } : PUSH_FALLBACK[enemy.id % 8]!;
-    enemy.x += push.x * PULSE_PUSH;
-    enemy.y += push.y * PULSE_PUSH;
+    pushed.push({ enemy, x: push.x, y: push.y });
     index += 1;
+  }
+  const step = PULSE_PUSH / PULSE_PUSH_STEPS;
+  for (let i = 0; i < PULSE_PUSH_STEPS; i++) {
+    for (const { enemy, x, y } of pushed) {
+      enemy.x += x * step;
+      enemy.y += y * step;
+    }
+    resolveCollisions(state, 1);
   }
   player.cooldown = PULSE_COOLDOWN;
 }

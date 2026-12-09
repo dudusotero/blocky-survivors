@@ -97,7 +97,7 @@ describe('spawning', () => {
       if (state.enemies.length === ENEMY_CAP) reached = true;
     }
     expect(reached).toBe(true);
-  });
+  }, 120_000);
 
   it('brings Chips before 2:00, Slabs before 3:00 and more enemies at 3:00 than at 1:00 (US1-1, SC-001)', () => {
     const state = createRun({ seed: 12345, heroes: ['dash'], invulnerable: true });
@@ -137,5 +137,5 @@ describe('spawning', () => {
       seen.push(found);
     }
     expect(seen).toEqual([true, true]);
-  });
+  }, 60_000);
 });

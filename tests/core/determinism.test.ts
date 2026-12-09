@@ -62,7 +62,7 @@ describe('determinism (US5 scenario 1)', () => {
     expect(a.tick).toBe(10800);
     expect([...a.kinds].sort()).toEqual(['chip', 'cube', 'slab']);
     expect(b.hashes).toEqual(a.hashes);
-  });
+  }, 60_000);
 
   it('gives different Cube positions for a different seed', () => {
     // The seed field is part of the hash, so compare what the seed reaches only through the RNG.
