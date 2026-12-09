@@ -24,6 +24,7 @@ export const WEAPON_ROLE: Readonly<Record<WeaponKind, 'single' | 'crowd'>> = Obj
   pulse: 'crowd',
   satellites: 'crowd',
   hopwire: 'crowd',
+  stamper: 'crowd',
 });
 
 /** The crowd-role weapons in `WEAPON_KINDS` order. */

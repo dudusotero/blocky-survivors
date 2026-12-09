@@ -9,6 +9,7 @@ import {
   MAX_BOLTS_PER_SHOT,
   MAX_HOPWIRE_HITS,
   MAX_SATELLITES,
+  MAX_STAMPER_BLOCKS,
   TICKS_PER_SECOND,
 } from '../core/balance';
 import { ENEMY_KINDS } from '../core/enemies';
@@ -20,6 +21,7 @@ import {
   type Holder,
   maxHealth,
   satelliteSpeed,
+  stamperHalf,
   weaponSlot,
   xpToNext,
 } from '../core/stats';
@@ -44,12 +46,17 @@ import { cameraZoom, heroScreenRect } from '../render/view';
 import {
   addVisual,
   drawPulse,
+  drawSquare,
   drawTether,
   hopwireLinks,
   heroVisual,
   iconVisual,
+  impactFlashes,
   interpolate,
+  type Landing,
   setVisual,
+  stamperBlockSide,
+  trackLandings,
   VisualPool,
   type Positioned,
   type VisualObject,
@@ -151,6 +158,11 @@ const BOLTS_PER_PLAYER =
 const BOLT_POOL = PLAYER_COUNT * BOLTS_PER_PLAYER;
 /** Most Hopwire links a hero shows at once: one per hit of its largest strike. */
 const LINKS_PER_PLAYER = MAX_HOPWIRE_HITS;
+/**
+ * Most Stamper blocks a hero has falling, or flashes showing, at once: two drops of the largest size
+ * (specs/011-new-weapons-1 research.md R5).
+ */
+const BLOCKS_PER_PLAYER = 2 * MAX_STAMPER_BLOCKS;
 /** Most satellites a hero can have: one Satellites weapon at its largest count. */
 const SATELLITES_PER_PLAYER = MAX_SATELLITES;
 const GRID_TEXTURE = 'grid';
@@ -295,6 +307,12 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private tethers: VisualObject[] = [];
   /** `LINKS_PER_PLAYER` `weapon.hopwireLink` objects per player, over the enemies. */
   private linkObjects: VisualObject[] = [];
+  /** `BLOCKS_PER_PLAYER` Stamper shadows, blocks and impact flashes per player, over the enemies. */
+  private stamperShadows: VisualObject[] = [];
+  private stamperBlocks: VisualObject[] = [];
+  private stamperFlashes: VisualObject[] = [];
+  /** Each player's Stamper landings the view remembers for their flashes, by player id. */
+  private landings: Landing[][] = [];
   /** Satellite positions of the frame being drawn, reused every frame. */
   private satelliteEntities: Positioned[] = [];
   /** One pool per enemy kind, each sized for the whole cap (research.md R7). */
@@ -379,6 +397,15 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.linkObjects = Array.from({ length: PLAYER_COUNT * LINKS_PER_PLAYER }, () =>
       addVisual(this, 'weapon.hopwireLink', 0, 0).setVisible(false),
     );
+    const blockObjects = (
+      key: 'weapon.stamperShadow' | 'weapon.stamperBlock' | 'effect.stamperImpact',
+    ) =>
+      Array.from({ length: PLAYER_COUNT * BLOCKS_PER_PLAYER }, () =>
+        addVisual(this, key, 0, 0).setVisible(false),
+      );
+    this.stamperShadows = blockObjects('weapon.stamperShadow');
+    this.stamperFlashes = blockObjects('effect.stamperImpact');
+    this.stamperBlocks = blockObjects('weapon.stamperBlock');
     // Created after the enemies, so an enemy walking onto the hero never hides it; satellites on top.
     this.heroes = this.runHeroes().map((hero) => addVisual(this, heroVisual(hero), 0, 0));
     this.satellites = new VisualPool(
@@ -399,6 +426,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
       ...this.bolts.objects,
       ...this.tethers,
       ...this.linkObjects,
+      ...this.stamperShadows,
+      ...this.stamperFlashes,
+      ...this.stamperBlocks,
       ...this.heroes,
       ...this.satellites.objects,
     ];
@@ -464,6 +494,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
 
   /** A fresh run; in test mode it waits, paused at tick 0, for `resume()` or `step()`. */
   private startRun(): void {
+    this.landings = [];
     this.state = createRun({
       seed: this.options.seed ?? randomSeed(),
       heroes: this.runHeroes(),
@@ -958,6 +989,42 @@ export class GameScene extends Phaser.Scene implements GameSession {
     }
   }
 
+  /**
+   * Shows each living player's falling Stamper blocks (a shadow of the impact square on the mark and
+   * the block over it, shrinking to that size as it falls) and the flash of each block that just
+   * landed; hides the rest.
+   */
+  private drawStamper(alpha: number): void {
+    const state = this.state;
+    for (const object of this.stamperShadows) object.setVisible(false);
+    for (const object of this.stamperBlocks) object.setVisible(false);
+    for (const object of this.stamperFlashes) object.setVisible(false);
+    for (const player of state.players) {
+      const slot = weaponSlot(player, 'stamper');
+      if (slot === undefined || player.health <= 0) continue;
+      const side = 2 * stamperHalf(player, slot);
+      const base = player.id * BLOCKS_PER_PLAYER;
+      const landings = trackLandings(this.landings[player.id] ?? [], slot.blocks, state.tick);
+      this.landings[player.id] = landings;
+      slot.blocks.slice(0, BLOCKS_PER_PLAYER).forEach((block, k) => {
+        const shadow = this.stamperShadows[base + k];
+        const object = this.stamperBlocks[base + k];
+        if (shadow === undefined || object === undefined) return;
+        drawSquare(shadow, 'weapon.stamperShadow', block.x, block.y, side);
+        // Between two ticks the block is drawn part of the way from the previous tick's height.
+        const blockSide = stamperBlockSide(block.landsIn + (1 - alpha), side);
+        drawSquare(object, 'weapon.stamperBlock', block.x, block.y, blockSide);
+      });
+      impactFlashes(landings, state.tick)
+        .slice(0, BLOCKS_PER_PLAYER)
+        .forEach((landing, k) => {
+          const flash = this.stamperFlashes[base + k];
+          if (flash !== undefined)
+            drawSquare(flash, 'effect.stamperImpact', landing.x, landing.y, side);
+        });
+    }
+  }
+
   private draw(alpha: number): void {
     const state = this.state;
     const satellites = this.satelliteEntities;
@@ -986,6 +1053,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     });
     this.satellites.sync(satellites, 1);
     this.drawHopwireLinks();
+    this.drawStamper(alpha);
     for (const kind of ENEMY_KINDS) this.enemiesByKind[kind].length = 0;
     for (const enemy of state.enemies) this.enemiesByKind[enemy.kind].push(enemy);
     for (const kind of ENEMY_KINDS) this.enemyPools[kind].sync(this.enemiesByKind[kind], alpha);

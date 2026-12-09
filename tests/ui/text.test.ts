@@ -61,7 +61,7 @@ describe('offer card text (specs/009-build-slots T015)', () => {
       hardEdge: '+17% damage',
       tightSpring: 'weapons fire more often',
       wideGrid: '+8% area',
-      spareParts: '+1 Bolt, +1 satellite, +1 hop, Pulse +20%',
+      spareParts: '+1 Bolt, +1 satellite, +1 hop, +1 block, Pulse +20%',
       quickStep: 'move faster',
       sturdyFrame: '+20 max health, heal 20 now',
       gemPull: '+24 gem pull range',
@@ -184,7 +184,28 @@ describe('new weapon text (specs/011-new-weapons-1 R8, FR-002)', () => {
     ]);
   });
 
-  it('names the hop in Spare Parts’ description', () => {
-    expect(PASSIVE_TEXT.spareParts.description).toBe('One more Bolt, satellite and hop.');
+  it('names the hop and the block in Spare Parts’ description', () => {
+    expect(PASSIVE_TEXT.spareParts.description).toBe('One more Bolt, satellite, hop and block.');
+  });
+
+  it('shows Stamper’s name and description on its NEW card (US1 for Stamper)', () => {
+    expect(cardText({ item: 'stamper', card: 'new', level: 1 })).toEqual({
+      name: 'Stamper',
+      label: 'NEW',
+      description: 'Blocks drop on enemies around you',
+    });
+    expect(itemName('stamper')).toBe('Stamper');
+  });
+
+  it('words each Stamper level from its table', () => {
+    expect([2, 3, 4, 5, 6, 7, 8].map((level) => levelLine('stamper', level))).toEqual([
+      '+1 block per drop',
+      '+0.5 damage',
+      '+3 impact size, drops more often',
+      '+1 block per drop',
+      '+0.5 damage',
+      '+1 block per drop, drops more often',
+      '+1 damage, drops more often',
+    ]);
   });
 });

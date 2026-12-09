@@ -60,7 +60,9 @@ Decisions for [plan.md](./plan.md), read against `main` at a5932d4. Each entry g
 - **Skimmer**: its 1-dummy value (12) has room; lower level 8 damage per hit (toward 3.5) or tiles per throw (toward 3) until 30 dummies read about 145.
 - **All three**: keep each level a gain against every group (target c) and each level's stat kind (FR-001); levels 2 to 7 move only if (c) needs it.
 
-The lab measures the real values; these are starting directions, not targets of their own. If (a) to (d) cannot be met with the three tables, the implementer escalates to the Coordinator with the report (FR-006).
+The lab measures the real values; these are starting directions, not targets of their own.
+
+**Stamper outcome (slice 2)**: the spec's table measured 5.2 / 98.3 / 260.8 at level 8 (1 / 5 / 30 dummies). Lowering the half side only at level 8 would make its card read a smaller impact, so the impact half side stays at 33 from level 4 on (level 6 no longer adds +3) and level 8 keeps 4 blocks (no +1 block); level 8 then adds +1 damage and −15 ticks (4 blocks, half side 33, damage 4, 48 ticks), measured at 4.93 / 74.67 / 142.13, and every level still rises against every group. If (a) to (d) cannot be met with the three tables, the implementer escalates to the Coordinator with the report (FR-006).
 
 ## R12. SC-004 and SC-005 setups (review notes 1 and 2)
 

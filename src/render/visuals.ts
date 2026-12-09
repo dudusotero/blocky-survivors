@@ -1,7 +1,8 @@
 import type Phaser from 'phaser';
 import { VISUALS, type Visual, type VisualKey } from '../assets/manifest';
 import { pulseHalf, pulseTicks, weaponSlot } from '../core/stats';
-import type { HeroKind, HopwireStrike, ItemKind, Player } from '../core/types';
+import { STAMPER_FALL_TICKS } from '../core/balance';
+import type { FallingBlock, HeroKind, HopwireStrike, ItemKind, Player } from '../core/types';
 
 /** Game object that draws a visual key: a flat shape today, a sprite once art replaces it. */
 export type VisualObject = Phaser.GameObjects.Rectangle;
@@ -144,6 +145,67 @@ export function hopwireLinks(
     links.push({ fromX: from.x, fromY: from.y, toX: to.x, toY: to.y });
   }
   return links;
+}
+
+/** Ticks a Stamper impact flash stays on screen after its block lands (specs/011-new-weapons-1 FR-002). */
+export const STAMPER_FLASH_TICKS = 8;
+
+/** How many times the impact side a Stamper block is drawn when it is dropped. */
+export const STAMPER_DROP_SCALE = 2;
+
+/**
+ * Side of a falling Stamper block drawn `landsIn` ticks (fractional between ticks) before it lands
+ * on an impact square of side `impactSide`: `STAMPER_DROP_SCALE` times that side when dropped,
+ * shrinking evenly to the impact side as it lands.
+ */
+export function stamperBlockSide(landsIn: number, impactSide: number): number {
+  const left = Math.min(Math.max(landsIn, 0), STAMPER_FALL_TICKS) / STAMPER_FALL_TICKS;
+  return impactSide * (1 + (STAMPER_DROP_SCALE - 1) * left);
+}
+
+/** Shows `object` (drawing the visual `key`) as a square of side `side` world units centred on (x, y). */
+export function drawSquare(
+  object: VisualObject,
+  key: VisualKey,
+  x: number,
+  y: number,
+  side: number,
+): void {
+  object
+    .setPosition(x, y)
+    .setScale(side / VISUALS[key].size)
+    .setVisible(true);
+}
+
+/** Where and at which run tick a Stamper block lands, as the view remembers it for its flash. */
+export interface Landing {
+  readonly x: number;
+  readonly y: number;
+  readonly tick: number;
+}
+
+/**
+ * The landings the view keeps at run tick `tick`: those of `known` whose flash can still show (or
+ * that are still to come), plus one for each block of `falling` not known yet (it lands at
+ * `tick + landsIn`, since the core lands a block on the step that brings `landsIn` to 0).
+ */
+export function trackLandings(
+  known: readonly Landing[],
+  falling: readonly FallingBlock[],
+  tick: number,
+): Landing[] {
+  const kept = known.filter((landing) => tick - landing.tick < STAMPER_FLASH_TICKS);
+  for (const block of falling) {
+    const landsAt = tick + block.landsIn;
+    const seen = kept.some((l) => l.x === block.x && l.y === block.y && l.tick === landsAt);
+    if (!seen) kept.push({ x: block.x, y: block.y, tick: landsAt });
+  }
+  return kept;
+}
+
+/** The landings whose impact flash shows at run tick `tick`: for `STAMPER_FLASH_TICKS` ticks from the landing. */
+export function impactFlashes(landings: readonly Landing[], tick: number): Landing[] {
+  return landings.filter((l) => tick >= l.tick && tick - l.tick < STAMPER_FLASH_TICKS);
 }
 
 /** An entity with an id, its position at this tick and at the previous one. */

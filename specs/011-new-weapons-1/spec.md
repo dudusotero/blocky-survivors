@@ -163,9 +163,9 @@ Starting values (FR-001); "ticks" are before hero passives and passive items. Al
 | 3 | +0.5 damage | 2 | 30 | 2.5 | 75 | 2.0 |
 | 4 | +3 half side, −6 ticks | 2 | 33 | 2.5 | 69 | 2.2 |
 | 5 | +1 block | 3 | 33 | 2.5 | 69 | 2.2 |
-| 6 | +0.5 damage, +3 half side | 3 | 36 | 3.0 | 69 | 2.6 |
-| 7 | +1 block, −6 ticks | 4 | 36 | 3.0 | 63 | 2.9 |
-| 8 | +1 block, +1 damage, −18 ticks | 5 | 36 | 4.0 | 45 | 5.3 |
+| 6 | +0.5 damage | 3 | 33 | 3.0 | 69 | 2.6 |
+| 7 | +1 block, −6 ticks | 4 | 33 | 3.0 | 63 | 2.9 |
+| 8 | +1 damage, −15 ticks | 4 | 33 | 4.0 | 48 | 5.0 |
 
 **Skimmer** (crowd role: a line out and back; reach 180, tile hit half side 10 before Wide Grid)
 

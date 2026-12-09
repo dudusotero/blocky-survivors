@@ -500,4 +500,39 @@ describe('debug API (contracts/debug-api.md)', () => {
     expect(hopwire.lastStrike!.points[0]).toEqual({ x: 0, y: 0 });
     expect(Object.isFrozen(hopwire.lastStrike)).toBe(true);
   });
+
+  it('reports a Stamper given by ?build=stamper:2 and its falling blocks (specs/011-new-weapons-1 FR-008)', () => {
+    const session = fakeSession(4, ['dash']);
+    const startItems = readUrlFlags('?debug=1&build=stamper:2').build;
+    session.state = createRun({ seed: 4, heroes: ['dash'], invulnerable: true, startItems });
+    session.state.nextSpawnTick = Number.MAX_SAFE_INTEGER;
+    session.state.enemies.push({ id: 99, kind: 'slab', x: 250, y: 0, px: 250, py: 0, health: 1e6 });
+    const api = createDebugApi(
+      () => 'game',
+      () => session,
+      1,
+      createSound(fakePlayer(), createSoundSettingsStore(null)),
+    );
+    const view = () => api.snapshot().run!.players[0]!;
+    expect(view().build.weapons).toEqual([
+      { item: 'bolt', level: 1 },
+      { item: 'stamper', level: 2 },
+    ]);
+    expect(view().weapons[1]).toEqual({
+      kind: 'stamper',
+      cooldown: 75,
+      blocks: 2,
+      half: 30,
+      damage: 2,
+      falling: [],
+    });
+    api.step(76);
+    const stamper = view().weapons[1]!;
+    if (stamper.kind !== 'stamper') throw new Error('slot 2 holds Stamper');
+    // One enemy in the target square: one block, dropped on its centre at tick 74, one tick fallen.
+    expect(stamper.cooldown).toBe(74);
+    expect(stamper.falling).toHaveLength(1);
+    expect(stamper.falling[0]!.landsIn).toBe(23);
+    expect(Object.isFrozen(stamper.falling)).toBe(true);
+  });
 });

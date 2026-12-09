@@ -324,3 +324,39 @@ describe('determinism with Hopwire (specs/011-new-weapons-1 SC-006)', () => {
     expect(hopwireHashes()).toEqual(hopwireHashes());
   });
 });
+
+describe('determinism with Stamper (specs/011-new-weapons-1 SC-006)', () => {
+  function stamperHashes(): number[] {
+    const state = createRun({
+      seed: 7,
+      heroes: ['dash'],
+      invulnerable: true,
+      startItems: [{ item: 'stamper', level: 8 }],
+    });
+    const hashes: number[] = [];
+    let dropped = false;
+    for (const command of commandSequence(3600)) {
+      stepRun(state, [state.players[0]!.offer === null ? command : { ...command, choice: 0 }]);
+      hashes.push(hashState(state));
+      const slot = state.players[0]!.build.weapons.find((s) => s.item === 'stamper')!;
+      if (slot.blocks.length > 0) dropped = true;
+    }
+    expect(dropped).toBe(true);
+    return hashes;
+  }
+
+  it('plays a seeded run with Stamper to the same hash after every tick twice', () => {
+    expect(stamperHashes()).toEqual(stamperHashes());
+  });
+
+  it('draws from the run generator, so Stamper changes the run of the same seed', () => {
+    const run = (items: { item: 'stamper'; level: number }[]) => {
+      const state = createRun({ seed: 7, heroes: ['dash'], invulnerable: true, startItems: items });
+      for (const command of commandSequence(1800)) {
+        stepRun(state, [state.players[0]!.offer === null ? command : { ...command, choice: 0 }]);
+      }
+      return state.rng.state;
+    };
+    expect(run([{ item: 'stamper', level: 8 }])).not.toBe(run([]));
+  });
+});

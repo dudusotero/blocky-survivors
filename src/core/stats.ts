@@ -5,6 +5,7 @@ import {
   GEM_XP,
   MAX_BOLTS_PER_SHOT,
   MAX_HOPWIRE_HITS,
+  MAX_STAMPER_BLOCKS,
   MAX_SATELLITES,
   ORBIT_TIMER_PERCENT,
   ORBIT_XP_MULTIPLIER,
@@ -70,7 +71,10 @@ export function timerPercent(p: Holder): number {
   return 100 - passivePercent(p, 'tightSpring');
 }
 
-/** Wide Grid: Bolt's hit square, Pulse's area, the satellite ring and Hopwire's jump are multiplied by this. */
+/**
+ * Wide Grid: Bolt's hit square, Pulse's area, the satellite ring, Hopwire's jump and Stamper's
+ * impact square are multiplied by this.
+ */
 export function areaFactor(p: Holder): number {
   return (100 + passivePercent(p, 'wideGrid')) / 100;
 }
@@ -107,7 +111,7 @@ export function boltTicks(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
   return weaponTicks(p, boltRow(slot).ticks);
 }
 
-/** Spare Parts: one more Bolt per shot, satellite and Hopwire hit per level. */
+/** Spare Parts: one more Bolt per shot, satellite, Hopwire hit and Stamper block per level. */
 function spareParts(p: Holder): number {
   return passiveTotal(p, 'spareParts');
 }
@@ -181,6 +185,30 @@ export function hopwireTicks(p: Holder, slot: Pick<WeaponSlot, 'level'>): number
 /** Hopwire's jump range (Wide Grid). */
 export function hopwireJump(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
   return hopwireRow(slot).jump * areaFactor(p);
+}
+
+function stamperRow(slot: Pick<WeaponSlot, 'level'>) {
+  return WEAPON_LEVELS.stamper[slot.level - 1]!;
+}
+
+/** Blocks per Stamper drop: the row's blocks plus Spare Parts, capped. */
+export function stamperBlocks(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+  return Math.min(MAX_STAMPER_BLOCKS, stamperRow(slot).blocks + spareParts(p));
+}
+
+/** Half side of a Stamper block's impact square (Wide Grid). */
+export function stamperHalf(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+  return stamperRow(slot).half * areaFactor(p);
+}
+
+/** Damage per Stamper block hit (Hard Edge). */
+export function stamperDamage(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+  return stamperRow(slot).damage * damageFactor(p);
+}
+
+/** Ticks between Stamper drops (Tight Spring and Orbit, floored once); the fall is never shortened. */
+export function stamperTicks(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+  return weaponTicks(p, stamperRow(slot).ticks);
 }
 
 export function heroSpeed(p: Holder): number {
