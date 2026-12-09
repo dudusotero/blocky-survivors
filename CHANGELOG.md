@@ -2,6 +2,34 @@
 
 All notable changes to Blocky Survivors, newest first.
 
+## v0.5.0
+
+Blocky Survivors now has sound: short synthesized effects play during your run, and a new Options screen sets their volume or mutes them.
+
+**Play it in the browser:** https://blocky-survivors.dudusotero.workers.dev
+
+### What you can do
+
+- **Hear your run**: original sound effects, synthesized in your browser, play when your Bolt or Pulse fires, when an enemy is hit or defeated, when your hero takes damage or collects a gem, when you level up and choose an upgrade, when a run starts and at game over. Orbit's satellites are heard when they hit or defeat an enemy.
+- Hear a crowded field without a pile-up of noise: only a few sounds of one kind play at once, and the damage sound plays one at a time.
+- Set the effects **volume** and **mute** on the new **Options** screen, opened with its button or the **O** key on the character select and on the pause screen. Change the volume with the − and + buttons or Left/Right (or A/D), and hear a short sample of the new level unless muted. With the keyboard, Up/Down (or W/S) move the highlight, Enter or Space toggles mute or picks Back, and Escape returns.
+- **Mute quickly** with the **M** key on any screen, or with the new **Sound** button on the pause screen.
+- Find your **settings kept** on your next visit. Sound starts on at a moderate volume, and the settings are saved only in your browser's local storage; if the browser blocks it, they last until you reload the page.
+
+### What changed
+
+- Sound starts with your first tap, click or key press, because browsers block audio before that.
+- Pausing or leaving the page stops the sounds still playing.
+- The pause screen has two new buttons, Options and Sound: tapping them does not resume the run, while a tap anywhere else still does. Back from Options returns to the screen you came from, with the run still paused.
+- The hints on the character select and the pause screen mention the new keys.
+
+### Under the hood
+
+- Sound effects and an options screen with volume and mute (#14): spec #34, game events in the core #35, sounds in the run with saved volume and mute #36, options screen #37.
+- The core never plays sound: it records each step's game events in the run state, and a separate audio adapter turns them into sounds by sound keys in the asset manifest, so recorded sounds can replace the synthesized ones later. No audio files are shipped.
+- The events are part of the state hash, so hash values differ from those of v0.4.0 for the same seed and inputs.
+- The test mode's `snapshot()` now includes the last step's events and the sound state: volume, mute, output level and sounds started per key.
+
 ## v0.4.0
 
 Runs now get harder minute by minute: two new enemies join the Cubes, a timer counts your run, and a results screen keeps your best time with each hero.
