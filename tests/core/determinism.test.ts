@@ -360,3 +360,39 @@ describe('determinism with Stamper (specs/011-new-weapons-1 SC-006)', () => {
     expect(run([{ item: 'stamper', level: 8 }])).not.toBe(run([]));
   });
 });
+
+describe('determinism with Skimmer and movement (specs/011-new-weapons-1 SC-006)', () => {
+  function skimmerHashes(): number[] {
+    const state = createRun({
+      seed: 7,
+      heroes: ['dash'],
+      invulnerable: true,
+      startItems: [{ item: 'skimmer', level: 8 }],
+    });
+    const hashes: number[] = [];
+    const facings = new Set<string>();
+    let thrown = false;
+    for (const command of commandSequence(3600)) {
+      stepRun(state, [state.players[0]!.offer === null ? command : { ...command, choice: 0 }]);
+      hashes.push(hashState(state));
+      const player = state.players[0]!;
+      facings.add(`${player.facing.x},${player.facing.y}`);
+      const slot = player.build.weapons.find((s) => s.item === 'skimmer')!;
+      if (slot.tiles.length > 0) thrown = true;
+    }
+    expect(thrown).toBe(true);
+    expect(facings.size).toBeGreaterThan(1);
+    return hashes;
+  }
+
+  it('plays a seeded run with Skimmer and moves to the same hash after every tick twice', () => {
+    expect(skimmerHashes()).toEqual(skimmerHashes());
+  });
+
+  it('puts the facing in the state hash', () => {
+    const state = createRun({ seed: 7, heroes: ['dash'], invulnerable: true });
+    const before = hashState(state);
+    state.players[0]!.facing = { x: 0, y: 127 };
+    expect(hashState(state)).not.toBe(before);
+  });
+});
