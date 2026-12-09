@@ -16,6 +16,8 @@ import {
   XP_BASE,
   XP_STEP,
   SKIMMER_HALF,
+  MAX_SWATH_SWIPES,
+  SWATH_REACH,
 } from './balance';
 import { HERO_STATS } from './heroes';
 import { PASSIVE_STATS, SPARE_PARTS_PULSE_ECHO, WEAPON_LEVELS } from './items';
@@ -240,6 +242,35 @@ export function skimmerTicks(p: Holder, slot: Pick<WeaponSlot, 'level'>): number
 /** Units a Skimmer tile flies per tick, out and back. */
 export function skimmerSpeed(slot: Pick<WeaponSlot, 'level'>): number {
   return skimmerRow(slot).speed;
+}
+
+function swathRow(slot: Pick<WeaponSlot, 'level'>) {
+  return WEAPON_LEVELS.swath[slot.level - 1]!;
+}
+
+/** Bars per Swath swipe: one plus Spare Parts, capped (specs/012-new-weapons-2 FR-004). */
+export function swathSwipes(p: Holder): number {
+  return Math.min(MAX_SWATH_SWIPES, 1 + spareParts(p));
+}
+
+/** Damage per enemy per Swath swipe (Hard Edge). */
+export function swathDamage(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+  return swathRow(slot).damage * damageFactor(p);
+}
+
+/** Ticks between Swath swipes (Tight Spring and Orbit, floored once). */
+export function swathTicks(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+  return weaponTicks(p, swathRow(slot).ticks);
+}
+
+/** Reach of a Swath swipe along the facing (Wide Grid). */
+export function swathReach(p: Holder): number {
+  return SWATH_REACH * areaFactor(p);
+}
+
+/** Width of a Swath swipe across the facing (Wide Grid). */
+export function swathWidth(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+  return swathRow(slot).width * areaFactor(p);
 }
 
 export function heroSpeed(p: Holder): number {

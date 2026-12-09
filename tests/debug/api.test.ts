@@ -4,6 +4,8 @@ import { hashState } from '../../src/core/hash';
 import { dropGem } from '../../src/core/gems';
 import { HERO_KINDS, HERO_STATS } from '../../src/core/heroes';
 import { createRun, stepRun } from '../../src/core/run';
+import { SWATH_REACH } from '../../src/core/balance';
+import { WEAPON_LEVELS } from '../../src/core/items';
 import { xpToNext } from '../../src/core/stats';
 import type { HeroKind, RunState } from '../../src/core/types';
 import { satelliteGap, satellitePositions } from '../../src/core/weapons';
@@ -572,5 +574,56 @@ describe('debug API (contracts/debug-api.md)', () => {
     expect(skimmer.active[0]).toEqual({ x: 7, y: 0, back: false });
     expect(skimmer.active[1]!.x).toBeCloseTo(-7, 9);
     expect(Object.isFrozen(skimmer.active)).toBe(true);
+  });
+
+  it('reports a Swath given by ?build=swath:3 and its last swipe with the ids hit (specs/012-new-weapons-2 FR-008)', () => {
+    const session = fakeSession(4, ['dash']);
+    const startItems = readUrlFlags('?debug=1&build=swath:3').build;
+    session.state = createRun({ seed: 4, heroes: ['dash'], invulnerable: true, startItems });
+    session.state.nextSpawnTick = Number.MAX_SAFE_INTEGER;
+    const api = createDebugApi(
+      () => 'game',
+      () => session,
+      1,
+      createSound(fakePlayer(), createSoundSettingsStore(null)),
+    );
+    const view = () => api.snapshot().run!.players[0]!;
+    const row = WEAPON_LEVELS.swath[2]!;
+    expect(view().build.weapons).toEqual([
+      { item: 'bolt', level: 1 },
+      { item: 'swath', level: 3 },
+    ]);
+    expect(view().weapons[1]).toEqual({
+      kind: 'swath',
+      cooldown: row.ticks,
+      swipes: 1,
+      reach: SWATH_REACH,
+      width: row.width,
+      damage: row.damage,
+      lastSwipe: null,
+    });
+    const state = session.state;
+    const id = state.nextId;
+    const player = state.players[0]!;
+    state.enemies.push({
+      id,
+      kind: 'slab',
+      x: player.x + 40,
+      y: player.y,
+      px: player.x + 40,
+      py: player.y,
+      health: 100,
+    });
+    state.nextId += 1;
+    api.step(row.ticks);
+    const swath = view().weapons[1]!;
+    if (swath.kind !== 'swath') throw new Error('slot 2 holds Swath');
+    expect(swath.cooldown).toBe(row.ticks);
+    expect(swath.lastSwipe).toEqual({
+      tick: row.ticks - 1,
+      directions: [{ x: 1, y: 0 }],
+      hits: [id],
+    });
+    expect(Object.isFrozen(swath.lastSwipe!.hits)).toBe(true);
   });
 });

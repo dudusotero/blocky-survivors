@@ -61,7 +61,7 @@ describe('offer card text (specs/009-build-slots T015)', () => {
       hardEdge: '+17% damage',
       tightSpring: 'weapons fire more often',
       wideGrid: '+8% area',
-      spareParts: '+1 Bolt, +1 satellite, +1 hop, +1 block, +1 tile, Pulse +20%',
+      spareParts: '+1 Bolt, +1 satellite, +1 hop, +1 block, +1 tile, +1 swipe, Pulse +20%',
       quickStep: 'move faster',
       sturdyFrame: '+20 max health, heal 20 now',
       gemPull: '+24 gem pull range',
@@ -184,16 +184,14 @@ describe('new weapon text (specs/011-new-weapons-1 R8, FR-002)', () => {
     ]);
   });
 
-  it('names the hop, the block and the tile in Spare Parts’ description', () => {
+  it('names the swipes in Spare Parts’ description (specs/012-new-weapons-2 research.md R8)', () => {
     expect(PASSIVE_TEXT.spareParts.description).toBe(
-      'One more Bolt, satellite, hop, block and tile.',
+      'More bolts, satellites, hops, blocks, tiles and swipes.',
     );
   });
 
-  it('names Hopwire’s hops, Stamper’s blocks and Skimmer’s tiles in Wide Grid’s description', () => {
-    expect(PASSIVE_TEXT.wideGrid.description).toBe(
-      'Bigger Bolts, Pulse, orbit, hops, blocks and tiles.',
-    );
+  it('describes Wide Grid generically for every weapon (specs/012-new-weapons-2 research.md R8)', () => {
+    expect(PASSIVE_TEXT.wideGrid.description).toBe('Bigger areas and ranges for every weapon.');
   });
 
   it('shows Skimmer’s name and description on its NEW card (US1 for Skimmer)', () => {

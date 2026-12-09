@@ -31,7 +31,19 @@ describe('createRun', () => {
     ]);
     const start = (item: 'bolt' | 'pulse' | 'satellites', timer: number) => ({
       weapons: [
-        { item, level: 1, timer, angle: 0, rehits: [], strike: null, blocks: [], tiles: [] },
+        {
+          item,
+          level: 1,
+          timer,
+          angle: 0,
+          rehits: [],
+          strike: null,
+          blocks: [],
+          tiles: [],
+          swipe: null,
+          embers: [],
+          volley: null,
+        },
       ],
       passives: [],
     });

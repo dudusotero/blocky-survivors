@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { benchDps } from '../../lab/bench';
-import { BOLT_REFERENCE_DPS, CROWD_WEAPONS, median } from '../../lab/report';
+import { BOLT_REFERENCE_DPS, CROWD_WEAPONS, median, SINGLE_WEAPONS } from '../../lab/report';
 import { WEAPON_KINDS } from '../../src/core/items';
 
 describe('FR-008 (a) and (b): level 8 of each weapon on the damage bench', () => {
@@ -25,10 +25,12 @@ describe('FR-008 (a) and (b): level 8 of each weapon on the damage bench', () =>
     }
   }, 120_000);
 
-  it('(b) keeps Bolt level 8 against 1 dummy within 90–110% of 142.0 and the crowd weapons within 3–15', () => {
-    const bolt = benchDps('bolt', 8, 1);
-    expect(bolt).toBeGreaterThanOrEqual(0.9 * BOLT_REFERENCE_DPS);
-    expect(bolt).toBeLessThanOrEqual(1.1 * BOLT_REFERENCE_DPS);
+  it('(b) keeps each single-role weapon’s level 8 against 1 dummy within 90–110% of 142.0 and the crowd weapons within 3–15', () => {
+    for (const weapon of SINGLE_WEAPONS) {
+      const dps = benchDps(weapon, 8, 1);
+      expect(dps, weapon).toBeGreaterThanOrEqual(0.9 * BOLT_REFERENCE_DPS);
+      expect(dps, weapon).toBeLessThanOrEqual(1.1 * BOLT_REFERENCE_DPS);
+    }
     for (const weapon of CROWD_WEAPONS) {
       const dps = benchDps(weapon, 8, 1);
       expect(dps, weapon).toBeGreaterThanOrEqual(3);

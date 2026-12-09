@@ -10,6 +10,7 @@ import {
   MAX_HOPWIRE_HITS,
   MAX_SATELLITES,
   MAX_SKIMMER_TILES,
+  MAX_SWATH_SWIPES,
   MAX_STAMPER_BLOCKS,
   TICKS_PER_SECOND,
 } from '../core/balance';
@@ -42,6 +43,7 @@ import {
 import { JOYSTICK_RADIUS } from '../input/command';
 import { TouchJoystick } from '../input/joystick';
 import { KeyboardInput } from '../input/keyboard';
+import { swathSummary } from '../core/swath';
 import { satellitePositions } from '../core/weapons';
 import type { PauseSnapshot } from '../debug/api';
 import { cameraZoom, heroScreenRect } from '../render/view';
@@ -58,6 +60,8 @@ import {
   type Landing,
   setVisual,
   stamperBlockSide,
+  drawSwathBar,
+  swathBars,
   trackLandings,
   trackTiles,
   type TrackedTile,
@@ -146,6 +150,9 @@ const MAXED: Holder = {
         strike: null,
         blocks: [],
         tiles: [],
+        swipe: null,
+        embers: [],
+        volley: null,
       },
     ],
     passives: PASSIVE_KINDS.map((item) => ({ item, level: topLevel(item) })),
@@ -327,6 +334,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
   /** Each player's Skimmer tiles as the view tracks them for drawing between ticks, by player id. */
   private tileTracks: TrackedTile[][] = [];
   private nextTileId = 0;
+  /** `MAX_SWATH_SWIPES` `weapon.swathBar` objects per player, over the enemies. */
+  private swathBarObjects: VisualObject[] = [];
   /** Satellite positions of the frame being drawn, reused every frame. */
   private satelliteEntities: Positioned[] = [];
   /** One pool per enemy kind, each sized for the whole cap (research.md R7). */
@@ -423,6 +432,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.tileObjects = Array.from({ length: PLAYER_COUNT * TILES_PER_PLAYER }, () =>
       addVisual(this, 'weapon.skimmerTile', 0, 0).setVisible(false),
     );
+    this.swathBarObjects = Array.from({ length: PLAYER_COUNT * MAX_SWATH_SWIPES }, () =>
+      addVisual(this, 'weapon.swathBar', 0, 0).setVisible(false),
+    );
     // Created after the enemies, so an enemy walking onto the hero never hides it; satellites on top.
     this.heroes = this.runHeroes().map((hero) => addVisual(this, heroVisual(hero), 0, 0));
     this.satellites = new VisualPool(
@@ -447,6 +459,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       ...this.stamperFlashes,
       ...this.stamperBlocks,
       ...this.tileObjects,
+      ...this.swathBarObjects,
       ...this.heroes,
       ...this.satellites.objects,
     ];
@@ -1072,6 +1085,22 @@ export class GameScene extends Phaser.Scene implements GameSession {
     }
   }
 
+  /** Shows each living player's Swath bars of its last swipe for a moment, hides the rest. */
+  private drawSwath(alpha: number): void {
+    const state = this.state;
+    for (const object of this.swathBarObjects) object.setVisible(false);
+    for (const player of state.players) {
+      const slot = weaponSlot(player, 'swath');
+      if (slot === undefined || player.health <= 0) continue;
+      const holder = interpolate(player, alpha);
+      swathBars(swathSummary(player, slot), holder, state.tick).forEach((bar, k) => {
+        const object = this.swathBarObjects[player.id * MAX_SWATH_SWIPES + k];
+        if (object === undefined || k >= MAX_SWATH_SWIPES) return;
+        drawSwathBar(object, bar);
+      });
+    }
+  }
+
   private draw(alpha: number): void {
     const state = this.state;
     const satellites = this.satelliteEntities;
@@ -1102,6 +1131,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.drawHopwireLinks();
     this.drawStamper(alpha);
     this.drawSkimmer(alpha);
+    this.drawSwath(alpha);
     for (const kind of ENEMY_KINDS) this.enemiesByKind[kind].length = 0;
     for (const enemy of state.enemies) this.enemiesByKind[enemy.kind].push(enemy);
     for (const kind of ENEMY_KINDS) this.enemyPools[kind].sync(this.enemiesByKind[kind], alpha);

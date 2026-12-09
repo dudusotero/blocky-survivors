@@ -396,3 +396,28 @@ describe('determinism with Skimmer and movement (specs/011-new-weapons-1 SC-006)
     expect(hashState(state)).not.toBe(before);
   });
 });
+
+describe('determinism with Swath and movement (specs/012-new-weapons-2 SC-006)', () => {
+  function swathHashes(): number[] {
+    const state = createRun({
+      seed: 7,
+      heroes: ['dash'],
+      invulnerable: true,
+      startItems: [{ item: 'swath', level: 8 }],
+    });
+    const hashes: number[] = [];
+    const hits = new Set<number>();
+    for (const command of commandSequence(3600)) {
+      stepRun(state, [state.players[0]!.offer === null ? command : { ...command, choice: 0 }]);
+      hashes.push(hashState(state));
+      const slot = state.players[0]!.build.weapons.find((s) => s.item === 'swath')!;
+      for (const id of slot.swipe?.hits ?? []) hits.add(id);
+    }
+    expect(hits.size).toBeGreaterThan(0);
+    return hashes;
+  }
+
+  it('plays a seeded run with Swath and moves to the same hash after every tick twice', () => {
+    expect(swathHashes()).toEqual(swathHashes());
+  });
+});

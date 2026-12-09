@@ -355,6 +355,9 @@ describe('a weapon taken mid-run starts as at run start (specs/009-build-slots r
       strike: null,
       blocks: [],
       tiles: [],
+      swipe: null,
+      embers: [],
+      volley: null,
     });
     addEnemy(state, 'cube', 150, 0, CUBE_HEALTH);
     stepRun(state, [{ moveX: 0, moveY: 0 }]);

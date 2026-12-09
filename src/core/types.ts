@@ -31,7 +31,8 @@ export type EndReason = 'died' | 'gaveUp';
 export type HeroKind = 'dash' | 'brick' | 'orbit';
 
 /** Weapon kinds; `WEAPON_KINDS` in `items.ts` fixes their order. Each hero starts with one of them. */
-export type WeaponKind = 'bolt' | 'pulse' | 'satellites' | 'hopwire' | 'stamper' | 'skimmer';
+export type WeaponKind =
+  'bolt' | 'pulse' | 'satellites' | 'hopwire' | 'stamper' | 'skimmer' | 'swath';
 
 /** Passive item kinds; `PASSIVE_KINDS` in `items.ts` fixes their order. */
 export type PassiveKind =
@@ -69,6 +70,12 @@ export interface WeaponSlot {
   blocks: FallingBlock[];
   /** Skimmer's tiles in flight in throw order; empty for other weapons. */
   tiles: Tile[];
+  /** Swath's last swipe, kept until the next one; null for other weapons and before the first. */
+  swipe: SwathSwipe | null;
+  /** Emberstep's live floor tiles, oldest first (at most `MAX_EMBER_TILES`); empty for other weapons. */
+  embers: EmberTile[];
+  /** Tagalong's last volley, kept until the next one; null for other weapons and before the first. */
+  volley: TagalongVolley | null;
 }
 
 /** A point of the run's plane. */
@@ -108,6 +115,45 @@ export interface Tile {
   age: number;
   /** Ids of the enemies hit on the current way. */
   hit: number[];
+}
+
+/** One Swath swipe (specs/012-new-weapons-2 data-model.md). */
+export interface SwathSwipe {
+  /** Run tick of the swipe. */
+  readonly tick: number;
+  /** One unit vector per bar (1 to 3), the first along the facing. */
+  readonly directions: readonly Point[];
+  /** Ids of the enemies it hit, in id order, each once. */
+  readonly hits: readonly number[];
+}
+
+/** One Emberstep floor tile. */
+export interface EmberTile {
+  /** Centre: the holder's centre when laid. */
+  readonly x: number;
+  readonly y: number;
+  /** Half side at laying. */
+  readonly half: number;
+  /** Ticks it still lives; removed at 0. */
+  left: number;
+}
+
+/** One Tagalong volley: one shot per drone that had a candidate, in drone order. */
+export interface TagalongVolley {
+  /** Run tick of the volley. */
+  readonly tick: number;
+  readonly shots: readonly {
+    /** Index of the drone that shot. */
+    readonly drone: number;
+    /** The target: its health just before the shot and its centre at the shot. */
+    readonly target: {
+      readonly id: number;
+      readonly kind: EnemyKind;
+      readonly health: number;
+      readonly x: number;
+      readonly y: number;
+    };
+  }[];
 }
 
 /** A filled passive slot. */

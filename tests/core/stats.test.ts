@@ -23,6 +23,11 @@ import {
   skimmerSpeed,
   skimmerTicks,
   skimmerTiles,
+  swathDamage,
+  swathReach,
+  swathSwipes,
+  swathTicks,
+  swathWidth,
   stamperBlocks,
   stamperDamage,
   stamperHalf,
@@ -254,6 +259,40 @@ describe('Skimmer stats (specs/011-new-weapons-1 T023, SC-001)', () => {
       { stat: 'skimmerDamage', amount: 1 },
       { stat: 'skimmerTicks', amount: -8 },
     ]);
+  });
+});
+
+describe('Swath stats (specs/012-new-weapons-2 T007, SC-001)', () => {
+  it('reads every level 1 to 8 from the table for every hero but Orbit, whose timers are shorter', () => {
+    for (const hero of HERO_KINDS) {
+      for (let level = 1; level <= WEAPON_TOP_LEVEL; level++) {
+        const p = holder(hero, [['swath', level]]);
+        const slot = weaponSlot(p, 'swath')!;
+        const row = WEAPON_LEVELS.swath[level - 1]!;
+        expect(
+          [swathSwipes(p), swathDamage(p, slot), swathWidth(p, slot), swathReach(p)],
+          `${hero} ${level}`,
+        ).toEqual([1, row.damage, row.width, 80]);
+        expect(swathTicks(p, slot), `${hero} ${level}`).toBe(weaponTicks(p, row.ticks));
+        if (hero !== 'orbit') expect(swathTicks(p, slot)).toBe(row.ticks);
+      }
+    }
+  });
+
+  it('raises a stat at every level and lists what each level adds', () => {
+    const field = { swathDamage: 'damage', swathTicks: 'ticks', swathWidth: 'width' } as const;
+    for (let level = 2; level <= WEAPON_TOP_LEVEL; level++) {
+      const changes = levelAdditions('swath', level);
+      expect(changes.length, `level ${level}`).toBeGreaterThan(0);
+      const before = WEAPON_LEVELS.swath[level - 2]!;
+      const after = WEAPON_LEVELS.swath[level - 1]!;
+      for (const { stat, amount } of changes) {
+        const key = field[stat as keyof typeof field];
+        expect(amount).toBeCloseTo(after[key] - before[key], 9);
+        // Every change is a gain: more damage or width, or fewer ticks.
+        expect(stat === 'swathTicks' ? amount < 0 : amount > 0, `${stat} ${level}`).toBe(true);
+      }
+    }
   });
 });
 

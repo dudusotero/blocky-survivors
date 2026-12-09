@@ -2,7 +2,15 @@ import type Phaser from 'phaser';
 import { VISUALS, type Visual, type VisualKey } from '../assets/manifest';
 import { pulseHalf, pulseTicks, weaponSlot } from '../core/stats';
 import { STAMPER_FALL_TICKS } from '../core/balance';
-import type { FallingBlock, HeroKind, HopwireStrike, ItemKind, Player, Tile } from '../core/types';
+import type {
+  FallingBlock,
+  HeroKind,
+  HopwireStrike,
+  ItemKind,
+  Player,
+  Point,
+  Tile,
+} from '../core/types';
 
 /** Game object that draws a visual key: a flat shape today, a sprite once art replaces it. */
 export type VisualObject = Phaser.GameObjects.Rectangle;
@@ -145,6 +153,57 @@ export function hopwireLinks(
     links.push({ fromX: from.x, fromY: from.y, toX: to.x, toY: to.y });
   }
   return links;
+}
+
+/** Ticks Swath's bars stay on screen after each swipe (specs/012-new-weapons-2 FR-002). */
+export const SWATH_BAR_TICKS = 10;
+
+/** One Swath bar to draw, in world units: its centre, its length along and width across, its angle. */
+export interface SwathBar {
+  readonly x: number;
+  readonly y: number;
+  readonly length: number;
+  readonly width: number;
+  /** Radians, from `Math.atan2` (view-only math). */
+  readonly rotation: number;
+}
+
+/**
+ * The bars to draw at run tick `tick` for a Swath summary held by `holder` (its drawn centre): one
+ * per direction of the last swipe, from the holder's centre `reach` long along it and `width` wide,
+ * for `SWATH_BAR_TICKS` ticks after the swipe (shown from `lastSwipe.tick + 1`, as Hopwire's links);
+ * none before the first swipe or after that.
+ */
+export function swathBars(
+  summary: {
+    readonly reach: number;
+    readonly width: number;
+    readonly lastSwipe: { readonly tick: number; readonly directions: readonly Point[] } | null;
+  },
+  holder: Point,
+  tick: number,
+): SwathBar[] {
+  const swipe = summary.lastSwipe;
+  if (swipe === null) return [];
+  const age = tick - swipe.tick;
+  if (age < 1 || age > SWATH_BAR_TICKS) return [];
+  return swipe.directions.map((u) => ({
+    x: holder.x + (u.x * summary.reach) / 2,
+    y: holder.y + (u.y * summary.reach) / 2,
+    length: summary.reach,
+    width: summary.width,
+    rotation: Math.atan2(u.y, u.x),
+  }));
+}
+
+/** Draws `object` (a `weapon.swathBar` object) as `bar` and shows it. */
+export function drawSwathBar(object: VisualObject, bar: SwathBar): void {
+  const size = VISUALS['weapon.swathBar'].size;
+  object
+    .setPosition(bar.x, bar.y)
+    .setScale(bar.length / size, bar.width / size)
+    .setRotation(bar.rotation)
+    .setVisible(true);
 }
 
 /** Ticks a Stamper impact flash stays on screen after its block lands (specs/011-new-weapons-1 FR-002). */

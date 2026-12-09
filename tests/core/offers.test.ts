@@ -21,6 +21,7 @@ import {
   maxHealth,
   skimmerTicks,
   stamperTicks,
+  swathTicks,
   xpToNext,
 } from '../../src/core/stats';
 import {
@@ -89,24 +90,31 @@ describe('eligible cards (FR-002, SC-002)', () => {
     ]);
   });
 
-  it('offers no NEW weapon card once every weapon is owned, even with free slots', () => {
+  it('offers NEW weapon cards only for weapons not owned, while a slot is free', () => {
     const player = newRun().players[0]!;
     giveItem(player, 'pulse', 1);
     giveItem(player, 'satellites', 1);
     giveItem(player, 'hopwire', 1);
     giveItem(player, 'stamper', 1);
     giveItem(player, 'skimmer', 1);
-    // Six weapons fill the six slots, so a seventh slot stands for a free one.
+    // Six weapons fill the six slots, so a seventh slot stands for a free one: only Swath is left.
     const cards = eligibleCards(player.build, { weapons: 7, passives: 6 });
     expect(player.build.weapons.length).toBeLessThan(7);
-    expect(newItems(cards)).toEqual(PASSIVE_KINDS);
+    expect(newItems(cards)).toEqual(['swath', ...PASSIVE_KINDS]);
   });
 
   it('offers no NEW passive card while every passive slot is full', () => {
     const player = newRun().players[0]!;
     giveItem(player, 'quickStep', 1);
     const cards = eligibleCards(player.build, { weapons: 6, passives: 1 });
-    expect(newItems(cards)).toEqual(['pulse', 'satellites', 'hopwire', 'stamper', 'skimmer']);
+    expect(newItems(cards)).toEqual([
+      'pulse',
+      'satellites',
+      'hopwire',
+      'stamper',
+      'skimmer',
+      'swath',
+    ]);
     expect(cards).toContainEqual({ item: 'quickStep', card: 'level', level: 2 });
   });
 
@@ -121,6 +129,7 @@ describe('eligible cards (FR-002, SC-002)', () => {
       { item: 'hopwire', card: 'new', level: 1 },
       { item: 'stamper', card: 'new', level: 1 },
       { item: 'skimmer', card: 'new', level: 1 },
+      { item: 'swath', card: 'new', level: 1 },
       ...PASSIVE_KINDS.filter((item) => item !== 'sturdyFrame').map((item) => ({
         item,
         card: 'new',
@@ -152,7 +161,7 @@ describe('drawing an offer (FR-002, SC-002)', () => {
     }
     // The other places come from every remaining card.
     expect([...later].sort()).toEqual(
-      ['pulse', 'satellites', 'hopwire', 'stamper', 'skimmer', ...PASSIVE_KINDS].sort(),
+      ['pulse', 'satellites', 'hopwire', 'stamper', 'skimmer', 'swath', ...PASSIVE_KINDS].sort(),
     );
   });
 
@@ -563,7 +572,7 @@ describe('Skimmer in the build (specs/011-new-weapons-1 US1, SC-001)', () => {
     expect(eligibleCards(player.build).some((c) => c.item === 'skimmer')).toBe(false);
   });
 
-  it('draws no NEW weapon card once all six weapons are owned', () => {
+  it('draws no NEW weapon card while all six weapon slots are full', () => {
     const state = newRun();
     const player = state.players[0]!;
     for (const weapon of ['pulse', 'satellites', 'hopwire', 'stamper', 'skimmer'] as const) {
@@ -577,5 +586,61 @@ describe('Skimmer in the build (specs/011-new-weapons-1 US1, SC-001)', () => {
         );
       }
     }
+  });
+});
+
+describe('Swath in the build (specs/012-new-weapons-2 US1, SC-001)', () => {
+  it('offers a NEW Swath card to every hero while a weapon slot is free', () => {
+    for (const hero of HERO_KINDS) {
+      const build = startBuild(hero, HERO_STATS[hero].weapon);
+      expect(eligibleCards(build), hero).toContainEqual({ item: 'swath', card: 'new', level: 1 });
+      expect(eligibleCards(build, { weapons: 1, passives: 6 }), hero).not.toContainEqual({
+        item: 'swath',
+        card: 'new',
+        level: 1,
+      });
+    }
+  });
+
+  it('puts a NEW Swath at level 1 in the next free slot with its timer at its interval; it swipes one interval later', () => {
+    for (const hero of HERO_KINDS) {
+      const state = createRun({ seed: 5, heroes: [hero], invulnerable: true });
+      state.nextSpawnTick = Number.MAX_SAFE_INTEGER;
+      const player = state.players[0]!;
+      player.offer = [
+        { item: 'swath', card: 'new', level: 1 },
+        { item: 'gemPull', card: 'new', level: 1 },
+        BREATHER,
+      ];
+      stepRun(state, [{ moveX: 0, moveY: 0, choice: 0 }]);
+      expect(
+        player.build.weapons.map((slot) => [slot.item, slot.level]),
+        hero,
+      ).toEqual([
+        [HERO_STATS[hero].weapon, 1],
+        ['swath', 1],
+      ]);
+      const slot = player.build.weapons[1]!;
+      const ticks = swathTicks(player, slot);
+      expect(slot.timer).toBe(ticks);
+      expect(slot.swipe).toBeNull();
+      // Swath swipes without an enemy near; it counts down from the next tick.
+      for (let i = 0; i < ticks - 1; i++) stepRun(state, [EMPTY_COMMAND]);
+      expect(slot.swipe, hero).toBeNull();
+      stepRun(state, [EMPTY_COMMAND]);
+      expect(slot.swipe?.tick, hero).toBe(state.tick - 1);
+    }
+  });
+
+  it('levels Swath from 1 to 8 through level cards, then offers it no more', () => {
+    const player = newRun().players[0]!;
+    giveItem(player, 'swath', 1);
+    for (let level = 2; level <= topLevel('swath'); level++) {
+      const card = eligibleCards(player.build).find((c) => c.item === 'swath')!;
+      expect(card).toEqual({ item: 'swath', card: 'level', level });
+      applyCard(player, card);
+      expect(itemLevel(player, 'swath')).toBe(level);
+    }
+    expect(eligibleCards(player.build).some((c) => c.item === 'swath')).toBe(false);
   });
 });
