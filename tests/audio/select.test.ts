@@ -146,3 +146,35 @@ describe('fire-sound gap (specs/011-new-weapons-1 research.md R7, FR-007, SC-006
     }
   });
 });
+
+describe('pulse-sound gap (specs/012-new-weapons-2 research.md R7, FR-007, SC-006)', () => {
+  it('starts at most 10 pulse, fire and hit sounds in any 60 ticks for those events every tick for 5 s', () => {
+    const voices = createVoices();
+    const events: GameEvent[] = [
+      { kind: 'pulse', player: 0, enemy: null, count: 3 },
+      { kind: 'fire', player: 0, enemy: null, count: 6 },
+      { kind: 'hit', player: 0, enemy: 'cube', count: 30 },
+    ];
+    const keys = ['sound.pulse', 'sound.fire', 'sound.hit'] as const;
+    const starts: Record<(typeof keys)[number], number[]> = {
+      'sound.pulse': [],
+      'sound.fire': [],
+      'sound.hit': [],
+    };
+    for (let tick = 0; tick < 300; tick++) {
+      for (const key of selectSounds(events, voices, tick / 60)) {
+        if (key === 'sound.pulse' || key === 'sound.fire' || key === 'sound.hit') {
+          starts[key].push(tick);
+        }
+      }
+    }
+    expect(minGap('sound.pulse')).toBe(0.1);
+    for (const key of keys) {
+      const ticks = starts[key];
+      for (let from = 0; from + 60 <= 300; from++) {
+        expect(ticks.filter((t) => t >= from && t < from + 60).length, key).toBeLessThanOrEqual(10);
+      }
+      expect(ticks.length, key).toBeGreaterThan(40);
+    }
+  });
+});

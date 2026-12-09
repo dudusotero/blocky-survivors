@@ -4,7 +4,7 @@ import { hashState } from '../../src/core/hash';
 import { dropGem } from '../../src/core/gems';
 import { HERO_KINDS, HERO_STATS } from '../../src/core/heroes';
 import { createRun, stepRun } from '../../src/core/run';
-import { SWATH_REACH } from '../../src/core/balance';
+import { EMBERSTEP_BURN_TICKS, SWATH_REACH } from '../../src/core/balance';
 import { WEAPON_LEVELS } from '../../src/core/items';
 import { xpToNext } from '../../src/core/stats';
 import type { HeroKind, RunState } from '../../src/core/types';
@@ -354,7 +354,11 @@ describe('debug API (contracts/debug-api.md)', () => {
     if (satellites.kind !== 'satellites') throw new Error('Orbit has Satellites');
     expect(satellites.gap).toBeGreaterThanOrEqual(12);
     expect(Object.isFrozen(satellites.satellites)).toBe(true);
-    expect(api.snapshot().sound.minGap).toEqual({ 'sound.hit': 0.1, 'sound.fire': 0.1 });
+    expect(api.snapshot().sound.minGap).toEqual({
+      'sound.hit': 0.1,
+      'sound.fire': 0.1,
+      'sound.pulse': 0.1,
+    });
     expect(Object.keys(api.snapshot().sound.started)).toHaveLength(11);
   });
 
@@ -625,5 +629,40 @@ describe('debug API (contracts/debug-api.md)', () => {
       hits: [id],
     });
     expect(Object.isFrozen(swath.lastSwipe!.hits)).toBe(true);
+  });
+
+  it('reports an Emberstep given by ?build=emberstep:3 and its live tiles (specs/012-new-weapons-2 FR-008)', () => {
+    const session = fakeSession(4, ['dash']);
+    const startItems = readUrlFlags('?debug=1&build=emberstep:3').build;
+    session.state = createRun({ seed: 4, heroes: ['dash'], invulnerable: true, startItems });
+    session.state.nextSpawnTick = Number.MAX_SAFE_INTEGER;
+    const api = createDebugApi(
+      () => 'game',
+      () => session,
+      1,
+      createSound(fakePlayer(), createSoundSettingsStore(null)),
+    );
+    const view = () => api.snapshot().run!.players[0]!;
+    const row = WEAPON_LEVELS.emberstep[2]!;
+    expect(view().build.weapons).toEqual([
+      { item: 'bolt', level: 1 },
+      { item: 'emberstep', level: 3 },
+    ]);
+    expect(view().weapons[1]).toEqual({
+      kind: 'emberstep',
+      cooldown: EMBERSTEP_BURN_TICKS,
+      half: row.half,
+      life: row.life,
+      damage: row.damage,
+      tiles: [],
+    });
+    const player = session.state.players[0]!;
+    api.step(5);
+    const ember = view().weapons[1]!;
+    if (ember.kind !== 'emberstep') throw new Error('slot 2 holds Emberstep');
+    expect(ember.cooldown).toBe(EMBERSTEP_BURN_TICKS - 5);
+    expect(ember.tiles).toEqual([{ x: player.x, y: player.y, left: row.life - 4 }]);
+    expect(Object.isFrozen(ember.tiles)).toBe(true);
+    expect(api.snapshot().sound.minGap['sound.pulse']).toBe(0.1);
   });
 });

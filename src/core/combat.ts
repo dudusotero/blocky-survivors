@@ -2,6 +2,7 @@ import { BOLT_RANGE, BOLT_SPEED, SPREAD_TURNS, TARGET_HALF } from './balance';
 import { touches } from './collision';
 import { ENEMY_STATS } from './enemies';
 import { recordEvent } from './events';
+import { fireEmberstep } from './emberstep';
 import { dropGem } from './gems';
 import { fireHopwire } from './hopwire';
 import { fireSkimmer } from './skimmer';
@@ -228,6 +229,9 @@ export function fireWeapons(state: RunState): void {
           break;
         case 'swath':
           fireSwath(state, player, slot);
+          break;
+        case 'emberstep':
+          fireEmberstep(state, player, slot);
           break;
         default: {
           const unknown: never = slot.item;

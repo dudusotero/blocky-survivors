@@ -23,6 +23,10 @@ import {
   skimmerSpeed,
   skimmerTicks,
   skimmerTiles,
+  emberstepDamage,
+  emberstepHalf,
+  emberstepLife,
+  emberstepTicks,
   swathDamage,
   swathReach,
   swathSwipes,
@@ -291,6 +295,43 @@ describe('Swath stats (specs/012-new-weapons-2 T007, SC-001)', () => {
         expect(amount).toBeCloseTo(after[key] - before[key], 9);
         // Every change is a gain: more damage or width, or fewer ticks.
         expect(stat === 'swathTicks' ? amount < 0 : amount > 0, `${stat} ${level}`).toBe(true);
+      }
+    }
+  });
+});
+
+describe('Emberstep stats (specs/012-new-weapons-2 T017, SC-001)', () => {
+  it('reads every level 1 to 8 from the table for every hero, burning every 20 ticks but for Orbit', () => {
+    for (const hero of HERO_KINDS) {
+      for (let level = 1; level <= WEAPON_TOP_LEVEL; level++) {
+        const p = holder(hero, [['emberstep', level]]);
+        const slot = weaponSlot(p, 'emberstep')!;
+        const row = WEAPON_LEVELS.emberstep[level - 1]!;
+        expect(
+          [emberstepDamage(p, slot), emberstepHalf(p, slot), emberstepLife(p, slot)],
+          `${hero} ${level}`,
+        ).toEqual([row.damage, row.half, row.life]);
+        expect(emberstepTicks(p), `${hero} ${level}`).toBe(weaponTicks(p, 20));
+        if (hero !== 'orbit') expect(emberstepTicks(p)).toBe(20);
+      }
+    }
+  });
+
+  it('raises a stat at every level and lists what each level adds', () => {
+    const field = {
+      emberstepDamage: 'damage',
+      emberstepHalf: 'half',
+      emberstepLife: 'life',
+    } as const;
+    for (let level = 2; level <= WEAPON_TOP_LEVEL; level++) {
+      const changes = levelAdditions('emberstep', level);
+      expect(changes.length, `level ${level}`).toBeGreaterThan(0);
+      const before = WEAPON_LEVELS.emberstep[level - 2]!;
+      const after = WEAPON_LEVELS.emberstep[level - 1]!;
+      for (const { stat, amount } of changes) {
+        const key = field[stat as keyof typeof field];
+        expect(amount).toBeCloseTo(after[key] - before[key], 9);
+        expect(amount > 0, `${stat} ${level}`).toBe(true);
       }
     }
   });

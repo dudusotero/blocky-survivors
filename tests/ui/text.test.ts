@@ -61,7 +61,7 @@ describe('offer card text (specs/009-build-slots T015)', () => {
       hardEdge: '+17% damage',
       tightSpring: 'weapons fire more often',
       wideGrid: '+8% area',
-      spareParts: '+1 Bolt, +1 satellite, +1 hop, +1 block, +1 tile, +1 swipe, Pulse +20%',
+      spareParts: '+1 Bolt, satellite, hop, block, tile and swipe; Pulse +20%; embers +50%',
       quickStep: 'move faster',
       sturdyFrame: '+20 max health, heal 20 now',
       gemPull: '+24 gem pull range',
@@ -184,10 +184,9 @@ describe('new weapon text (specs/011-new-weapons-1 R8, FR-002)', () => {
     ]);
   });
 
-  it('names the swipes in Spare Parts’ description (specs/012-new-weapons-2 research.md R8)', () => {
-    expect(PASSIVE_TEXT.spareParts.description).toBe(
-      'More bolts, satellites, hops, blocks, tiles and swipes.',
-    );
+  it('describes Spare Parts generically, with the longer embers (specs/012-new-weapons-2 research.md R8)', () => {
+    // The full list with "; longer embers." wraps to three lines on a 390×844 card, so R8's short form.
+    expect(PASSIVE_TEXT.spareParts.description).toBe('More of every weapon; longer embers.');
   });
 
   it('describes Wide Grid generically for every weapon (specs/012-new-weapons-2 research.md R8)', () => {
@@ -233,6 +232,27 @@ describe('new weapon text (specs/011-new-weapons-1 R8, FR-002)', () => {
       '+0.5 damage, swipes more often',
       'swipes more often, +40 swipe width',
       '+1 damage, swipes more often',
+    ]);
+  });
+
+  it('shows Emberstep’s name and description on its NEW card (specs/012-new-weapons-2 US1)', () => {
+    expect(cardText({ item: 'emberstep', card: 'new', level: 1 })).toEqual({
+      name: 'Emberstep',
+      label: 'NEW',
+      description: 'Your steps leave burning tiles',
+    });
+    expect(itemName('emberstep')).toBe('Emberstep');
+  });
+
+  it('words each Emberstep level from its table', () => {
+    expect([2, 3, 4, 5, 6, 7, 8].map((level) => levelLine('emberstep', level))).toEqual([
+      '+0.25 damage',
+      '+4 tile size, tiles burn longer',
+      '+0.25 damage',
+      '+8 tile size, tiles burn longer',
+      '+0.5 damage',
+      '+4 tile size, tiles burn longer',
+      '+1.5 damage',
     ]);
   });
 

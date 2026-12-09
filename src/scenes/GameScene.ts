@@ -5,6 +5,7 @@ import {
   BOLT_RANGE,
   BOLT_SPEED,
   ENEMY_CAP,
+  MAX_EMBER_TILES,
   GEM_CAP,
   MAX_BOLTS_PER_SHOT,
   MAX_HOPWIRE_HITS,
@@ -20,6 +21,7 @@ import { PASSIVE_KINDS, topLevel, WEAPON_TOP_LEVEL } from '../core/items';
 import { createRun, stepRun } from '../core/run';
 import {
   boltTicks,
+  emberstepTicks,
   type Holder,
   maxHealth,
   satelliteSpeed,
@@ -49,7 +51,9 @@ import type { PauseSnapshot } from '../debug/api';
 import { cameraZoom, heroScreenRect } from '../render/view';
 import {
   addVisual,
+  drawEmberTile,
   drawPulse,
+  emberGlow,
   drawSquare,
   drawTether,
   hopwireLinks,
@@ -334,6 +338,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
   /** Each player's Skimmer tiles as the view tracks them for drawing between ticks, by player id. */
   private tileTracks: TrackedTile[][] = [];
   private nextTileId = 0;
+  /** `MAX_EMBER_TILES` `weapon.emberTile` objects per player, under the enemies. */
+  private emberTileObjects: VisualObject[] = [];
   /** `MAX_SWATH_SWIPES` `weapon.swathBar` objects per player, over the enemies. */
   private swathBarObjects: VisualObject[] = [];
   /** Satellite positions of the frame being drawn, reused every frame. */
@@ -409,6 +415,10 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.pulseFlashes = this.runHeroes().map(() =>
       addVisual(this, 'effect.pulseFlash', 0, 0).setVisible(false),
     );
+    // Created before the enemies, so burning tiles lie under them (specs/012-new-weapons-2 R9).
+    this.emberTileObjects = Array.from({ length: PLAYER_COUNT * MAX_EMBER_TILES }, () =>
+      addVisual(this, 'weapon.emberTile', 0, 0).setVisible(false),
+    );
     const pools: Partial<Record<EnemyKind, VisualPool>> = {};
     for (const kind of ENEMY_DRAW_ORDER)
       pools[kind] = new VisualPool(this, `enemy.${kind}`, ENEMY_CAP);
@@ -451,6 +461,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       ...this.gems.objects,
       ...this.pulses,
       ...this.pulseFlashes,
+      ...this.emberTileObjects,
       ...ENEMY_KINDS.flatMap((kind) => this.enemyPools[kind].objects),
       ...this.bolts.objects,
       ...this.tethers,
@@ -1085,6 +1096,21 @@ export class GameScene extends Phaser.Scene implements GameSession {
     }
   }
 
+  /** Shows each living player's live Emberstep tiles, brighter right after a burn; hides the rest. */
+  private drawEmberstep(): void {
+    for (const object of this.emberTileObjects) object.setVisible(false);
+    for (const player of this.state.players) {
+      const slot = weaponSlot(player, 'emberstep');
+      if (slot === undefined || player.health <= 0) continue;
+      const glow = emberGlow(slot.timer, emberstepTicks(player));
+      slot.embers.forEach((tile, k) => {
+        const object = this.emberTileObjects[player.id * MAX_EMBER_TILES + k];
+        if (object === undefined || k >= MAX_EMBER_TILES) return;
+        drawEmberTile(object, tile.x, tile.y, tile.half, glow);
+      });
+    }
+  }
+
   /** Shows each living player's Swath bars of its last swipe for a moment, hides the rest. */
   private drawSwath(alpha: number): void {
     const state = this.state;
@@ -1132,6 +1158,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.drawStamper(alpha);
     this.drawSkimmer(alpha);
     this.drawSwath(alpha);
+    this.drawEmberstep();
     for (const kind of ENEMY_KINDS) this.enemiesByKind[kind].length = 0;
     for (const enemy of state.enemies) this.enemiesByKind[enemy.kind].push(enemy);
     for (const kind of ENEMY_KINDS) this.enemyPools[kind].sync(this.enemiesByKind[kind], alpha);

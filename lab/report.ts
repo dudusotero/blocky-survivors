@@ -27,6 +27,7 @@ export const WEAPON_ROLE: Readonly<Record<WeaponKind, 'single' | 'crowd'>> = Obj
   stamper: 'crowd',
   skimmer: 'crowd',
   swath: 'crowd',
+  emberstep: 'crowd',
 });
 
 /** The single-target-role weapons in `WEAPON_KINDS` order (specs/012-new-weapons-2 research.md R10). */
