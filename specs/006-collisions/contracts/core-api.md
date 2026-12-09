@@ -16,7 +16,8 @@ export function separatePair(a: Enemy, b: Enemy): void;
 
 /**
  * Runs `passes` collision passes (default COLLISION_PASSES): enemy pairs through the spatial
- * grid in index order, then every enemy out of every living hero (heroes never move).
+ * grid in index order, then every enemy out of every living hero (heroes never move); an enemy
+ * ahead of a moving hero's move is moved aside, across the move (research.md R2).
  */
 export function resolveCollisions(state: RunState, passes?: number): void;
 

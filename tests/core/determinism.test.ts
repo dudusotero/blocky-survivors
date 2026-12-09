@@ -180,3 +180,38 @@ describe('determinism with choices (US3 scenario 1, SC-004)', () => {
     expect(b.hashes.at(-1)).not.toBe(a.hashes.at(-1));
   });
 });
+
+describe('determinism of a hero walking into a crowd (spec 006 SC-006)', () => {
+  /** Dash walks right, then down-left, through 60 placed Cubes and Slabs; hash and factor per tick. */
+  function crowdRun() {
+    const state = createRun({ seed: 606, heroes: ['dash'], invulnerable: true });
+    state.nextSpawnTick = Number.MAX_SAFE_INTEGER;
+    for (let i = 0; i < 60; i++) {
+      const kind = i % 4 === 0 ? 'slab' : 'cube';
+      const x = 60 + (i % 10) * 20;
+      const y = Math.floor(i / 10) * 20 - 50;
+      state.enemies.push({ id: state.nextId, kind, x, y, px: x, py: y, health: 1e9 });
+      state.nextId += 1;
+    }
+    const hashes: number[] = [];
+    const factors: number[] = [];
+    for (let tick = 0; tick < 600; tick++) {
+      const command = tick < 300 ? { moveX: 127, moveY: 0 } : { moveX: -90, moveY: 90 };
+      stepRun(state, [command]);
+      hashes.push(hashState(state));
+      factors.push(state.players[0]!.crowd);
+    }
+    return { state, hashes, factors };
+  }
+
+  it('gives the same hash after every tick, and the crowd factor is part of the hash', () => {
+    const a = crowdRun();
+    const b = crowdRun();
+    expect(Math.min(...a.factors)).toBeLessThan(1);
+    expect(b.factors).toEqual(a.factors);
+    expect(b.hashes).toEqual(a.hashes);
+    const changed = JSON.parse(JSON.stringify(a.state)) as RunState;
+    changed.players[0]!.crowd = changed.players[0]!.crowd === 1 ? 0.85 : 1;
+    expect(hashState(changed)).not.toBe(hashState(a.state));
+  });
+});

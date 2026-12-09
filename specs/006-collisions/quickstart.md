@@ -14,7 +14,7 @@ Same setup as `specs/005-sound/quickstart.md`: production build, Playwright, Chr
 
 | # | Check | Steps | Pass |
 |---|---|---|---|
-| Smoke | loads and plays | open `/` at both sizes, start a run as Dash, play 10 s | no console errors; enemies chase the hero and form a group instead of one square |
+| Smoke | loads and plays | open `/` at both sizes, start a run as Dash, play 10 s | no console errors; enemies chase the hero and form a group instead of one square; walking into enemies slows the hero, and the enemies it meets head-on slide aside out of its path instead of being pushed ahead of it (research.md R2) |
 | US1-1 / SC-001 | a crowd, not a stack | 1280×720 `/?debug=1&seed=12345&invulnerable=1`, Enter (Dash), `step(600)` eighteen times | `run.tick === 10800`; `run.overlapPairs === 0`; screenshot shows enemies spread around the hero, not stacked on one spot |
 | US2-1 / SC-002 | the hero is never moved | same page as the row above; read `players[0].x`, `y` after each `step(600)` | `x` and `y` stay 0 at every read; at the end `players[0].overlapping === 0` and `players[0].touching ≥ 1`; `crowdFactor === 1` |
 | US3 / SC-003 | a crowd slows but never traps | 1280×720 `/?debug=1&seed=12345&invulnerable=1`, Enter (Dash), `step(600)` six times (a crowd forms), then `resume()`, hold the arrow key toward the enemy nearest the hero in the snapshot for 5 s, polling `snapshot()` every 50 ms | every snapshot whose `run.tick` is later than the previous one shows a different `players[0]` position; at least one shows `crowdFactor < 1`; none shows `crowdFactor < 0.4`; `overlapping` is 0 at every poll |

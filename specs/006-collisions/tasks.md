@@ -58,10 +58,10 @@ Each task is tagged **(visible)** when it changes something a player sees or pla
 
 **Independent Test**: quickstart.md row US3 / SC-003, plus the unit tests below.
 
-- [ ] T014 (visible) [US3] In `movePlayers` in src/core/run.ts, set `player.crowd = crowdFactor(state, player, moveX, moveY)` before the move and move by `heroSpeed(player) × player.crowd`. A fallen or still player gets `crowd = 1` (data-model.md `Player.crowd`, research.md R5).
-- [ ] T015 [P] (core) [US3] Acceptance test for US3-1 in tests/core/collision.test.ts through `stepRun`: a hero moving right with 0, 1 and 4 Cubes placed touching its front (they may overlap each other, since the factor is counted before collisions run) advances 1, 0.85 and 0.4 × its speed in that tick, and never less than 0.4 ×.
-- [ ] T016 [P] (core) [US3] Acceptance test for US3-2 / SC-003 in tests/core/collision.test.ts: Brick, surrounded on every side by a ring of placed Cubes given a large health, with spawning held off and `invulnerable: true`, moves in each of the eight directions for 60 ticks each. Its position changes on every tick, and at the end of every tick no enemy overlaps it beyond the tolerance (the enemies were moved aside).
-- [ ] T017 [P] (core) Extend tests/core/determinism.test.ts (SC-006): two runs with the same seed and a command sequence that walks into the crowd give equal `hashState` after every tick, and `players[0].crowd` is part of the hash (changing it changes the hash).
+- [x] T014 (visible) [US3] In `movePlayers` in src/core/run.ts, set `player.crowd = crowdFactor(state, player, moveX, moveY)` before the move and move by `heroSpeed(player) × player.crowd`. A fallen or still player gets `crowd = 1` (data-model.md `Player.crowd`, research.md R5).
+- [x] T015 [P] (core) [US3] Acceptance test for US3-1 in tests/core/collision.test.ts through `stepRun`: a hero moving right with 0, 1 and 4 Cubes placed touching its front (they may overlap each other, since the factor is counted before collisions run) advances 1, 0.85 and 0.4 × its speed in that tick, and never less than 0.4 ×.
+- [x] T016 [P] (core) [US3] Acceptance test for US3-2 / SC-003 in tests/core/collision.test.ts: Brick, surrounded on every side by a ring of placed Cubes given a large health, with spawning held off and `invulnerable: true`, moves in each of the eight directions for 60 ticks each. Its position changes on every tick, and at the end of every tick no enemy overlaps it beyond the tolerance (the enemies were moved aside).
+- [x] T017 [P] (core) Extend tests/core/determinism.test.ts (SC-006): two runs with the same seed and a command sequence that walks into the crowd give equal `hashState` after every tick, and `players[0].crowd` is part of the hash (changing it changes the hash).
 
 ---
 
@@ -71,8 +71,8 @@ Each task is tagged **(visible)** when it changes something a player sees or pla
 
 **Independent Test**: quickstart.md row US4 / SC-004 (Web QA, once).
 
-- [ ] T018 (core) Review src/core/collision.ts against plan.md's bound: a fixed number of passes, a grid rebuilt per pass and no allocation that grows with the run's length. Make sure `collisionStats` runs only inside `snapshot()` and never per frame in src/scenes/GameScene.ts or src/debug/api.ts.
-- [ ] T019 [US4] (QA hand-off for the visible slice) Run the local checks of quickstart.md (`pnpm lint && pnpm typecheck && pnpm test && pnpm build`). Hand the slice to Web QA with quickstart.md rows Smoke, US3 / SC-003, US4 / SC-004 and SC-006.
+- [x] T018 (core) Review src/core/collision.ts against plan.md's bound: a fixed number of passes, a grid rebuilt per pass and no allocation that grows with the run's length. Make sure `collisionStats` runs only inside `snapshot()` and never per frame in src/scenes/GameScene.ts or src/debug/api.ts.
+- [x] T019 [US4] (QA hand-off for the visible slice) Run the local checks of quickstart.md (`pnpm lint && pnpm typecheck && pnpm test && pnpm build`). Hand the slice to Web QA with quickstart.md rows Smoke, US3 / SC-003, US4 / SC-004 and SC-006.
 
 **Checkpoint (slice 3)**: CI green; Web QA rows Smoke, SC-003, SC-004 and SC-006 at desktop and phone sizes.
 

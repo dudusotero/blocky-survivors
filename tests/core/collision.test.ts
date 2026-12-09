@@ -10,6 +10,7 @@ import {
 import { ENEMY_KINDS, ENEMY_STATS } from '../../src/core/enemies';
 import { createRng, nextFloat, nextInt } from '../../src/core/rng';
 import { createRun, stepRun } from '../../src/core/run';
+import { heroSpeed } from '../../src/core/upgrades';
 import type { Enemy, EnemyKind, HeroKind, RunState } from '../../src/core/types';
 
 function newRun(hero: HeroKind = 'dash', invulnerable = false): RunState {
@@ -247,5 +248,146 @@ describe('crowd speed factor (research.md R5, R8)', () => {
     });
     state.players[0]!.health = 0;
     expect(collisionStats(state).players).toEqual([{ touching: 0, overlapping: 0 }]);
+  });
+});
+
+describe('a crowd slows a moving hero but never traps it (US3)', () => {
+  // Dash (half 12) at (0, 0); Cubes (half 12) touching its front within 24 + 1.
+  const FRONT: readonly [number, number][] = [
+    [24, 0],
+    [24, -20],
+    [24, 20],
+    [25, -8],
+  ];
+  const RIGHT = [{ moveX: MOVE_AXIS_MAX, moveY: 0, choice: 0 }];
+
+  it('counts the enemies ahead of a vertical and a diagonal move too (research.md R5)', () => {
+    const state = newRun('dash');
+    addEnemy(state, 'cube', 0, 24);
+    addEnemy(state, 'cube', 24, 24);
+    addEnemy(state, 'cube', -24, 0);
+    const player = state.players[0]!;
+    expect(crowdFactor(state, player, 0, MOVE_AXIS_MAX)).toBe(0.7);
+    expect(crowdFactor(state, player, 0, -MOVE_AXIS_MAX)).toBe(1);
+    expect(crowdFactor(state, player, MOVE_AXIS_MAX, MOVE_AXIS_MAX)).toBe(0.7);
+    // Up-left: (0, 24) and (−24, 0) are ahead, (24, 24) is exactly beside the move (dot 0).
+    expect(crowdFactor(state, player, -MOVE_AXIS_MAX, MOVE_AXIS_MAX)).toBe(0.7);
+    expect(crowdFactor(state, player, -MOVE_AXIS_MAX, -MOVE_AXIS_MAX)).toBe(0.85);
+  });
+
+  it('advances a hero 1, 0.85 and 0.4 × its speed with 0, 1 and 4 Cubes touching its front (US3-1)', () => {
+    for (const [n, factor] of [
+      [0, 1],
+      [1, 0.85],
+      [4, 0.4],
+    ] as const) {
+      const state = placedRun('dash');
+      for (const [x, y] of FRONT.slice(0, n)) addEnemy(state, 'cube', x, y).health = 1e9;
+      const speed = heroSpeed(state.players[0]!);
+      stepRun(state, RIGHT);
+      expect(state.players[0]!.crowd).toBe(factor);
+      expect(state.players[0]!.x).toBeCloseTo(speed * factor, 12);
+      expect(state.players[0]!.y).toBe(0);
+    }
+  });
+
+  it('moves Brick forward on every tick out of a ring of Cubes in each of eight directions (US3-2, SC-003)', () => {
+    const half = 20;
+    for (const [mx, my] of [
+      [1, 0],
+      [1, 1],
+      [0, 1],
+      [-1, 1],
+      [-1, 0],
+      [-1, -1],
+      [0, -1],
+      [1, -1],
+    ]) {
+      // A fresh run per direction: two rings of 12 Cubes around Brick (half 20), the first pressed
+      // against its body at 32.
+      const state = placedRun('brick');
+      for (let i = 0; i < 24; i++) {
+        const ring = i < 12 ? 32 : 60;
+        const k = i % 12;
+        const side = Math.floor(k / 3);
+        const t = ((k % 3) - 1) * ring * 0.66;
+        const [x, y] = [
+          [ring, t],
+          [-ring, t],
+          [t, ring],
+          [t, -ring],
+        ][side]!;
+        addEnemy(state, 'cube', x!, y!).health = 1e9;
+      }
+      const player = state.players[0]!;
+      expect(collisionStats(state).players[0]!.touching).toBeGreaterThan(0);
+      let slowest = 1;
+      for (let tick = 0; tick < 60; tick++) {
+        const [x, y] = [player.x, player.y];
+        stepRun(state, [{ moveX: mx! * MOVE_AXIS_MAX, moveY: my! * MOVE_AXIS_MAX, choice: 0 }]);
+        // Forward: the displacement has a positive dot product with the command.
+        expect((player.x - x) * mx! + (player.y - y) * my!).toBeGreaterThan(0);
+        expect(player.crowd).toBeGreaterThanOrEqual(0.4);
+        slowest = Math.min(slowest, player.crowd);
+        expect(collisionStats(state).players[0]!.overlapping).toBe(0);
+        // FR-003: no enemy is left inside the hero's body (up to float rounding of hero + reach).
+        const inside = state.enemies.filter((e) => {
+          const reach = half + ENEMY_STATS[e.kind].half - 1e-9;
+          return Math.abs(e.x - player.x) < reach && Math.abs(e.y - player.y) < reach;
+        });
+        expect(inside).toEqual([]);
+      }
+      expect(state.enemies).toHaveLength(24);
+      expect(slowest, `direction ${mx}, ${my}`).toBeLessThan(1);
+    }
+  });
+
+  it('treats a diagonal move the same away from the origin, despite float rounding', () => {
+    // Dash moving (127, 127) with a Cube at offset (25, 3), then the mirrored case: x − px and
+    // y − py differ by rounding away from the origin, which must not pick the push axis.
+    for (const [ox, oy] of [
+      [25, 3],
+      [3, 25],
+    ]) {
+      const offsetAfter = (hx: number, hy: number) => {
+        const state = placedRun('dash');
+        const player = state.players[0]!;
+        Object.assign(player, { x: hx, y: hy, px: hx, py: hy });
+        const cube = addEnemy(state, 'cube', hx + ox!, hy + oy!);
+        cube.health = 1e9;
+        stepRun(state, [{ moveX: MOVE_AXIS_MAX, moveY: MOVE_AXIS_MAX, choice: 0 }]);
+        return [cube.x - player.x, cube.y - player.y];
+      };
+      const [ax, ay] = offsetAfter(0, 0);
+      for (const [hx, hy] of [
+        [1000.3, -7.1],
+        [-7.1, 1000.3],
+      ]) {
+        const [bx, by] = offsetAfter(hx!, hy!);
+        expect(bx).toBeCloseTo(ax!, 6);
+        expect(by).toBeCloseTo(ay!, 6);
+      }
+    }
+  });
+
+  it('moves an enemy met head-on aside, so a walking hero passes it (FR-003, PR #41 review)', () => {
+    // One unkillable Cube straight ahead of Dash walking right for 300 ticks (5 s). Before
+    // collisions Dash walked through it in 20 hurt ticks; pushing it ahead cost 259.
+    const state = createRun({ seed: 9, heroes: ['dash'], invulnerable: false });
+    state.nextSpawnTick = Number.MAX_SAFE_INTEGER;
+    const cube = addEnemy(state, 'cube', 200, 0);
+    cube.health = 1e9;
+    const player = state.players[0]!;
+    const start = player.health;
+    let hurtTicks = 0;
+    for (let tick = 0; tick < 300; tick++) {
+      stepRun(state, RIGHT);
+      if (state.events.some((e) => e.kind === 'hurt')) hurtTicks++;
+      // Whenever the Cube is level with the hero's body, it is beside the path, not ahead of it.
+      if (Math.abs(cube.x - player.x) < 24) expect(Math.abs(cube.y - player.y)).toBe(24);
+    }
+    expect(cube.x).toBeLessThan(player.x - 24);
+    expect(hurtTicks).toBeLessThanOrEqual(30);
+    expect(start - player.health).toBeLessThanOrEqual(30);
   });
 });

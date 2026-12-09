@@ -6,7 +6,7 @@ import {
   moveEnemies,
   updateBolts,
 } from './combat';
-import { resolveCollisions } from './collision';
+import { crowdFactor, resolveCollisions } from './collision';
 import { recordEvent } from './events';
 import { updateGems } from './gems';
 import { applyChoices, drawOffers } from './offers';
@@ -64,14 +64,20 @@ export function createRun(config: RunConfig): RunState {
   };
 }
 
-/** Moves living players by their command; every direction shares the player's top `heroSpeed`. */
+/**
+ * Moves living players by their command; every direction shares the player's top `heroSpeed`,
+ * scaled by the crowd speed factor counted before the move and kept as `player.crowd` (1 for a
+ * still or fallen player; specs/006-collisions/research.md R5).
+ */
 function movePlayers(state: RunState, commands: readonly InputCommand[]): void {
   for (const player of state.players) {
+    player.crowd = 1;
     if (player.health <= 0) continue;
     const { moveX, moveY } = commands[player.id] ?? EMPTY_COMMAND;
     if (moveX === 0 && moveY === 0) continue;
+    player.crowd = crowdFactor(state, player, moveX, moveY);
     const length = Math.sqrt(moveX * moveX + moveY * moveY);
-    const scale = heroSpeed(player) / Math.max(MOVE_AXIS_MAX, length);
+    const scale = (heroSpeed(player) * player.crowd) / Math.max(MOVE_AXIS_MAX, length);
     player.x += moveX * scale;
     player.y += moveY * scale;
   }
