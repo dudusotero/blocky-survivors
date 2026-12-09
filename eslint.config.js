@@ -36,6 +36,7 @@ const ENGINE_DEPENDENT_MATH = [
 ];
 
 const ENGINE_FREE = 'Game rules are engine-free and run without a browser. Constitution III.';
+const LAB_ONLY = 'The balance lab is a dev tool; the game never imports lab/.';
 const NO_CLOCK = 'Game rules count ticks; they never read the clock. Constitution III.';
 
 export default defineConfig([
@@ -55,8 +56,20 @@ export default defineConfig([
     languageOptions: { globals: globals.browser },
   },
   {
-    files: ['*.config.{js,ts}', 'tests/**/*.ts'],
+    files: ['*.config.{js,ts}', 'tests/**/*.ts', 'lab/**/*.{ts,mjs}'],
     languageOptions: { globals: globals.node },
+  },
+  {
+    // The balance lab (lab/) is a dev-only command; the game never imports it, so the bundle cannot
+    // contain it (specs/008-balance-lab/research.md R1).
+    files: ['src/**/*.ts'],
+    ignores: ['src/core/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [{ group: ['**/lab', '**/lab/**'], message: LAB_ONLY }] },
+      ],
+    },
   },
   {
     // Deterministic, engine-free game rules: the same seed and inputs give the same state on every
@@ -68,6 +81,7 @@ export default defineConfig([
         {
           patterns: [
             { group: ['phaser', 'phaser/*'], message: ENGINE_FREE },
+            { group: ['**/lab', '**/lab/**'], message: LAB_ONLY },
             {
               group: ['**/scenes', '**/scenes/**', '**/render', '**/render/**'],
               message: ENGINE_FREE,

@@ -34,8 +34,9 @@ The scripts persist it to `.specify/feature.json` for later commands in the same
 | `pnpm typecheck` | TypeScript, strict |
 | `pnpm lint` | ESLint and the Prettier check |
 | `pnpm format` | Apply Prettier |
+| `pnpm balance` | Balance lab: plays every hero with the standard bot on seeds 1-20 and prints the Markdown balance report (options in `specs/008-balance-lab/contracts/lab-cli.md`) |
 
-CI runs lint, typecheck, test and build on every PR; run them locally before opening one.
+CI runs lint, typecheck, test and build on every PR; run them locally before opening one. A PR that changes balance numbers (hero, weapon, upgrade, enemy or wave constants) pastes the `pnpm balance` per-hero table and damage bench from before and after the change in its description.
 
 ## Architecture
 
@@ -49,6 +50,7 @@ CI runs lint, typecheck, test and build on every PR; run them locally before ope
 - `src/save/` — browser storage adapters (best time per hero, sound settings); never imported by the core.
 - `src/ui/` — every player-facing string (`text.ts`) and pure layout helpers for menus and overlays, unit-tested at phone and desktop sizes.
 - `tests/` — Vitest unit tests for pure modules; Phaser is never loaded in tests.
+- `lab/` — the balance lab behind `pnpm balance`, dev only: a standard bot, the run and bench measures and the report, run in Node on the core (`src/core/bench.ts` builds the damage bench). Never imported by `src/` (lint-enforced), so the bundle never contains it; `lab/cli.mjs` loads its TypeScript with Vite's `runnerImport` and spreads runs over worker threads. The report is the same for the same code and options.
 
 Phaser 4 is the engine. Its official agent skills (scenes, input, scale, graphics, cameras, tweens, `v3-to-v4-migration`, `v4-new-features`, …) are linked into `.claude/skills/` by `pnpm install`; check them before using an API you know from Phaser 3, since some APIs changed.
 
