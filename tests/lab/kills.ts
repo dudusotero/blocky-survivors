@@ -5,8 +5,10 @@ import type { HeroKind } from '../../src/core/types';
 /**
  * Seeds of the CI kill band: every hero is alive at minute 5 on all six with the tuned numbers, so
  * the medians are stable against unrelated core changes (specs/008-balance-lab research.md R11).
+ * Re-picked in specs/011-new-weapons-1 slice 4 after the enemy and wave tuning: the first six seeds
+ * on which Dash, Brick and Orbit all reach minute 5.
  */
-export const BAND_SEEDS = [2, 3, 5, 7, 9, 10] as const;
+export const BAND_SEEDS = [2, 4, 10, 12, 13, 14] as const;
 /** Ticks of the CI runs: minute 5. */
 export const BAND_TICKS = 5 * 60 * 60;
 

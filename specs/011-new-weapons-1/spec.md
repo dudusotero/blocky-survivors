@@ -176,9 +176,9 @@ Starting values (FR-001); "ticks" are before hero passives and passive items. Al
 | 3 | +1 damage | 2 | 3.0 | 90 | 7 | 4.0 |
 | 4 | +1 speed, −10 ticks | 2 | 3.0 | 80 | 8 | 4.5 |
 | 5 | +1 tile | 3 | 3.0 | 80 | 8 | 4.5 |
-| 6 | +0.5 damage, +1 speed | 3 | 3.5 | 80 | 9 | 5.3 |
-| 7 | −2 ticks | 3 | 3.5 | 78 | 9 | 5.4 |
-| 8 | +1 tile, +1 damage, −8 ticks | 4 | 4.5 | 70 | 9 | 7.7 |
+| 6 | +0.5 damage, +1 speed | 3 | 3.5 | 80 | 9 | 5.1 |
+| 7 | −2 ticks | 3 | 3.5 | 78 | 9 | 5.3 |
+| 8 | +1 tile, +1 damage, −8 ticks | 4 | 4.5 | 70 | 9 | 7.5 |
 
 ### Key Entities
 
@@ -204,7 +204,7 @@ Starting values (FR-001); "ticks" are before hero passives and passive items. Al
 - All three new weapons have the crowd role, so Bolt stays the build's single-target weapon; a single-target weapon may come with part 2 (#45). Each new weapon is weak against one enemy (3 to 15 damage per second at level 8) and strong against a crowd, each with its own shape.
 - The target square (half side 300) stands for "near the hero" and "in view", as it does for Bolt, so no rule depends on screen size; Stamper's random draw uses the run's generator, so it changes the later spawns of the same seed (a new weapon changes the run, which is expected).
 - Facing is the input command's integer axes, so it is exact in every browser; it is turned into a unit direction with `Math.sqrt` (correctly rounded everywhere) and the tiles are spread with the core's turn helpers (`TURN` divides evenly by 2 to 8).
-- Skimmer is faster than any hero (7 or more against Dash's top 4.25 with every Quick Step), so a tile always catches up with its holder; the 3-second limit only bounds the work per tick.
+- Skimmer is faster than any hero (7 or more against Dash's top 4.0 with every Quick Step), so a tile always catches up with its holder; the 3-second limit only bounds the work per tick.
 - The bench measures the new weapons held by Dash alone because they belong to no hero and Dash's passive changes no weapon number; facing right at the start puts Skimmer's first tile on the single dummy, which the bench places to the hero's right.
 - The bench's starting estimates in the tables assume a crowd of 30 dummies packed around the hero; the lab measures the real values and tuning brings level 8 against 30 dummies near today's median of 144, which keeps Pulse (118.8) and Satellites (157.2) inside target (a) without changing them.
 - The passive measures of the bench (spec 009, "Passive items") stay as they are; the new weapons' passive effects are checked by unit tests (SC-002).

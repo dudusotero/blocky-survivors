@@ -21,18 +21,20 @@ function wave(interval: number, group: number, cube: number, chip: number, slab:
 /**
  * The wave schedule, one entry per minute of run time (research.md R3). Chips from 1:00, Slabs from
  * 2:00; enemies per minute (60 × group / interval): 48, 72, 200, 240, 300, 360, 450, 540, 600, 720.
+ * specs/011-new-weapons-1 slice 4 doubled every Chip weight (same minutes, kinds and rates) to
+ * restore spec 008's band with the six-weapon offer pool.
  */
 export const WAVES: readonly Wave[] = Object.freeze([
   wave(75, 1, 1, 0, 0),
-  wave(50, 1, 3, 1, 0),
-  wave(36, 2, 4, 2, 1),
-  wave(30, 2, 4, 2, 1),
-  wave(24, 2, 3, 2, 1),
-  wave(30, 3, 3, 2, 1),
-  wave(24, 3, 3, 2, 2),
-  wave(20, 3, 3, 2, 2),
-  wave(24, 4, 2, 2, 2),
-  wave(20, 4, 2, 2, 2),
+  wave(50, 1, 3, 2, 0),
+  wave(36, 2, 4, 4, 1),
+  wave(30, 2, 4, 4, 1),
+  wave(24, 2, 3, 4, 1),
+  wave(30, 3, 3, 4, 1),
+  wave(24, 3, 3, 4, 2),
+  wave(20, 3, 3, 4, 2),
+  wave(24, 4, 2, 4, 2),
+  wave(20, 4, 2, 4, 2),
 ]);
 
 /** The wave entry in force at `tick`; after the last minute the last entry keeps applying. */

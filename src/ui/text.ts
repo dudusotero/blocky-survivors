@@ -99,7 +99,10 @@ export const PASSIVE_TEXT: Readonly<
 > = {
   hardEdge: { name: 'Hard Edge', description: 'Every weapon hits harder.' },
   tightSpring: { name: 'Tight Spring', description: 'Every weapon fires more often.' },
-  wideGrid: { name: 'Wide Grid', description: 'Bigger Bolts, Pulse and orbit.' },
+  wideGrid: {
+    name: 'Wide Grid',
+    description: 'Bigger Bolts, Pulse, orbit, hops, blocks and tiles.',
+  },
   spareParts: {
     name: 'Spare Parts',
     description: 'One more Bolt, satellite, hop, block and tile.',
