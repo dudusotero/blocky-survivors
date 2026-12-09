@@ -4,6 +4,18 @@ import { BOLT_REFERENCE_DPS, CROWD_WEAPONS, median } from '../../lab/report';
 import { WEAPON_KINDS } from '../../src/core/items';
 
 describe('FR-008 (a) and (b): level 8 of each weapon on the damage bench', () => {
+  it('measures the six weapons, every one but Bolt with the crowd role (spec 011 FR-006)', () => {
+    expect([...WEAPON_KINDS]).toEqual([
+      'bolt',
+      'pulse',
+      'satellites',
+      'hopwire',
+      'stamper',
+      'skimmer',
+    ]);
+    expect([...CROWD_WEAPONS]).toEqual(['pulse', 'satellites', 'hopwire', 'stamper', 'skimmer']);
+  });
+
   it('(a) puts each weapon’s level 8 against 30 dummies within 75–125% of the median of all weapons', () => {
     const crowd = WEAPON_KINDS.map((weapon) => ({ weapon, dps: benchDps(weapon, 8, 30) }));
     const middle = median(crowd.map((c) => c.dps));

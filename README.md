@@ -32,6 +32,12 @@ Defeated enemies drop green gems; walk near them and they fly to your hero. Gems
 | Brick | big red square, slow and sturdy | Pulse: a square area around the hero that hurts the enemies inside four times a second and nudges them back | armor and slow health regeneration |
 | Orbit | yellow square | Satellites: two small squares circling the hero at a distance, joined to it by tethers that hit too | shorter weapon cooldowns and more experience per gem |
 
+Every hero can add the other starting weapons and three more from level-up cards:
+
+- Hopwire: a spark that leaps from enemy to enemy.
+- Stamper: blocks that drop on enemies around you; a shadow marks where each one lands.
+- Skimmer: a tile thrown the way you move that flies back to you, hitting enemies both ways.
+
 Everything is drawn with geometric shapes for now. Each entity refers to a key in the asset manifest (`src/assets/manifest.ts`), so original pixel art can replace the shapes later without changing game code.
 
 ## Roadmap
@@ -46,18 +52,18 @@ Done:
 - Crowds: enemies push each other apart and slow the hero down without trapping it.
 - A build of up to six weapons and six passive items, balanced with a lab where a bot plays every hero.
 - Giving up a run from the pause screen.
+- Three new weapons: Hopwire, Stamper and Skimmer.
 
 Next, in the order the team builds them:
 
-1. Three new weapons: Hopwire, Stamper and Skimmer ([#44](https://github.com/dudusotero/blocky-survivors/issues/44)).
-2. Three more weapons: Swath, Emberstep and Tagalong ([#45](https://github.com/dudusotero/blocky-survivors/issues/45)).
-3. Pixel art for the heroes, the enemies and the item icons ([#76](https://github.com/dudusotero/blocky-survivors/issues/76)).
-4. An option to skip level-ups that only offer Breather ([#72](https://github.com/dudusotero/blocky-survivors/issues/72)).
-5. Light and glow for the powers: the build lights up the arena ([#77](https://github.com/dudusotero/blocky-survivors/issues/77)).
-6. Bosses whose attacks are marked on the ground before they land, so you can dodge them, starting with Anvil ([#82](https://github.com/dudusotero/blocky-survivors/issues/82)).
-7. Two more bosses, Streak and Glyph, and stronger returns of all three ([#83](https://github.com/dudusotero/blocky-survivors/issues/83)).
-8. Fusions: each weapon evolves with its partner passive ([#46](https://github.com/dudusotero/blocky-survivors/issues/46)).
-9. Online co-op with a friend ([#5](https://github.com/dudusotero/blocky-survivors/issues/5)), then reviving a downed friend and up to four players ([#6](https://github.com/dudusotero/blocky-survivors/issues/6)).
+1. Three more weapons: Swath, Emberstep and Tagalong ([#45](https://github.com/dudusotero/blocky-survivors/issues/45)).
+2. Pixel art for the heroes, the enemies and the item icons ([#76](https://github.com/dudusotero/blocky-survivors/issues/76)).
+3. An option to skip level-ups that only offer Breather ([#72](https://github.com/dudusotero/blocky-survivors/issues/72)).
+4. Light and glow for the powers: the build lights up the arena ([#77](https://github.com/dudusotero/blocky-survivors/issues/77)).
+5. Bosses whose attacks are marked on the ground before they land, so you can dodge them, starting with Anvil ([#82](https://github.com/dudusotero/blocky-survivors/issues/82)).
+6. Two more bosses, Streak and Glyph, and stronger returns of all three ([#83](https://github.com/dudusotero/blocky-survivors/issues/83)).
+7. Fusions: each weapon evolves with its partner passive ([#46](https://github.com/dudusotero/blocky-survivors/issues/46)).
+8. Online co-op with a friend ([#5](https://github.com/dudusotero/blocky-survivors/issues/5)), then reviving a downed friend and up to four players ([#6](https://github.com/dudusotero/blocky-survivors/issues/6)).
 
 ## Development
 

@@ -3,6 +3,7 @@ import { createRun, stepRun } from '../../src/core/run';
 import { type Card, EMPTY_COMMAND, type Enemy } from '../../src/core/types';
 import { createBot, type PickPolicy } from '../../lab/bot';
 import { damageDealt, runOne } from '../../lab/play';
+import { parseOptions } from '../../lab/main';
 import { renderReport, type LabOptions } from '../../lab/report';
 
 function enemy(id: number, kind: Enemy['kind'], x: number, y: number, health: number): Enemy {
@@ -55,6 +56,23 @@ describe('pick policies (specs/009-build-slots/contracts/lab-cli.md)', () => {
     expect(choiceOf('quickStep')).toBe(2);
     expect(choiceOf('bolt')).toBe(0);
     expect(choiceOf('gemPull')).toBe(0);
+  });
+
+  it('takes the new weapons by name (specs/011-new-weapons-1/contracts/lab-cli.md)', () => {
+    const state = createRun({ seed: 1, heroes: ['dash'], invulnerable: true });
+    state.players[0]!.offer = [
+      { item: 'hopwire', card: 'new', level: 1 },
+      { item: 'stamper', card: 'new', level: 1 },
+      { item: 'skimmer', card: 'new', level: 1 },
+    ];
+    const pickOf = (pick: PickPolicy) => createBot('dash', 1, pick).next(state).choice;
+    expect(pickOf('hopwire')).toBe(0);
+    expect(pickOf('stamper')).toBe(1);
+    expect(pickOf('skimmer')).toBe(2);
+    for (const item of ['hopwire', 'stamper', 'skimmer'] as const) {
+      const options = parseOptions(['--pick', item], 8);
+      expect(typeof options === 'string' ? options : options.pick).toBe(item);
+    }
   });
 
   it('takes card 0 with first and a card of the offer with random', () => {

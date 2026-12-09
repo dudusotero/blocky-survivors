@@ -190,6 +190,12 @@ describe('new weapon text (specs/011-new-weapons-1 R8, FR-002)', () => {
     );
   });
 
+  it('names Hopwire’s hops, Stamper’s blocks and Skimmer’s tiles in Wide Grid’s description', () => {
+    expect(PASSIVE_TEXT.wideGrid.description).toBe(
+      'Bigger Bolts, Pulse, orbit, hops, blocks and tiles.',
+    );
+  });
+
   it('shows Skimmer’s name and description on its NEW card (US1 for Skimmer)', () => {
     expect(cardText({ item: 'skimmer', card: 'new', level: 1 })).toEqual({
       name: 'Skimmer',

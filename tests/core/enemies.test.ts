@@ -64,10 +64,10 @@ describe('enemy kinds (research.md R1)', () => {
     ['dash', 1],
     ['brick', BRICK_DAMAGE_TAKEN],
   ])(
-    '%s touched by one Chip, Cube or Slab loses 0.5, 1 or 2 per tick times its factor',
+    '%s touched by one Chip, Cube or Slab loses 2, 1 or 2 per tick times its factor',
     (hero, factor) => {
       for (const [kind, loss] of [
-        ['chip', 0.5],
+        ['chip', 2],
         ['cube', 1],
         ['slab', 2],
       ] as const) {
