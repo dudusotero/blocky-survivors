@@ -1,6 +1,34 @@
 # Changelog
 
 All notable changes to Blocky Survivors, newest first.
+## v0.7.0
+
+Brick and Orbit now play as strong as Dash: Brick's Pulse is a constant area with its own sound, and Orbit's satellites circle farther out and are joined to the hero by tethers.
+
+**Play it in the browser:** https://blocky-survivors.dudusotero.workers.dev
+
+### What you can do
+
+- Play **Brick** with a Pulse that is always there: a constant area around the hero, drawn faintly all the time and flashing on every pulse. It pulses four times a second, hits every enemy inside for a small amount of damage and pushes them back through the crowd. Wide Pulse and Heavy Pulse still make it bigger and stronger.
+- Hear the Pulse: it has its own short, soft sound, and enemy hits of any weapon now play at most ten times a second, so a crowd is less noisy.
+- Play **Orbit** with satellites on a far ring, with a clear gap from the hero at every satellite count. A thin tether joins each satellite to the hero and also hits enemies, so enemies pressed against Orbit are hit too.
+- Dash is unchanged.
+
+### What changed
+
+- Orbit is retuned: satellite damage 1.25 and speed 72, with Swift Orbit and the re-hit interval adjusted. Orbit can now last as long as Dash and Brick in the balance lab runs.
+- An idle Orbit may now survive up to 5 minutes before game over (spec 001 SC-003, an owner decision); an idle Dash or Brick still ends sooner.
+- Brick's weapon line on the hero select reads "Pulse: an area that hurts every enemy around you", and Heavy Pulse reads "Pulse hits harder."
+
+### Under the hood
+
+- Balance lab and Brick and Orbit as strong as Dash (#42): spec #53, the balance lab #54, Brick's constant Pulse area, pulse sound and hit-sound gap #55, Orbit's far satellites with tethers and the full balance band #56.
+- `pnpm balance` is a new dev-only tool: it plays every hero with a standard bot on seeds 1-20 and prints a Markdown report (survival time, cap share, kills and damage per minute, the balance band check and a damage bench). The same code always prints the same report, and it is never part of the production build.
+- Dash's play and state hashes do not change; Brick's and Orbit's state hashes differ from those of v0.6.1 for the same seed and inputs.
+- The test mode's `snapshot()` now includes a `weapon` summary per player and the minimum gap of rate-limited sound keys.
+- A PR that changes balance numbers now pastes the lab's before and after tables.
+- Hero weapon lines in the README are updated.
+
 ## v0.6.1
 
 The hero select screen now fits short screens: phones turned sideways and small windows no longer cut off or overlap the hero cards, the title or the Options button.
