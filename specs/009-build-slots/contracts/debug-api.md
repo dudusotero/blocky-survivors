@@ -15,7 +15,7 @@ type ItemKind =
 /** What the player holds: items and levels only, in slot order. */
 readonly build: {
   readonly weapons: readonly { readonly item: 'bolt' | 'pulse' | 'satellites'; readonly level: number }[];
-  readonly passives: readonly { readonly item: ItemKind; readonly level: number }[];
+  readonly passives: readonly { readonly item: Exclude<ItemKind, 'bolt' | 'pulse' | 'satellites'>; readonly level: number }[];
   readonly weaponSlots: 6;
   readonly passiveSlots: 6;
 };

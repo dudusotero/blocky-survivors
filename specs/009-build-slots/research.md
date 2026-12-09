@@ -54,6 +54,7 @@ Decisions behind [plan.md](./plan.md). The measurements quoted come from the Cod
 
   Measured by the review: strictly rising rows at every level against 1, 5 and 30 dummies (FR-008 c) and L8 = 5.97 / 29.83 / 157.17 (a: 109% of the median 144.0; b: 5.97 inside 3 to 15).
 - **Why**: with the spec's table, Orbit's re-hit (floor(31 × 0.75) = 23) is longer than the gap between passes from level 3 on, so the shared re-hit memory limits hits and the count and speed levels add nothing or reshuffle the crowd: L3 → L4 drops 103.1 → 97.3 against 30 dummies (c fails) and L8 reaches 198.4, 138% of the median (a fails). **Rule kept for tuning**: a count or speed level gains only while passes are rarer than the re-hit interval, so re-hit steps must keep up with count and speed steps.
+- **Level 1 changes too**: the spec's preamble says level 1 is today's weapon; FR-003 lets tuning change any number of a level, including level 1, and the review found no passing table that keeps today's re-hit of 31, so this is tuning within FR-003, not a spec change.
 - **Known cost**: Satellites L1 on one dummy drops from 2.1 to about 1.0 per second, so Orbit's early game is weaker; spec 008's CI kill band for Orbit is re-checked in the slice that lands it and retuned in the tuning phase if needed (R9).
 - **Alternatives**: only lowering L8 damage to 2.0 (fixes a at 176.4 but not c at L4).
 
@@ -92,7 +93,7 @@ Decisions behind [plan.md](./plan.md). The measurements quoted come from the Cod
 - **Decision**: a pure helper `pauseLayout(width, height, hintHeight, weapons, passives)` in `src/ui/pauseLayout.ts` places the Paused label, the hint, the Options and Mute buttons (through the existing `pauseButtons`) and the build list (16 px font, 20 px rows, "Name  Lv n" or "Name  MAX"), taking the first arrangement that fits:
   1. one column under the buttons (1280×720, 390×844);
   2. two columns under the buttons, weapons left and passives right (844×390, 375×548);
-  3. side by side: label, hint and stacked buttons in the left half, the two list columns in the right half under the pause button (short landscape 640×280, where only about 40 px are left under the buttons).
+  3. side by side: label, hint and stacked buttons in the left half, the two list columns in the right half under the pause button (short landscape 640×280, where only about 40 px are left under the buttons); here the list may drop to 14 px text so "Thick Plating MAX" fits a column of about 150 px.
   
   Unit tests with a full build (6 + 6 names, the longest name "Thick Plating MAX") check at the five sizes that every row is inside the screen and clear of the buttons, the label, the hint and the pause button.
 - **Rationale**: 12 rows at a 20 px pitch need 240 px, and only about 150 px are free under the buttons at 844×390 and 40 px at 640×280 (review, finding 7).

@@ -42,7 +42,18 @@ interface Build {
 
 Validation: each item at most once in a build; items never leave it; a NEW item is pushed at level 1 (first free slot); a level card raises the level by 1, never past `topLevel`.
 
-`Player` changes: removes `cooldown`, `orbitAngle`, `rehits`, `upgrades`; adds `build: Build`; `offer` becomes `Card[] | null`. Created by `createRun` with `build.weapons = [heroWeapon at level 1]`, `build.passives = []`, then `RunConfig.startItems` applied (R8).
+## Player (changed fields)
+
+```ts
+interface Player {
+  // … id, hero, position, crowd, health, level, xp, offersOwed unchanged …
+  build: Build;           // replaces cooldown, orbitAngle, rehits and upgrades
+  offer: Card[] | null;   // 1..3 cards, or null when no offer is pending
+}
+```
+
+- `Player.build`: created by `createRun` with `weapons = [hero's weapon at level 1]`, `passives = []`, then `RunConfig.startItems` applied (R8); never loses an item during the run.
+- `Player.offer`: 1 to 3 different cards (see Card and offer); null while none is shown.
 
 ## Card and offer
 
