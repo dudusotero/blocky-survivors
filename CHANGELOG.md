@@ -1,6 +1,29 @@
 # Changelog
 
 All notable changes to Blocky Survivors, newest first.
+## v0.9.0
+
+You can now give up a run from the pause screen and see your results without reloading the page.
+
+**Play it in the browser:** https://blocky-survivors.dudusotero.workers.dev
+
+### What you can do
+
+- Press **Give up** (or Q) on the pause screen. A confirmation asks "Give up this run?" with Give up and Back. Back is highlighted at first, and keys and presses are ignored for half a second so a stray press cannot end the run. Y gives up; N, Esc and P go back; the arrows or WASD move the highlight, and Enter or Space follow it.
+- Giving up plays the game-over sound and shows the results screen headed **You gave up**. Your time counts toward your best time like any other run that ends.
+
+### What changed
+
+- The pause hint no longer covers the hero square on a short landscape screen such as 640x280 (#50).
+- The pause buttons narrow before they wrap to a new row, so the build list still fits on small screens.
+
+### Under the hood
+
+- Give up a run from the pause screen (#62, spec #64): the deterministic give-up step in the core with the confirmation key mapping #67, and the pause screen, confirmation panel, results screen and layouts #68. Closes #62 and #50.
+- `RunState.endReason` (`died`, `gaveUp` or `null`) joins the state hash, so the pinned per-hero hashes in the bench test changed; the simulation itself is unchanged.
+- The test mode's `snapshot()` gains `run.endReason` and a top-level `pause` field (`specs/010-give-up/contracts/debug-api.md`).
+- Tests that wait for a state change now go through a bounded helper that fails instead of looping forever, and CI gets job and step timeouts (#66).
+
 ## v0.8.0
 
 Every hero now builds a loadout during a run: up to six weapons and six passive items, and any hero can pick up the other heroes' weapons.
