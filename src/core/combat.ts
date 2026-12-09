@@ -4,6 +4,7 @@ import { ENEMY_STATS } from './enemies';
 import { recordEvent } from './events';
 import { dropGem } from './gems';
 import { fireHopwire } from './hopwire';
+import { fireStamper } from './stamper';
 import {
   boltDamage,
   boltHalf,
@@ -216,6 +217,9 @@ export function fireWeapons(state: RunState): void {
           break;
         case 'hopwire':
           fireHopwire(state, player, slot);
+          break;
+        case 'stamper':
+          fireStamper(state, player, slot);
           break;
         default: {
           const unknown: never = slot.item;

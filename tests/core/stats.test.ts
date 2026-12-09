@@ -18,6 +18,10 @@ import {
   hopwireHits,
   hopwireJump,
   hopwireTicks,
+  stamperBlocks,
+  stamperDamage,
+  stamperHalf,
+  stamperTicks,
   type Holder,
   itemLevel,
   maxHealth,
@@ -156,6 +160,50 @@ describe('Hopwire stats (specs/011-new-weapons-1 T009, SC-001)', () => {
       { stat: 'hopwireHits', amount: 5 },
       { stat: 'hopwireDamage', amount: 2.5 },
       { stat: 'hopwireTicks', amount: -18 },
+    ]);
+  });
+});
+
+describe('Stamper stats (specs/011-new-weapons-1 T016, SC-001)', () => {
+  it('reads every level 1 to 8 from the table for every hero but Orbit, whose timers are shorter', () => {
+    for (const hero of HERO_KINDS) {
+      for (let level = 1; level <= WEAPON_TOP_LEVEL; level++) {
+        const p = holder(hero, [['stamper', level]]);
+        const slot = weaponSlot(p, 'stamper')!;
+        const row = WEAPON_LEVELS.stamper[level - 1]!;
+        expect(
+          [stamperBlocks(p, slot), stamperHalf(p, slot), stamperDamage(p, slot)],
+          `${hero} ${level}`,
+        ).toEqual([row.blocks, row.half, row.damage]);
+        expect(stamperTicks(p, slot), `${hero} ${level}`).toBe(weaponTicks(p, row.ticks));
+        if (hero !== 'orbit') expect(stamperTicks(p, slot)).toBe(row.ticks);
+      }
+    }
+  });
+
+  it('raises a stat at every level and lists what each level adds', () => {
+    for (let level = 2; level <= WEAPON_TOP_LEVEL; level++) {
+      const changes = levelAdditions('stamper', level);
+      expect(changes.length, `level ${level}`).toBeGreaterThan(0);
+      const before = WEAPON_LEVELS.stamper[level - 2]!;
+      const after = WEAPON_LEVELS.stamper[level - 1]!;
+      const field = {
+        stamperBlocks: 'blocks',
+        stamperHalf: 'half',
+        stamperDamage: 'damage',
+        stamperTicks: 'ticks',
+      } as const;
+      for (const { stat, amount } of changes) {
+        const key = field[stat as keyof typeof field];
+        expect(amount).toBeCloseTo(after[key] - before[key], 9);
+        // Every change is a gain: more blocks, size or damage, or fewer ticks.
+        expect(stat === 'stamperTicks' ? amount < 0 : amount > 0, `${stat} ${level}`).toBe(true);
+      }
+    }
+    expect(levelAdditions('stamper', 8)).toEqual([
+      { stat: 'stamperBlocks', amount: 1 },
+      { stat: 'stamperDamage', amount: 1 },
+      { stat: 'stamperTicks', amount: -9 },
     ]);
   });
 });

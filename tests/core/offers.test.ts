@@ -15,7 +15,7 @@ import {
 } from '../../src/core/offers';
 import { createRng } from '../../src/core/rng';
 import { createRun, stepRun } from '../../src/core/run';
-import { hopwireTicks, itemLevel, maxHealth, xpToNext } from '../../src/core/stats';
+import { hopwireTicks, itemLevel, maxHealth, stamperTicks, xpToNext } from '../../src/core/stats';
 import {
   EMPTY_COMMAND,
   type Card,
@@ -87,6 +87,7 @@ describe('eligible cards (FR-002, SC-002)', () => {
     giveItem(player, 'pulse', 1);
     giveItem(player, 'satellites', 1);
     giveItem(player, 'hopwire', 1);
+    giveItem(player, 'stamper', 1);
     const cards = eligibleCards(player.build);
     expect(player.build.weapons.length).toBeLessThan(6);
     expect(newItems(cards)).toEqual(PASSIVE_KINDS);
@@ -96,7 +97,7 @@ describe('eligible cards (FR-002, SC-002)', () => {
     const player = newRun().players[0]!;
     giveItem(player, 'quickStep', 1);
     const cards = eligibleCards(player.build, { weapons: 6, passives: 1 });
-    expect(newItems(cards)).toEqual(['pulse', 'satellites', 'hopwire']);
+    expect(newItems(cards)).toEqual(['pulse', 'satellites', 'hopwire', 'stamper']);
     expect(cards).toContainEqual({ item: 'quickStep', card: 'level', level: 2 });
   });
 
@@ -109,6 +110,7 @@ describe('eligible cards (FR-002, SC-002)', () => {
       { item: 'pulse', card: 'new', level: 1 },
       { item: 'satellites', card: 'new', level: 1 },
       { item: 'hopwire', card: 'new', level: 1 },
+      { item: 'stamper', card: 'new', level: 1 },
       ...PASSIVE_KINDS.filter((item) => item !== 'sturdyFrame').map((item) => ({
         item,
         card: 'new',
@@ -139,7 +141,9 @@ describe('drawing an offer (FR-002, SC-002)', () => {
       for (const card of offer.slice(1)) later.add(card.item);
     }
     // The other places come from every remaining card.
-    expect([...later].sort()).toEqual(['pulse', 'satellites', 'hopwire', ...PASSIVE_KINDS].sort());
+    expect([...later].sort()).toEqual(
+      ['pulse', 'satellites', 'hopwire', 'stamper', ...PASSIVE_KINDS].sort(),
+    );
   });
 
   it('draws the first card from all cards when no level card is eligible', () => {
@@ -423,5 +427,73 @@ describe('Hopwire in the build (specs/011-new-weapons-1 US1, SC-001)', () => {
       expect(itemLevel(player, 'hopwire')).toBe(level);
     }
     expect(eligibleCards(player.build).some((c) => c.item === 'hopwire')).toBe(false);
+  });
+});
+
+describe('Stamper in the build (specs/011-new-weapons-1 US1, SC-001)', () => {
+  it('offers a NEW Stamper card to every hero while a weapon slot is free', () => {
+    for (const hero of HERO_KINDS) {
+      const build = startBuild(hero, HERO_STATS[hero].weapon);
+      expect(eligibleCards(build), hero).toContainEqual({ item: 'stamper', card: 'new', level: 1 });
+      expect(eligibleCards(build, { weapons: 1, passives: 6 }), hero).not.toContainEqual({
+        item: 'stamper',
+        card: 'new',
+        level: 1,
+      });
+    }
+  });
+
+  it('puts a NEW Stamper at level 1 in the next free slot with its timer at its interval; it drops one interval later', () => {
+    for (const hero of HERO_KINDS) {
+      const state = createRun({ seed: 5, heroes: [hero], invulnerable: true });
+      state.nextSpawnTick = Number.MAX_SAFE_INTEGER;
+      const player = state.players[0]!;
+      giveItem(player, 'hopwire', 1);
+      player.offer = [
+        { item: 'stamper', card: 'new', level: 1 },
+        { item: 'gemPull', card: 'new', level: 1 },
+        BREATHER,
+      ];
+      stepRun(state, [{ moveX: 0, moveY: 0, choice: 0 }]);
+      expect(
+        player.build.weapons.map((slot) => [slot.item, slot.level]),
+        hero,
+      ).toEqual([
+        [HERO_STATS[hero].weapon, 1],
+        ['hopwire', 1],
+        ['stamper', 1],
+      ]);
+      const slot = player.build.weapons[2]!;
+      const ticks = stamperTicks(player, slot);
+      expect(slot.timer).toBe(ticks);
+      expect(slot.blocks).toEqual([]);
+      // A Slab out of reach of every hero weapon but inside the target square, walking slowly in.
+      state.enemies.push({
+        id: state.nextId,
+        kind: 'slab',
+        x: 250,
+        y: 0,
+        px: 250,
+        py: 0,
+        health: 1e6,
+      });
+      state.nextId += 1;
+      for (let i = 0; i < ticks - 1; i++) stepRun(state, [EMPTY_COMMAND]);
+      expect(slot.blocks, hero).toEqual([]);
+      stepRun(state, [EMPTY_COMMAND]);
+      expect(slot.blocks, hero).toHaveLength(1);
+    }
+  });
+
+  it('levels Stamper from 1 to 8 through level cards, then offers it no more', () => {
+    const player = newRun().players[0]!;
+    giveItem(player, 'stamper', 1);
+    for (let level = 2; level <= topLevel('stamper'); level++) {
+      const card = eligibleCards(player.build).find((c) => c.item === 'stamper')!;
+      expect(card).toEqual({ item: 'stamper', card: 'level', level });
+      applyCard(player, card);
+      expect(itemLevel(player, 'stamper')).toBe(level);
+    }
+    expect(eligibleCards(player.build).some((c) => c.item === 'stamper')).toBe(false);
   });
 });

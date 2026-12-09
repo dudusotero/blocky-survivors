@@ -4,6 +4,7 @@ import { defeatEnemy, overlaps } from './combat';
 import { ENEMY_STATS } from './enemies';
 import { HERO_STATS } from './heroes';
 import { type HopwireSummary, hopwireSummary } from './hopwire';
+import { type StamperSummary, stamperSummary } from './stamper';
 import { recordEvent } from './events';
 import {
   type Holder,
@@ -204,7 +205,8 @@ export type WeaponSummary =
       readonly gap: number;
       readonly satellites: readonly { readonly x: number; readonly y: number }[];
     }
-  | HopwireSummary;
+  | HopwireSummary
+  | StamperSummary;
 
 export function weaponSummary(p: Placed, slot: WeaponSlot): WeaponSummary {
   switch (slot.item) {
@@ -229,6 +231,8 @@ export function weaponSummary(p: Placed, slot: WeaponSlot): WeaponSummary {
       };
     case 'hopwire':
       return hopwireSummary(p, slot);
+    case 'stamper':
+      return stamperSummary(p, slot);
     default: {
       const unknown: never = slot.item;
       throw new Error(`unknown weapon ${String(unknown)}`);

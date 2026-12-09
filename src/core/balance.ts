@@ -161,6 +161,12 @@ export const MAX_BOLTS_PER_SHOT = 8;
 /** Most enemies one Hopwire strike can hit (specs/011-new-weapons-1 FR-004). */
 export const MAX_HOPWIRE_HITS = 14;
 
+/** Most blocks one Stamper drop can hold (specs/011-new-weapons-1 FR-004). */
+export const MAX_STAMPER_BLOCKS = 8;
+
+/** Ticks a Stamper block falls before it lands; never shortened by passives (FR-003, FR-004). */
+export const STAMPER_FALL_TICKS = 24;
+
 /**
  * Turns of the extra Bolts that find no enemy of their own, aimed around the nearest enemy:
  * +10°, −10°, +20°, −20°, +30°, −30°, +40°, as cosine and sine literals (no trigonometry at run

@@ -30,6 +30,11 @@ export const VISUALS = {
   'weapon.tether': { kind: 'rect', color: 0xfff1a8, size: 2, alpha: 0.5 },
   // Brick's Pulse area, always shown and scaled to `2 × pulseHalf` (src/render/visuals.ts).
   'weapon.hopwireLink': { kind: 'rect', color: 0xff5ce1, size: 4 },
+  // Stamper: the shadow on a falling block's mark, sized to its impact square; the block over it,
+  // shrinking to the impact size as it falls; a flash of the impact square when it lands.
+  'weapon.stamperShadow': { kind: 'rect', color: 0x26a69a, size: 24, alpha: 0.3 },
+  'weapon.stamperBlock': { kind: 'rect', color: 0x26a69a, size: 24 },
+  'effect.stamperImpact': { kind: 'rect', color: 0xb2f5ea, size: 24, alpha: 0.6 },
   'effect.pulse': { kind: 'rect', color: 0xe5484d, size: 24, alpha: 0.12 },
   // Shown over the area for `PULSE_FLASH_TICKS` ticks after each pulse.
   'effect.pulseFlash': { kind: 'rect', color: 0xe5484d, size: 24, alpha: 0.35 },
@@ -38,6 +43,7 @@ export const VISUALS = {
   'icon.pulse': { kind: 'rect', color: 0xff7a7e, size: 24 },
   'icon.satellites': { kind: 'rect', color: 0xfff1a8, size: 24 },
   'icon.hopwire': { kind: 'rect', color: 0xff5ce1, size: 24 },
+  'icon.stamper': { kind: 'rect', color: 0x26a69a, size: 24 },
   'icon.hardEdge': { kind: 'rect', color: 0xff9f43, size: 24 },
   'icon.tightSpring': { kind: 'rect', color: 0xc792ea, size: 24 },
   'icon.wideGrid': { kind: 'rect', color: 0x7aa2f7, size: 24 },

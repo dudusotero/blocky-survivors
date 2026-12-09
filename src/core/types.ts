@@ -31,7 +31,7 @@ export type EndReason = 'died' | 'gaveUp';
 export type HeroKind = 'dash' | 'brick' | 'orbit';
 
 /** Weapon kinds; `WEAPON_KINDS` in `items.ts` fixes their order. Each hero starts with one of them. */
-export type WeaponKind = 'bolt' | 'pulse' | 'satellites' | 'hopwire';
+export type WeaponKind = 'bolt' | 'pulse' | 'satellites' | 'hopwire' | 'stamper';
 
 /** Passive item kinds; `PASSIVE_KINDS` in `items.ts` fixes their order. */
 export type PassiveKind =
@@ -55,7 +55,7 @@ export interface WeaponSlot {
   /** 1..8. */
   level: number;
   /**
-   * Bolt and Hopwire: ticks until it may act (waits at 0 without a target). Pulse: ticks until the
+   * Bolt, Hopwire and Stamper: ticks until it may act (waits at 0 without a target). Pulse: ticks until the
    * next pulse.
    */
   timer: number;

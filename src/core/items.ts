@@ -12,6 +12,7 @@ export const WEAPON_KINDS: readonly WeaponKind[] = Object.freeze([
   'pulse',
   'satellites',
   'hopwire',
+  'stamper',
 ]);
 
 /** Every passive in its fixed order: the order of NEW passive cards. */
@@ -70,11 +71,23 @@ export interface HopwireRow {
   readonly jump: number;
 }
 
+export interface StamperRow {
+  /** Blocks per drop. */
+  readonly blocks: number;
+  /** Impact half side of each block. */
+  readonly half: number;
+  /** Damage per block hit. */
+  readonly damage: number;
+  /** Ticks between drops, before hero passives and passive items. */
+  readonly ticks: number;
+}
+
 export interface WeaponRows {
   readonly bolt: readonly BoltRow[];
   readonly pulse: readonly PulseRow[];
   readonly satellites: readonly SatellitesRow[];
   readonly hopwire: readonly HopwireRow[];
+  readonly stamper: readonly StamperRow[];
 }
 
 /**
@@ -125,6 +138,18 @@ export const WEAPON_LEVELS: WeaponRows = Object.freeze({
     { hits: 6, damage: 3, ticks: 48, jump: 96 },
     { hits: 7, damage: 3.5, ticks: 48, jump: 96 },
     { hits: 12, damage: 6, ticks: 30, jump: 96 },
+  ]),
+  // specs/011-new-weapons-1 "Weapon level tables", tuned on the damage bench with smaller impact
+  // squares and a shorter level-8 step, each level raising the same stats (research.md R11).
+  stamper: Object.freeze([
+    { blocks: 1, half: 26, damage: 2, ticks: 75 },
+    { blocks: 2, half: 26, damage: 2, ticks: 75 },
+    { blocks: 2, half: 26, damage: 2.5, ticks: 75 },
+    { blocks: 2, half: 28, damage: 2.5, ticks: 69 },
+    { blocks: 3, half: 28, damage: 2.5, ticks: 69 },
+    { blocks: 3, half: 30, damage: 3, ticks: 69 },
+    { blocks: 4, half: 30, damage: 3, ticks: 63 },
+    { blocks: 5, half: 30, damage: 4, ticks: 54 },
   ]),
 });
 
@@ -183,6 +208,10 @@ export type StatKey =
   | 'hopwireDamage'
   | 'hopwireTicks'
   | 'hopwireJump'
+  | 'stamperBlocks'
+  | 'stamperHalf'
+  | 'stamperDamage'
+  | 'stamperTicks'
   | 'damageShare'
   | 'timerShare'
   | 'areaShare'
@@ -225,6 +254,12 @@ const WEAPON_STAT_ORDER: {
     ['hopwireDamage', 'damage'],
     ['hopwireTicks', 'ticks'],
     ['hopwireJump', 'jump'],
+  ],
+  stamper: [
+    ['stamperBlocks', 'blocks'],
+    ['stamperHalf', 'half'],
+    ['stamperDamage', 'damage'],
+    ['stamperTicks', 'ticks'],
   ],
 };
 

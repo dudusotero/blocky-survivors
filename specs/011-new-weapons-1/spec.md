@@ -158,14 +158,14 @@ Starting values (FR-001); "ticks" are before hero passives and passive items. Al
 
 | Level | Adds | Blocks per drop | Impact half side | Damage per block | Ticks between drops | ≈ 1 dummy |
 |---|---|---|---|---|---|---|
-| 1 | start | 1 | 30 | 2.0 | 75 | 1.6 |
-| 2 | +1 block | 2 | 30 | 2.0 | 75 | 1.6 |
-| 3 | +0.5 damage | 2 | 30 | 2.5 | 75 | 2.0 |
-| 4 | +3 half side, −6 ticks | 2 | 33 | 2.5 | 69 | 2.2 |
-| 5 | +1 block | 3 | 33 | 2.5 | 69 | 2.2 |
-| 6 | +0.5 damage, +3 half side | 3 | 36 | 3.0 | 69 | 2.6 |
-| 7 | +1 block, −6 ticks | 4 | 36 | 3.0 | 63 | 2.9 |
-| 8 | +1 block, +1 damage, −18 ticks | 5 | 36 | 4.0 | 45 | 5.3 |
+| 1 | start | 1 | 26 | 2.0 | 75 | 1.6 |
+| 2 | +1 block | 2 | 26 | 2.0 | 75 | 1.6 |
+| 3 | +0.5 damage | 2 | 26 | 2.5 | 75 | 2.0 |
+| 4 | +2 half side, −6 ticks | 2 | 28 | 2.5 | 69 | 2.2 |
+| 5 | +1 block | 3 | 28 | 2.5 | 69 | 2.2 |
+| 6 | +0.5 damage, +2 half side | 3 | 30 | 3.0 | 69 | 2.6 |
+| 7 | +1 block, −6 ticks | 4 | 30 | 3.0 | 63 | 2.9 |
+| 8 | +1 block, +1 damage, −9 ticks | 5 | 30 | 4.0 | 54 | 4.4 |
 
 **Skimmer** (crowd role: a line out and back; reach 180, tile hit half side 10 before Wide Grid)
 

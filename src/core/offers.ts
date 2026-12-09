@@ -2,7 +2,7 @@ import { BREATHER_HEAL, OFFER_SIZE, PASSIVE_SLOTS, WEAPON_SLOTS } from './balanc
 import { recordEvent } from './events';
 import { isWeapon, PASSIVE_KINDS, PASSIVE_STATS, topLevel, WEAPON_KINDS } from './items';
 import { nextInt } from './rng';
-import { hopwireTicks, itemLevel, maxHealth, pulseTicks, type Holder } from './stats';
+import { hopwireTicks, itemLevel, maxHealth, pulseTicks, stamperTicks, type Holder } from './stats';
 import type {
   Build,
   Card,
@@ -39,6 +39,8 @@ function startTimer(p: Holder, slot: WeaponSlot): number {
       return pulseTicks(p, slot);
     case 'hopwire':
       return hopwireTicks(p, slot);
+    case 'stamper':
+      return stamperTicks(p, slot);
     default: {
       const unknown: never = slot.item;
       return unknown;
