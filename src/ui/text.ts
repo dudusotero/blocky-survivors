@@ -1,6 +1,12 @@
 import { BREATHER_HEAL, TICKS_PER_SECOND } from '../core/balance';
 import { HERO_KINDS, HERO_STATS } from '../core/heroes';
-import { levelAdditions, topLevel, type StatKey } from '../core/items';
+import {
+  levelAdditions,
+  PASSIVE_STATS,
+  SPARE_PARTS_PULSE_ECHO,
+  topLevel,
+  type StatKey,
+} from '../core/items';
 import type { Card, HeroKind, ItemKind, PassiveKind, WeaponKind } from '../core/types';
 
 /** Every player-facing string, in one place so the game can be translated later. */
@@ -82,7 +88,10 @@ export const PASSIVE_TEXT: Readonly<
   wideGrid: { name: 'Wide Grid', description: 'Bigger Bolts, Pulse and orbit.' },
   spareParts: { name: 'Spare Parts', description: 'One more Bolt and satellite.' },
   quickStep: { name: 'Quick Step', description: 'Move a little faster.' },
-  sturdyFrame: { name: 'Sturdy Frame', description: '+100 max health, and heal 100 now.' },
+  sturdyFrame: {
+    name: 'Sturdy Frame',
+    description: `+${PASSIVE_STATS.sturdyFrame.step} max health, and heal ${PASSIVE_STATS.sturdyFrame.step} now.`,
+  },
   gemPull: { name: 'Gem Pull', description: 'Pull gems in from farther away.' },
   thickPlating: { name: 'Thick Plating', description: 'Take less damage from enemies.' },
   selfRepair: { name: 'Self Repair', description: 'Slowly regain health.' },
@@ -127,7 +136,8 @@ const STAT_TEXT: Readonly<Record<StatKey, (amount: number) => string>> = {
   damageShare: (n) => `${percent(n)} damage`,
   timerShare: () => 'weapons fire more often',
   areaShare: (n) => `${percent(n)} area`,
-  amount: () => '+1 Bolt, +1 satellite, Pulse +20%',
+  amount: (n) =>
+    `${signed(n)} Bolt, ${signed(n)} satellite, Pulse ${percent(n * SPARE_PARTS_PULSE_ECHO)}`,
   moveSpeed: () => 'move faster',
   maxHealth: (n) => `${signed(n)} max health, heal ${n} now`,
   pickupRadius: (n) => `${signed(n)} gem pull range`,

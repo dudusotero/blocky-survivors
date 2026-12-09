@@ -16,8 +16,8 @@ type ItemKind = WeaponKind | PassiveKind;
 - Top level: every weapon 8; every passive 5 except Spare Parts 2 (`topLevel(item)`).
 - `WEAPON_LEVELS` (8 absolute rows per weapon; spec tables, Satellites from research.md R6):
   - Bolt row `{ damage, ticks, count }`; Pulse row `{ half, damage, ticks }` (ticks 15 at every level); Satellites row `{ count, damage, speed, rehit }`.
-- `PASSIVE_STATS[passive] = { top, step }`: Hard Edge 0.10, Tight Spring 0.06, Wide Grid 0.08, Spare Parts 1 (Pulse echo 0.20), Quick Step 0.25 units per tick, Sturdy Frame 100, Gem Pull 24, Thick Plating 0.06, Self Repair 0.01 health per tick (0.6 per second), Fast Learner 0.08.
-- `BREATHER_HEAL = 0.25` (share of maximum health).
+- `PASSIVE_STATS[passive] = { top, step }`: Hard Edge 0.17, Tight Spring 0.08, Wide Grid 0.08, Spare Parts 1 (Pulse echo 0.20), Quick Step 0.20 units per tick, Sturdy Frame 20, Gem Pull 24, Thick Plating 0.02, Self Repair 0.002 health per tick (0.12 per second), Fast Learner 0.08 (tuned values, slice 4; `src/core/items.ts` is the source).
+- `BREATHER_HEAL = 0.05` (share of maximum health).
 - `levelAdditions(item, level): { stat: StatKey; amount: number }[]` — level `level − 1` → `level` changes, for card text (R2).
 
 ## Build (per player)
@@ -101,7 +101,7 @@ All take a player (hero + build). `L(item)` is the item's level, 0 when absent. 
 | `satelliteSpeed(p, slot)` | `row.speed` |
 | `rehitTicks(p, slot)` | `weaponTicks(p, row.rehit)` |
 | `satelliteRing(p)` | `(45 + hero half) × areaFactor` (Dash 57, Brick 65, Orbit 60 at Wide Grid 0) |
-| `heroSpeed(p)` | hero speed `+ 0.25 × L(quickStep)` |
+| `heroSpeed(p)` | hero speed `+ PASSIVE_STATS.quickStep.step × L(quickStep)` (0.20 after tuning) |
 | `maxHealth(p)` | hero health `+ 100 × L(sturdyFrame)` |
 | `pickupRadius(p)` | `64 +` hero bonus `+ 24 × L(gemPull)` |
 | `contactFactor(p)` | (Brick 0.625 else 1) `× (1 − 0.06 × L(thickPlating))` |

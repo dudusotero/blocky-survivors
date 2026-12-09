@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { HERO_KINDS } from '../../src/core/heroes';
-import { PASSIVE_KINDS, WEAPON_KINDS } from '../../src/core/items';
+import { PASSIVE_KINDS, PASSIVE_STATS, WEAPON_KINDS } from '../../src/core/items';
 import { BREATHER } from '../../src/core/offers';
 import {
   BREATHER_TEXT,
@@ -9,6 +9,7 @@ import {
   HERO_TEXT,
   itemName,
   levelLabel,
+  levelLine,
   levelShort,
   PASSIVE_TEXT,
   TEXT,
@@ -50,6 +51,27 @@ describe('offer card text (specs/009-build-slots T015)', () => {
       label: 'Level 2',
       description: '+0.3 damage, +1 Bolt per shot',
     });
+  });
+
+  it('shows the tuned passive numbers on NEW and level cards', () => {
+    // Pinned to the tuned PASSIVE_STATS; a number change must update the card text here too.
+    expect(PASSIVE_STATS.sturdyFrame.step).toBe(20);
+    expect(PASSIVE_TEXT.sturdyFrame.description).toBe('+20 max health, and heal 20 now.');
+    const lines: Record<(typeof PASSIVE_KINDS)[number], string> = {
+      hardEdge: '+17% damage',
+      tightSpring: 'weapons fire more often',
+      wideGrid: '+8% area',
+      spareParts: '+1 Bolt, +1 satellite, Pulse +20%',
+      quickStep: 'move faster',
+      sturdyFrame: '+20 max health, heal 20 now',
+      gemPull: '+24 gem pull range',
+      thickPlating: '-2% damage taken',
+      selfRepair: '+0.12 health per second',
+      fastLearner: '+8% experience per gem',
+    };
+    for (const item of PASSIVE_KINDS) {
+      expect(levelLine(item, 2)).toBe(lines[item]);
+    }
   });
 
   it('shows Breather with no label and its heal', () => {

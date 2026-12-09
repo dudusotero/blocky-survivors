@@ -152,7 +152,7 @@ Phases 1 to 3 ship together: once upgrades become items (phase 1) the offer must
 
 ## Phase 8: Polish (slice 4)
 
-- [ ] T050 [P] Update CLAUDE.md's debug section: `build`, `offer` cards and `weapons` replace `upgrades` and `weapon`; add `?build=` and the contract `specs/009-build-slots/contracts/debug-api.md`; add `specs/009-build-slots/contracts/lab-cli.md` to the lab options line
+- [x] T050 [P] Update CLAUDE.md's debug section: `build`, `offer` cards and `weapons` replace `upgrades` and `weapon`; add `?build=` and the contract `specs/009-build-slots/contracts/debug-api.md`; add `specs/009-build-slots/contracts/lab-cli.md` to the lab options line
 - [x] T051 [P] Remove leftovers of the upgrade model (`UPGRADE_*` names, unused visual or text keys) across src/ and lab/; confirm `grep -r "upgrades" src lab` only finds the `upgrade` event and sound
 - [x] T052 Run quickstart.md A1 to A3
 - [x] T053 Run lint, typecheck, test, build
