@@ -2,6 +2,31 @@
 
 All notable changes to Blocky Survivors, newest first.
 
+## v0.6.0
+
+Enemies now take up room: they push each other and form a crowd around your hero instead of stacking on one spot, and walking through that crowd takes some effort.
+
+**Play it in the browser:** https://blocky-survivors.dudusotero.workers.dev
+
+### What you can do
+
+- Face a real **crowd**: enemies push each other apart and press against your hero without covering it, and bigger enemies move smaller ones more than the other way round.
+- **Push your way through**: each enemy touching your hero on the side you move toward slows you down, but never below 40% of your speed. Enemies never push your hero, so a crowd can slow you but not stop you.
+- Walk into an enemy **head-on** and it slides aside, out of your path, instead of being carried ahead of you. On an exact diagonal it may be nudged ahead or to the side instead.
+- Use Brick's **Pulse** to push through the crowd: the enemies it pushes shove the ones behind them.
+
+### What changed
+
+- Enemies pressed against your hero still deal contact damage, as does any enemy within a hair of its body. Since enemies no longer stack, only those with room around your hero can hurt it at once.
+- Orbit's satellites mostly reach only the enemies pressed against Orbit, not the rows behind them.
+
+### Under the hood
+
+- Collisions between enemies and crowds slowing the hero (#15): spec #39, collision module, tests and snapshot fields #40, enemies colliding and pressing against the hero #41, crowd slowdown and head-on enemies moving aside #47.
+- Collision is part of the deterministic core, with a fixed order and a spatial grid so the work per tick stays bounded, ready for online co-op later.
+- Positions and the crowd speed factor differ from before, so state hash values differ from those of v0.5.0 for the same seed and inputs.
+- The test mode's `snapshot()` now includes each player's crowd speed factor and the enemies touching and overlapping it, and the number of overlapping enemy pairs.
+
 ## v0.5.0
 
 Blocky Survivors now has sound: short synthesized effects play during your run, and a new Options screen sets their volume or mutes them.
