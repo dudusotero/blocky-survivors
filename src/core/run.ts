@@ -6,6 +6,7 @@ import {
   moveEnemies,
   updateBolts,
 } from './combat';
+import { recordEvent } from './events';
 import { updateGems } from './gems';
 import { applyChoices, drawOffers } from './offers';
 import { createRng } from './rng';
@@ -57,6 +58,7 @@ export function createRun(config: RunConfig): RunState {
     bolts: [],
     gems: [],
     kills: 0,
+    events: [],
   };
 }
 
@@ -98,13 +100,17 @@ function copyPreviousPositions(state: RunState): void {
  *
  * While any player has a pending offer the call is a decision step instead: valid `choice` values
  * are applied and nothing else changes, the tick included (data-model.md, tick order).
+ *
+ * Returns whether this call replaced `state.events`: true after a tick or a decision step that
+ * applied a choice; false when the run is over or a decision step had no valid choice (the state is
+ * then unchanged).
  */
-export function stepRun(state: RunState, commands: readonly InputCommand[]): void {
+export function stepRun(state: RunState, commands: readonly InputCommand[]): boolean {
   if (state.players.some((player) => player.offer !== null)) {
-    applyChoices(state, commands);
-    return;
+    return applyChoices(state, commands);
   }
-  if (state.phase === 'over') return;
+  if (state.phase === 'over') return false;
+  state.events = [];
   copyPreviousPositions(state);
   movePlayers(state, commands);
   spawnEnemies(state);
@@ -116,6 +122,10 @@ export function stepRun(state: RunState, commands: readonly InputCommand[]): voi
   applyRegeneration(state);
   updateGems(state);
   state.tick += 1;
-  if (state.players.every((player) => player.health <= 0)) state.phase = 'over';
+  if (state.players.every((player) => player.health <= 0)) {
+    state.phase = 'over';
+    recordEvent(state, 'gameOver', -1);
+  }
   if (state.phase === 'running') drawOffers(state);
+  return true;
 }

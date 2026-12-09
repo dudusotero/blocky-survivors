@@ -118,6 +118,39 @@ describe('determinism (US5 scenario 1)', () => {
   });
 });
 
+describe('determinism of game events (spec 005, FR-008)', () => {
+  /** 3600 ticks of the gem-walking script: events and hash after every call that replaced them. */
+  function eventRun() {
+    const state = createRun({ seed: 12345, heroes: ['dash'], invulnerable: false });
+    const steps: { events: string; hash: number }[] = [];
+    const kinds = new Set<string>();
+    while (state.tick < 3600 && state.phase === 'running') {
+      if (stepRun(state, walkToGems(state))) {
+        steps.push({ events: JSON.stringify(state.events), hash: hashState(state) });
+        for (const event of state.events) kinds.add(event.kind);
+      }
+    }
+    return { steps, tick: state.tick, kinds };
+  }
+
+  it('gives equal events after every tick for the same seed and commands', () => {
+    const a = eventRun();
+    const b = eventRun();
+    expect(a.tick).toBe(3600);
+    expect([...a.kinds].sort()).toEqual(['defeat', 'fire', 'gem', 'hit', 'levelUp', 'upgrade']);
+    expect(b.steps).toEqual(a.steps);
+  });
+
+  it('changes the hash when an event count changes', () => {
+    const state = createRun({ seed: 1, heroes: ['dash'], invulnerable: true });
+    while (state.events.length === 0) stepRun(state, []);
+    const hash = hashState(state);
+    const changed = JSON.parse(JSON.stringify(state)) as RunState;
+    changed.events[0]!.count += 1;
+    expect(hashState(changed)).not.toBe(hash);
+  });
+});
+
 describe('determinism with choices (US3 scenario 1, SC-004)', () => {
   /** Runs 3600 ticks of the gem-walking script; records the hash after every call and each offer. */
   function scriptedRun(pick: (offerLength: number) => number) {

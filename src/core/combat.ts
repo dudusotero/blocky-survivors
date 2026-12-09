@@ -8,6 +8,7 @@ import {
   TARGET_HALF,
 } from './balance';
 import { ENEMY_STATS } from './enemies';
+import { recordEvent } from './events';
 import { dropGem } from './gems';
 import { HERO_STATS } from './heroes';
 import type { Enemy, Player, RunState } from './types';
@@ -98,11 +99,15 @@ export function overlaps(
   return Math.abs(ax - bx) < reach && Math.abs(ay - by) < reach;
 }
 
-/** Removes the enemy at `index` in `state.enemies`, counts the kill and drops a gem where it stood. */
-export function defeatEnemy(state: RunState, index: number): void {
+/**
+ * Removes the enemy at `index` in `state.enemies`, counts the kill, records `defeat` for `player`
+ * and drops a gem where it stood.
+ */
+export function defeatEnemy(state: RunState, index: number, player: number): void {
   const [enemy] = state.enemies.splice(index, 1);
   if (enemy === undefined) return;
   state.kills += 1;
+  recordEvent(state, 'defeat', player, enemy.kind);
   dropGem(state, enemy.x, enemy.y);
 }
 
@@ -130,7 +135,8 @@ export function updateBolts(state: RunState): void {
       continue;
     }
     hit.health -= boltDamage(owner);
-    if (hit.health <= 0) defeatEnemy(state, hitIndex);
+    if (hit.health <= 0) defeatEnemy(state, hitIndex, owner.id);
+    else recordEvent(state, 'hit', owner.id, hit.kind);
   }
   state.bolts = remaining;
 }
@@ -181,6 +187,7 @@ function fireBolt(state: RunState, player: Player): void {
     state.nextId += 1;
   }
   player.cooldown = boltCooldown(player);
+  recordEvent(state, 'fire', player.id);
 }
 
 /** Each living player, in id order, uses its hero's weapon (data-model.md, tick order step 6). */
@@ -201,7 +208,8 @@ function contactFactor(player: Player): number {
 
 /**
  * Each living player loses, for every enemy touching its hero's body (at the enemy's kind's half),
- * that kind's contact damage times its hero's contact factor (floored at 0), unless invulnerable.
+ * that kind's contact damage times its hero's contact factor (floored at 0), unless invulnerable;
+ * a hero whose health went down records `hurt` once.
  */
 export function applyContactDamage(state: RunState): void {
   if (state.invulnerable) return;
@@ -216,7 +224,9 @@ export function applyContactDamage(state: RunState): void {
         damage += stats.contactDamage * factor;
       }
     }
-    player.health = Math.max(0, player.health - damage);
+    const health = Math.max(0, player.health - damage);
+    if (health < player.health) recordEvent(state, 'hurt', player.id);
+    player.health = health;
   }
 }
 

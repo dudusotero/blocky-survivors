@@ -40,6 +40,22 @@ describe('debug API (contracts/debug-api.md)', () => {
     expect(api.snapshot().run!.players.map((p) => p.hero)).toEqual(['orbit', 'brick']);
   });
 
+  it('reports the events of the last step as a frozen copy (spec 005)', () => {
+    const session = fakeSession(12345);
+    const api = createDebugApi(
+      () => 'game',
+      () => session,
+      1,
+    );
+    expect(api.snapshot().run!.events).toEqual([]);
+    dropGem(session.state, 0, 0);
+    api.step(1);
+    const { events } = api.snapshot().run!;
+    expect(events).toEqual([{ kind: 'gem', player: 0, enemy: null, count: 1 }]);
+    expect(Object.isFrozen(events) && Object.isFrozen(events[0])).toBe(true);
+    expect(events).not.toBe(session.state.events);
+  });
+
   it('reports no run before a run exists, with the page seed', () => {
     const api = createDebugApi(
       () => 'title',

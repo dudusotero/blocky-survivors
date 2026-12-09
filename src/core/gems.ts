@@ -1,4 +1,5 @@
 import { GEM_CAP, GEM_HALF, GEM_SPEED, GEM_XP, ORBIT_XP_MULTIPLIER } from './balance';
+import { recordEvent } from './events';
 import type { Player, RunState } from './types';
 import { heroHalf, pickupRadius, xpToNext } from './upgrades';
 
@@ -14,13 +15,17 @@ export function xpPerGem(p: Pick<Player, 'hero'>): number {
   return p.hero === 'orbit' ? GEM_XP * ORBIT_XP_MULTIPLIER : GEM_XP;
 }
 
-/** Adds `xpPerGem` to `player`; every requirement crossed raises the level and owes one offer. */
-function gainXp(player: Player): void {
+/**
+ * Adds `xpPerGem` to `player`; every requirement crossed raises the level, owes one offer and
+ * records `levelUp`.
+ */
+function gainXp(state: RunState, player: Player): void {
   player.xp += xpPerGem(player);
   while (player.xp >= xpToNext(player.level)) {
     player.xp -= xpToNext(player.level);
     player.level += 1;
     player.offersOwed += 1;
+    recordEvent(state, 'levelUp', player.id);
   }
 }
 
@@ -66,7 +71,8 @@ export function updateGems(state: RunState): void {
     const dy = target.y - gem.y;
     const distance = Math.sqrt(dx * dx + dy * dy);
     if (distance <= GEM_SPEED + heroHalf(target) + GEM_HALF) {
-      gainXp(target);
+      recordEvent(state, 'gem', target.id);
+      gainXp(state, target);
       continue;
     }
     gem.x += (dx / distance) * GEM_SPEED;
