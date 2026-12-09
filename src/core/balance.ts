@@ -185,6 +185,12 @@ export const SKIMMER_HALF = 10;
 /** Ticks a Skimmer tile lives at most: 3 seconds (FR-003). */
 export const SKIMMER_LIFE_TICKS = 180;
 
+/** Reach of a Swath swipe along the facing before Wide Grid (specs/012-new-weapons-2 table). */
+export const SWATH_REACH = 80;
+
+/** Most bars one Swath swipe can hold (specs/012-new-weapons-2 FR-004). */
+export const MAX_SWATH_SWIPES = 3;
+
 /**
  * Turns of the extra Bolts that find no enemy of their own, aimed around the nearest enemy:
  * +10°, −10°, +20°, −20°, +30°, −30°, +40°, as cosine and sine literals (no trigonometry at run

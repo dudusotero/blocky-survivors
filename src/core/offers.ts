@@ -9,6 +9,7 @@ import {
   pulseTicks,
   skimmerTicks,
   stamperTicks,
+  swathTicks,
   type Holder,
 } from './stats';
 import type {
@@ -51,6 +52,8 @@ function startTimer(p: Holder, slot: WeaponSlot): number {
       return stamperTicks(p, slot);
     case 'skimmer':
       return skimmerTicks(p, slot);
+    case 'swath':
+      return swathTicks(p, slot);
     default: {
       const unknown: never = slot.item;
       return unknown;
@@ -60,7 +63,7 @@ function startTimer(p: Holder, slot: WeaponSlot): number {
 
 /**
  * A weapon as a run starts with it: its starting timer, satellites from angle 0 with no re-hit
- * memory, and no strike, block or tile. `p` is the holder with this weapon already in its build
+ * memory, and no strike, block, tile, swipe, ember or volley. `p` is the holder with this weapon already in its build
  * (intervals depend on the holder).
  */
 function startWeapon(p: Holder, slot: WeaponSlot): void {
@@ -70,6 +73,9 @@ function startWeapon(p: Holder, slot: WeaponSlot): void {
   slot.strike = null;
   slot.blocks = [];
   slot.tiles = [];
+  slot.swipe = null;
+  slot.embers = [];
+  slot.volley = null;
 }
 
 /**
@@ -93,6 +99,9 @@ export function giveItem(p: Holder, item: ItemKind, level: number): boolean {
       strike: null,
       blocks: [],
       tiles: [],
+      swipe: null,
+      embers: [],
+      volley: null,
     };
     p.build.weapons.push(slot);
     startWeapon(p, slot);

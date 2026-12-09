@@ -6,6 +6,7 @@ import { dropGem } from './gems';
 import { fireHopwire } from './hopwire';
 import { fireSkimmer } from './skimmer';
 import { fireStamper } from './stamper';
+import { fireSwath } from './swath';
 import {
   boltDamage,
   boltHalf,
@@ -225,6 +226,9 @@ export function fireWeapons(state: RunState): void {
         case 'skimmer':
           fireSkimmer(state, player, slot);
           break;
+        case 'swath':
+          fireSwath(state, player, slot);
+          break;
         default: {
           const unknown: never = slot.item;
           throw new Error(`unknown weapon ${String(unknown)}`);
@@ -251,8 +255,14 @@ export function applyContactDamage(state: RunState): void {
     const health = Math.max(0, player.health - damage);
     if (health < player.health) recordEvent(state, 'hurt', player.id);
     player.health = health;
-    // A fallen holder's Skimmer tiles in flight are gone (specs/011-new-weapons-1 FR-003).
-    if (health <= 0) for (const slot of player.build.weapons) slot.tiles = [];
+    // A fallen holder's Skimmer tiles in flight (specs/011-new-weapons-1 FR-003) and Emberstep
+    // tiles (specs/012-new-weapons-2 research.md R4) are gone.
+    if (health <= 0) {
+      for (const slot of player.build.weapons) {
+        slot.tiles = [];
+        slot.embers = [];
+      }
+    }
   }
 }
 

@@ -26,7 +26,13 @@ export const WEAPON_ROLE: Readonly<Record<WeaponKind, 'single' | 'crowd'>> = Obj
   hopwire: 'crowd',
   stamper: 'crowd',
   skimmer: 'crowd',
+  swath: 'crowd',
 });
+
+/** The single-target-role weapons in `WEAPON_KINDS` order (specs/012-new-weapons-2 research.md R10). */
+export const SINGLE_WEAPONS: readonly WeaponKind[] = Object.freeze(
+  WEAPON_KINDS.filter((weapon) => WEAPON_ROLE[weapon] === 'single'),
+);
 
 /** The crowd-role weapons in `WEAPON_KINDS` order. */
 export const CROWD_WEAPONS: readonly WeaponKind[] = Object.freeze(
@@ -268,23 +274,30 @@ export function targetsLine(rows: readonly BenchRow[]): string {
     };
   });
   const aInside = aParts.every((p) => p.inside);
-  const bolt = (ownDps(rows, 'bolt', 8, 1) ?? NaN) / BOLT_REFERENCE_DPS;
-  const boltInside = bolt >= BOLT_MIN && bolt <= BOLT_MAX;
-  const singles = CROWD_WEAPONS.map((weapon) => ({
+  const singleParts = SINGLE_WEAPONS.map((weapon) => {
+    const share = (ownDps(rows, weapon, 8, 1) ?? NaN) / BOLT_REFERENCE_DPS;
+    const inside = share >= BOLT_MIN && share <= BOLT_MAX;
+    return {
+      text: `${weapon} ${percent(share)} of ${BOLT_REFERENCE_DPS.toFixed(1)} (${where(inside)} ${percent(BOLT_MIN)}-${percent(BOLT_MAX)})`,
+      inside,
+    };
+  });
+  const singleInside = singleParts.every((p) => p.inside);
+  const crowdSingles = CROWD_WEAPONS.map((weapon) => ({
     weapon,
     dps: ownDps(rows, weapon, 8, 1) ?? NaN,
   }));
-  const singlesInside = singles.every(
+  const crowdSinglesInside = crowdSingles.every(
     ({ dps }) => dps >= CROWD_SINGLE_MIN && dps <= CROWD_SINGLE_MAX,
   );
   const failures = risingFailures(rows);
   const rising = failures.length === 0;
-  const pass = aInside && boltInside && singlesInside && rising;
+  const pass = aInside && singleInside && crowdSinglesInside && rising;
   return (
     `Targets: (a) L8 vs 30 within ${percent(CROWD_MIN)}-${percent(CROWD_MAX)} of median ${crowdMedian.toFixed(2)}: ` +
     `${aParts.map((p) => p.text).join(', ')} (${where(aInside)}); ` +
-    `(b) L8 vs 1: bolt ${percent(bolt)} of ${BOLT_REFERENCE_DPS.toFixed(1)} (${where(boltInside)} ${percent(BOLT_MIN)}-${percent(BOLT_MAX)}), ` +
-    `${singles.map((s) => `${s.weapon} ${s.dps.toFixed(2)}`).join(', ')} (${where(singlesInside)} ${CROWD_SINGLE_MIN}-${CROWD_SINGLE_MAX}); ` +
+    `(b) L8 vs 1: ${singleParts.map((p) => p.text).join(', ')}, ` +
+    `${crowdSingles.map((s) => `${s.weapon} ${s.dps.toFixed(2)}`).join(', ')} (${where(crowdSinglesInside)} ${CROWD_SINGLE_MIN}-${CROWD_SINGLE_MAX}); ` +
     `(c) every level rises: ${rising ? 'yes' : `no: ${failures.join('; ')}`}. Result: ${pass ? 'PASS' : 'FAIL'}`
   );
 }

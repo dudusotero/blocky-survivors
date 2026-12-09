@@ -115,4 +115,26 @@ describe('card text fits a stacked card at 390×844 (specs/011-new-weapons-1 T01
       ).toBeLessThanOrEqual(room);
     }
   });
+  it('fits Swath’s NEW and level cards and the Wide Grid and Spare Parts cards (specs/012-new-weapons-2 T009)', () => {
+    const card = offerCards(390, 844, 3)[0]!;
+    const room = Math.floor((card.height - PADDING - DESCRIPTION_TOP) / LINE_HEIGHT);
+    const cards: Card[] = [
+      { item: 'swath', card: 'new', level: 1 },
+      { item: 'wideGrid', card: 'new', level: 1 },
+      { item: 'wideGrid', card: 'level', level: 2 },
+      { item: 'spareParts', card: 'new', level: 1 },
+      { item: 'spareParts', card: 'level', level: 2 },
+    ];
+    for (let level = 2; level <= WEAPON_TOP_LEVEL; level++) {
+      cards.push({ item: 'swath', card: 'level', level });
+    }
+    for (const c of cards) {
+      const { description } = cardText(c);
+      expect(description.length, `${c.item} ${c.level}`).toBeGreaterThan(0);
+      expect(
+        wrappedLines(description, card.width - 2 * PADDING),
+        `${c.item} ${c.level}: ${description}`,
+      ).toBeLessThanOrEqual(room);
+    }
+  });
 });

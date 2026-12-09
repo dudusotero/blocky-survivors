@@ -37,6 +37,9 @@ export const VISUALS = {
   'effect.stamperImpact': { kind: 'rect', color: 0xb2f5ea, size: 24, alpha: 0.6 },
   // Skimmer: one flat tile in flight, out and back (specs/011-new-weapons-1 FR-002).
   'weapon.skimmerTile': { kind: 'rect', color: 0xd0ff00, size: 20 },
+  // Swath: one flat bar per swipe direction, scaled to reach × width and turned along it, shown for
+  // a moment after each swipe (specs/012-new-weapons-2 FR-002, src/render/visuals.ts).
+  'weapon.swathBar': { kind: 'rect', color: 0x00ffc8, size: 10, alpha: 0.55 },
   'effect.pulse': { kind: 'rect', color: 0xe5484d, size: 24, alpha: 0.12 },
   // Shown over the area for `PULSE_FLASH_TICKS` ticks after each pulse.
   'effect.pulseFlash': { kind: 'rect', color: 0xe5484d, size: 24, alpha: 0.35 },
@@ -47,6 +50,7 @@ export const VISUALS = {
   'icon.hopwire': { kind: 'rect', color: 0xff5ce1, size: 24 },
   'icon.stamper': { kind: 'rect', color: 0x26a69a, size: 24 },
   'icon.skimmer': { kind: 'rect', color: 0xd0ff00, size: 24 },
+  'icon.swath': { kind: 'rect', color: 0x00ffc8, size: 24 },
   'icon.hardEdge': { kind: 'rect', color: 0xff9f43, size: 24 },
   'icon.tightSpring': { kind: 'rect', color: 0xc792ea, size: 24 },
   'icon.wideGrid': { kind: 'rect', color: 0x7aa2f7, size: 24 },

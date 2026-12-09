@@ -14,6 +14,7 @@ export const WEAPON_KINDS: readonly WeaponKind[] = Object.freeze([
   'hopwire',
   'stamper',
   'skimmer',
+  'swath',
 ]);
 
 /** Every passive in its fixed order: the order of NEW passive cards. */
@@ -94,6 +95,15 @@ export interface SkimmerRow {
   readonly speed: number;
 }
 
+export interface SwathRow {
+  /** Damage per enemy per swipe. */
+  readonly damage: number;
+  /** Ticks between swipes, before hero passives and passive items. */
+  readonly ticks: number;
+  /** Width of the swipe across the facing, before Wide Grid. */
+  readonly width: number;
+}
+
 export interface WeaponRows {
   readonly bolt: readonly BoltRow[];
   readonly pulse: readonly PulseRow[];
@@ -101,6 +111,7 @@ export interface WeaponRows {
   readonly hopwire: readonly HopwireRow[];
   readonly stamper: readonly StamperRow[];
   readonly skimmer: readonly SkimmerRow[];
+  readonly swath: readonly SwathRow[];
 }
 
 /**
@@ -175,6 +186,18 @@ export const WEAPON_LEVELS: WeaponRows = Object.freeze({
     { tiles: 3, damage: 3.5, ticks: 78, speed: 9 },
     { tiles: 4, damage: 4.5, ticks: 70, speed: 9 },
   ]),
+  // specs/012-new-weapons-2 "Weapon level tables", tuned with the bench (research.md R12): width
+  // steps of +40 at levels 3, 5 and 7 so each crosses a ring of packed dummies, level 8 damage 4.5.
+  swath: Object.freeze([
+    { damage: 2, ticks: 60, width: 90 },
+    { damage: 2.5, ticks: 60, width: 90 },
+    { damage: 2.5, ticks: 60, width: 130 },
+    { damage: 3, ticks: 54, width: 130 },
+    { damage: 3, ticks: 54, width: 170 },
+    { damage: 3.5, ticks: 48, width: 170 },
+    { damage: 3.5, ticks: 42, width: 210 },
+    { damage: 4.5, ticks: 30, width: 210 },
+  ]),
 });
 
 /** A passive's top level and what each level adds (levels add; spec "Passive items"). */
@@ -240,6 +263,9 @@ export type StatKey =
   | 'skimmerDamage'
   | 'skimmerTicks'
   | 'skimmerSpeed'
+  | 'swathDamage'
+  | 'swathTicks'
+  | 'swathWidth'
   | 'damageShare'
   | 'timerShare'
   | 'areaShare'
@@ -294,6 +320,11 @@ const WEAPON_STAT_ORDER: {
     ['skimmerDamage', 'damage'],
     ['skimmerTicks', 'ticks'],
     ['skimmerSpeed', 'speed'],
+  ],
+  swath: [
+    ['swathDamage', 'damage'],
+    ['swathTicks', 'ticks'],
+    ['swathWidth', 'width'],
   ],
 };
 

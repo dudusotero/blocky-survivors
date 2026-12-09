@@ -151,6 +151,8 @@ const BENCH: BenchRow[] = [
   ...own('stamper', 8, [4.27, 80.53, 146.53]),
   ...own('skimmer', 7, [5.25, 36.75, 88.55]),
   ...own('skimmer', 8, [7.5, 37.5, 153.9]),
+  ...own('swath', 7, [4.9, 14.7, 87.73]),
+  ...own('swath', 8, [9, 27, 161.1]),
   { weapon: 'bolt', level: 8, passive: { item: 'spareParts', level: 0 }, dummies: 5, dps: 144 },
   { weapon: 'bolt', level: 8, passive: { item: 'spareParts', level: 1 }, dummies: 5, dps: 168 },
   { weapon: 'bolt', level: 8, passive: { item: 'spareParts', level: 2 }, dummies: 5, dps: 191.4 },
@@ -159,7 +161,7 @@ const BENCH: BenchRow[] = [
 describe('targets line (FR-008 a, b, c)', () => {
   it('passes when every target holds', () => {
     expect(targetsLine(BENCH)).toBe(
-      'Targets: (a) L8 vs 30 within 75%-125% of median 145.26: bolt 99%, pulse 99%, satellites 108%, hopwire 99%, stamper 101%, skimmer 106% (inside); (b) L8 vs 1: bolt 100% of 142.0 (inside 90%-110%), pulse 4.80, satellites 5.97, hopwire 9.00, stamper 4.27, skimmer 7.50 (inside 3-15); (c) every level rises: yes. Result: PASS',
+      'Targets: (a) L8 vs 30 within 75%-125% of median 146.53: bolt 98%, pulse 98%, satellites 107%, hopwire 98%, stamper 100%, skimmer 105%, swath 110% (inside); (b) L8 vs 1: bolt 100% of 142.0 (inside 90%-110%), pulse 4.80, satellites 5.97, hopwire 9.00, stamper 4.27, skimmer 7.50, swath 9.00 (inside 3-15); (c) every level rises: yes. Result: PASS',
     );
   });
 
@@ -168,7 +170,7 @@ describe('targets line (FR-008 a, b, c)', () => {
       r.weapon === 'pulse' && r.level === 8 && r.dummies === 30 ? { ...r, dps: 100 } : r,
     ).map((r) => (r.passive?.level === 2 ? { ...r, dps: 168 } : r));
     expect(risingFailures(bench)).toEqual(['pulse 8 (30 dummies 100.00 < 120.00)', 'spareParts 2']);
-    expect(targetsLine(bench)).toContain('pulse 69%');
+    expect(targetsLine(bench)).toContain('pulse 68%');
     expect(targetsLine(bench)).toContain('(outside)');
     expect(targetsLine(bench)).toContain(
       '(c) every level rises: no: pulse 8 (30 dummies 100.00 < 120.00); spareParts 2. Result: FAIL',
@@ -231,6 +233,8 @@ describe('renderReport (contracts/lab-cli.md)', () => {
         '| stamper | 8 | 4.27 | 80.53 | 146.53 |',
         '| skimmer | 7 | 5.25 | 36.75 | 88.55 |',
         '| skimmer | 8 | 7.50 | 37.50 | 153.90 |',
+        '| swath | 7 | 4.90 | 14.70 | 87.73 |',
+        '| swath | 8 | 9.00 | 27.00 | 161.10 |',
         '',
         '## Passive measures (damage per second, 30 s)',
         '',
@@ -238,7 +242,7 @@ describe('renderReport (contracts/lab-cli.md)', () => {
         '|---|---|---|---|---|---|---|---|',
         '| spareParts | bolt 8, 5 dummies | 144.00 | 168.00 | 191.40 | - | - | - |',
         '',
-        'Targets: (a) L8 vs 30 within 75%-125% of median 145.26: bolt 99%, pulse 99%, satellites 108%, hopwire 99%, stamper 101%, skimmer 106% (inside); (b) L8 vs 1: bolt 100% of 142.0 (inside 90%-110%), pulse 4.80, satellites 5.97, hopwire 9.00, stamper 4.27, skimmer 7.50 (inside 3-15); (c) every level rises: yes. Result: PASS',
+        'Targets: (a) L8 vs 30 within 75%-125% of median 146.53: bolt 98%, pulse 98%, satellites 107%, hopwire 98%, stamper 100%, skimmer 105%, swath 110% (inside); (b) L8 vs 1: bolt 100% of 142.0 (inside 90%-110%), pulse 4.80, satellites 5.97, hopwire 9.00, stamper 4.27, skimmer 7.50, swath 9.00 (inside 3-15); (c) every level rises: yes. Result: PASS',
         '',
       ].join('\n'),
     );

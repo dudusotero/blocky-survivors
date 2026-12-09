@@ -6,6 +6,7 @@ import { HERO_STATS } from './heroes';
 import { type HopwireSummary, hopwireSummary } from './hopwire';
 import { type SkimmerSummary, skimmerSummary } from './skimmer';
 import { type StamperSummary, stamperSummary } from './stamper';
+import { type SwathSummary, swathSummary } from './swath';
 import { recordEvent } from './events';
 import {
   type Holder,
@@ -208,7 +209,8 @@ export type WeaponSummary =
     }
   | HopwireSummary
   | StamperSummary
-  | SkimmerSummary;
+  | SkimmerSummary
+  | SwathSummary;
 
 export function weaponSummary(
   p: Placed & { readonly facing: Point },
@@ -240,6 +242,8 @@ export function weaponSummary(
       return stamperSummary(p, slot);
     case 'skimmer':
       return skimmerSummary(p, slot);
+    case 'swath':
+      return swathSummary(p, slot);
     default: {
       const unknown: never = slot.item;
       throw new Error(`unknown weapon ${String(unknown)}`);

@@ -91,6 +91,7 @@ export const WEAPON_TEXT: Readonly<
   hopwire: { name: 'Hopwire', description: 'A spark leaps from enemy to enemy' },
   stamper: { name: 'Stamper', description: 'Blocks drop on enemies around you' },
   skimmer: { name: 'Skimmer', description: 'A tile flies where you move and comes back' },
+  swath: { name: 'Swath', description: 'A wide swipe ahead of you' },
 };
 
 /** Name and one-line description of each passive item, as its NEW card shows them. */
@@ -101,11 +102,11 @@ export const PASSIVE_TEXT: Readonly<
   tightSpring: { name: 'Tight Spring', description: 'Every weapon fires more often.' },
   wideGrid: {
     name: 'Wide Grid',
-    description: 'Bigger Bolts, Pulse, orbit, hops, blocks and tiles.',
+    description: 'Bigger areas and ranges for every weapon.',
   },
   spareParts: {
     name: 'Spare Parts',
-    description: 'One more Bolt, satellite, hop, block and tile.',
+    description: 'More bolts, satellites, hops, blocks, tiles and swipes.',
   },
   quickStep: { name: 'Quick Step', description: 'Move a little faster.' },
   sturdyFrame: {
@@ -165,11 +166,14 @@ const STAT_TEXT: Readonly<Record<StatKey, (amount: number) => string>> = {
   skimmerDamage: (n) => `${signed(n)} damage`,
   skimmerTicks: () => 'throws more often',
   skimmerSpeed: (n) => `${signed(n)} speed`,
+  swathDamage: (n) => `${signed(n)} damage`,
+  swathTicks: () => 'swipes more often',
+  swathWidth: (n) => `${signed(n)} swipe width`,
   damageShare: (n) => `${percent(n)} damage`,
   timerShare: () => 'weapons fire more often',
   areaShare: (n) => `${percent(n)} area`,
   amount: (n) =>
-    `${signed(n)} Bolt, ${signed(n)} satellite, ${signed(n)} hop, ${signed(n)} block, ${signed(n)} tile, Pulse ${percent(n * SPARE_PARTS_PULSE_ECHO)}`,
+    `${signed(n)} Bolt, ${signed(n)} satellite, ${signed(n)} hop, ${signed(n)} block, ${signed(n)} tile, ${signed(n)} swipe, Pulse ${percent(n * SPARE_PARTS_PULSE_ECHO)}`,
   moveSpeed: () => 'move faster',
   maxHealth: (n) => `${signed(n)} max health, heal ${n} now`,
   pickupRadius: (n) => `${signed(n)} gem pull range`,
