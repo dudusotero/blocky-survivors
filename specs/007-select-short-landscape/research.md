@@ -26,6 +26,7 @@ Decisions for [plan.md](./plan.md). Numbers come from the current code (`src/sce
 - Inside a card: 8 px padding; the hero square centred in a 57 × 57 box at the top left (R4); the name to its right, vertically centred on that box; the weapon line 4 px under the box, then the passive line 3 px under it, both wrapped to the card's inner width.
 - Text steps: card lines and hint at `s` px, names at `s + 4` px bold, for `s` = 14, then 13, then 12; the largest step where every card's content fits is used (12 px if none, which only happens below the supported range, under Later). The Options label stays 20 px bold.
 - The hint keeps its full text and is centred with a wrap width of `width − 32`.
+- Implementation note: a card may grow past 140 px, up to the free height, when its content needs more (a narrow screen with a wide device font: at 568×250 the wide text model needs about 150 px for Brick at 12 px, and the free height is 152 px). With the 140 px cap that size did not fit; with Segoe UI in Chromium the cards are 140 to 144 px tall at the QA sizes.
 
 **Rationale**: freeing the 64 + 64 px that `offerCards` reserves, moving the Options button and title into one 44 px band and tightening padding leaves 140 to 152 px of card height at 250 px tall. The tallest card content needs about 126 to 143 px at 12 px with a wide font (R5), and less with Segoe UI or at larger steps. The reviewer's prototype needed 111 to 128 of 158 px at 640×250 with 14 px text, in line with this.
 
