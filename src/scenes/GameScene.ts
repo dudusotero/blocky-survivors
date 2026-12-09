@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { GRID_CELL_SIZE, TEXT_STYLE, UI_COLORS } from '../assets/manifest';
+import type { Sound } from '../audio/sound';
 import { BOLT_RANGE, BOLT_SPEED, ENEMY_CAP, GEM_CAP, TICKS_PER_SECOND } from '../core/balance';
 import { ENEMY_KINDS } from '../core/enemies';
 import { HERO_STATS } from '../core/heroes';
@@ -151,6 +152,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
   paused = false;
 
   private readonly options: GameOptions;
+  /** The game's sound: plays the events of the steps this scene runs in real time. */
+  private readonly gameSound: Sound;
   /** Hero of this session's runs, from the character select; Restart keeps it. */
   private hero: HeroKind = 'dash';
   private accumulator = 0;
@@ -215,9 +218,10 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private joystickBase!: Phaser.GameObjects.Arc;
   private joystickKnob!: Phaser.GameObjects.Arc;
 
-  constructor(options: GameOptions) {
+  constructor(options: GameOptions, sound: Sound) {
     super(GameScene.KEY);
     this.options = options;
+    this.gameSound = sound;
   }
 
   /** Keeps the hero chosen on the character select for this session (Dash without one). */
@@ -329,6 +333,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.cardPress = null;
     this.offerPanel.hide();
     this.draw(1);
+    // Test-mode runs start paused and silent (spec assumption).
+    if (!this.options.debug) this.gameSound.play('sound.start');
   }
 
   pause(): void {
@@ -336,6 +342,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.paused = true;
     this.accumulator = 0;
     this.joystick.reset();
+    this.gameSound.stopAll();
   }
 
   resume(): void {
@@ -346,6 +353,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     if (this.shownOffer !== null) this.offerShownAt = this.time.now;
   }
 
+  /** Test mode only: steps the run exactly and plays nothing. */
   step(ticks: number): void {
     const commands = this.emptyCommands();
     for (let i = 0; i < ticks && this.state.phase === 'running' && !this.offerPending(); i++) {
@@ -363,7 +371,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
       const local = this.joystick.active ? this.joystick.command() : this.keyboard.command();
       const commands = this.localCommands(local);
       for (let i = 0; i < frame.ticks && this.state.phase === 'running'; i++) {
-        stepRun(this.state, commands);
+        // Each tick's events are played right after it, so every tick of a long frame is heard.
+        if (stepRun(this.state, commands)) this.gameSound.playEvents(this.state.events);
         if (this.offerPending()) break;
       }
       alpha = this.state.phase === 'running' && !this.offerPending() ? frame.alpha : 1;
@@ -482,7 +491,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
   /** The choice enters the core as the local player's input command, in one decision step. */
   private choose(index: number): void {
     this.cardPress = null;
-    stepRun(this.state, this.localCommands({ ...EMPTY_COMMAND, choice: index }));
+    if (stepRun(this.state, this.localCommands({ ...EMPTY_COMMAND, choice: index }))) {
+      this.gameSound.playEvents(this.state.events);
+    }
     this.draw(1);
   }
 

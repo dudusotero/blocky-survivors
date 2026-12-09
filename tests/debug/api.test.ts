@@ -3,8 +3,17 @@ import { hashState } from '../../src/core/hash';
 import { dropGem } from '../../src/core/gems';
 import { createRun, stepRun } from '../../src/core/run';
 import type { HeroKind, RunState } from '../../src/core/types';
+import type { SoundKey } from '../../src/assets/manifest';
+import type { SoundPlayer } from '../../src/audio/player';
+import { createSound } from '../../src/audio/sound';
 import { createDebugApi } from '../../src/debug/api';
+import { createSoundSettingsStore } from '../../src/save/soundSettings';
 import type { GameSession } from '../../src/scenes/GameScene';
+
+/** A player with an audio context that starts every sound. */
+function fakePlayer(): SoundPlayer {
+  return { ready: true, unlock() {}, now: () => 0, setLevel() {}, start: () => true, stopAll() {} };
+}
 
 /** A session like GameScene's in test mode: the run starts paused at tick 0. */
 function fakeSession(
@@ -36,6 +45,7 @@ describe('debug API (contracts/debug-api.md)', () => {
       () => 'game',
       () => session,
       1,
+      createSound(fakePlayer(), createSoundSettingsStore(null)),
     );
     expect(api.snapshot().run!.players.map((p) => p.hero)).toEqual(['orbit', 'brick']);
   });
@@ -46,6 +56,7 @@ describe('debug API (contracts/debug-api.md)', () => {
       () => 'game',
       () => session,
       1,
+      createSound(fakePlayer(), createSoundSettingsStore(null)),
     );
     expect(api.snapshot().run!.events).toEqual([]);
     dropGem(session.state, 0, 0);
@@ -61,8 +72,9 @@ describe('debug API (contracts/debug-api.md)', () => {
       () => 'title',
       () => null,
       7,
+      createSound(fakePlayer(), createSoundSettingsStore(null)),
     );
-    expect(api.snapshot()).toEqual({ scene: 'title', seed: 7, run: null });
+    expect(api.snapshot()).toMatchObject({ scene: 'title', seed: 7, run: null });
     expect(Object.isFrozen(api) && Object.isFrozen(api.snapshot())).toBe(true);
     expect(() => api.step(1)).toThrow();
   });
@@ -73,6 +85,7 @@ describe('debug API (contracts/debug-api.md)', () => {
       () => 'game',
       () => session,
       1,
+      createSound(fakePlayer(), createSoundSettingsStore(null)),
     );
     expect(api.snapshot().run).toMatchObject({ tick: 0, phase: 'paused', enemies: 0, kills: 0 });
     const after = api.step(600);
@@ -89,6 +102,7 @@ describe('debug API (contracts/debug-api.md)', () => {
       () => 'game',
       () => session,
       1,
+      createSound(fakePlayer(), createSoundSettingsStore(null)),
     );
     expect(api.snapshot().run?.enemiesByKind).toEqual({ cube: 0, chip: 0, slab: 0 });
     for (const [id, kind] of [
@@ -111,6 +125,7 @@ describe('debug API (contracts/debug-api.md)', () => {
       () => 'game',
       () => session,
       1,
+      createSound(fakePlayer(), createSoundSettingsStore(null)),
     );
     for (const bad of [0, -1, 1.5, Number.NaN]) expect(() => api.step(bad)).toThrow();
     api.resume();
@@ -124,6 +139,7 @@ describe('debug API (contracts/debug-api.md)', () => {
       () => 'game',
       () => session,
       1,
+      createSound(fakePlayer(), createSoundSettingsStore(null)),
     );
     // A hero about to die, so no level-up offer holds the run before game over.
     session.state.players[0]!.health = 1;
@@ -140,6 +156,7 @@ describe('debug API (contracts/debug-api.md)', () => {
       () => 'game',
       () => session,
       1,
+      createSound(fakePlayer(), createSoundSettingsStore(null)),
     );
     api.resume();
     while (session.state.phase === 'running') {
@@ -157,6 +174,7 @@ describe('debug API (contracts/debug-api.md)', () => {
       () => 'game',
       () => session,
       1,
+      createSound(fakePlayer(), createSoundSettingsStore(null)),
     );
     expect(api.snapshot().run).toMatchObject({
       gems: 0,
@@ -197,5 +215,24 @@ describe('debug API (contracts/debug-api.md)', () => {
     );
     // A step with an offer pending never advances nor chooses.
     expect(api.step(5).run).toMatchObject({ tick: 1, players: [{ offer: view.offer }] });
+  });
+
+  it('reports the sound settings, level and sounds started, also before a run (spec 005)', () => {
+    const sound = createSound(fakePlayer(), createSoundSettingsStore(null));
+    const api = createDebugApi(
+      () => 'title',
+      () => null,
+      7,
+      sound,
+    );
+    const before = api.snapshot().sound;
+    expect(before).toMatchObject({ volume: 6, muted: false, level: 0.36 });
+    expect(Object.values(before.started)).toEqual(Array(10).fill(0));
+    sound.playEvents([{ kind: 'defeat', player: 0, enemy: 'cube', count: 2 }]);
+    sound.toggleMute();
+    const after = api.snapshot().sound;
+    expect(after).toMatchObject({ volume: 6, muted: true, level: 0 });
+    expect(after.started['sound.defeat' satisfies SoundKey]).toBe(2);
+    expect(Object.isFrozen(after) && Object.isFrozen(after.started)).toBe(true);
   });
 });

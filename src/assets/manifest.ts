@@ -61,3 +61,111 @@ export const TEXT_STYLE = {
   color: '#f5f7fa',
   mutedColor: '#9aa4b2',
 } as const;
+
+/**
+ * A sound synthesized from these numbers: one oscillator of `wave` through `notes`, with a short
+ * attack and an exponential decay over `duration`. Original parameters, no audio files.
+ */
+export interface SynthSound {
+  readonly kind: 'synth';
+  readonly wave: 'sine' | 'square' | 'triangle' | 'sawtooth';
+  /** Note frequencies in Hz: steps of equal length, or one linear glide through them. */
+  readonly notes: readonly number[];
+  readonly glide: boolean;
+  /** Seconds, well under 0.5. */
+  readonly duration: number;
+  /** Peak gain before the master output level, 0..1. */
+  readonly gain: number;
+}
+
+/** Later: `SynthSound | RecordedSound`. */
+export type SoundAsset = SynthSound;
+
+/** Every sound of the game by sound key (research.md R3); game code names keys, never parameters. */
+export const SOUNDS = {
+  'sound.fire': {
+    kind: 'synth',
+    wave: 'triangle',
+    notes: [660, 440],
+    glide: true,
+    duration: 0.07,
+    gain: 0.18,
+  },
+  'sound.hit': {
+    kind: 'synth',
+    wave: 'square',
+    notes: [300, 220],
+    glide: true,
+    duration: 0.04,
+    gain: 0.08,
+  },
+  'sound.defeat': {
+    kind: 'synth',
+    wave: 'triangle',
+    notes: [520, 1040],
+    glide: true,
+    duration: 0.09,
+    gain: 0.18,
+  },
+  'sound.hurt': {
+    kind: 'synth',
+    wave: 'sawtooth',
+    notes: [160, 90],
+    glide: true,
+    duration: 0.12,
+    gain: 0.2,
+  },
+  'sound.gem': {
+    kind: 'synth',
+    wave: 'sine',
+    notes: [1320, 1760],
+    glide: true,
+    duration: 0.05,
+    gain: 0.14,
+  },
+  'sound.levelUp': {
+    kind: 'synth',
+    wave: 'square',
+    notes: [523, 659, 784],
+    glide: false,
+    duration: 0.24,
+    gain: 0.14,
+  },
+  'sound.upgrade': {
+    kind: 'synth',
+    wave: 'triangle',
+    notes: [784, 1175],
+    glide: false,
+    duration: 0.15,
+    gain: 0.2,
+  },
+  'sound.start': {
+    kind: 'synth',
+    wave: 'triangle',
+    notes: [392, 523, 784],
+    glide: false,
+    duration: 0.24,
+    gain: 0.2,
+  },
+  'sound.gameOver': {
+    kind: 'synth',
+    wave: 'triangle',
+    notes: [392, 330, 196],
+    glide: false,
+    duration: 0.4,
+    gain: 0.22,
+  },
+  'sound.sample': {
+    kind: 'synth',
+    wave: 'sine',
+    notes: [880],
+    glide: false,
+    duration: 0.1,
+    gain: 0.2,
+  },
+} as const satisfies Record<string, SoundAsset>;
+
+export type SoundKey = keyof typeof SOUNDS;
+
+/** Every sound key, in manifest order. */
+export const SOUND_KEYS = Object.keys(SOUNDS) as SoundKey[];

@@ -1,4 +1,6 @@
 import type Phaser from 'phaser';
+import type { SoundKey } from '../assets/manifest';
+import type { Sound } from '../audio/sound';
 import { hashState } from '../core/hash';
 import type { EnemyKind, GameEventKind, HeroKind, UpgradeKind, UpgradeLevels } from '../core/types';
 import { xpToNext } from '../core/upgrades';
@@ -53,6 +55,19 @@ export interface DebugSnapshot {
   readonly seed: number;
   /** The current run, or null until a run exists. */
   readonly run: RunSnapshot | null;
+  /** Sound as the game applies it; present before any run exists. */
+  readonly sound: SoundSnapshot;
+}
+
+/** Sound settings, output level and sounds started (specs/005-sound/contracts/debug-api.md). */
+export interface SoundSnapshot {
+  /** Volume step, 0 (silent) .. 10 (full). */
+  readonly volume: number;
+  readonly muted: boolean;
+  /** Output level applied to every sound: 0 while muted or at step 0, otherwise (volume / 10)². */
+  readonly level: number;
+  /** Sounds actually started since the page loaded, per sound key; 0 when never started. */
+  readonly started: Readonly<Record<SoundKey, number>>;
 }
 
 /** Debug and test API, installed only with `?debug=1` as `window.__blocky`. */
@@ -116,11 +131,22 @@ function runSnapshot(session: GameSession): RunSnapshot {
   });
 }
 
-/** Builds the frozen debug API over the scene key and the active game session. */
+function soundSnapshot(sound: Sound): SoundSnapshot {
+  const { volume, muted } = sound.settings();
+  return Object.freeze({
+    volume,
+    muted,
+    level: sound.level(),
+    started: Object.freeze(sound.started()),
+  });
+}
+
+/** Builds the frozen debug API over the scene key, the active game session and the sound. */
 export function createDebugApi(
   getScene: () => string | undefined,
   getSession: () => GameSession | null,
   pageSeed: number,
+  sound: Sound,
 ): DebugApi {
   const snapshot = (): DebugSnapshot => {
     const session = getSession();
@@ -128,6 +154,7 @@ export function createDebugApi(
       scene: getScene(),
       seed: session?.state.seed ?? pageSeed,
       run: session === null ? null : runSnapshot(session),
+      sound: soundSnapshot(sound),
     });
   };
   return Object.freeze({
@@ -154,8 +181,9 @@ export function installDebugApi(
   getScene: () => string | undefined,
   getSession: () => GameSession | null,
   pageSeed: number,
+  sound: Sound,
 ): DebugApi {
-  const api = createDebugApi(getScene, getSession, pageSeed);
+  const api = createDebugApi(getScene, getSession, pageSeed, sound);
   window.__blocky = api;
   return api;
 }
