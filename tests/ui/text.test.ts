@@ -201,11 +201,11 @@ describe('new weapon text (specs/011-new-weapons-1 R8, FR-002)', () => {
     expect([2, 3, 4, 5, 6, 7, 8].map((level) => levelLine('stamper', level))).toEqual([
       '+1 block per drop',
       '+0.5 damage',
-      '+3 impact size, drops more often',
+      '+2 impact size, drops more often',
       '+1 block per drop',
-      '+0.5 damage',
+      '+2 impact size, +0.5 damage',
       '+1 block per drop, drops more often',
-      '+1 damage, drops more often',
+      '+1 block per drop, +1 damage, drops more often',
     ]);
   });
 });

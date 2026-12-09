@@ -201,8 +201,9 @@ describe('Stamper stats (specs/011-new-weapons-1 T016, SC-001)', () => {
       }
     }
     expect(levelAdditions('stamper', 8)).toEqual([
+      { stat: 'stamperBlocks', amount: 1 },
       { stat: 'stamperDamage', amount: 1 },
-      { stat: 'stamperTicks', amount: -15 },
+      { stat: 'stamperTicks', amount: -9 },
     ]);
   });
 });

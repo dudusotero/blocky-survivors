@@ -139,7 +139,7 @@ describe('Stamper drops (specs/011-new-weapons-1 US3, research.md R5)', () => {
   it('hits every enemy overlapping the impact square once, and no other', () => {
     const state = stamperRun(1);
     const a = addCube(state, 100, 0);
-    const b = addCube(state, 100 + 30, 0); // 30 apart: inside each other's impact reach of 42
+    const b = addCube(state, 100 + 30, 0); // 30 apart: inside each other's impact reach of 38
     const c = addCube(state, 100 + 90, 0); // 90 from A, 60 from B: outside both
     state.enemies = state.enemies.filter((e) => e.id !== c);
     drop(state); // only A and B can be marked
@@ -269,8 +269,8 @@ describe('Stamper and the passives (specs/011-new-weapons-1 FR-004)', () => {
     expect(stamperHalf(state.players[0]!, slotOf(state))).toBeCloseTo(row.half * 1.4, 9);
     const a = addCube(state, 100, 0);
     drop(state);
-    // 50 from the mark: outside 30 + 12, inside 42 + 12.
-    const far = addCube(state, 150, 0);
+    // 45 from the mark: outside 26 + 12, inside 36.4 + 12.
+    const far = addCube(state, 145, 0);
     fall(state);
     expect(healthOf(state, a)).toBeLessThan(HEALTH);
     expect(healthOf(state, far)).toBeLessThan(HEALTH);
@@ -299,7 +299,7 @@ describe('Stamper summary (specs/011-new-weapons-1 contracts/debug-api.md)', () 
       kind: 'stamper',
       cooldown: WEAPON_LEVELS.stamper[3]!.ticks,
       blocks: 2,
-      half: 33,
+      half: 28,
       damage: 2.5,
       falling: [],
     });

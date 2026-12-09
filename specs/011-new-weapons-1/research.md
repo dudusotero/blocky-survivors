@@ -62,7 +62,7 @@ Decisions for [plan.md](./plan.md), read against `main` at a5932d4. Each entry g
 
 The lab measures the real values; these are starting directions, not targets of their own.
 
-**Stamper outcome (slice 2)**: the spec's table measured 5.2 / 98.3 / 260.8 at level 8 (1 / 5 / 30 dummies). Lowering the half side only at level 8 would make its card read a smaller impact, so the impact half side stays at 33 from level 4 on (level 6 no longer adds +3) and level 8 keeps 4 blocks (no +1 block); level 8 then adds +1 damage and −15 ticks (4 blocks, half side 33, damage 4, 48 ticks), measured at 4.93 / 74.67 / 142.13, and every level still rises against every group. If (a) to (d) cannot be met with the three tables, the implementer escalates to the Coordinator with the report (FR-006).
+**Stamper outcome (slice 2)**: the spec's table measured 5.20 / 98.27 / 260.80 at level 8 (1 / 5 / 30 dummies). Every level keeps the stat kinds it raised (FR-001), so the levers are the sizes of the steps: the impact half side starts at 26 and grows by 2 at levels 4 and 6 (to 30), and level 8's step is +1 block, +1 damage and −9 ticks (5 blocks, half side 30, damage 4, 54 ticks), measured at 4.27 / 80.53 / 146.53; every level still rises against every group.
 
 ## R12. SC-004 and SC-005 setups (review notes 1 and 2)
 

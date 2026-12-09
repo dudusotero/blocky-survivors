@@ -147,8 +147,8 @@ const BENCH: BenchRow[] = [
   ...own('satellites', 8, [5.97, 29.83, 157.17]),
   ...own('hopwire', 7, [4.4, 15, 130]),
   ...own('hopwire', 8, [9, 45, 144]),
-  ...own('stamper', 7, [2.8, 42.5, 81.6]),
-  ...own('stamper', 8, [4.93, 74.67, 142.13]),
+  ...own('stamper', 7, [2.8, 42.5, 78.4]),
+  ...own('stamper', 8, [4.27, 80.53, 146.53]),
   { weapon: 'bolt', level: 8, passive: { item: 'spareParts', level: 0 }, dummies: 5, dps: 144 },
   { weapon: 'bolt', level: 8, passive: { item: 'spareParts', level: 1 }, dummies: 5, dps: 168 },
   { weapon: 'bolt', level: 8, passive: { item: 'spareParts', level: 2 }, dummies: 5, dps: 191.4 },
@@ -157,7 +157,7 @@ const BENCH: BenchRow[] = [
 describe('targets line (FR-008 a, b, c)', () => {
   it('passes when every target holds', () => {
     expect(targetsLine(BENCH)).toBe(
-      'Targets: (a) L8 vs 30 within 75%-125% of median 144.00: bolt 100%, pulse 100%, satellites 109%, hopwire 100%, stamper 99% (inside); (b) L8 vs 1: bolt 100% of 142.0 (inside 90%-110%), pulse 4.80, satellites 5.97, hopwire 9.00, stamper 4.93 (inside 3-15); (c) every level rises: yes. Result: PASS',
+      'Targets: (a) L8 vs 30 within 75%-125% of median 144.00: bolt 100%, pulse 100%, satellites 109%, hopwire 100%, stamper 102% (inside); (b) L8 vs 1: bolt 100% of 142.0 (inside 90%-110%), pulse 4.80, satellites 5.97, hopwire 9.00, stamper 4.27 (inside 3-15); (c) every level rises: yes. Result: PASS',
     );
   });
 
@@ -225,8 +225,8 @@ describe('renderReport (contracts/lab-cli.md)', () => {
         '| satellites | 8 | 5.97 | 29.83 | 157.17 |',
         '| hopwire | 7 | 4.40 | 15.00 | 130.00 |',
         '| hopwire | 8 | 9.00 | 45.00 | 144.00 |',
-        '| stamper | 7 | 2.80 | 42.50 | 81.60 |',
-        '| stamper | 8 | 4.93 | 74.67 | 142.13 |',
+        '| stamper | 7 | 2.80 | 42.50 | 78.40 |',
+        '| stamper | 8 | 4.27 | 80.53 | 146.53 |',
         '',
         '## Passive measures (damage per second, 30 s)',
         '',
@@ -234,7 +234,7 @@ describe('renderReport (contracts/lab-cli.md)', () => {
         '|---|---|---|---|---|---|---|---|',
         '| spareParts | bolt 8, 5 dummies | 144.00 | 168.00 | 191.40 | - | - | - |',
         '',
-        'Targets: (a) L8 vs 30 within 75%-125% of median 144.00: bolt 100%, pulse 100%, satellites 109%, hopwire 100%, stamper 99% (inside); (b) L8 vs 1: bolt 100% of 142.0 (inside 90%-110%), pulse 4.80, satellites 5.97, hopwire 9.00, stamper 4.93 (inside 3-15); (c) every level rises: yes. Result: PASS',
+        'Targets: (a) L8 vs 30 within 75%-125% of median 144.00: bolt 100%, pulse 100%, satellites 109%, hopwire 100%, stamper 102% (inside); (b) L8 vs 1: bolt 100% of 142.0 (inside 90%-110%), pulse 4.80, satellites 5.97, hopwire 9.00, stamper 4.27 (inside 3-15); (c) every level rises: yes. Result: PASS',
         '',
       ].join('\n'),
     );

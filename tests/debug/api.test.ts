@@ -522,7 +522,7 @@ describe('debug API (contracts/debug-api.md)', () => {
       kind: 'stamper',
       cooldown: 75,
       blocks: 2,
-      half: 30,
+      half: 26,
       damage: 2,
       falling: [],
     });

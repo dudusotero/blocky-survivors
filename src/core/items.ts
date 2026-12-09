@@ -139,17 +139,17 @@ export const WEAPON_LEVELS: WeaponRows = Object.freeze({
     { hits: 7, damage: 3.5, ticks: 48, jump: 96 },
     { hits: 12, damage: 6, ticks: 30, jump: 96 },
   ]),
-  // specs/011-new-weapons-1 "Weapon level tables": impact half side kept at 33 from level 4 and
-  // level 8 at 4 blocks, tuned on the damage bench (research.md R11).
+  // specs/011-new-weapons-1 "Weapon level tables", tuned on the damage bench with smaller impact
+  // squares and a shorter level-8 step, each level raising the same stats (research.md R11).
   stamper: Object.freeze([
-    { blocks: 1, half: 30, damage: 2, ticks: 75 },
-    { blocks: 2, half: 30, damage: 2, ticks: 75 },
-    { blocks: 2, half: 30, damage: 2.5, ticks: 75 },
-    { blocks: 2, half: 33, damage: 2.5, ticks: 69 },
-    { blocks: 3, half: 33, damage: 2.5, ticks: 69 },
-    { blocks: 3, half: 33, damage: 3, ticks: 69 },
-    { blocks: 4, half: 33, damage: 3, ticks: 63 },
-    { blocks: 4, half: 33, damage: 4, ticks: 48 },
+    { blocks: 1, half: 26, damage: 2, ticks: 75 },
+    { blocks: 2, half: 26, damage: 2, ticks: 75 },
+    { blocks: 2, half: 26, damage: 2.5, ticks: 75 },
+    { blocks: 2, half: 28, damage: 2.5, ticks: 69 },
+    { blocks: 3, half: 28, damage: 2.5, ticks: 69 },
+    { blocks: 3, half: 30, damage: 3, ticks: 69 },
+    { blocks: 4, half: 30, damage: 3, ticks: 63 },
+    { blocks: 5, half: 30, damage: 4, ticks: 54 },
   ]),
 });
 
