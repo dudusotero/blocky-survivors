@@ -12,6 +12,7 @@ import {
   MAX_SATELLITES,
   MAX_SKIMMER_TILES,
   MAX_SWATH_SWIPES,
+  MAX_TAGALONG_DRONES,
   MAX_STAMPER_BLOCKS,
   TICKS_PER_SECOND,
 } from '../core/balance';
@@ -46,6 +47,7 @@ import { JOYSTICK_RADIUS } from '../input/command';
 import { TouchJoystick } from '../input/joystick';
 import { KeyboardInput } from '../input/keyboard';
 import { swathSummary } from '../core/swath';
+import { tagalongSummary } from '../core/tagalong';
 import { satellitePositions } from '../core/weapons';
 import type { PauseSnapshot } from '../debug/api';
 import { cameraZoom, heroScreenRect } from '../render/view';
@@ -66,6 +68,7 @@ import {
   stamperBlockSide,
   drawSwathBar,
   swathBars,
+  tagalongTracers,
   trackLandings,
   trackTiles,
   type TrackedTile,
@@ -342,6 +345,10 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private emberTileObjects: VisualObject[] = [];
   /** `MAX_SWATH_SWIPES` `weapon.swathBar` objects per player, over the enemies. */
   private swathBarObjects: VisualObject[] = [];
+  /** `MAX_TAGALONG_DRONES` `weapon.tagalongTracer` objects per player, over the enemies. */
+  private tracerObjects: VisualObject[] = [];
+  /** `MAX_TAGALONG_DRONES` `weapon.tagalongDrone` objects per player, over the tracers. */
+  private droneObjects: VisualObject[] = [];
   /** Satellite positions of the frame being drawn, reused every frame. */
   private satelliteEntities: Positioned[] = [];
   /** One pool per enemy kind, each sized for the whole cap (research.md R7). */
@@ -445,6 +452,12 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.swathBarObjects = Array.from({ length: PLAYER_COUNT * MAX_SWATH_SWIPES }, () =>
       addVisual(this, 'weapon.swathBar', 0, 0).setVisible(false),
     );
+    this.tracerObjects = Array.from({ length: PLAYER_COUNT * MAX_TAGALONG_DRONES }, () =>
+      addVisual(this, 'weapon.tagalongTracer', 0, 0).setVisible(false),
+    );
+    this.droneObjects = Array.from({ length: PLAYER_COUNT * MAX_TAGALONG_DRONES }, () =>
+      addVisual(this, 'weapon.tagalongDrone', 0, 0).setVisible(false),
+    );
     // Created after the enemies, so an enemy walking onto the hero never hides it; satellites on top.
     this.heroes = this.runHeroes().map((hero) => addVisual(this, heroVisual(hero), 0, 0));
     this.satellites = new VisualPool(
@@ -471,6 +484,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
       ...this.stamperBlocks,
       ...this.tileObjects,
       ...this.swathBarObjects,
+      ...this.tracerObjects,
+      ...this.droneObjects,
       ...this.heroes,
       ...this.satellites.objects,
     ];
@@ -1127,6 +1142,32 @@ export class GameScene extends Phaser.Scene implements GameSession {
     }
   }
 
+  /** Shows each living player's Tagalong drones and, for a moment after a volley, its tracers. */
+  private drawTagalong(alpha: number): void {
+    const state = this.state;
+    for (const object of this.tracerObjects) object.setVisible(false);
+    for (const object of this.droneObjects) object.setVisible(false);
+    for (const player of state.players) {
+      const slot = weaponSlot(player, 'tagalong');
+      if (slot === undefined || player.health <= 0) continue;
+      const holder = interpolate(player, alpha);
+      const summary = tagalongSummary(
+        { hero: player.hero, build: player.build, x: holder.x, y: holder.y },
+        slot,
+      );
+      summary.drones.forEach((spot, k) => {
+        const object = this.droneObjects[player.id * MAX_TAGALONG_DRONES + k];
+        if (object === undefined || k >= MAX_TAGALONG_DRONES) return;
+        object.setPosition(spot.x, spot.y).setVisible(true);
+      });
+      tagalongTracers(summary, state.tick).forEach((link, k) => {
+        const object = this.tracerObjects[player.id * MAX_TAGALONG_DRONES + k];
+        if (object === undefined || k >= MAX_TAGALONG_DRONES) return;
+        drawTether(object, link.fromX, link.fromY, link.toX, link.toY, 'weapon.tagalongTracer');
+      });
+    }
+  }
+
   private draw(alpha: number): void {
     const state = this.state;
     const satellites = this.satelliteEntities;
@@ -1159,6 +1200,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.drawSkimmer(alpha);
     this.drawSwath(alpha);
     this.drawEmberstep();
+    this.drawTagalong(alpha);
     for (const kind of ENEMY_KINDS) this.enemiesByKind[kind].length = 0;
     for (const enemy of state.enemies) this.enemiesByKind[enemy.kind].push(enemy);
     for (const kind of ENEMY_KINDS) this.enemyPools[kind].sync(this.enemiesByKind[kind], alpha);

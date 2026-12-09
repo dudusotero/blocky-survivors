@@ -631,6 +631,64 @@ describe('debug API (contracts/debug-api.md)', () => {
     expect(Object.isFrozen(swath.lastSwipe!.hits)).toBe(true);
   });
 
+  it('reports a Tagalong given by ?build=tagalong:3, its drones and its last volley (specs/012-new-weapons-2 FR-008)', () => {
+    const session = fakeSession(4, ['dash']);
+    const startItems = readUrlFlags('?debug=1&build=tagalong:3').build;
+    session.state = createRun({ seed: 4, heroes: ['dash'], invulnerable: true, startItems });
+    session.state.nextSpawnTick = Number.MAX_SAFE_INTEGER;
+    const api = createDebugApi(
+      () => 'game',
+      () => session,
+      1,
+      createSound(fakePlayer(), createSoundSettingsStore(null)),
+    );
+    const view = () => api.snapshot().run!.players[0]!;
+    const row = WEAPON_LEVELS.tagalong[2]!;
+    const state = session.state;
+    const player = state.players[0]!;
+    expect(view().build.weapons).toEqual([
+      { item: 'bolt', level: 1 },
+      { item: 'tagalong', level: 3 },
+    ]);
+    expect(view().weapons[1]).toEqual({
+      kind: 'tagalong',
+      cooldown: row.ticks,
+      range: row.range,
+      damage: row.damage,
+      drones: [{ x: player.x, y: player.y - 40 }],
+      lastVolley: null,
+    });
+    const id = state.nextId;
+    state.enemies.push({
+      id,
+      kind: 'slab',
+      x: player.x,
+      y: player.y - 150,
+      px: player.x,
+      py: player.y - 150,
+      health: 100,
+    });
+    state.nextId += 1;
+    api.step(row.ticks);
+    const tagalong = view().weapons[1]!;
+    if (tagalong.kind !== 'tagalong') throw new Error('slot 2 holds Tagalong');
+    expect(tagalong.cooldown).toBe(row.ticks);
+    const volley = tagalong.lastVolley!;
+    expect(volley.tick).toBe(row.ticks - 1);
+    expect(volley.shots).toHaveLength(1);
+    const shot = volley.shots[0]!;
+    expect(shot.drone).toBe(0);
+    expect(shot.target.id).toBe(id);
+    expect(shot.target.kind).toBe('slab');
+    // Health just before the shot, and the slab's centre when it was shot.
+    const slab = state.enemies.find((enemy) => enemy.id === id)!;
+    expect(shot.target.health - row.damage).toBe(slab.health);
+    expect(shot.target.x).toBeCloseTo(slab.x, 0);
+    expect(shot.target.y).toBeLessThan(player.y - 40);
+    expect(Object.isFrozen(volley.shots)).toBe(true);
+    expect(Object.isFrozen(shot.target)).toBe(true);
+  });
+
   it('reports an Emberstep given by ?build=emberstep:3 and its live tiles (specs/012-new-weapons-2 FR-008)', () => {
     const session = fakeSession(4, ['dash']);
     const startItems = readUrlFlags('?debug=1&build=emberstep:3').build;

@@ -16,6 +16,7 @@ export const WEAPON_KINDS: readonly WeaponKind[] = Object.freeze([
   'skimmer',
   'swath',
   'emberstep',
+  'tagalong',
 ]);
 
 /** Every passive in its fixed order: the order of NEW passive cards. */
@@ -114,6 +115,17 @@ export interface EmberstepRow {
   readonly life: number;
 }
 
+export interface TagalongRow {
+  /** Drones before Spare Parts. */
+  readonly drones: number;
+  /** Damage per shot. */
+  readonly damage: number;
+  /** Ticks between volleys, before hero passives and passive items. */
+  readonly ticks: number;
+  /** Range from each drone's centre, before Wide Grid. */
+  readonly range: number;
+}
+
 export interface WeaponRows {
   readonly bolt: readonly BoltRow[];
   readonly pulse: readonly PulseRow[];
@@ -123,6 +135,7 @@ export interface WeaponRows {
   readonly skimmer: readonly SkimmerRow[];
   readonly swath: readonly SwathRow[];
   readonly emberstep: readonly EmberstepRow[];
+  readonly tagalong: readonly TagalongRow[];
 }
 
 /**
@@ -222,6 +235,17 @@ export const WEAPON_LEVELS: WeaponRows = Object.freeze({
     { damage: 1.5, half: 40, life: 300 },
     { damage: 3, half: 40, life: 300 },
   ]),
+  // specs/012-new-weapons-2 "Weapon level tables" (research.md R12: kept unless the bench needs it).
+  tagalong: Object.freeze([
+    { drones: 1, damage: 2, ticks: 40, range: 200 },
+    { drones: 1, damage: 3, ticks: 40, range: 200 },
+    { drones: 1, damage: 3, ticks: 34, range: 200 },
+    { drones: 2, damage: 3, ticks: 34, range: 200 },
+    { drones: 2, damage: 4, ticks: 34, range: 240 },
+    { drones: 2, damage: 4, ticks: 28, range: 240 },
+    { drones: 2, damage: 6, ticks: 28, range: 240 },
+    { drones: 2, damage: 12, ticks: 10, range: 240 },
+  ]),
 });
 
 /** A passive's top level and what each level adds (levels add; spec "Passive items"). */
@@ -293,6 +317,10 @@ export type StatKey =
   | 'emberstepDamage'
   | 'emberstepHalf'
   | 'emberstepLife'
+  | 'tagalongDrones'
+  | 'tagalongDamage'
+  | 'tagalongTicks'
+  | 'tagalongRange'
   | 'damageShare'
   | 'timerShare'
   | 'areaShare'
@@ -357,6 +385,12 @@ const WEAPON_STAT_ORDER: {
     ['emberstepDamage', 'damage'],
     ['emberstepHalf', 'half'],
     ['emberstepLife', 'life'],
+  ],
+  tagalong: [
+    ['tagalongDrones', 'drones'],
+    ['tagalongDamage', 'damage'],
+    ['tagalongTicks', 'ticks'],
+    ['tagalongRange', 'range'],
   ],
 };
 

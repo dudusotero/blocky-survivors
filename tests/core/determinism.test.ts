@@ -445,3 +445,29 @@ describe('determinism with Emberstep and movement (specs/012-new-weapons-2 SC-00
     expect(emberstepHashes()).toEqual(emberstepHashes());
   });
 });
+
+describe('determinism with Tagalong and movement (specs/012-new-weapons-2 SC-006)', () => {
+  function tagalongHashes(): number[] {
+    const state = createRun({
+      seed: 7,
+      heroes: ['dash'],
+      invulnerable: true,
+      startItems: [{ item: 'tagalong', level: 8 }],
+    });
+    const hashes: number[] = [];
+    let volleys = 0;
+    for (const command of commandSequence(3600)) {
+      stepRun(state, [state.players[0]!.offer === null ? command : { ...command, choice: 0 }]);
+      hashes.push(hashState(state));
+      if (state.players[0]!.build.weapons.some((slot) => slot.volley?.tick === state.tick - 1)) {
+        volleys += 1;
+      }
+    }
+    expect(volleys).toBeGreaterThan(0);
+    return hashes;
+  }
+
+  it('plays a seeded run with Tagalong and moves to the same hash after every tick twice', () => {
+    expect(tagalongHashes()).toEqual(tagalongHashes());
+  });
+});

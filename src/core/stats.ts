@@ -19,9 +19,12 @@ import {
   MAX_SWATH_SWIPES,
   SWATH_REACH,
   EMBERSTEP_BURN_TICKS,
+  MAX_TAGALONG_DRONES,
+  TAGALONG_DRONE_RADIUS,
 } from './balance';
 import { HERO_STATS } from './heroes';
 import { PASSIVE_STATS, SPARE_PARTS_PULSE_ECHO, WEAPON_LEVELS } from './items';
+import { TURN, turnCosSin } from './trig';
 import type { Build, HeroKind, ItemKind, PassiveKind, WeaponKind, WeaponSlot } from './types';
 
 /**
@@ -299,6 +302,48 @@ export function emberstepHalf(p: Holder, slot: Pick<WeaponSlot, 'level'>): numbe
  */
 export function emberstepLife(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
   return Math.floor((emberstepRow(slot).life * (2 + spareParts(p))) / 2);
+}
+
+function tagalongRow(slot: Pick<WeaponSlot, 'level'>) {
+  return WEAPON_LEVELS.tagalong[slot.level - 1]!;
+}
+
+/** Tagalong's drones: the level's drones plus Spare Parts, capped (specs/012-new-weapons-2 FR-004). */
+export function tagalongDrones(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+  return Math.min(MAX_TAGALONG_DRONES, tagalongRow(slot).drones + spareParts(p));
+}
+
+/** Damage per Tagalong shot (Hard Edge). */
+export function tagalongDamage(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+  return tagalongRow(slot).damage * damageFactor(p);
+}
+
+/** Ticks between Tagalong volleys (Tight Spring and Orbit, floored once). */
+export function tagalongTicks(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+  return weaponTicks(p, tagalongRow(slot).ticks);
+}
+
+/** Range of each Tagalong drone from its own centre (Wide Grid). */
+export function tagalongRange(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+  return tagalongRow(slot).range * areaFactor(p);
+}
+
+/**
+ * Centres of Tagalong's drones: `TAGALONG_DRONE_RADIUS` from the holder's centre, drone `i` of `n`
+ * at straight up `(0, −1)` turned by `i × TURN / n` (specs/012-new-weapons-2 research.md R5).
+ */
+export function tagalongSpots(
+  p: Holder & { readonly x: number; readonly y: number },
+  slot: Pick<WeaponSlot, 'level'>,
+): { x: number; y: number }[] {
+  const n = tagalongDrones(p, slot);
+  const spots: { x: number; y: number }[] = [];
+  for (let i = 0; i < n; i += 1) {
+    const { cos, sin } = turnCosSin((i * TURN) / n);
+    // (0, −1) turned by (cos, sin) is (sin, −cos).
+    spots.push({ x: p.x + TAGALONG_DRONE_RADIUS * sin, y: p.y - TAGALONG_DRONE_RADIUS * cos });
+  }
+  return spots;
 }
 
 export function heroSpeed(p: Holder): number {

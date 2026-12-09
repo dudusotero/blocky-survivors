@@ -52,6 +52,10 @@ import {
   weaponTicks,
   xpPerGem,
   xpToNext,
+  tagalongDamage,
+  tagalongDrones,
+  tagalongRange,
+  tagalongTicks,
 } from '../../src/core/stats';
 import type { HeroKind, ItemKind } from '../../src/core/types';
 
@@ -364,6 +368,45 @@ describe('hero and passive stats (spec 003 R1, specs/009-build-slots "Passive it
     expect([1, 2, 3, 4].map(xpToNext)).toEqual([5, 9, 13, 17]);
     for (let level = 1; level < 50; level++) {
       expect(xpToNext(level + 1)).toBeGreaterThan(xpToNext(level));
+    }
+  });
+});
+
+describe('Tagalong stats (specs/012-new-weapons-2 T026, SC-001)', () => {
+  it('reads every level 1 to 8 from the table for every hero, Orbit’s volleys sooner', () => {
+    for (const hero of HERO_KINDS) {
+      for (let level = 1; level <= WEAPON_TOP_LEVEL; level++) {
+        const p = holder(hero, [['tagalong', level]]);
+        const slot = weaponSlot(p, 'tagalong')!;
+        const row = WEAPON_LEVELS.tagalong[level - 1]!;
+        expect(
+          [tagalongDrones(p, slot), tagalongDamage(p, slot), tagalongRange(p, slot)],
+          `${hero} ${level}`,
+        ).toEqual([row.drones, row.damage, row.range]);
+        expect(tagalongTicks(p, slot), `${hero} ${level}`).toBe(weaponTicks(p, row.ticks));
+        if (hero !== 'orbit') expect(tagalongTicks(p, slot)).toBe(row.ticks);
+      }
+    }
+  });
+
+  it('raises a stat at every level and lists what each level adds', () => {
+    const field = {
+      tagalongDrones: 'drones',
+      tagalongDamage: 'damage',
+      tagalongTicks: 'ticks',
+      tagalongRange: 'range',
+    } as const;
+    for (let level = 2; level <= WEAPON_TOP_LEVEL; level++) {
+      const changes = levelAdditions('tagalong', level);
+      expect(changes.length, `level ${level}`).toBeGreaterThan(0);
+      const before = WEAPON_LEVELS.tagalong[level - 2]!;
+      const after = WEAPON_LEVELS.tagalong[level - 1]!;
+      for (const { stat, amount } of changes) {
+        const key = field[stat as keyof typeof field];
+        expect(amount).toBeCloseTo(after[key] - before[key], 9);
+        // Fewer ticks between volleys is a gain.
+        expect(key === 'ticks' ? amount < 0 : amount > 0, `${stat} ${level}`).toBe(true);
+      }
     }
   });
 });

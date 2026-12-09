@@ -93,6 +93,7 @@ export const WEAPON_TEXT: Readonly<
   skimmer: { name: 'Skimmer', description: 'A tile flies where you move and comes back' },
   swath: { name: 'Swath', description: 'A wide swipe ahead of you' },
   emberstep: { name: 'Emberstep', description: 'Your steps leave burning tiles' },
+  tagalong: { name: 'Tagalong', description: 'A drone zaps the toughest enemy' },
 };
 
 /** Name and one-line description of each passive item, as its NEW card shows them. */
@@ -173,11 +174,15 @@ const STAT_TEXT: Readonly<Record<StatKey, (amount: number) => string>> = {
   emberstepDamage: (n) => `${signed(n)} damage`,
   emberstepHalf: (n) => `${signed(n)} tile size`,
   emberstepLife: () => 'tiles burn longer',
+  tagalongDrones: (n) => `${signed(n)} drone`,
+  tagalongDamage: (n) => `${signed(n)} damage`,
+  tagalongTicks: () => 'zaps more often',
+  tagalongRange: (n) => `${signed(n)} range`,
   damageShare: (n) => `${percent(n)} damage`,
   timerShare: () => 'weapons fire more often',
   areaShare: (n) => `${percent(n)} area`,
   amount: (n) =>
-    `${signed(n)} Bolt, satellite, hop, block, tile and swipe; Pulse ${percent(n * SPARE_PARTS_PULSE_ECHO)}; embers ${percent(n / 2)}`,
+    `${signed(n)} to every weapon's count; Pulse ${percent(n * SPARE_PARTS_PULSE_ECHO)}; embers ${percent(n / 2)}`,
   moveSpeed: () => 'move faster',
   maxHealth: (n) => `${signed(n)} max health, heal ${n} now`,
   pickupRadius: (n) => `${signed(n)} gem pull range`,
