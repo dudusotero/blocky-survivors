@@ -186,16 +186,17 @@ export const WEAPON_LEVELS: WeaponRows = Object.freeze({
     { tiles: 3, damage: 3.5, ticks: 78, speed: 9 },
     { tiles: 4, damage: 4.5, ticks: 70, speed: 9 },
   ]),
-  // specs/012-new-weapons-2 "Weapon level tables".
+  // specs/012-new-weapons-2 "Weapon level tables", tuned with the bench (research.md R12): width
+  // steps of +40 at levels 3, 5 and 7 so each crosses a ring of packed dummies, level 8 damage 4.5.
   swath: Object.freeze([
     { damage: 2, ticks: 60, width: 90 },
     { damage: 2.5, ticks: 60, width: 90 },
-    { damage: 2.5, ticks: 60, width: 110 },
-    { damage: 3, ticks: 54, width: 110 },
+    { damage: 2.5, ticks: 60, width: 130 },
     { damage: 3, ticks: 54, width: 130 },
-    { damage: 3.5, ticks: 48, width: 130 },
-    { damage: 3.5, ticks: 42, width: 150 },
-    { damage: 7, ticks: 30, width: 150 },
+    { damage: 3, ticks: 54, width: 170 },
+    { damage: 3.5, ticks: 48, width: 170 },
+    { damage: 3.5, ticks: 42, width: 210 },
+    { damage: 4.5, ticks: 30, width: 210 },
   ]),
 });
 

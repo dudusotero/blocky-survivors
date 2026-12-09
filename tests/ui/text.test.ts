@@ -215,6 +215,27 @@ describe('new weapon text (specs/011-new-weapons-1 R8, FR-002)', () => {
     ]);
   });
 
+  it('shows Swath’s name and description on its NEW card (specs/012-new-weapons-2 US1)', () => {
+    expect(cardText({ item: 'swath', card: 'new', level: 1 })).toEqual({
+      name: 'Swath',
+      label: 'NEW',
+      description: 'A wide swipe ahead of you',
+    });
+    expect(itemName('swath')).toBe('Swath');
+  });
+
+  it('words each Swath level from its table', () => {
+    expect([2, 3, 4, 5, 6, 7, 8].map((level) => levelLine('swath', level))).toEqual([
+      '+0.5 damage',
+      '+40 swipe width',
+      '+0.5 damage, swipes more often',
+      '+40 swipe width',
+      '+0.5 damage, swipes more often',
+      'swipes more often, +40 swipe width',
+      '+1 damage, swipes more often',
+    ]);
+  });
+
   it('shows Stamper’s name and description on its NEW card (US1 for Stamper)', () => {
     expect(cardText({ item: 'stamper', card: 'new', level: 1 })).toEqual({
       name: 'Stamper',
