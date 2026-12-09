@@ -4,7 +4,10 @@ import type { HeroKind } from '../core/types';
 /** Best time of each hero played, in whole seconds survived. */
 export type BestTimes = Partial<Record<HeroKind, number>>;
 
-/** The game's only local storage entry: the best times as JSON, for example `{"dash":125}`. */
+/**
+ * Local storage entry of the best times as JSON, for example `{"dash":125}`; the game's other entry
+ * is the sound settings, `blocky-survivors.sound` (`src/save/soundSettings.ts`).
+ */
 export const BEST_TIMES_KEY = 'blocky-survivors.best';
 
 function isHeroKind(key: string): key is HeroKind {

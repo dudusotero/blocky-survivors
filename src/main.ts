@@ -1,8 +1,12 @@
 import Phaser from 'phaser';
 import './style.css';
 import { BACKGROUND_COLOR } from './assets/manifest';
+import { createSoundPlayer } from './audio/player';
+import { createSound } from './audio/sound';
 import { installDebugApi, topSceneKey } from './debug/api';
 import { readUrlFlags } from './debug/flags';
+import { browserStorage } from './save/bestTimes';
+import { createSoundSettingsStore } from './save/soundSettings';
 import { GameScene } from './scenes/GameScene';
 import { TitleScene } from './scenes/TitleScene';
 
@@ -11,11 +15,30 @@ const flags = readUrlFlags(window.location.search);
 // without `?seed` picks its own seed in GameScene; this one is what the debug snapshot shows before.
 const pageSeed = flags.seed ?? crypto.getRandomValues(new Uint32Array(1))[0] ?? 0;
 
-const gameScene = new GameScene({
-  debug: flags.debug,
-  seed: flags.seed,
-  invulnerable: flags.invulnerable,
+// The page's only audio: created inside the first user gesture (browsers refuse audio before one)
+// and resumed on every later gesture, which also covers iOS suspending it after an app switch.
+const player = createSoundPlayer();
+const sound = createSound(player, createSoundSettingsStore(browserStorage()));
+const unlockAudio = (): void => player.unlock();
+for (const type of ['pointerup', 'touchend', 'click', 'keydown']) {
+  window.addEventListener(type, unlockAudio, { capture: true, passive: true });
+}
+// M mutes and unmutes on every screen.
+window.addEventListener('keydown', (event) => {
+  if (event.code !== 'KeyM' || event.repeat || event.ctrlKey || event.metaKey || event.altKey) {
+    return;
+  }
+  sound.toggleMute();
 });
+
+const gameScene = new GameScene(
+  {
+    debug: flags.debug,
+    seed: flags.seed,
+    invulnerable: flags.invulnerable,
+  },
+  sound,
+);
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
@@ -24,13 +47,19 @@ const game = new Phaser.Game({
   scale: { mode: Phaser.Scale.RESIZE, width: '100%', height: '100%' },
   // Two touch pointers, so the pause button can be tapped while a thumb holds the joystick.
   input: { activePointers: 2 },
-  scene: [new TitleScene(), gameScene],
+  // Sounds are synthesized by src/audio, which owns the page's only audio context.
+  audio: { noAudio: true },
+  scene: [new TitleScene(sound), gameScene],
 });
+
+// A hidden page is silent: whatever still plays stops at once.
+game.events.on(Phaser.Core.Events.HIDDEN, () => sound.stopAll());
 
 if (flags.debug) {
   installDebugApi(
     () => topSceneKey(game),
     () => gameScene.session,
     pageSeed,
+    sound,
   );
 }

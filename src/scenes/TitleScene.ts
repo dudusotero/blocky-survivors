@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { TEXT_STYLE, UI_COLORS, VISUALS } from '../assets/manifest';
+import type { Sound } from '../audio/sound';
 import { HERO_KINDS } from '../core/heroes';
 import type { HeroKind } from '../core/types';
 import { addVisual, heroVisual, type VisualObject } from '../render/visuals';
@@ -56,9 +57,12 @@ export class TitleScene extends Phaser.Scene {
   static readonly KEY = 'title';
 
   private highlight = 0;
+  /** The game's sound, for the Options screen (slice 3). */
+  readonly gameSound: Sound;
 
-  constructor() {
+  constructor(sound: Sound) {
     super(TitleScene.KEY);
+    this.gameSound = sound;
   }
 
   init(data: TitleStartData): void {
