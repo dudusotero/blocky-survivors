@@ -1,4 +1,4 @@
-import { MOVE_AXIS_MAX, PULSE_INTERVAL, SPAWN_FIRST_TICK } from './balance';
+import { MOVE_AXIS_MAX, SPAWN_FIRST_TICK } from './balance';
 import {
   applyContactDamage,
   applyRegeneration,
@@ -10,7 +10,7 @@ import { crowdFactor, resolveCollisions } from './collision';
 import { recordEvent } from './events';
 import { updateGems } from './gems';
 import { HERO_STATS } from './heroes';
-import { applyChoices, drawOffers } from './offers';
+import { applyChoices, drawOffers, giveItem, startBuild } from './offers';
 import { createRng } from './rng';
 import { recycleEnemies, spawnEnemies } from './spawn';
 import {
@@ -20,15 +20,23 @@ import {
   type RunConfig,
   type RunState,
 } from './types';
-import { heroSpeed, maxHealth, noUpgrades } from './upgrades';
+import { heroSpeed, maxHealth } from './stats';
+import { topLevel } from './items';
 
 /**
- * A fresh run: one player per entry of `config.heroes` (id = index) at (0, 0) with its hero's full
- * health at level 1, no enemies, tick 0. Every player has the same fields whatever its hero.
+ * A fresh run: one player per entry of `config.heroes` (id = index) at (0, 0) at level 1, its build
+ * holding the hero's own weapon at level 1 in weapon slot 1 and then `config.startItems` (an item
+ * already held gets the given level; a level outside 1..top or a full slot kind is skipped), with
+ * full health; no enemies, tick 0. Every player has the same fields whatever its hero.
  */
 export function createRun(config: RunConfig): RunState {
   const players: Player[] = config.heroes.map((hero, id) => {
-    const upgrades = noUpgrades();
+    const build = startBuild(hero, HERO_STATS[hero].weapon);
+    for (const { item, level } of config.startItems ?? []) {
+      if (Number.isInteger(level) && level >= 1 && level <= topLevel(item)) {
+        giveItem({ hero, build }, item, level);
+      }
+    }
     return {
       id,
       hero,
@@ -37,13 +45,10 @@ export function createRun(config: RunConfig): RunState {
       px: 0,
       py: 0,
       crowd: 1,
-      health: maxHealth({ hero, upgrades }),
-      cooldown: HERO_STATS[hero].weapon === 'pulse' ? PULSE_INTERVAL : 0,
-      orbitAngle: 0,
-      rehits: [],
+      health: maxHealth({ hero, build }),
       level: 1,
       xp: 0,
-      upgrades,
+      build,
       offersOwed: 0,
       offer: null,
     };

@@ -1,27 +1,119 @@
-import { OFFER_SIZE, VITALITY_STEP } from './balance';
+import { BREATHER_HEAL, OFFER_SIZE, PASSIVE_SLOTS, WEAPON_SLOTS } from './balance';
 import { recordEvent } from './events';
+import { isWeapon, PASSIVE_KINDS, PASSIVE_STATS, topLevel, WEAPON_KINDS } from './items';
 import { nextInt } from './rng';
-import type { InputCommand, Player, RunState, UpgradeKind } from './types';
-import { upgradePool } from './upgrades';
+import { itemLevel, maxHealth, pulseTicks, type Holder } from './stats';
+import type {
+  Build,
+  Card,
+  InputCommand,
+  ItemKind,
+  Player,
+  RunState,
+  WeaponKind,
+  WeaponSlot,
+} from './types';
+
+/** The fallback card: shown only to fill an offer with fewer than `OFFER_SIZE` item cards. */
+export const BREATHER: Card = Object.freeze({ item: 'breather', card: 'fallback', level: null });
+
+/** How many weapon and passive slots a build may fill; tests may pass fewer to fill them sooner. */
+export interface SlotLimits {
+  readonly weapons: number;
+  readonly passives: number;
+}
+
+const SLOT_LIMITS: SlotLimits = Object.freeze({ weapons: WEAPON_SLOTS, passives: PASSIVE_SLOTS });
 
 /**
- * Draws `player`'s next offer: up to `OFFER_SIZE` different kinds from `upgradePool` (below max
- * level, general or for the hero's own weapon, in `UPGRADE_KINDS` order), picked with the run's
- * RNG. With no kind left, nothing more is owed.
+ * A weapon as a run starts with it (research.md R4): Bolt ready to fire, the first pulse one
+ * interval later, satellites from angle 0 with no re-hit memory. `p` is the holder with this
+ * weapon already in its build (Pulse's interval depends on the holder).
  */
+function startWeapon(p: Holder, slot: WeaponSlot): void {
+  slot.timer = slot.item === 'pulse' ? pulseTicks(p, slot) : 0;
+  slot.angle = 0;
+  slot.rehits = [];
+}
+
+/**
+ * Puts `item` into `p`'s build at `level`: a held item takes that level, a new one the first free
+ * slot of its kind (a new weapon starts as at run start). Returns false when no slot is free.
+ */
+export function giveItem(p: Holder, item: ItemKind, level: number): boolean {
+  const held = [...p.build.weapons, ...p.build.passives].find((slot) => slot.item === item);
+  if (held !== undefined) {
+    held.level = level;
+    return true;
+  }
+  if (isWeapon(item)) {
+    if (p.build.weapons.length >= WEAPON_SLOTS) return false;
+    const slot: WeaponSlot = { item, level, timer: 0, angle: 0, rehits: [] };
+    p.build.weapons.push(slot);
+    startWeapon(p, slot);
+    return true;
+  }
+  if (p.build.passives.length >= PASSIVE_SLOTS) return false;
+  p.build.passives.push({ item, level });
+  return true;
+}
+
+/** A build holding only `weapon` at level 1, started for `hero`. */
+export function startBuild(hero: Holder['hero'], weapon: WeaponKind): Build {
+  const holder = { hero, build: { weapons: [], passives: [] } as Build };
+  giveItem(holder, weapon, 1);
+  return holder.build;
+}
+
+/**
+ * The cards `build` may be offered, in canonical order (research.md R5): a level card for each item
+ * below its top level (weapons then passives, slot order), then a NEW card for each weapon not held
+ * while a weapon slot is free (`WEAPON_KINDS` order), then for each passive not held while a passive
+ * slot is free (`PASSIVE_KINDS` order).
+ */
+export function eligibleCards(build: Build, limits: SlotLimits = SLOT_LIMITS): Card[] {
+  const cards: Card[] = [];
+  for (const slot of [...build.weapons, ...build.passives]) {
+    if (slot.level < topLevel(slot.item)) {
+      cards.push({ item: slot.item, card: 'level', level: slot.level + 1 });
+    }
+  }
+  const held = (item: ItemKind) =>
+    build.weapons.some((s) => s.item === item) || build.passives.some((s) => s.item === item);
+  if (build.weapons.length < limits.weapons) {
+    for (const item of WEAPON_KINDS) {
+      if (!held(item)) cards.push({ item, card: 'new', level: 1 });
+    }
+  }
+  if (build.passives.length < limits.passives) {
+    for (const item of PASSIVE_KINDS) {
+      if (!held(item)) cards.push({ item, card: 'new', level: 1 });
+    }
+  }
+  return cards;
+}
+
+/**
+ * Draws one offer from `eligible` (canonical order, level cards first) with the run's generator:
+ * with fewer than `OFFER_SIZE` cards, all of them plus Breather and no draw; otherwise the first
+ * card from the level cards when any is eligible (else from all), and the others one by one from
+ * every remaining card, each with equal weight (FR-002).
+ */
+export function drawCards(rng: RunState['rng'], eligible: readonly Card[]): Card[] {
+  if (eligible.length < OFFER_SIZE) return [...eligible, BREATHER];
+  const pool = [...eligible];
+  const levelCards = pool.filter((card) => card.card === 'level').length;
+  const offer: Card[] = [];
+  for (let i = 0; i < OFFER_SIZE; i++) {
+    const range = i === 0 && levelCards > 0 ? levelCards : pool.length;
+    const [card] = pool.splice(nextInt(rng, range), 1);
+    if (card !== undefined) offer.push(card);
+  }
+  return offer;
+}
+
 function drawOffer(state: RunState, player: Player): void {
-  const pool = upgradePool(player);
-  if (pool.length === 0) {
-    player.offersOwed = 0;
-    return;
-  }
-  const count = Math.min(OFFER_SIZE, pool.length);
-  const offer: UpgradeKind[] = [];
-  for (let i = 0; i < count; i++) {
-    const [kind] = pool.splice(nextInt(state.rng, pool.length), 1);
-    if (kind !== undefined) offer.push(kind);
-  }
-  player.offer = offer;
+  player.offer = drawCards(state.rng, eligibleCards(player.build));
   player.offersOwed -= 1;
 }
 
@@ -32,11 +124,31 @@ export function drawOffers(state: RunState): void {
   }
 }
 
+/** Heals a living `player` by `amount`, never above its maximum health. */
+function heal(player: Player, amount: number): void {
+  if (player.health <= 0) return;
+  player.health = Math.min(maxHealth(player), player.health + amount);
+}
+
 /**
- * Decision step: each player with a pending offer and a valid `choice` takes that upgrade (Sturdy
- * Frame also heals a living hero), and the next owed offer, if any, is drawn at once. The events are
- * replaced by one `upgrade` per player who chose; returns whether any choice was applied (without
- * one, nothing changes).
+ * Applies `card` to `player`: NEW puts the item at level 1 in its first free slot, a level card
+ * raises the item's level, Sturdy Frame (NEW or level) also heals its health gain, and Breather
+ * heals `BREATHER_HEAL` of maximum health.
+ */
+export function applyCard(player: Player, card: Card): void {
+  if (card.item === 'breather') {
+    heal(player, BREATHER_HEAL * maxHealth(player));
+    return;
+  }
+  const level = card.card === 'new' ? 1 : itemLevel(player, card.item) + 1;
+  giveItem(player, card.item, Math.min(level, topLevel(card.item)));
+  if (card.item === 'sturdyFrame') heal(player, PASSIVE_STATS.sturdyFrame.step);
+}
+
+/**
+ * Decision step: each player with a pending offer and a valid `choice` takes that card, and the
+ * next owed offer, if any, is drawn at once. The events are replaced by one `upgrade` per player who
+ * chose; returns whether any choice was applied (without one, nothing changes).
  */
 export function applyChoices(state: RunState, commands: readonly InputCommand[]): boolean {
   let applied = false;
@@ -45,13 +157,12 @@ export function applyChoices(state: RunState, commands: readonly InputCommand[])
     if (offer === null) continue;
     const choice = commands[player.id]?.choice;
     if (choice === undefined || !Number.isInteger(choice)) continue;
-    const kind = offer[choice];
-    if (kind === undefined) continue;
+    const card = offer[choice];
+    if (card === undefined) continue;
     if (!applied) state.events = [];
     applied = true;
     recordEvent(state, 'upgrade', player.id);
-    player.upgrades[kind] += 1;
-    if (kind === 'vitality' && player.health > 0) player.health += VITALITY_STEP;
+    applyCard(player, card);
     player.offer = null;
     if (player.offersOwed > 0) drawOffer(state, player);
   }

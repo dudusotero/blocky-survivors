@@ -1,6 +1,6 @@
 import { HERO_KINDS } from '../src/core/heroes';
-import type { HeroKind, UpgradeKind } from '../src/core/types';
-import { UPGRADE_KINDS } from '../src/core/upgrades';
+import { PASSIVE_KINDS, WEAPON_KINDS } from '../src/core/items';
+import type { HeroKind, ItemKind } from '../src/core/types';
 import { benchRows } from './bench';
 import type { PickPolicy } from './bot';
 import type { RunRow } from './play';
@@ -81,11 +81,11 @@ export function parseOptions(argv: readonly string[], cores: number): LabOptions
       }
       heroes = list as HeroKind[];
     } else if (arg === '--pick') {
-      const kinds = UPGRADE_KINDS as readonly string[];
+      const kinds: readonly string[] = [...WEAPON_KINDS, ...PASSIVE_KINDS];
       if (value !== 'random' && value !== 'first' && !kinds.includes(value)) {
-        return `Invalid --pick ${value}: expected random, first or an upgrade kind (${UPGRADE_KINDS.join(', ')}).`;
+        return `Invalid --pick ${value}: expected random, first or an item (${kinds.join(', ')}).`;
       }
-      pick = value as 'random' | 'first' | UpgradeKind;
+      pick = value as 'random' | 'first' | ItemKind;
     } else {
       const n = wholeNumber(value);
       if (n === null || n < 1)

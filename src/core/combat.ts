@@ -1,19 +1,18 @@
-import {
-  BOLT_HALF,
-  BRICK_DAMAGE_TAKEN,
-  BRICK_REGEN,
-  BOLT_RANGE,
-  BOLT_SPEED,
-  SPREAD_TURNS,
-  TARGET_HALF,
-} from './balance';
+import { BOLT_RANGE, BOLT_SPEED, SPREAD_TURNS, TARGET_HALF } from './balance';
 import { touches } from './collision';
 import { ENEMY_STATS } from './enemies';
 import { recordEvent } from './events';
 import { dropGem } from './gems';
-import { HERO_STATS } from './heroes';
-import type { Enemy, Player, RunState } from './types';
-import { boltCooldown, boltDamage, boltsPerShot, maxHealth } from './upgrades';
+import {
+  boltDamage,
+  boltHalf,
+  boltsPerShot,
+  boltTicks,
+  contactFactor,
+  maxHealth,
+  regenPerTick,
+} from './stats';
+import type { Enemy, Player, RunState, WeaponSlot } from './types';
 import { firePulse, fireSatellites } from './weapons';
 
 function isLiving(player: Player): boolean {
@@ -118,7 +117,7 @@ export function defeatEnemy(state: RunState, index: number, player: number): voi
 /**
  * Bolts fly straight; a Bolt is removed when it reaches `BOLT_RANGE`, leaves its owner's target
  * square, or hits an enemy (the first overlapping one by id, at its kind's half) for its owner's Bolt
- * damage. An enemy at 0 health is removed, counted as a kill and drops a gem where it stood.
+ * damage at hit time (from the owner's Bolt slot). An enemy at 0 health is removed, counted as a kill and drops a gem where it stood.
  */
 export function updateBolts(state: RunState): void {
   const remaining = [];
@@ -130,8 +129,9 @@ export function updateBolts(state: RunState): void {
     if (bolt.travelled >= BOLT_RANGE || owner === undefined) continue;
     if (!inTargetSquare(owner, bolt.x, bolt.y)) continue;
 
+    const half = boltHalf(owner);
     const hitIndex = state.enemies.findIndex((enemy) =>
-      overlaps(bolt.x, bolt.y, BOLT_HALF, enemy.x, enemy.y, ENEMY_STATS[enemy.kind].half),
+      overlaps(bolt.x, bolt.y, half, enemy.x, enemy.y, ENEMY_STATS[enemy.kind].half),
     );
     const hit = state.enemies[hitIndex];
     if (hit === undefined) {
@@ -152,15 +152,15 @@ function unitDirection(dx: number, dy: number): { x: number; y: number } {
 }
 
 /**
- * Bolt (Dash): counts down its cooldown; at 0 it fires, if it has a target, one shot
- * of `boltsPerShot` Bolts and resets the cooldown to `boltCooldown`. Bolt `i` aims at the `i`-th
+ * Bolt: counts down its slot's timer; at 0 it fires, if it has a target, one shot of
+ * `boltsPerShot` Bolts and resets the timer to `boltTicks`. Bolt `i` aims at the `i`-th
  * nearest enemy in the target square; Bolts beyond the enemies there aim at the nearest one, turned by
  * the entries of `SPREAD_TURNS` in order. Without a target it waits at 0.
  */
-function fireBolt(state: RunState, player: Player): void {
-  if (player.cooldown > 0) player.cooldown -= 1;
-  if (player.cooldown > 0) return;
-  const count = boltsPerShot(player);
+function fireBolt(state: RunState, player: Player, slot: WeaponSlot): void {
+  if (slot.timer > 0) slot.timer -= 1;
+  if (slot.timer > 0) return;
+  const count = boltsPerShot(player, slot);
   const targets = findTargets(state, player, count);
   const nearest = targets[0];
   if (nearest === undefined) return;
@@ -190,24 +190,24 @@ function fireBolt(state: RunState, player: Player): void {
     });
     state.nextId += 1;
   }
-  player.cooldown = boltCooldown(player);
+  slot.timer = boltTicks(player, slot);
   recordEvent(state, 'fire', player.id);
 }
 
-/** Each living player, in id order, uses its hero's weapon (data-model.md, tick order step 6). */
+/**
+ * Each living player, in id order, uses each weapon of its build in slot order, each with its own
+ * timer and state (specs/009-build-slots data-model.md, tick order step 6). An enemy one weapon
+ * defeats is removed before the next weapon acts.
+ */
 export function fireWeapons(state: RunState): void {
   for (const player of state.players) {
     if (!isLiving(player)) continue;
-    const weapon = HERO_STATS[player.hero].weapon;
-    if (weapon === 'bolt') fireBolt(state, player);
-    else if (weapon === 'pulse') firePulse(state, player);
-    else fireSatellites(state, player);
+    for (const slot of player.build.weapons) {
+      if (slot.item === 'bolt') fireBolt(state, player, slot);
+      else if (slot.item === 'pulse') firePulse(state, player, slot);
+      else fireSatellites(state, player, slot);
+    }
   }
-}
-
-/** Share of contact damage a hero takes: Brick's armor. */
-function contactFactor(player: Player): number {
-  return player.hero === 'brick' ? BRICK_DAMAGE_TAKEN : 1;
 }
 
 /**
@@ -230,10 +230,11 @@ export function applyContactDamage(state: RunState): void {
   }
 }
 
-/** Brick's passive: a living Brick regains `BRICK_REGEN` per tick, up to its maximum health. */
+/** Every living player with a positive `regenPerTick` (Brick's passive) regains it, up to its maximum health. */
 export function applyRegeneration(state: RunState): void {
   for (const player of state.players) {
-    if (!isLiving(player) || player.hero !== 'brick') continue;
-    player.health = Math.min(maxHealth(player), player.health + BRICK_REGEN);
+    const regen = regenPerTick(player);
+    if (!isLiving(player) || regen <= 0) continue;
+    player.health = Math.min(maxHealth(player), player.health + regen);
   }
 }

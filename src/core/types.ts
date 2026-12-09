@@ -9,6 +9,17 @@ export interface RunConfig {
   readonly heroes: readonly HeroKind[];
   /** Test mode only: heroes take no contact damage and collect no gems. */
   readonly invulnerable: boolean;
+  /**
+   * Test mode and the damage bench only: items every player gets at the start, after the hero's own
+   * weapon (an item already held gets the given level). None when left out.
+   */
+  readonly startItems?: readonly StartItem[];
+}
+
+/** One item of `RunConfig.startItems`. */
+export interface StartItem {
+  readonly item: ItemKind;
+  readonly level: number;
 }
 
 export type RunPhase = 'running' | 'over';
@@ -16,24 +27,48 @@ export type RunPhase = 'running' | 'over';
 /** Hero kinds; `HERO_KINDS` in `heroes.ts` fixes their order (the order of the select cards). */
 export type HeroKind = 'dash' | 'brick' | 'orbit';
 
-/** Each hero's one weapon; it follows from the hero (`HERO_STATS[hero].weapon`), so it is not stored. */
+/** Weapon kinds; `WEAPON_KINDS` in `items.ts` fixes their order. Each hero starts with one of them. */
 export type WeaponKind = 'bolt' | 'pulse' | 'satellites';
 
-/** Upgrade kinds; `UPGRADE_KINDS` in `upgrades.ts` fixes their order. */
-export type UpgradeKind =
-  | 'damage'
-  | 'cooldown'
-  | 'multishot'
-  | 'speed'
-  | 'vitality'
-  | 'reach'
-  | 'pulseSize'
-  | 'pulseDamage'
-  | 'satelliteCount'
-  | 'satelliteSpeed';
+/** Passive item kinds; `PASSIVE_KINDS` in `items.ts` fixes their order. */
+export type PassiveKind = 'quickStep' | 'sturdyFrame' | 'gemPull';
 
-/** Level of each upgrade, 0..UPGRADE_MAX_LEVEL; keys in `UPGRADE_KINDS` order. */
-export type UpgradeLevels = Record<UpgradeKind, number>;
+/** Every item a build can hold. */
+export type ItemKind = WeaponKind | PassiveKind;
+
+/** A filled weapon slot: the weapon, its level and its own state (specs/009-build-slots data-model.md). */
+export interface WeaponSlot {
+  readonly item: WeaponKind;
+  /** 1..8. */
+  level: number;
+  /** Bolt: ticks until it may fire (waits at 0 without a target). Pulse: ticks until the next pulse. */
+  timer: number;
+  /** Satellites: angle of satellite 0 in turn units, in [0, TURN); 0 for the other weapons. */
+  angle: number;
+  /** Satellites' re-hit memory in insertion order, at most one entry per live enemy; empty otherwise. */
+  rehits: Rehit[];
+}
+
+/** A filled passive slot. */
+export interface PassiveSlot {
+  readonly item: PassiveKind;
+  /** 1..its top level. */
+  level: number;
+}
+
+/** A player's build: filled slots only, in slot order (at most `WEAPON_SLOTS` and `PASSIVE_SLOTS`). */
+export interface Build {
+  weapons: WeaponSlot[];
+  passives: PassiveSlot[];
+}
+
+/**
+ * One card of a level-up offer: a NEW item (level 1), the next level of an item in the build (the
+ * level it leads to), or the Breather fallback.
+ */
+export type Card =
+  | { readonly item: ItemKind; readonly card: 'new' | 'level'; readonly level: number }
+  | { readonly item: 'breather'; readonly card: 'fallback'; readonly level: null };
 
 export interface Player {
   readonly id: number;
@@ -50,21 +85,16 @@ export interface Player {
   crowd: number;
   /** 0 means not living: the player neither moves nor fires. */
   health: number;
-  /** Ticks until the hero's timed weapon (Bolt or Pulse) fires; Bolt waits at 0 without a target. */
-  cooldown: number;
-  /** Satellites: angle of satellite 0 in turn units, in [0, TURN); stays 0 for other heroes. */
-  orbitAngle: number;
-  /** Satellites' re-hit memory in insertion order, at most one entry per live enemy; empty otherwise. */
-  rehits: Rehit[];
   /** Starts at 1. */
   level: number;
   /** Experience toward the next level. */
   xp: number;
-  upgrades: UpgradeLevels;
+  /** Weapons and passives held, each weapon with its own timer and state. */
+  build: Build;
   /** Levels gained whose offer has not been drawn yet. */
   offersOwed: number;
-  /** The pending offer (1-3 different kinds), or null when none is shown. */
-  offer: UpgradeKind[] | null;
+  /** The pending offer (1-3 different cards), or null when none is shown. */
+  offer: Card[] | null;
 }
 
 /** An enemy the Satellites hit, which they cannot hit again before tick `until`. */
@@ -153,7 +183,7 @@ export interface RunState {
 
 /**
  * One player's input for one tick: movement axes as integers in [-127, 127], and while the player
- * has a pending offer, optionally the index of the chosen upgrade in it.
+ * has a pending offer, optionally the index of the chosen card in it.
  */
 export interface InputCommand {
   readonly moveX: number;

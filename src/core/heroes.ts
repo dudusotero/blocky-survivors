@@ -7,11 +7,10 @@ import {
   DASH_PICKUP_BONUS,
   DASH_SPEED_BONUS,
   HERO_SPEED,
-  ORBIT_COOLDOWN_FACTOR,
   ORBIT_HALF,
   ORBIT_MAX_HEALTH,
 } from './balance';
-import type { HeroKind, Player, WeaponKind } from './types';
+import type { HeroKind, WeaponKind } from './types';
 
 /** Every hero kind in the order of the character select cards. */
 export const HERO_KINDS: readonly HeroKind[] = Object.freeze(['dash', 'brick', 'orbit']);
@@ -25,7 +24,7 @@ export interface HeroStats {
   readonly maxHealth: number;
   /** Extra pickup radius on top of `PICKUP_RADIUS`. */
   readonly pickupBonus: number;
-  /** The one weapon the hero starts with. */
+  /** The weapon the hero starts with, in weapon slot 1. */
   readonly weapon: WeaponKind;
 }
 
@@ -53,8 +52,3 @@ export const HERO_STATS: Readonly<Record<HeroKind, HeroStats>> = Object.freeze({
     weapon: 'satellites',
   },
 });
-
-/** A weapon timer of `base` ticks for `p`'s hero: Orbit's passive shortens every timer. */
-export function weaponTicks(p: Pick<Player, 'hero'>, base: number): number {
-  return p.hero === 'orbit' ? Math.floor(base * ORBIT_COOLDOWN_FACTOR) : base;
-}

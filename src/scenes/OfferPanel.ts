@@ -1,22 +1,20 @@
 import Phaser from 'phaser';
 import { TEXT_STYLE, UI_COLORS } from '../assets/manifest';
 import { OFFER_SIZE } from '../core/balance';
-import type { UpgradeKind } from '../core/types';
+import type { Card } from '../core/types';
+import { addVisual, iconVisual, setVisual, type VisualObject } from '../render/visuals';
 import { offerCards, OFFER_MARGIN, type CardRect } from '../ui/offerLayout';
-import { TEXT, UPGRADE_TEXT, upgradeLevel } from '../ui/text';
-
-/** One offered upgrade and the level it will reach. */
-export interface OfferedUpgrade {
-  readonly kind: UpgradeKind;
-  readonly level: number;
-}
+import { cardText, TEXT } from '../ui/text';
 
 const DIM_ALPHA = 0.75;
 const HIGHLIGHT_WIDTH = 4;
 const CARD_PADDING = 14;
+/** Room the item icon takes left of the card's name. */
+const ICON_SPACE = 32;
 
 interface CardObjects {
   readonly back: Phaser.GameObjects.Rectangle;
+  readonly icon: VisualObject;
   readonly name: Phaser.GameObjects.Text;
   readonly level: Phaser.GameObjects.Text;
   readonly description: Phaser.GameObjects.Text;
@@ -36,8 +34,9 @@ function textStyle(
 }
 
 /**
- * The level-up offer screen: a dimmed field, a title, one card per offered upgrade (name, level it
- * will reach, description) with a highlight, and a hint. Created once, drawn by the UI camera; it
+ * The level-up offer screen: a dimmed field, a title, one card per offered card (item icon, name,
+ * NEW or the level it leads to, and what changes; Breather without a label) with a highlight, and a
+ * hint. Created once, drawn by the UI camera; it
  * shows what the scene gives it and never changes the run.
  */
 export class OfferPanel {
@@ -67,30 +66,34 @@ export class OfferPanel {
     for (let i = 0; i < OFFER_SIZE; i++) {
       const card: CardObjects = {
         back: scene.add.rectangle(0, 0, 1, 1, UI_COLORS.card).setOrigin(0, 0),
+        icon: addVisual(scene, 'slot.empty', 0, 0),
         name: scene.add.text(0, 0, '', textStyle(20, TEXT_STYLE.color, true)),
         level: scene.add.text(0, 0, '', textStyle(14, TEXT_STYLE.mutedColor, false)),
         description: scene.add.text(0, 0, '', textStyle(15, TEXT_STYLE.color, false)),
       };
       this.cardObjects.push(card);
-      objects.push(card.back, card.name, card.level, card.description);
+      objects.push(card.back, card.icon, card.name, card.level, card.description);
     }
     this.container = scene.add.container(0, 0, objects).setVisible(false);
   }
 
   /** Shows `offer` with the first card highlighted. */
-  show(offer: readonly OfferedUpgrade[]): void {
+  show(offer: readonly Card[]): void {
     this.count = Math.min(offer.length, this.cardObjects.length);
     this.cardObjects.forEach((card, i) => {
-      const upgrade = offer[i];
-      const shown = upgrade !== undefined && i < this.count;
+      const offered = offer[i];
+      const shown = offered !== undefined && i < this.count;
       card.back.setVisible(shown);
+      card.icon.setVisible(shown);
       card.name.setVisible(shown);
       card.level.setVisible(shown);
       card.description.setVisible(shown);
-      if (upgrade === undefined) return;
-      card.name.setText(UPGRADE_TEXT[upgrade.kind].name);
-      card.level.setText(upgradeLevel(upgrade.level));
-      card.description.setText(UPGRADE_TEXT[upgrade.kind].description);
+      if (offered === undefined) return;
+      const text = cardText(offered);
+      setVisual(card.icon, iconVisual(offered.item));
+      card.name.setText(text.name);
+      card.level.setText(text.label);
+      card.description.setText(text.description);
     });
     this.layout(this.width, this.height);
     this.setHighlight(0);
@@ -129,7 +132,8 @@ export class OfferPanel {
       const x = rect.x + CARD_PADDING;
       const y = rect.y + CARD_PADDING;
       card.back.setPosition(rect.x, rect.y).setSize(rect.width, rect.height);
-      card.name.setPosition(x, y);
+      card.icon.setPosition(x + card.icon.width / 2, y + 12);
+      card.name.setPosition(x + ICON_SPACE, y);
       card.level.setPosition(x, y + 28);
       card.description
         .setWordWrapWidth(Math.max(1, rect.width - 2 * CARD_PADDING))

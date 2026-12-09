@@ -1,5 +1,7 @@
 import { TICKS_PER_SECOND } from '../core/balance';
-import type { HeroKind, UpgradeKind } from '../core/types';
+import { HERO_KINDS, HERO_STATS } from '../core/heroes';
+import { levelAdditions, type StatKey } from '../core/items';
+import type { Card, HeroKind, ItemKind, PassiveKind, WeaponKind } from '../core/types';
 
 /** Every player-facing string, in one place so the game can be translated later. */
 export const TEXT = {
@@ -27,6 +29,10 @@ export const TEXT = {
   on: 'On',
   off: 'Off',
   optionsHint: 'Up/Down to pick, Left/Right for volume, Enter to toggle, Esc to go back',
+  /** Label of a card that adds an item to the build. */
+  new: 'NEW',
+  /** Shown instead of the level number of an item at its top level. */
+  max: 'MAX',
 } as const;
 
 /** Name, weapon line and passive line of each hero, as shown on the character select cards. */
@@ -55,26 +61,82 @@ export function levelShort(n: number): string {
   return `Lv ${n}`;
 }
 
-/** Level an offered upgrade will reach, shown on its card. */
-export function upgradeLevel(n: number): string {
+/** Level an offered item will reach, shown on its card. */
+export function levelLabel(n: number): string {
   return `Level ${n}`;
 }
 
-/** Name and description of each upgrade, as shown on the offer cards. */
-export const UPGRADE_TEXT: Readonly<
-  Record<UpgradeKind, { readonly name: string; readonly description: string }>
-> = {
-  damage: { name: 'Heavy Bolt', description: 'Bolt deals 1 more damage.' },
-  cooldown: { name: 'Rapid Charge', description: 'Bolt fires more often.' },
-  multishot: { name: 'Split Bolt', description: 'Fire 1 more Bolt with each shot.' },
-  speed: { name: 'Quick Step', description: 'Move a little faster.' },
-  vitality: { name: 'Sturdy Frame', description: '+100 max health, and heal 100 now.' },
-  reach: { name: 'Gem Pull', description: 'Pull gems in from farther away.' },
-  pulseSize: { name: 'Wide Pulse', description: 'Pulse reaches farther.' },
-  pulseDamage: { name: 'Heavy Pulse', description: 'Pulse hits harder.' },
-  satelliteCount: { name: 'Extra Satellite', description: 'One more satellite circles you.' },
-  satelliteSpeed: { name: 'Swift Orbit', description: 'Satellites circle faster.' },
+/** Name of each weapon. */
+export const WEAPON_TEXT: Readonly<Record<WeaponKind, { readonly name: string }>> = {
+  bolt: { name: 'Bolt' },
+  pulse: { name: 'Pulse' },
+  satellites: { name: 'Satellites' },
 };
+
+/** Name and one-line description of each passive item, as its NEW card shows them. */
+export const PASSIVE_TEXT: Readonly<
+  Record<PassiveKind, { readonly name: string; readonly description: string }>
+> = {
+  quickStep: { name: 'Quick Step', description: 'Move a little faster.' },
+  sturdyFrame: { name: 'Sturdy Frame', description: '+100 max health, and heal 100 now.' },
+  gemPull: { name: 'Gem Pull', description: 'Pull gems in from farther away.' },
+};
+
+/** Breather, the fallback card. */
+export const BREATHER_TEXT = { name: 'Breather', description: 'Heal 25% of your health' } as const;
+
+/** Name of any item. */
+export function itemName(item: ItemKind): string {
+  return item in WEAPON_TEXT
+    ? WEAPON_TEXT[item as WeaponKind].name
+    : PASSIVE_TEXT[item as PassiveKind].name;
+}
+
+function signed(amount: number): string {
+  const value = Math.round(amount * 100) / 100;
+  return `${value >= 0 ? '+' : ''}${value}`;
+}
+
+/** How each stat change of a level reads on a card: numbers for amounts, words for timers and speed. */
+const STAT_TEXT: Readonly<Record<StatKey, (amount: number) => string>> = {
+  boltDamage: (n) => `${signed(n)} damage`,
+  boltCount: (n) => `${signed(n)} Bolt${n === 1 ? '' : 's'} per shot`,
+  boltTicks: () => 'fires more often',
+  pulseDamage: (n) => `${signed(n)} damage`,
+  pulseHalf: (n) => `${signed(n)} area size`,
+  pulseTicks: () => 'pulses more often',
+  satelliteCount: (n) => `${signed(n)} satellite${n === 1 ? '' : 's'}`,
+  satelliteDamage: (n) => `${signed(n)} damage`,
+  satelliteSpeed: () => 'circles faster',
+  satelliteRehit: () => 'hits again sooner',
+  moveSpeed: () => 'move faster',
+  maxHealth: (n) => `${signed(n)} max health, heal ${n} now`,
+  pickupRadius: (n) => `${signed(n)} gem pull range`,
+};
+
+/** What going to `level` changes, as a card line: "+1 damage, +1 Bolt per shot". */
+export function levelLine(item: ItemKind, level: number): string {
+  return levelAdditions(item, level)
+    .map(({ stat, amount }) => STAT_TEXT[stat](amount))
+    .join(', ');
+}
+
+/** Name, label (NEW, "Level n", or none for Breather) and change line of an offer card. */
+export function cardText(card: Card): { name: string; label: string; description: string } {
+  if (card.item === 'breather') {
+    return { name: BREATHER_TEXT.name, label: '', description: BREATHER_TEXT.description };
+  }
+  const name = itemName(card.item);
+  if (card.card === 'level') {
+    return { name, label: levelLabel(card.level), description: levelLine(card.item, card.level) };
+  }
+  if (card.item in WEAPON_TEXT) {
+    // A NEW weapon reads as on the character select card of the hero who starts with it.
+    const owner = HERO_KINDS.find((hero) => HERO_STATS[hero].weapon === card.item)!;
+    return { name, label: TEXT.new, description: HERO_TEXT[owner].weapon };
+  }
+  return { name, label: TEXT.new, description: PASSIVE_TEXT[card.item as PassiveKind].description };
+}
 
 /** Run time as `m:ss`, counting whole seconds of ticks. */
 export function formatTime(ticks: number): string {
