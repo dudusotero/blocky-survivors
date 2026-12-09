@@ -291,24 +291,8 @@ describe('a crowd slows a moving hero but never traps it (US3)', () => {
     }
   });
 
-  it('moves Brick on every tick through a ring of Cubes in all eight directions (US3-2, SC-003)', () => {
-    const state = placedRun('brick');
-    for (let i = 0; i < 24; i++) {
-      // Two rings of 12 Cubes around Brick (half 20): the first pressed against its body at 32.
-      const ring = i < 12 ? 32 : 60;
-      const k = i % 12;
-      const side = Math.floor(k / 3);
-      const t = ((k % 3) - 1) * ring * 0.66;
-      const [x, y] = [
-        [ring, t],
-        [-ring, t],
-        [t, ring],
-        [t, -ring],
-      ][side]!;
-      addEnemy(state, 'cube', x!, y!).health = 1e9;
-    }
+  it('moves Brick forward on every tick out of a ring of Cubes in each of eight directions (US3-2, SC-003)', () => {
     const half = 20;
-    let slowest = 1;
     for (const [mx, my] of [
       [1, 0],
       [1, 1],
@@ -319,11 +303,30 @@ describe('a crowd slows a moving hero but never traps it (US3)', () => {
       [0, -1],
       [1, -1],
     ]) {
+      // A fresh run per direction: two rings of 12 Cubes around Brick (half 20), the first pressed
+      // against its body at 32.
+      const state = placedRun('brick');
+      for (let i = 0; i < 24; i++) {
+        const ring = i < 12 ? 32 : 60;
+        const k = i % 12;
+        const side = Math.floor(k / 3);
+        const t = ((k % 3) - 1) * ring * 0.66;
+        const [x, y] = [
+          [ring, t],
+          [-ring, t],
+          [t, ring],
+          [t, -ring],
+        ][side]!;
+        addEnemy(state, 'cube', x!, y!).health = 1e9;
+      }
+      const player = state.players[0]!;
+      expect(collisionStats(state).players[0]!.touching).toBeGreaterThan(0);
+      let slowest = 1;
       for (let tick = 0; tick < 60; tick++) {
-        const player = state.players[0]!;
         const [x, y] = [player.x, player.y];
         stepRun(state, [{ moveX: mx! * MOVE_AXIS_MAX, moveY: my! * MOVE_AXIS_MAX, choice: 0 }]);
-        expect(player.x !== x || player.y !== y).toBe(true);
+        // Forward: the displacement has a positive dot product with the command.
+        expect((player.x - x) * mx! + (player.y - y) * my!).toBeGreaterThan(0);
         expect(player.crowd).toBeGreaterThanOrEqual(0.4);
         slowest = Math.min(slowest, player.crowd);
         expect(collisionStats(state).players[0]!.overlapping).toBe(0);
@@ -334,9 +337,37 @@ describe('a crowd slows a moving hero but never traps it (US3)', () => {
         });
         expect(inside).toEqual([]);
       }
+      expect(state.enemies).toHaveLength(24);
+      expect(slowest, `direction ${mx}, ${my}`).toBeLessThan(1);
     }
-    expect(state.enemies).toHaveLength(24);
-    expect(slowest).toBeLessThan(1);
+  });
+
+  it('treats a diagonal move the same away from the origin, despite float rounding', () => {
+    // Dash moving (127, 127) with a Cube at offset (25, 3), then the mirrored case: x − px and
+    // y − py differ by rounding away from the origin, which must not pick the push axis.
+    for (const [ox, oy] of [
+      [25, 3],
+      [3, 25],
+    ]) {
+      const offsetAfter = (hx: number, hy: number) => {
+        const state = placedRun('dash');
+        const player = state.players[0]!;
+        Object.assign(player, { x: hx, y: hy, px: hx, py: hy });
+        const cube = addEnemy(state, 'cube', hx + ox!, hy + oy!);
+        cube.health = 1e9;
+        stepRun(state, [{ moveX: MOVE_AXIS_MAX, moveY: MOVE_AXIS_MAX, choice: 0 }]);
+        return [cube.x - player.x, cube.y - player.y];
+      };
+      const [ax, ay] = offsetAfter(0, 0);
+      for (const [hx, hy] of [
+        [1000.3, -7.1],
+        [-7.1, 1000.3],
+      ]) {
+        const [bx, by] = offsetAfter(hx!, hy!);
+        expect(bx).toBeCloseTo(ax!, 6);
+        expect(by).toBeCloseTo(ay!, 6);
+      }
+    }
   });
 
   it('moves an enemy met head-on aside, so a walking hero passes it (FR-003, PR #41 review)', () => {

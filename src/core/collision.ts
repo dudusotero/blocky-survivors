@@ -16,6 +16,9 @@ import { heroHalf } from './upgrades';
  * never iterated, so the result is the same on every engine.
  */
 
+/** Move-component difference below which a hero's move counts as an exact diagonal. */
+const DIAGONAL_TOLERANCE = 1e-6;
+
 /** Cell key factor: `cx × 2^26 + cy` is exact and unique while |cx|, |cy| < 2^25. */
 const CELL_KEY_FACTOR = 67108864;
 
@@ -134,7 +137,9 @@ function pushOutOfHeroes(state: RunState): void {
     const half = heroHalf(player);
     const moveX = player.x - player.px;
     const moveY = player.y - player.py;
-    const sideways = Math.abs(moveX) - Math.abs(moveY);
+    // |moveX| − |moveY|; an exact diagonal is 0 up to the rounding of `x − px` away from the origin.
+    let sideways = Math.abs(moveX) - Math.abs(moveY);
+    if (Math.abs(sideways) <= DIAGONAL_TOLERANCE) sideways = 0;
     for (const enemy of state.enemies) {
       const reach = half + ENEMY_STATS[enemy.kind].half;
       const dx = enemy.x - player.x;
