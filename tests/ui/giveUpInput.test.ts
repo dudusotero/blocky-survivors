@@ -26,12 +26,26 @@ describe('giveUpKey (specs/010-give-up FR-002, research.md R8)', () => {
     }
   });
 
-  it.each(HIGHLIGHTS)('does nothing for keys without a name: O, Q, M and others (highlight %s)', (h) => {
-    expect(giveUpKey(null, h)).toEqual({ action: 'none' });
-  });
+  it.each(HIGHLIGHTS)(
+    'does nothing for keys without a name: O, Q, M and others (highlight %s)',
+    (h) => {
+      expect(giveUpKey(null, h)).toEqual({ action: 'none' });
+    },
+  );
 
   it('accepts only the key names of research.md R8', () => {
-    const names: GiveUpKeyName[] = ['Y', 'N', 'Escape', 'P', 'Left', 'Up', 'A', 'Right', 'Down', 'D'];
+    const names: GiveUpKeyName[] = [
+      'Y',
+      'N',
+      'Escape',
+      'P',
+      'Left',
+      'Up',
+      'A',
+      'Right',
+      'Down',
+      'D',
+    ];
     for (const key of names) expect(giveUpKey(key, 'back').action, key).not.toBe('none');
     // @ts-expect-error `event.key` values such as 'y' are not key names: the scene maps key codes.
     expect(giveUpKey('y', 'back')).toEqual({ action: 'none' });

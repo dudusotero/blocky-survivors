@@ -22,6 +22,8 @@ export interface RunSnapshot {
   readonly tick: number;
   /** `paused` while the scene does not step the run; `over` wins once the run has ended. */
   readonly phase: 'running' | 'paused' | 'over';
+  /** Why the run ended: null while it is not over (specs/010-give-up/contracts/debug-api.md). */
+  readonly endReason: null | 'died' | 'gaveUp';
   readonly players: readonly {
     readonly id: number;
     /** The player's hero, fixed for the run. */
@@ -103,6 +105,33 @@ export interface SelectSnapshot {
   }[];
 }
 
+/**
+ * The pause screen or the give-up confirmation as drawn, in CSS px
+ * (specs/010-give-up/contracts/debug-api.md).
+ */
+export interface PauseSnapshot {
+  /** Which of the two is shown. */
+  readonly screen: 'pause' | 'confirm';
+  /** Screen (game canvas) size. */
+  readonly width: number;
+  readonly height: number;
+  /** Drawn bounds of the Paused label (pause) or of the heading "Give up this run?" (confirm). */
+  readonly label: Rect;
+  /** Drawn bounds of the hint text. */
+  readonly hint: Rect;
+  /** Each button with its touch rectangle: pause → options, mute, giveUp; confirm → giveUp, back. */
+  readonly buttons: readonly {
+    readonly name: 'options' | 'mute' | 'giveUp' | 'back';
+    readonly rect: Rect;
+  }[];
+  /** Bounds of the build list panel; null on the confirmation. */
+  readonly list: Rect | null;
+  /** The hero square as drawn on screen (the camera keeps it at the centre). */
+  readonly hero: Rect;
+  /** Highlighted button on the confirmation; null on the pause screen. */
+  readonly highlight: 'giveUp' | 'back' | null;
+}
+
 /** Read-only view of the game for automated checks and developers. */
 export interface DebugSnapshot {
   /** Key of the scene drawn on top, for example `title` or `game`. */
@@ -115,6 +144,11 @@ export interface DebugSnapshot {
   readonly sound: SoundSnapshot;
   /** The character select's layout while scene `title` is drawn on top; null on any other scene. */
   readonly select: SelectSnapshot | null;
+  /**
+   * The pause screen or the give-up confirmation while scene `game` is on top and one of them is
+   * shown; null on every other screen (specs/010-give-up/contracts/debug-api.md).
+   */
+  readonly pause: PauseSnapshot | null;
 }
 
 /** Sound settings, output level and sounds started (specs/005-sound/contracts/debug-api.md). */
@@ -158,6 +192,7 @@ function runSnapshot(session: GameSession): RunSnapshot {
   return Object.freeze({
     tick: state.tick,
     phase: state.phase === 'over' ? 'over' : session.paused ? 'paused' : 'running',
+    endReason: state.endReason,
     players: Object.freeze(
       state.players.map((p, index) =>
         Object.freeze({
@@ -232,12 +267,14 @@ export function createDebugApi(
     const session = getSession();
     const scene = getScene();
     const select = scene === 'title' ? getSelect() : null;
+    const pause = scene === 'game' ? (session?.pauseView() ?? null) : null;
     return Object.freeze({
       scene,
       seed: session?.state.seed ?? pageSeed,
       run: session === null ? null : runSnapshot(session),
       sound: soundSnapshot(sound),
       select: select === null ? null : Object.freeze(select),
+      pause: pause === null ? null : freezePause(pause),
     });
   };
   return Object.freeze({
@@ -257,6 +294,19 @@ export function createDebugApi(
       session.step(ticks);
       return snapshot();
     },
+  });
+}
+
+function freezePause(pause: PauseSnapshot): PauseSnapshot {
+  return Object.freeze({
+    ...pause,
+    label: Object.freeze({ ...pause.label }),
+    hint: Object.freeze({ ...pause.hint }),
+    buttons: Object.freeze(
+      pause.buttons.map((b) => Object.freeze({ name: b.name, rect: Object.freeze({ ...b.rect }) })),
+    ),
+    list: pause.list === null ? null : Object.freeze({ ...pause.list }),
+    hero: Object.freeze({ ...pause.hero }),
   });
 }
 
