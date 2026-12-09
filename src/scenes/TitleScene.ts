@@ -4,7 +4,12 @@ import { HERO_KINDS } from '../core/heroes';
 import type { HeroKind } from '../core/types';
 import { addVisual, heroVisual, type VisualObject } from '../render/visuals';
 import { cardAt, offerCards, OFFER_MARGIN, type CardRect } from '../ui/offerLayout';
-import { rectContains, selectOptionsButton, type ButtonRect } from '../ui/optionsLayout';
+import {
+  rectContains,
+  selectOptionsButton,
+  selectTitleSpan,
+  type ButtonRect,
+} from '../ui/optionsLayout';
 import { HERO_TEXT, TEXT } from '../ui/text';
 import { GameScene, TOUCH_SEEN, type GameStartData } from './GameScene';
 import { openOptions, type OptionsClosedData } from './OptionsScene';
@@ -24,7 +29,7 @@ const HERO_BOX = Math.max(
 );
 const LINE_GAP = 6;
 /** Smallest the title gets when it must make room for the Options button in the corner. */
-const TITLE_MIN_SIZE = 20;
+const TITLE_MIN_SIZE = 16;
 
 const KEY = Phaser.Input.Keyboard.KeyCodes;
 
@@ -134,16 +139,21 @@ export class TitleScene extends Phaser.Scene {
         optionsRect.x + optionsRect.width / 2,
         optionsRect.y + optionsRect.height / 2,
       );
-      // On a short screen the button sits in the top-right corner: the title shrinks to clear it.
+      // The title is centred on the screen; when that would run under the Options button in the
+      // corner (a short screen), it is centred in the width left of the button and shrinks to fit.
       let size = Math.round(Math.max(28, Math.min(48, width * 0.06)));
       title.setFontSize(size).setPosition(width / 2, first.y - 16);
-      const overlaps = (): boolean =>
+      const overlaps =
         title.x + title.width / 2 > optionsRect.x &&
         title.y - title.height < optionsRect.y + optionsRect.height &&
         optionsRect.y < title.y;
-      while (overlaps() && size > TITLE_MIN_SIZE) {
-        size -= 2;
-        title.setFontSize(size);
+      if (overlaps) {
+        const span = selectTitleSpan(width, optionsRect);
+        while (title.width > span.right - span.left && size > TITLE_MIN_SIZE) {
+          size -= 2;
+          title.setFontSize(size);
+        }
+        title.setX((span.left + span.right) / 2);
       }
       rects.forEach((rect, i) => {
         const card = cards[i];

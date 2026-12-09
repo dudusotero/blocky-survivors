@@ -6,6 +6,7 @@ import {
   optionsLayout,
   pauseButtons,
   selectOptionsButton,
+  selectTitleSpan,
   type ButtonRect,
 } from '../../src/ui/optionsLayout';
 
@@ -104,6 +105,31 @@ describe('selectOptionsButton (research.md R11)', () => {
       inside(button, width, height);
       expect(button.height).toBeGreaterThanOrEqual(MENU_BUTTON_HEIGHT);
       apart([...cards, hint, button]);
+    },
+  );
+
+  it.each([...SIZES, [375, 548]] as const)(
+    'keeps the title clear of the Options button at %i×%i',
+    (width, height) => {
+      const cards = offerCards(width, height, 3);
+      const first = cards[0]!;
+      const last = cards[cards.length - 1]!;
+      const hintBottom = last.y + last.height + 16 + hintLines(width) * HINT_LINE;
+      const button = selectOptionsButton(width, height, hintBottom);
+      const span = selectTitleSpan(width, button);
+      // TitleScene: the title's bottom 16 px above the first card, at most 48 px tall, centred in
+      // the span and shrunk to its width.
+      const titleBottom = first.y - 16;
+      const title: ButtonRect = {
+        x: span.left,
+        y: Math.max(MENU_MARGIN, titleBottom - 48),
+        width: span.right - span.left,
+        height: titleBottom - Math.max(MENU_MARGIN, titleBottom - 48),
+      };
+      inside(title, width, height);
+      apart([title, button]);
+      // Room for "Blocky Survivors" at about 20 px bold or more.
+      expect(span.right - span.left).toBeGreaterThanOrEqual(160);
     },
   );
 

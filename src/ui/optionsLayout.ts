@@ -146,6 +146,19 @@ export function selectOptionsButton(width: number, height: number, top: number):
   };
 }
 
+/**
+ * The horizontal span the select's title may use, given its Options button: the whole width inside
+ * the margins, or, when the button sits in the top-right corner, the width left of it, so the
+ * title is centred there and never runs under the button (a short phone in portrait).
+ */
+export function selectTitleSpan(
+  width: number,
+  button: ButtonRect,
+): { readonly left: number; readonly right: number } {
+  if (button.y > MENU_MARGIN) return { left: MENU_MARGIN, right: width - MENU_MARGIN };
+  return { left: MENU_MARGIN, right: button.x - MENU_MARGIN };
+}
+
 /** Whether (x, y) lies inside `rect`. */
 export function rectContains(rect: ButtonRect, x: number, y: number): boolean {
   return x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height;

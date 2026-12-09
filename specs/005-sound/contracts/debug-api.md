@@ -33,7 +33,7 @@ interface RunSnapshot {
 
 Sound keys: `sound.fire`, `sound.hit`, `sound.defeat`, `sound.hurt`, `sound.gem`, `sound.levelUp`, `sound.upgrade`, `sound.start`, `sound.gameOver`, `sound.sample`.
 
-- A `started` count rises only when the game really starts a sound: after the first gesture created the audio context, with `level > 0`, within the limit of 4 sounds of one key at once. Before the first tap or key press every count stays 0.
+- A `started` count rises only when the game really starts a sound: after the first gesture created the audio context, with `level > 0`, within the limit of sounds of one key at once (4, or 1 for `sound.hurt`). Before the first tap or key press every count stays 0.
 - `hash` now also covers `events`, so its values differ from spec 004's for the same seed and inputs; it never depends on the sound settings.
 - `scene` is `options` while the Options screen is open.
 

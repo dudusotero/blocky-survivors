@@ -87,7 +87,7 @@ Saved data after this feature: `blocky-survivors.best` (spec 004) and `blocky-su
 ## Voices (`src/audio/select.ts`, view side, pure)
 
 - `Voices.endTimes`: per sound key (all ten keys), the end times (seconds, audio clock) of sounds still playing or recently started.
-- `selectSounds(events, voices, now)`: for each event in order and each of its `count` occurrences, key `EVENT_SOUNDS[kind]`; drop end times ≤ `now`; start it only if fewer than `VOICE_LIMIT` (4) remain, recording `now + SOUNDS[key].duration`. Returns the keys started, in order.
+- `selectSounds(events, voices, now)`: for each event in order and each of its `count` occurrences, key `EVENT_SOUNDS[kind]`; drop end times ≤ `now`; start it only if fewer than `voiceLimit(key)` remain (`VOICE_LIMIT`, 4, for every key except `sound.hurt`, which plays one at a time so a hero hurt every tick does not become a buzz), recording `now + SOUNDS[key].duration`. Returns the keys started, in order.
 - `clearVoices(voices)` on `stopAll()`.
 
 ## SoundService state (`src/audio/sound.ts`, view side)
@@ -117,7 +117,7 @@ Transitions: open (O, or the Options button) → `scene.pause(from)`, `scene.lau
 | Each event kind recorded at its moment, with player and enemy kind | tests/core/events.test.ts |
 | Events replaced per tick, by a decision step with a valid choice only; invalid choice leaves state and hash unchanged; `stepRun` return value | tests/core/events.test.ts, tests/core/offers.test.ts |
 | Same seed and commands → same events and hash per tick | tests/core/determinism.test.ts |
-| Voice limit: 50 defeats in one tick start ≤ 4; a stream of ticks never has > 4 of one key alive (SC-004, US3-1) | tests/audio/select.test.ts |
+| Voice limit: 50 defeats in one tick start ≤ 4; a stream of ticks never has > 4 of one key alive (SC-004, US3-1); a hurt every tick never has > 1 hurt sound alive | tests/audio/select.test.ts |
 | Settings parse, defaults, clamp, store with throwing storage, stored text holds only the two fields (SC-005) | tests/save/soundSettings.test.ts |
 | `outputLevel` 0 muted or at step 0, strictly rising per step | tests/save/soundSettings.test.ts |
 | Options and pause-button layout fits at 1280×720, 390×844, 844×390, 640×280 | tests/ui/optionsLayout.test.ts |
