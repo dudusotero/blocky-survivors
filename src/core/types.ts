@@ -31,7 +31,7 @@ export type EndReason = 'died' | 'gaveUp';
 export type HeroKind = 'dash' | 'brick' | 'orbit';
 
 /** Weapon kinds; `WEAPON_KINDS` in `items.ts` fixes their order. Each hero starts with one of them. */
-export type WeaponKind = 'bolt' | 'pulse' | 'satellites' | 'hopwire' | 'stamper';
+export type WeaponKind = 'bolt' | 'pulse' | 'satellites' | 'hopwire' | 'stamper' | 'skimmer';
 
 /** Passive item kinds; `PASSIVE_KINDS` in `items.ts` fixes their order. */
 export type PassiveKind =
@@ -55,8 +55,8 @@ export interface WeaponSlot {
   /** 1..8. */
   level: number;
   /**
-   * Bolt, Hopwire and Stamper: ticks until it may act (waits at 0 without a target). Pulse: ticks until the
-   * next pulse.
+   * Bolt, Hopwire and Stamper: ticks until it may act (waits at 0 without a target). Pulse and
+   * Skimmer: ticks until the next pulse or throw.
    */
   timer: number;
   /** Satellites: angle of satellite 0 in turn units, in [0, TURN); 0 for the other weapons. */
@@ -144,6 +144,11 @@ export interface Player {
    * once fallen (specs/006-collisions/research.md R5). Part of the hash.
    */
   crowd: number;
+  /**
+   * Integer movement axes of the player's last command with a non-zero move, never (0, 0); right,
+   * `{ x: 1, y: 0 }`, at the start (specs/011-new-weapons-1 data-model.md). Skimmer throws along it.
+   */
+  facing: Point;
   /** 0 means not living: the player neither moves nor fires. */
   health: number;
   /** Starts at 1. */

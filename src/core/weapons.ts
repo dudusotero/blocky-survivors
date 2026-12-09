@@ -4,6 +4,7 @@ import { defeatEnemy, overlaps } from './combat';
 import { ENEMY_STATS } from './enemies';
 import { HERO_STATS } from './heroes';
 import { type HopwireSummary, hopwireSummary } from './hopwire';
+import { type SkimmerSummary, skimmerSummary } from './skimmer';
 import { type StamperSummary, stamperSummary } from './stamper';
 import { recordEvent } from './events';
 import {
@@ -18,7 +19,7 @@ import {
   satelliteSpeed,
 } from './stats';
 import { TURN, turnCosSin } from './trig';
-import type { Enemy, Player, RunState, WeaponSlot } from './types';
+import type { Enemy, Player, Point, RunState, WeaponSlot } from './types';
 
 /**
  * Pulse (specs/008-balance-lab data-model.md): counts down its slot's timer; at 0 it pulses and
@@ -206,9 +207,13 @@ export type WeaponSummary =
       readonly satellites: readonly { readonly x: number; readonly y: number }[];
     }
   | HopwireSummary
-  | StamperSummary;
+  | StamperSummary
+  | SkimmerSummary;
 
-export function weaponSummary(p: Placed, slot: WeaponSlot): WeaponSummary {
+export function weaponSummary(
+  p: Placed & { readonly facing: Point },
+  slot: WeaponSlot,
+): WeaponSummary {
   switch (slot.item) {
     case 'bolt':
       return { kind: 'bolt', cooldown: slot.timer };
@@ -233,6 +238,8 @@ export function weaponSummary(p: Placed, slot: WeaponSlot): WeaponSummary {
       return hopwireSummary(p, slot);
     case 'stamper':
       return stamperSummary(p, slot);
+    case 'skimmer':
+      return skimmerSummary(p, slot);
     default: {
       const unknown: never = slot.item;
       throw new Error(`unknown weapon ${String(unknown)}`);

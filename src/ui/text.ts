@@ -90,6 +90,7 @@ export const WEAPON_TEXT: Readonly<
   satellites: { name: 'Satellites' },
   hopwire: { name: 'Hopwire', description: 'A spark leaps from enemy to enemy' },
   stamper: { name: 'Stamper', description: 'Blocks drop on enemies around you' },
+  skimmer: { name: 'Skimmer', description: 'A tile flies where you move and comes back' },
 };
 
 /** Name and one-line description of each passive item, as its NEW card shows them. */
@@ -99,7 +100,10 @@ export const PASSIVE_TEXT: Readonly<
   hardEdge: { name: 'Hard Edge', description: 'Every weapon hits harder.' },
   tightSpring: { name: 'Tight Spring', description: 'Every weapon fires more often.' },
   wideGrid: { name: 'Wide Grid', description: 'Bigger Bolts, Pulse and orbit.' },
-  spareParts: { name: 'Spare Parts', description: 'One more Bolt, satellite, hop and block.' },
+  spareParts: {
+    name: 'Spare Parts',
+    description: 'One more Bolt, satellite, hop, block and tile.',
+  },
   quickStep: { name: 'Quick Step', description: 'Move a little faster.' },
   sturdyFrame: {
     name: 'Sturdy Frame',
@@ -154,11 +158,15 @@ const STAT_TEXT: Readonly<Record<StatKey, (amount: number) => string>> = {
   stamperHalf: (n) => `${signed(n)} impact size`,
   stamperDamage: (n) => `${signed(n)} damage`,
   stamperTicks: () => 'drops more often',
+  skimmerTiles: (n) => `${signed(n)} tile${n === 1 ? '' : 's'} per throw`,
+  skimmerDamage: (n) => `${signed(n)} damage`,
+  skimmerTicks: () => 'throws more often',
+  skimmerSpeed: (n) => `${signed(n)} speed`,
   damageShare: (n) => `${percent(n)} damage`,
   timerShare: () => 'weapons fire more often',
   areaShare: (n) => `${percent(n)} area`,
   amount: (n) =>
-    `${signed(n)} Bolt, ${signed(n)} satellite, ${signed(n)} hop, ${signed(n)} block, Pulse ${percent(n * SPARE_PARTS_PULSE_ECHO)}`,
+    `${signed(n)} Bolt, ${signed(n)} satellite, ${signed(n)} hop, ${signed(n)} block, ${signed(n)} tile, Pulse ${percent(n * SPARE_PARTS_PULSE_ECHO)}`,
   moveSpeed: () => 'move faster',
   maxHealth: (n) => `${signed(n)} max health, heal ${n} now`,
   pickupRadius: (n) => `${signed(n)} gem pull range`,

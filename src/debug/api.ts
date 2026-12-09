@@ -48,6 +48,8 @@ export interface RunSnapshot {
     readonly offer: readonly Card[] | null;
     /** Crowd speed factor of the player's last move (`Player.crowd`); 1 while standing still. */
     readonly crowdFactor: number;
+    /** Integer axes of the player's last command with a non-zero move; `{ x: 1, y: 0 }` at the start. */
+    readonly facing: { readonly x: number; readonly y: number };
     /** Enemies touching the hero's body (overlapping or within the contact margin); 0 when fallen. */
     readonly touching: number;
     /** Enemies overlapping the hero beyond the tolerance (a quarter of the smaller half); 0 when fallen. */
@@ -219,6 +221,7 @@ function runSnapshot(session: GameSession): RunSnapshot {
               ? null
               : Object.freeze(p.offer.map((card) => Object.freeze({ ...card }))),
           crowdFactor: p.crowd,
+          facing: Object.freeze({ x: p.facing.x, y: p.facing.y }),
           touching: collisions.players[index]!.touching,
           overlapping: collisions.players[index]!.overlapping,
           weapons: Object.freeze(

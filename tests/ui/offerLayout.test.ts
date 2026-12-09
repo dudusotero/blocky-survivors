@@ -93,16 +93,18 @@ describe('card text fits a stacked card at 390×844 (specs/011-new-weapons-1 T01
   const DESCRIPTION_TOP = 50;
   const LINE_HEIGHT = 20;
 
-  it('fits Hopwire’s NEW and level cards and Spare Parts’ cards', () => {
+  it('fits Hopwire’s and Skimmer’s NEW and level cards and Spare Parts’ cards', () => {
     const card = offerCards(390, 844, 3)[0]!;
     const room = Math.floor((card.height - PADDING - DESCRIPTION_TOP) / LINE_HEIGHT);
     const cards: Card[] = [
       { item: 'hopwire', card: 'new', level: 1 },
+      { item: 'skimmer', card: 'new', level: 1 },
       { item: 'spareParts', card: 'new', level: 1 },
       { item: 'spareParts', card: 'level', level: 2 },
     ];
     for (let level = 2; level <= WEAPON_TOP_LEVEL; level++) {
       cards.push({ item: 'hopwire', card: 'level', level });
+      cards.push({ item: 'skimmer', card: 'level', level });
     }
     for (const c of cards) {
       const { description } = cardText(c);

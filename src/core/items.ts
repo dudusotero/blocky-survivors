@@ -13,6 +13,7 @@ export const WEAPON_KINDS: readonly WeaponKind[] = Object.freeze([
   'satellites',
   'hopwire',
   'stamper',
+  'skimmer',
 ]);
 
 /** Every passive in its fixed order: the order of NEW passive cards. */
@@ -82,12 +83,24 @@ export interface StamperRow {
   readonly ticks: number;
 }
 
+export interface SkimmerRow {
+  /** Tiles per throw. */
+  readonly tiles: number;
+  /** Damage per tile hit. */
+  readonly damage: number;
+  /** Ticks between throws, before hero passives and passive items. */
+  readonly ticks: number;
+  /** Units a tile flies per tick, out and back. */
+  readonly speed: number;
+}
+
 export interface WeaponRows {
   readonly bolt: readonly BoltRow[];
   readonly pulse: readonly PulseRow[];
   readonly satellites: readonly SatellitesRow[];
   readonly hopwire: readonly HopwireRow[];
   readonly stamper: readonly StamperRow[];
+  readonly skimmer: readonly SkimmerRow[];
 }
 
 /**
@@ -151,6 +164,17 @@ export const WEAPON_LEVELS: WeaponRows = Object.freeze({
     { blocks: 4, half: 30, damage: 3, ticks: 63 },
     { blocks: 5, half: 30, damage: 4, ticks: 54 },
   ]),
+  // specs/011-new-weapons-1 "Weapon level tables".
+  skimmer: Object.freeze([
+    { tiles: 1, damage: 2, ticks: 90, speed: 7 },
+    { tiles: 2, damage: 2, ticks: 90, speed: 7 },
+    { tiles: 2, damage: 3, ticks: 90, speed: 7 },
+    { tiles: 2, damage: 3, ticks: 80, speed: 8 },
+    { tiles: 3, damage: 3, ticks: 80, speed: 8 },
+    { tiles: 3, damage: 3.5, ticks: 80, speed: 9 },
+    { tiles: 3, damage: 3.5, ticks: 78, speed: 9 },
+    { tiles: 4, damage: 4.5, ticks: 70, speed: 9 },
+  ]),
 });
 
 /** A passive's top level and what each level adds (levels add; spec "Passive items"). */
@@ -212,6 +236,10 @@ export type StatKey =
   | 'stamperHalf'
   | 'stamperDamage'
   | 'stamperTicks'
+  | 'skimmerTiles'
+  | 'skimmerDamage'
+  | 'skimmerTicks'
+  | 'skimmerSpeed'
   | 'damageShare'
   | 'timerShare'
   | 'areaShare'
@@ -260,6 +288,12 @@ const WEAPON_STAT_ORDER: {
     ['stamperHalf', 'half'],
     ['stamperDamage', 'damage'],
     ['stamperTicks', 'ticks'],
+  ],
+  skimmer: [
+    ['skimmerTiles', 'tiles'],
+    ['skimmerDamage', 'damage'],
+    ['skimmerTicks', 'ticks'],
+    ['skimmerSpeed', 'speed'],
   ],
 };
 
