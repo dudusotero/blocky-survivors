@@ -44,12 +44,12 @@ Details and alternatives in [research.md](./research.md), data in [data-model.md
 
 The Code Reviewer's seven non-blocking notes on [PR #64](https://github.com/dudusotero/blocky-survivors/pull/64#pullrequestreview-6263295584), each checked against `main` and resolved:
 
-1. **`stepRun` runs the offer branch before the over check** (`src/core/run.ts:122-126`): confirmed. The over check moves to the top and the give-up is handled before `applyChoices`; the give-up step sets every `offer` to `null`. Unit tests: give-up with an offer pending ends the run with `offer === null`, and a later `choice` changes nothing (R2; tasks T006, T007).
+1. **`stepRun` runs the offer branch before the over check** (`src/core/run.ts:122-126`): confirmed. The over check moves to the top and the give-up is handled before `applyChoices`; the give-up step sets every `offer` to `null`. Unit tests: give-up with an offer pending ends the run with `offer === null`, and a later `choice` changes nothing (R2; tasks T003, T004).
 2. **SC-001's Q on a level-up offer in test mode**: confirmed: with a `step()`-paused offer, any key calls `resume()` (`GameScene.ts:507-509`). Kept as is (test-mode-only); quickstart B1.5 calls `resume()` before pressing Q (R8).
 3. **"No two overlapping" vs the hero square, and the HUD**: the contract and quickstart B4 set the hero rectangle aside; the unit tests also keep every pause element clear of the HUD rectangles (health, experience, level, pause button, timer), which the snapshot does not report (R5).
-4. **6-weapon case of FR-006 only checkable by unit tests**: the layout tests cover the pause screen and the confirmation at the four sizes with builds 1 + 0 and 6 + 6, for every hero's rectangle (R12; task T010).
+4. **6-weapon case of FR-006 only checkable by unit tests**: the layout tests cover the pause screen and the confirmation at the four sizes with builds 1 + 0 and 6 + 6, for every hero's rectangle (R12; task T009).
 5. **Spec 005's event rule**: the give-up step is a new decision step that records `gameOver`; its sound plays once the run is over, not while paused. Recorded in R4 rather than amending spec 005 (wording only, constitution VI).
-6. **0.5 s delay also blocks Back; O on the confirmation**: the delay stays on every input as FR-002 states; O (and Q) do nothing on the confirmation (R8; task T014).
+6. **0.5 s delay also blocks Back; O on the confirmation**: the delay stays on every input as FR-002 states; O (and Q) do nothing on the confirmation (R8; task T010).
 7. **QA tip for 0:10**: quickstart B3 uses `?invulnerable=1` so `step()` is never stopped by a level-up.
 
 ## Constitution Check
