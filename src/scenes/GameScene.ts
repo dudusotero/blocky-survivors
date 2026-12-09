@@ -1,11 +1,28 @@
 import Phaser from 'phaser';
 import { GRID_CELL_SIZE, TEXT_STYLE, UI_COLORS } from '../assets/manifest';
 import type { Sound } from '../audio/sound';
-import { BOLT_RANGE, BOLT_SPEED, ENEMY_CAP, GEM_CAP, TICKS_PER_SECOND } from '../core/balance';
+import {
+  BOLT_RANGE,
+  BOLT_SPEED,
+  ENEMY_CAP,
+  GEM_CAP,
+  MAX_BOLTS_PER_SHOT,
+  MAX_SATELLITES,
+  TICKS_PER_SECOND,
+} from '../core/balance';
 import { ENEMY_KINDS } from '../core/enemies';
-import { HERO_STATS } from '../core/heroes';
+import { PASSIVE_KINDS, topLevel, WEAPON_TOP_LEVEL } from '../core/items';
 import { createRun, stepRun } from '../core/run';
 import {
+  boltTicks,
+  type Holder,
+  maxHealth,
+  satelliteSpeed,
+  weaponSlot,
+  xpToNext,
+} from '../core/stats';
+import {
+  type Card,
   EMPTY_COMMAND,
   type Enemy,
   type EnemyKind,
@@ -13,17 +30,7 @@ import {
   type InputCommand,
   type Player,
   type RunState,
-  type UpgradeKind,
 } from '../core/types';
-import {
-  boltCooldown,
-  boltsPerShot,
-  maxHealth,
-  satelliteSpeed,
-  UPGRADE_KINDS,
-  UPGRADE_MAX_LEVEL,
-  xpToNext,
-} from '../core/upgrades';
 import { JOYSTICK_RADIUS } from '../input/command';
 import { TouchJoystick } from '../input/joystick';
 import { KeyboardInput } from '../input/keyboard';
@@ -83,20 +90,21 @@ export const TOUCH_SEEN = 'touchSeen';
 const PLAYER_COUNT = 1;
 /** Id of the player this browser controls and the camera follows. */
 const LOCAL_PLAYER = 0;
-/** Dash with every upgrade at its maximum level: the most Bolts a hero can have in the air. */
-const MAXED: Pick<Player, 'hero' | 'upgrades'> = {
-  hero: 'dash',
-  upgrades: Object.fromEntries(UPGRADE_KINDS.map((kind) => [kind, UPGRADE_MAX_LEVEL])) as Record<
-    UpgradeKind,
-    number
-  >,
+/** Orbit (the shortest timers) with Bolt and every passive at the top level: the fastest Bolt. */
+const MAXED: Holder = {
+  hero: 'orbit',
+  build: {
+    weapons: [{ item: 'bolt', level: WEAPON_TOP_LEVEL, timer: 0, angle: 0, rehits: [] }],
+    passives: PASSIVE_KINDS.map((item) => ({ item, level: topLevel(item) })),
+  },
 };
 /** At most this many Bolts per player are alive at once (shots in the air × Bolts per shot). */
 const BOLTS_PER_PLAYER =
-  (Math.ceil(BOLT_RANGE / BOLT_SPEED / boltCooldown(MAXED)) + 1) * boltsPerShot(MAXED);
+  (Math.ceil(BOLT_RANGE / BOLT_SPEED / boltTicks(MAXED, MAXED.build.weapons[0]!)) + 1) *
+  MAX_BOLTS_PER_SHOT;
 const BOLT_POOL = PLAYER_COUNT * BOLTS_PER_PLAYER;
-/** Most satellites a hero can have (two plus five Extra Satellite levels). */
-const SATELLITES_PER_PLAYER = 7;
+/** Most satellites a hero can have: one Satellites weapon at its largest count. */
+const SATELLITES_PER_PLAYER = MAX_SATELLITES;
 const GRID_TEXTURE = 'grid';
 
 /** Game-over buttons, in highlight order. */
@@ -163,7 +171,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
   /** Scene time when the game-over screen appeared, or null while the run goes on. */
   private overAt: number | null = null;
   /** The local player's offer shown on screen (the core's array), or null. */
-  private shownOffer: readonly UpgradeKind[] | null = null;
+  private shownOffer: readonly Card[] | null = null;
   /** Scene time from which the shown offer accepts input, or null while none is shown. */
   private offerShownAt: number | null = null;
   /** Highlighted card of the shown offer. */
@@ -563,7 +571,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.highlight = 0;
     this.cardPress = null;
     this.joystick.reset();
-    this.offerPanel.show(offer.map((kind) => ({ kind, level: player.upgrades[kind] + 1 })));
+    this.offerPanel.show(offer);
   }
 
   private onPointerDown(pointer: Phaser.Input.Pointer): void {
@@ -702,10 +710,11 @@ export class GameScene extends Phaser.Scene implements GameSession {
       const flash = this.pulseFlashes[i];
       if (area !== undefined && flash !== undefined)
         drawPulse(area, flash, player, x, y, state.tick);
-      if (HERO_STATS[player.hero].weapon !== 'satellites') return;
+      const slot = weaponSlot(player, 'satellites');
+      if (slot === undefined) return;
       // The angle advanced by one step during the last tick: draw it part of the way, like positions.
-      const back = state.tick > 0 && alpha < 1 ? satelliteSpeed(player) * (1 - alpha) : 0;
-      satellitePositions({ ...player, x, y, orbitAngle: player.orbitAngle - back }).forEach(
+      const back = state.tick > 0 && alpha < 1 ? satelliteSpeed(player, slot) * (1 - alpha) : 0;
+      satellitePositions({ ...player, x, y }, { ...slot, angle: slot.angle - back }).forEach(
         (s, k) => {
           const id = player.id * SATELLITES_PER_PLAYER + k;
           satellites.push({ id, x: s.x, y: s.y, px: s.x, py: s.y });

@@ -99,12 +99,14 @@ describe('renderReport (contracts/lab-cli.md)', () => {
       row('brick', 2, 3, 300, 12),
     ];
     const bench: BenchRow[] = [
-      { weapon: 'bolt', upgraded: false, dummies: 1, dps: 4 / 3 },
-      { weapon: 'bolt', upgraded: false, dummies: 5, dps: 4 / 3 },
-      { weapon: 'bolt', upgraded: false, dummies: 30, dps: 4 / 3 },
-      { weapon: 'pulse', upgraded: true, dummies: 1, dps: 2.4 },
-      { weapon: 'pulse', upgraded: true, dummies: 5, dps: 12 },
-      { weapon: 'pulse', upgraded: true, dummies: 30, dps: 72 },
+      { weapon: 'bolt', level: 1, passive: null, dummies: 1, dps: 4 / 3 },
+      { weapon: 'bolt', level: 1, passive: null, dummies: 5, dps: 4 / 3 },
+      { weapon: 'bolt', level: 1, passive: null, dummies: 30, dps: 4 / 3 },
+      { weapon: 'pulse', level: 8, passive: null, dummies: 1, dps: 2.4 },
+      { weapon: 'pulse', level: 8, passive: null, dummies: 5, dps: 12 },
+      { weapon: 'pulse', level: 8, passive: null, dummies: 30, dps: 72 },
+      // A passive measure row is not an own-hero row: the bench table leaves it out.
+      { weapon: 'bolt', level: 8, passive: { item: 'quickStep', level: 1 }, dummies: 1, dps: 99 },
     ];
     expect(renderReport(options, rows, bench)).toBe(
       [
@@ -119,12 +121,12 @@ describe('renderReport (contracts/lab-cli.md)', () => {
         '',
         'Band: brick cap share +0 pp (inside ±20), kills 0.96 (inside 0.80-1.20); dash cap share 50% (inside 25-65%). Result: PASS',
         '',
-        '## Damage bench (damage per second, 30 s)',
+        '## Damage bench (damage per second, 30 s; own hero, no passive items)',
         '',
-        '| Weapon | Upgrades | 1 dummy | 5 dummies | 30 dummies |',
+        '| Weapon | Level | 1 dummy | 5 dummies | 30 dummies |',
         '|---|---|---|---|---|',
-        '| bolt | none | 1.33 | 1.33 | 1.33 |',
-        '| pulse | pulseSize 5, pulseDamage 5 | 2.40 | 12.00 | 72.00 |',
+        '| bolt | 1 | 1.33 | 1.33 | 1.33 |',
+        '| pulse | 8 | 2.40 | 12.00 | 72.00 |',
         '',
       ].join('\n'),
     );

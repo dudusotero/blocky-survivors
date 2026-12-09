@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { HERO_KINDS } from '../../src/core/heroes';
-import { UPGRADE_KINDS } from '../../src/core/upgrades';
+import { PASSIVE_KINDS, WEAPON_KINDS } from '../../src/core/items';
+import { BREATHER } from '../../src/core/offers';
 import {
+  BREATHER_TEXT,
+  cardText,
   formatTime,
   HERO_TEXT,
+  itemName,
+  levelLabel,
   levelShort,
+  PASSIVE_TEXT,
   TEXT,
-  UPGRADE_TEXT,
-  upgradeLevel,
 } from '../../src/ui/text';
 
 describe('formatTime', () => {
@@ -21,14 +25,44 @@ describe('formatTime', () => {
   });
 });
 
-describe('upgrade and level text', () => {
-  it('names and describes every upgrade kind', () => {
-    for (const kind of UPGRADE_KINDS) {
-      expect(UPGRADE_TEXT[kind].name.length).toBeGreaterThan(0);
-      expect(UPGRADE_TEXT[kind].description.length).toBeGreaterThan(0);
+describe('offer card text (specs/009-build-slots T015)', () => {
+  it('names every item and describes every passive', () => {
+    for (const item of [...WEAPON_KINDS, ...PASSIVE_KINDS]) {
+      expect(itemName(item).length).toBeGreaterThan(0);
+    }
+    for (const item of PASSIVE_KINDS) {
+      expect(PASSIVE_TEXT[item].description.length).toBeGreaterThan(0);
     }
   });
 
+  it('shows a NEW weapon with the select line of the hero who starts with it', () => {
+    expect(cardText({ item: 'pulse', card: 'new', level: 1 })).toEqual({
+      name: 'Pulse',
+      label: 'NEW',
+      description: 'Pulse: an area that hurts every enemy around you',
+    });
+    expect(TEXT.new).toBe('NEW');
+  });
+
+  it('shows a Bolt level card with what the level adds', () => {
+    expect(cardText({ item: 'bolt', card: 'level', level: 2 })).toEqual({
+      name: 'Bolt',
+      label: 'Level 2',
+      description: '+1 damage, +1 Bolt per shot',
+    });
+  });
+
+  it('shows Breather with no label and its heal', () => {
+    expect(cardText(BREATHER)).toEqual({
+      name: 'Breather',
+      label: '',
+      description: 'Heal 25% of your health',
+    });
+    expect(BREATHER_TEXT.name).toBe('Breather');
+  });
+});
+
+describe('hero and level text', () => {
   it('names every hero with its weapon and passive lines', () => {
     for (const hero of HERO_KINDS) {
       expect(HERO_TEXT[hero].name.length).toBeGreaterThan(0);
@@ -39,10 +73,8 @@ describe('upgrade and level text', () => {
     expect(TEXT.changeHero.length).toBeGreaterThan(0);
   });
 
-  it('describes Brick’s Pulse as an area and Heavy Pulse without a damage number (US1)', () => {
+  it('describes Brick’s Pulse as an area (US1)', () => {
     expect(HERO_TEXT.brick.weapon).toBe('Pulse: an area that hurts every enemy around you');
-    expect(UPGRADE_TEXT.pulseDamage.description).toBe('Pulse hits harder.');
-    expect(UPGRADE_TEXT.pulseDamage.description).not.toMatch(/\d/);
   });
 
   it('labels every row of the results screen', () => {
@@ -80,6 +112,6 @@ describe('upgrade and level text', () => {
 
   it('formats levels', () => {
     expect(levelShort(3)).toBe('Lv 3');
-    expect(upgradeLevel(2)).toBe('Level 2');
+    expect(levelLabel(2)).toBe('Level 2');
   });
 });

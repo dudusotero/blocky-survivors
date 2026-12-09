@@ -1,10 +1,10 @@
 import { ENEMY_STATS } from '../src/core/enemies';
 import { HERO_STATS } from '../src/core/heroes';
 import { createRng, nextInt } from '../src/core/rng';
-import type { HeroKind, InputCommand, RunState, UpgradeKind } from '../src/core/types';
+import type { Card, HeroKind, InputCommand, ItemKind, RunState } from '../src/core/types';
 
-/** How the bot answers a level-up offer: its own generator, always card 0, or a named kind. */
-export type PickPolicy = 'random' | 'first' | UpgradeKind;
+/** How the bot answers a level-up offer: its own generator, always card 0, or a named item's card. */
+export type PickPolicy = 'random' | 'first' | ItemKind;
 
 /** Edge gap, in units, at which the bot steps away from an enemy (specs/008-balance-lab/research.md R2). */
 export const BOT_GAP = 5;
@@ -33,10 +33,10 @@ export function createBot(hero: HeroKind, seed: number, pick: PickPolicy): Bot {
   let moveX = 0;
   let moveY = 0;
 
-  function choose(offer: readonly UpgradeKind[]): number {
+  function choose(offer: readonly Card[]): number {
     if (pick === 'random') return nextInt(pickRng, offer.length);
     if (pick === 'first') return 0;
-    const index = offer.indexOf(pick);
+    const index = offer.findIndex((card) => card.item === pick);
     return index >= 0 ? index : 0;
   }
 

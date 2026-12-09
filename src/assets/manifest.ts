@@ -32,6 +32,16 @@ export const VISUALS = {
   'effect.pulse': { kind: 'rect', color: 0xe5484d, size: 24, alpha: 0.12 },
   // Shown over the area for `PULSE_FLASH_TICKS` ticks after each pulse.
   'effect.pulseFlash': { kind: 'rect', color: 0xe5484d, size: 24, alpha: 0.35 },
+  // Item icons of the offer cards (and later the HUD slots), 24 px; flat placeholders until art.
+  'icon.bolt': { kind: 'rect', color: 0xeef6ff, size: 24 },
+  'icon.pulse': { kind: 'rect', color: 0xff7a7e, size: 24 },
+  'icon.satellites': { kind: 'rect', color: 0xfff1a8, size: 24 },
+  'icon.quickStep': { kind: 'rect', color: 0x5ce1e6, size: 24 },
+  'icon.sturdyFrame': { kind: 'rect', color: 0x4ad66d, size: 24 },
+  'icon.gemPull': { kind: 'rect', color: 0xa8f08a, size: 24 },
+  'icon.breather': { kind: 'rect', color: 0xf5a3c7, size: 24 },
+  // An empty build slot: a faint square.
+  'slot.empty': { kind: 'rect', color: 0x9aa4b2, size: 24, alpha: 0.25 },
 } as const satisfies Record<string, Visual>;
 
 export type VisualKey = keyof typeof VISUALS;

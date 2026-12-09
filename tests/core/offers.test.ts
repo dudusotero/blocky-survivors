@@ -1,19 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { DASH_MAX_HEALTH } from '../../src/core/balance';
+import { BREATHER_HEAL, DASH_MAX_HEALTH, OFFER_SIZE } from '../../src/core/balance';
 import { dropGem } from '../../src/core/gems';
 import { hashState } from '../../src/core/hash';
-import { drawOffers } from '../../src/core/offers';
 import { HERO_KINDS, HERO_STATS } from '../../src/core/heroes';
-import { createRng, nextInt } from '../../src/core/rng';
-import { createRun, stepRun } from '../../src/core/run';
-import type { RunState, UpgradeKind } from '../../src/core/types';
+import { PASSIVE_KINDS, PASSIVE_STATS, topLevel, WEAPON_KINDS } from '../../src/core/items';
 import {
-  noUpgrades,
-  UPGRADE_KINDS,
-  UPGRADE_MAX_LEVEL,
-  UPGRADE_WEAPON,
-  xpToNext,
-} from '../../src/core/upgrades';
+  applyCard,
+  BREATHER,
+  drawCards,
+  drawOffers,
+  eligibleCards,
+  giveItem,
+  startBuild,
+} from '../../src/core/offers';
+import { createRng } from '../../src/core/rng';
+import { createRun, stepRun } from '../../src/core/run';
+import { itemLevel, maxHealth, xpToNext } from '../../src/core/stats';
+import type { Card, ItemKind, Player, RunState } from '../../src/core/types';
 
 function newRun(seed = 5): RunState {
   return createRun({ seed, heroes: ['dash'], invulnerable: false });
@@ -29,41 +32,166 @@ function aboutToLevel(levels = 1): RunState {
   return state;
 }
 
-describe('offers (US2 at core level)', () => {
-  it('offers three different kinds, none at max level', () => {
-    for (let seed = 1; seed <= 20; seed++) {
-      const state = newRun(seed);
-      const player = state.players[0]!;
-      player.upgrades.damage = UPGRADE_MAX_LEVEL;
-      player.offersOwed = 1;
-      drawOffers(state);
-      const offer = player.offer!;
-      expect(offer).toHaveLength(3);
-      expect(new Set(offer).size).toBe(3);
-      expect(offer).not.toContain('damage');
-      expect(player.offersOwed).toBe(0);
+/** Puts every weapon and passive into `player`'s build at its top level. */
+function maxEverything(player: Player): void {
+  for (const item of [...WEAPON_KINDS, ...PASSIVE_KINDS]) giveItem(player, item, topLevel(item));
+}
+
+const isNew = (card: Card) => card.card === 'new';
+const newItems = (cards: readonly Card[]) => cards.filter(isNew).map((card) => card.item);
+
+describe('startBuild and giveItem', () => {
+  it('starts every hero with its own weapon at level 1 in weapon slot 1 and nothing else', () => {
+    for (const hero of HERO_KINDS) {
+      const build = startBuild(hero, HERO_STATS[hero].weapon);
+      expect(build.weapons.map((slot) => [slot.item, slot.level])).toEqual([
+        [HERO_STATS[hero].weapon, 1],
+      ]);
+      expect(build.passives).toEqual([]);
     }
   });
 
-  it('offers only the remaining kinds when fewer than three are left', () => {
-    const state = newRun();
-    const player = state.players[0]!;
-    for (const kind of UPGRADE_KINDS) player.upgrades[kind] = UPGRADE_MAX_LEVEL;
-    player.upgrades.speed = 2;
-    player.upgrades.reach = 4;
-    player.offersOwed = 1;
-    drawOffers(state);
-    expect([...player.offer!].sort()).toEqual(['reach', 'speed']);
+  it('puts a new item in the next free slot of its kind and sets the level of a held one', () => {
+    const player = newRun().players[0]!;
+    expect(giveItem(player, 'gemPull', 1)).toBe(true);
+    expect(giveItem(player, 'pulse', 1)).toBe(true);
+    expect(giveItem(player, 'bolt', 4)).toBe(true);
+    expect(player.build.weapons.map((slot) => [slot.item, slot.level])).toEqual([
+      ['bolt', 4],
+      ['pulse', 1],
+    ]);
+    expect(player.build.passives).toEqual([{ item: 'gemPull', level: 1 }]);
+  });
+});
+
+describe('eligible cards (FR-002, SC-002)', () => {
+  it('offers no NEW weapon card while every weapon slot is full', () => {
+    const player = newRun().players[0]!;
+    giveItem(player, 'pulse', 1);
+    const cards = eligibleCards(player.build, { weapons: 2, passives: 6 });
+    expect(newItems(cards)).toEqual(PASSIVE_KINDS);
+    expect(cards.filter((card) => card.card === 'level').map((card) => card.item)).toEqual([
+      'bolt',
+      'pulse',
+    ]);
   });
 
-  it('shows no offer and does not pause when every upgrade is at max level', () => {
+  it('offers no NEW weapon card once every weapon is owned, even with free slots', () => {
+    const player = newRun().players[0]!;
+    giveItem(player, 'pulse', 1);
+    giveItem(player, 'satellites', 1);
+    const cards = eligibleCards(player.build);
+    expect(player.build.weapons.length).toBeLessThan(6);
+    expect(newItems(cards)).toEqual(PASSIVE_KINDS);
+  });
+
+  it('offers no NEW passive card while every passive slot is full', () => {
+    const player = newRun().players[0]!;
+    giveItem(player, 'quickStep', 1);
+    const cards = eligibleCards(player.build, { weapons: 6, passives: 1 });
+    expect(newItems(cards)).toEqual(['pulse', 'satellites']);
+    expect(cards).toContainEqual({ item: 'quickStep', card: 'level', level: 2 });
+  });
+
+  it('lists level cards first (the level they lead to), then NEW weapons, then NEW passives', () => {
+    const player = newRun().players[0]!;
+    giveItem(player, 'sturdyFrame', 2);
+    expect(eligibleCards(player.build)).toEqual([
+      { item: 'bolt', card: 'level', level: 2 },
+      { item: 'sturdyFrame', card: 'level', level: 3 },
+      { item: 'pulse', card: 'new', level: 1 },
+      { item: 'satellites', card: 'new', level: 1 },
+      { item: 'quickStep', card: 'new', level: 1 },
+      { item: 'gemPull', card: 'new', level: 1 },
+    ]);
+  });
+
+  it('offers no card for an item at its top level', () => {
+    const player = newRun().players[0]!;
+    giveItem(player, 'bolt', topLevel('bolt'));
+    expect(eligibleCards(player.build).some((card) => card.item === 'bolt')).toBe(false);
+  });
+});
+
+describe('drawing an offer (FR-002, SC-002)', () => {
+  it('draws three different eligible cards, the first a level card whenever one is eligible', () => {
+    const player = newRun().players[0]!;
+    const eligible = eligibleCards(player.build);
+    expect(eligible.filter((card) => card.card === 'level')).toHaveLength(1);
+    const later = new Set<string>();
+    for (let seed = 1; seed <= 50; seed++) {
+      const offer = drawCards(createRng(seed), eligible);
+      expect(offer).toHaveLength(OFFER_SIZE);
+      expect(new Set(offer).size).toBe(OFFER_SIZE);
+      for (const card of offer) expect(eligible).toContain(card);
+      expect(offer[0]).toEqual({ item: 'bolt', card: 'level', level: 2 });
+      for (const card of offer.slice(1)) later.add(card.item);
+    }
+    // The other places come from every remaining card.
+    expect([...later].sort()).toEqual([
+      'gemPull',
+      'pulse',
+      'quickStep',
+      'satellites',
+      'sturdyFrame',
+    ]);
+  });
+
+  it('draws the first card from all cards when no level card is eligible', () => {
+    const player = newRun().players[0]!;
+    giveItem(player, 'bolt', topLevel('bolt'));
+    const eligible = eligibleCards(player.build);
+    const first = new Set<ItemKind | 'breather'>();
+    for (let seed = 1; seed <= 50; seed++) first.add(drawCards(createRng(seed), eligible)[0]!.item);
+    expect(first.has('pulse') || first.has('satellites')).toBe(true);
+    expect([...first].some((item) => (PASSIVE_KINDS as readonly string[]).includes(item))).toBe(
+      true,
+    );
+  });
+
+  it('shows the eligible cards plus Breather when fewer than three are eligible, without drawing', () => {
+    const player = newRun().players[0]!;
+    maxEverything(player);
+    giveItem(player, 'pulse', 7);
+    const one = eligibleCards(player.build);
+    expect(one).toEqual([{ item: 'pulse', card: 'level', level: 8 }]);
+    const rng = createRng(3);
+    expect(drawCards(rng, one)).toEqual([one[0], BREATHER]);
+    expect(rng).toEqual(createRng(3));
+
+    giveItem(player, 'gemPull', 4);
+    const two = eligibleCards(player.build);
+    expect(two).toHaveLength(2);
+    expect(drawCards(rng, two)).toEqual([...two, BREATHER]);
+    expect(rng).toEqual(createRng(3));
+  });
+
+  it('offers Breather alone when every item is at its top level', () => {
     const state = aboutToLevel();
     const player = state.players[0]!;
-    for (const kind of UPGRADE_KINDS) player.upgrades[kind] = UPGRADE_MAX_LEVEL;
+    maxEverything(player);
+    expect(eligibleCards(player.build)).toEqual([]);
     stepRun(state, []);
-    expect([player.level, player.offer, player.offersOwed]).toEqual([2, null, 0]);
+    expect([player.level, player.offersOwed]).toEqual([2, 0]);
+    expect(player.offer).toEqual([BREATHER]);
+  });
+});
+
+describe('a level gained always owes an offer', () => {
+  it('holds the run on a Breather-only offer until it is chosen', () => {
+    const state = aboutToLevel();
+    const player = state.players[0]!;
+    maxEverything(player);
     stepRun(state, []);
-    expect(state.tick).toBe(2);
+    const tick = state.tick;
+    stepRun(state, [{ moveX: 127, moveY: 0 }]);
+    stepRun(state, [{ moveX: 127, moveY: 0, choice: 1 }]);
+    expect(state.tick).toBe(tick);
+    expect(player.offer).toEqual([BREATHER]);
+    expect(stepRun(state, [{ moveX: 0, moveY: 0, choice: 0 }])).toBe(true);
+    expect(player.offer).toBeNull();
+    stepRun(state, []);
+    expect(state.tick).toBe(tick + 1);
   });
 
   it('holds the run while an offer is pending until a valid choice', () => {
@@ -80,9 +208,11 @@ describe('offers (US2 at core level)', () => {
     expect(state.tick).toBe(tick);
     expect(hashState(state)).toBe(hash);
 
-    const kind = player.offer![1]!;
+    const card = player.offer![1]!;
+    const item = card.item as ItemKind;
+    const before = itemLevel(player, item);
     stepRun(state, [{ moveX: 127, moveY: 0, choice: 1 }]);
-    expect(player.upgrades[kind]).toBe(1);
+    expect(itemLevel(player, item)).toBe(card.card === 'new' ? 1 : before + 1);
     expect(player.offer).toBeNull();
     expect(state.tick).toBe(tick);
     stepRun(state, []);
@@ -102,7 +232,7 @@ describe('offers (US2 at core level)', () => {
     expect(state.events).toEqual([{ kind: 'upgrade', player: 0, enemy: null, count: 1 }]);
   });
 
-  it('gives two owed offers one after the other', () => {
+  it('gives two owed offers one after the other, each choice growing the build', () => {
     const state = aboutToLevel(2);
     const player = state.players[0]!;
     stepRun(state, []);
@@ -111,76 +241,113 @@ describe('offers (US2 at core level)', () => {
     expect([player.offersOwed, player.offer?.length]).toEqual([0, 3]);
     stepRun(state, [{ moveX: 0, moveY: 0, choice: 0 }]);
     expect(player.offer).toBeNull();
-    expect(UPGRADE_KINDS.reduce((sum, kind) => sum + player.upgrades[kind], 0)).toBe(2);
+    const levels = [...player.build.weapons, ...player.build.passives].reduce(
+      (sum, slot) => sum + slot.level,
+      0,
+    );
+    expect(levels).toBe(1 + 2);
   });
 
-  it('heals 100 when Sturdy Frame is chosen', () => {
-    const state = newRun();
+  it('draws an offer for every level, the last ones with everything at its top level', () => {
+    const state = aboutToLevel(3);
     const player = state.players[0]!;
-    player.health = DASH_MAX_HEALTH - 300;
-    player.offer = ['damage', 'vitality', 'reach'];
-    stepRun(state, [{ moveX: 0, moveY: 0, choice: 1 }]);
-    expect(player.upgrades.vitality).toBe(1);
-    expect(player.health).toBe(DASH_MAX_HEALTH - 200);
+    maxEverything(player);
+    giveItem(player, 'bolt', 7);
+    stepRun(state, []);
+    expect([player.level, player.offersOwed]).toEqual([4, 2]);
+    expect(player.offer).toEqual([{ item: 'bolt', card: 'level', level: 8 }, BREATHER]);
+    stepRun(state, [{ moveX: 0, moveY: 0, choice: 0 }]);
+    expect(player.offer).toEqual([BREATHER]);
+    stepRun(state, [{ moveX: 0, moveY: 0, choice: 0 }]);
+    expect(player.offer).toEqual([BREATHER]);
+    expect(player.offersOwed).toBe(0);
+    stepRun(state, [{ moveX: 0, moveY: 0, choice: 0 }]);
+    expect(player.offer).toBeNull();
   });
 });
 
-describe('upgrade pool by weapon (spec 003 US4, SC-004)', () => {
-  it("offers only general upgrades and the hero's own weapon upgrades over 200 level-ups", () => {
-    for (const hero of HERO_KINDS) {
-      const state = createRun({ seed: 21, heroes: [hero], invulnerable: false });
-      const player = state.players[0]!;
-      const weapon = HERO_STATS[hero].weapon;
-      const seen = new Set<UpgradeKind>();
-      for (let levelUp = 0; levelUp < 200; levelUp++) {
-        player.offersOwed = 1;
-        drawOffers(state);
-        const offer = player.offer;
-        if (offer === null) {
-          // Every kind this hero can take is at max level: start over to keep drawing.
-          player.upgrades = noUpgrades();
-          continue;
-        }
-        for (const kind of offer) {
-          expect([null, weapon]).toContain(UPGRADE_WEAPON[kind]);
-          seen.add(kind);
-        }
-        stepRun(state, [{ moveX: 0, moveY: 0, choice: levelUp % offer.length }]);
-      }
-      // Every general kind and every kind of the hero's weapon shows up.
-      const expected = UPGRADE_KINDS.filter((kind) =>
-        [null, weapon].includes(UPGRADE_WEAPON[kind]),
-      );
-      expect([...seen].sort()).toEqual([...expected].sort());
-    }
+describe('applying a card', () => {
+  it('puts a NEW item at level 1 and raises a held one by a level card', () => {
+    const player = newRun().players[0]!;
+    applyCard(player, { item: 'satellites', card: 'new', level: 1 });
+    applyCard(player, { item: 'bolt', card: 'level', level: 2 });
+    applyCard(player, { item: 'gemPull', card: 'new', level: 1 });
+    expect(player.build.weapons.map((slot) => [slot.item, slot.level])).toEqual([
+      ['bolt', 2],
+      ['satellites', 1],
+    ]);
+    expect(player.build.passives).toEqual([{ item: 'gemPull', level: 1 }]);
   });
 
-  it("draws Dash's offers exactly as spec 002 did for the same seed and levels", () => {
-    const SPEC_002_KINDS: readonly UpgradeKind[] = [
-      'damage',
-      'cooldown',
-      'multishot',
-      'speed',
-      'vitality',
-      'reach',
+  it('heals nothing when Breather is chosen at full health', () => {
+    const state = newRun();
+    const player = state.players[0]!;
+    player.offer = [BREATHER];
+    stepRun(state, [{ moveX: 0, moveY: 0, choice: 0 }]);
+    expect(player.health).toBe(DASH_MAX_HEALTH);
+    expect(player.build.passives).toEqual([]);
+    expect(player.build.weapons).toHaveLength(1);
+  });
+
+  it('heals 25% of maximum health with Breather, never above the maximum', () => {
+    const player = newRun().players[0]!;
+    giveItem(player, 'sturdyFrame', 2);
+    const max = maxHealth(player);
+    expect(max).toBe(DASH_MAX_HEALTH + 200);
+    player.health = 100;
+    applyCard(player, BREATHER);
+    expect(player.health).toBe(100 + BREATHER_HEAL * max);
+    player.health = max - 10;
+    applyCard(player, BREATHER);
+    expect(player.health).toBe(max);
+  });
+
+  it('heals 100 when Sturdy Frame is chosen, NEW or a level', () => {
+    const state = newRun();
+    const player = state.players[0]!;
+    player.health = DASH_MAX_HEALTH - 300;
+    player.offer = [
+      { item: 'pulse', card: 'new', level: 1 },
+      { item: 'sturdyFrame', card: 'new', level: 1 },
+      BREATHER,
     ];
-    for (let seed = 1; seed <= 50; seed++) {
-      const state = createRun({ seed, heroes: ['dash'], invulnerable: false });
-      const player = state.players[0]!;
-      const levels = createRng(seed * 7919);
-      for (const kind of SPEC_002_KINDS) player.upgrades[kind] = nextInt(levels, 6);
-      const rng = { ...state.rng };
+    stepRun(state, [{ moveX: 0, moveY: 0, choice: 1 }]);
+    expect(itemLevel(player, 'sturdyFrame')).toBe(1);
+    expect(player.health).toBe(DASH_MAX_HEALTH - 200);
+    applyCard(player, { item: 'sturdyFrame', card: 'level', level: 2 });
+    expect(player.health).toBe(DASH_MAX_HEALTH - 100);
+    expect(maxHealth(player)).toBe(DASH_MAX_HEALTH + 2 * PASSIVE_STATS.sturdyFrame.step);
+  });
+});
+
+describe('offers are deterministic (FR-007, SC-002)', () => {
+  /** Twelve level-ups on `seed`, each choice sent as an input command; returns every offer and hash. */
+  function offerRun(seed: number, pick: (index: number, length: number) => number) {
+    const state = createRun({ seed, heroes: ['orbit'], invulnerable: false });
+    const player = state.players[0]!;
+    const offers: Card[][] = [];
+    const hashes: number[] = [];
+    for (let levelUp = 0; levelUp < 12; levelUp++) {
       player.offersOwed = 1;
       drawOffers(state);
-
-      // Spec 002's draw: the six kinds below max level, picked one by one with the run's RNG.
-      const pool = SPEC_002_KINDS.filter((kind) => player.upgrades[kind] < UPGRADE_MAX_LEVEL);
-      const expected: UpgradeKind[] = [];
-      while (expected.length < 3 && pool.length > 0) {
-        expected.push(pool.splice(nextInt(rng, pool.length), 1)[0]!);
-      }
-      expect(player.offer ?? []).toEqual(expected);
-      expect(state.rng).toEqual(rng);
+      offers.push(player.offer!);
+      stepRun(state, [{ moveX: 0, moveY: 0, choice: pick(levelUp, player.offer!.length) }]);
+      hashes.push(hashState(state));
     }
+    return { offers, hashes, build: player.build };
+  }
+
+  it('gives the same offers and hashes for the same seed and choices', () => {
+    const pick = (index: number, length: number) => index % length;
+    const a = offerRun(77, pick);
+    const b = offerRun(77, pick);
+    expect(b.offers).toEqual(a.offers);
+    expect(b.hashes).toEqual(a.hashes);
+    expect(b.build).toEqual(a.build);
+  });
+
+  it('gives different offers for a different seed', () => {
+    const pick = () => 0;
+    expect(offerRun(78, pick).offers).not.toEqual(offerRun(77, pick).offers);
   });
 });

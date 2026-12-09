@@ -4,8 +4,17 @@ import { KEY_MIN_GAPS } from '../audio/select';
 import type { Sound } from '../audio/sound';
 import { collisionStats } from '../core/collision';
 import { hashState } from '../core/hash';
-import type { EnemyKind, GameEventKind, HeroKind, UpgradeKind, UpgradeLevels } from '../core/types';
-import { type WeaponSummary, weaponSummary, xpToNext } from '../core/upgrades';
+import { PASSIVE_SLOTS, WEAPON_SLOTS } from '../core/balance';
+import { xpToNext } from '../core/stats';
+import type {
+  Card,
+  EnemyKind,
+  GameEventKind,
+  HeroKind,
+  PassiveKind,
+  WeaponKind,
+} from '../core/types';
+import { type WeaponSummary, weaponSummary } from '../core/weapons';
 import type { GameSession } from '../scenes/GameScene';
 
 /** The current run as automated checks see it (contracts/debug-api.md). */
@@ -26,18 +35,23 @@ export interface RunSnapshot {
     readonly xp: number;
     /** Experience the current level needs. */
     readonly xpToNext: number;
-    /** Level of each upgrade, in kind order; all ten kinds for every hero. */
-    readonly upgrades: Readonly<UpgradeLevels>;
-    /** The pending offer with the level each upgrade would reach, or null when none is shown. */
-    readonly offer: readonly { readonly kind: UpgradeKind; readonly level: number }[] | null;
+    /** Items and levels held, in slot order (specs/009-build-slots/contracts/debug-api.md). */
+    readonly build: {
+      readonly weapons: readonly { readonly item: WeaponKind; readonly level: number }[];
+      readonly passives: readonly { readonly item: PassiveKind; readonly level: number }[];
+      readonly weaponSlots: number;
+      readonly passiveSlots: number;
+    };
+    /** The pending offer's cards in order (`level` = the level a card leads to), or null. */
+    readonly offer: readonly Card[] | null;
     /** Crowd speed factor of the player's last move (`Player.crowd`); 1 while standing still. */
     readonly crowdFactor: number;
     /** Enemies touching the hero's body (overlapping or within the contact margin); 0 when fallen. */
     readonly touching: number;
     /** Enemies overlapping the hero beyond the tolerance (a quarter of the smaller half); 0 when fallen. */
     readonly overlapping: number;
-    /** Summary of the hero's weapon (specs/008-balance-lab/contracts/debug-api.md). */
-    readonly weapon: WeaponSummary;
+    /** Summary of each weapon in the build, in the order of `build.weapons` (spec 008's shapes). */
+    readonly weapons: readonly WeaponSummary[];
   }[];
   /** Enemy pairs overlapping beyond the tolerance (specs/006-collisions/contracts/debug-api.md). */
   readonly overlapPairs: number;
@@ -155,17 +169,26 @@ function runSnapshot(session: GameSession): RunSnapshot {
           level: p.level,
           xp: p.xp,
           xpToNext: xpToNext(p.level),
-          upgrades: Object.freeze({ ...p.upgrades }),
+          build: Object.freeze({
+            weapons: Object.freeze(
+              p.build.weapons.map((slot) => Object.freeze({ item: slot.item, level: slot.level })),
+            ),
+            passives: Object.freeze(
+              p.build.passives.map((slot) => Object.freeze({ item: slot.item, level: slot.level })),
+            ),
+            weaponSlots: WEAPON_SLOTS,
+            passiveSlots: PASSIVE_SLOTS,
+          }),
           offer:
             p.offer === null
               ? null
-              : Object.freeze(
-                  p.offer.map((kind) => Object.freeze({ kind, level: p.upgrades[kind] + 1 })),
-                ),
+              : Object.freeze(p.offer.map((card) => Object.freeze({ ...card }))),
           crowdFactor: p.crowd,
           touching: collisions.players[index]!.touching,
           overlapping: collisions.players[index]!.overlapping,
-          weapon: Object.freeze(weaponSummary(p)),
+          weapons: Object.freeze(
+            p.build.weapons.map((slot) => Object.freeze(weaponSummary(p, slot))),
+          ),
         }),
       ),
     ),

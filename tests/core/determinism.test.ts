@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { dropGem } from '../../src/core/gems';
 import { hashState } from '../../src/core/hash';
 import { createRng, nextInt } from '../../src/core/rng';
 import { createRun, stepRun } from '../../src/core/run';
 import { HERO_KINDS } from '../../src/core/heroes';
-import type { HeroKind, InputCommand, RunState, UpgradeKind } from '../../src/core/types';
+import { xpToNext } from '../../src/core/stats';
+import type { Card, HeroKind, InputCommand, RunState } from '../../src/core/types';
 import { walkToGems } from './scripts';
 
 /** A fixed, varied command sequence: a new random direction every half second. */
@@ -172,7 +174,7 @@ describe('determinism with choices (US3 scenario 1, SC-004)', () => {
   function scriptedRun(pick: (offerLength: number) => number) {
     const state = createRun({ seed: 12345, heroes: ['dash'], invulnerable: false });
     const hashes: number[] = [];
-    const offers: UpgradeKind[][] = [];
+    const offers: Card[][] = [];
     while (state.tick < 3600 && state.phase === 'running') {
       const offer = state.players[0]!.offer;
       if (offer !== null && offers.at(-1) !== offer) offers.push(offer);
@@ -189,6 +191,43 @@ describe('determinism with choices (US3 scenario 1, SC-004)', () => {
     expect(b.offers).toEqual(a.offers);
     expect(b.hashes).toEqual(a.hashes);
   });
+
+  it('plays a run with scripted level-up choices identically twice (specs/009-build-slots T011)', () => {
+    // Choices, sent as input commands, cycle through card 2, 0, 1 (clamped to the offer), so the build
+    // gains NEW items and levels; each run records every offer, the final build and the hash after
+    // every call.
+    const script = [2, 0, 1];
+    const run = (hero: HeroKind) => {
+      const state = createRun({ seed: 9009, heroes: [hero], invulnerable: false });
+      // A gem on the hero worth five levels starts the run, so five offers come at once.
+      let xp = -1;
+      for (let level = 1; level <= 5; level++) xp += xpToNext(level);
+      state.players[0]!.xp = xp;
+      dropGem(state, 0, 0);
+      let choices = 0;
+      const pick = (length: number) => Math.min(script[choices++ % script.length]!, length - 1);
+      const hashes: number[] = [];
+      const offers: Card[][] = [];
+      while (state.tick < 3600 && state.phase === 'running') {
+        const offer = state.players[0]!.offer;
+        if (offer !== null && offers.at(-1) !== offer) offers.push(offer);
+        stepRun(state, walkToGems(state, pick));
+        hashes.push(hashState(state));
+      }
+      return { hashes, offers, choices, build: JSON.stringify(state.players[0]!.build) };
+    };
+    for (const hero of HERO_KINDS) {
+      const a = run(hero);
+      const b = run(hero);
+      expect(a.choices, hero).toBeGreaterThanOrEqual(5);
+      expect(a.offers, hero).toHaveLength(a.choices);
+      const build = JSON.parse(a.build) as { weapons: unknown[]; passives: unknown[] };
+      expect(build.weapons.length + build.passives.length, hero).toBeGreaterThan(1);
+      expect(b.offers, hero).toEqual(a.offers);
+      expect(b.build, hero).toBe(a.build);
+      expect(b.hashes, hero).toEqual(a.hashes);
+    }
+  }, 60_000);
 
   it('gives a different hash for a different choice sequence', () => {
     const a = scriptedRun(() => 0);

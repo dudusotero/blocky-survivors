@@ -1,5 +1,5 @@
 import { TICKS_PER_SECOND } from '../src/core/balance';
-import type { HeroKind, UpgradeKind, WeaponKind } from '../src/core/types';
+import type { HeroKind, ItemKind, WeaponKind } from '../src/core/types';
 import { BOT_DELAY, BOT_GAP, type PickPolicy } from './bot';
 import type { RunRow } from './play';
 
@@ -13,21 +13,17 @@ export interface LabOptions {
   readonly bench: boolean;
 }
 
-/** One line of the damage bench. */
+/** One line of the damage bench: a weapon at a level, held by its own hero. */
 export interface BenchRow {
   readonly weapon: WeaponKind;
-  readonly upgraded: boolean;
+  /** Weapon level, 1..8. */
+  readonly level: number;
+  /** The one passive item held for a passive measure, or null for none. */
+  readonly passive: { readonly item: ItemKind; readonly level: number } | null;
   readonly dummies: 1 | 5 | 30;
   /** Health removed per second over 1800 ticks. */
   readonly dps: number;
 }
-
-/** Upgrade levels of each weapon's "upgraded" bench line: its hero's own upgrades at 5. */
-export const BENCH_UPGRADES: Readonly<Record<WeaponKind, readonly UpgradeKind[]>> = {
-  bolt: ['damage', 'cooldown', 'multishot'],
-  pulse: ['pulseSize', 'pulseDamage'],
-  satellites: ['satelliteCount', 'satelliteSpeed'],
-};
 
 const TICKS_PER_MINUTE = 60 * TICKS_PER_SECOND;
 /** FR-004's band: cap share within this many points of Dash, kill ratio in the range, Dash's share. */
@@ -171,10 +167,6 @@ function wholeOrOne(value: number): string {
   return Number.isInteger(value) ? `${value}` : value.toFixed(1);
 }
 
-function benchLabel(weapon: WeaponKind, upgraded: boolean): string {
-  return upgraded ? BENCH_UPGRADES[weapon].map((kind) => `${kind} 5`).join(', ') : 'none';
-}
-
 /** The Markdown report of contracts/lab-cli.md; the same bytes for the same rows and options. */
 export function renderReport(
   options: LabOptions,
@@ -200,24 +192,22 @@ export function renderReport(
   if (benchRows !== null) {
     lines.push(
       '',
-      '## Damage bench (damage per second, 30 s)',
+      '## Damage bench (damage per second, 30 s; own hero, no passive items)',
       '',
-      '| Weapon | Upgrades | 1 dummy | 5 dummies | 30 dummies |',
+      '| Weapon | Level | 1 dummy | 5 dummies | 30 dummies |',
       '|---|---|---|---|---|',
     );
+    const own = benchRows.filter((row) => row.passive === null);
     const keys: string[] = [];
-    for (const row of benchRows) {
-      const key = `${row.weapon}/${row.upgraded}`;
+    for (const row of own) {
+      const key = `${row.weapon} | ${row.level}`;
       if (!keys.includes(key)) keys.push(key);
     }
     for (const key of keys) {
-      const line = benchRows.filter((row) => `${row.weapon}/${row.upgraded}` === key);
-      const first = line[0]!;
+      const line = own.filter((row) => `${row.weapon} | ${row.level}` === key);
       const dps = (dummies: number) =>
         line.find((row) => row.dummies === dummies)?.dps.toFixed(2) ?? '-';
-      lines.push(
-        `| ${first.weapon} | ${benchLabel(first.weapon, first.upgraded)} | ${dps(1)} | ${dps(5)} | ${dps(30)} |`,
-      );
+      lines.push(`| ${key} | ${dps(1)} | ${dps(5)} | ${dps(30)} |`);
     }
   }
   return `${lines.join('\n')}\n`;

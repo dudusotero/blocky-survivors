@@ -1,0 +1,189 @@
+import type { ItemKind, PassiveKind, WeaponKind } from './types';
+
+/**
+ * The build's items and their levels (specs/009-build-slots spec, "Weapon level tables" and "Passive
+ * items"; research.md R2). Every number is original to Blocky Survivors and tuned with the balance
+ * lab; tuning edits these tables, never a rule.
+ */
+
+/** Every weapon in its fixed order: the order of NEW weapon cards. */
+export const WEAPON_KINDS: readonly WeaponKind[] = Object.freeze(['bolt', 'pulse', 'satellites']);
+
+/** Every passive in its fixed order: the order of NEW passive cards. */
+export const PASSIVE_KINDS: readonly PassiveKind[] = Object.freeze([
+  'quickStep',
+  'sturdyFrame',
+  'gemPull',
+]);
+
+/** Highest level of every weapon. */
+export const WEAPON_TOP_LEVEL = 8;
+
+export interface BoltRow {
+  /** Damage per Bolt. */
+  readonly damage: number;
+  /** Ticks between shots, before hero passives and passive items. */
+  readonly ticks: number;
+  /** Bolts per shot. */
+  readonly count: number;
+}
+
+export interface PulseRow {
+  /** Half side of the area around the holder. */
+  readonly half: number;
+  /** Damage per pulse to each enemy inside. */
+  readonly damage: number;
+  /** Ticks between pulses, before hero passives and passive items. */
+  readonly ticks: number;
+}
+
+export interface SatellitesRow {
+  readonly count: number;
+  /** Damage per hit of a satellite or a tether. */
+  readonly damage: number;
+  /** Turn units per tick (`TURN` = 5040 per turn). */
+  readonly speed: number;
+  /** Ticks before the Satellites may hit the same enemy again, before hero passives. */
+  readonly rehit: number;
+}
+
+export interface WeaponRows {
+  readonly bolt: readonly BoltRow[];
+  readonly pulse: readonly PulseRow[];
+  readonly satellites: readonly SatellitesRow[];
+}
+
+/**
+ * Absolute stats of each weapon at levels 1 to 8 (index 0 is level 1). Level 1 is the weapon as a
+ * run starts with it; Bolt's level 8 equals spec 008's Bolt with all its upgrades at 5. Satellites
+ * start from research.md R6 (re-hit steps keep up with count and speed steps).
+ */
+export const WEAPON_LEVELS: WeaponRows = Object.freeze({
+  bolt: Object.freeze([
+    { damage: 1, ticks: 45, count: 1 },
+    { damage: 2, ticks: 45, count: 2 },
+    { damage: 3, ticks: 39, count: 2 },
+    { damage: 3, ticks: 33, count: 3 },
+    { damage: 4, ticks: 33, count: 4 },
+    { damage: 5, ticks: 27, count: 4 },
+    { damage: 5, ticks: 21, count: 5 },
+    { damage: 6, ticks: 15, count: 6 },
+  ]),
+  pulse: Object.freeze([
+    { half: 60, damage: 0.21, ticks: 15 },
+    { half: 60, damage: 0.3, ticks: 15 },
+    { half: 70, damage: 0.3, ticks: 15 },
+    { half: 70, damage: 0.45, ticks: 15 },
+    { half: 80, damage: 0.6, ticks: 15 },
+    { half: 80, damage: 0.8, ticks: 15 },
+    { half: 90, damage: 1, ticks: 15 },
+    { half: 90, damage: 1.2, ticks: 15 },
+  ]),
+  satellites: Object.freeze([
+    { count: 2, damage: 0.6, speed: 72, rehit: 20 },
+    { count: 3, damage: 0.6, speed: 72, rehit: 20 },
+    { count: 3, damage: 0.7, speed: 72, rehit: 20 },
+    { count: 4, damage: 0.7, speed: 82, rehit: 20 },
+    { count: 4, damage: 0.8, speed: 82, rehit: 17 },
+    { count: 5, damage: 0.8, speed: 92, rehit: 17 },
+    { count: 5, damage: 0.9, speed: 92, rehit: 14 },
+    { count: 6, damage: 1, speed: 92, rehit: 14 },
+  ]),
+});
+
+/** A passive's top level and what each level adds (levels add; spec "Passive items"). */
+export interface PassiveStats {
+  readonly top: number;
+  readonly step: number;
+}
+
+/**
+ * Quick Step: hero speed per tick; Sturdy Frame: maximum health (and health healed when taken); Gem
+ * Pull: pickup radius.
+ */
+export const PASSIVE_STATS: Readonly<Record<PassiveKind, PassiveStats>> = Object.freeze({
+  quickStep: { top: 5, step: 0.25 },
+  sturdyFrame: { top: 5, step: 100 },
+  gemPull: { top: 5, step: 24 },
+});
+
+export function isWeapon(item: ItemKind): item is WeaponKind {
+  return (WEAPON_KINDS as readonly string[]).includes(item);
+}
+
+/** Highest level of `item`. */
+export function topLevel(item: ItemKind): number {
+  return isWeapon(item) ? WEAPON_TOP_LEVEL : PASSIVE_STATS[item].top;
+}
+
+/** A stat a level can change, for the card text (`src/ui/text.ts` words each one). */
+export type StatKey =
+  | 'boltDamage'
+  | 'boltCount'
+  | 'boltTicks'
+  | 'pulseDamage'
+  | 'pulseHalf'
+  | 'pulseTicks'
+  | 'satelliteCount'
+  | 'satelliteDamage'
+  | 'satelliteSpeed'
+  | 'satelliteRehit'
+  | 'moveSpeed'
+  | 'maxHealth'
+  | 'pickupRadius';
+
+export interface StatChange {
+  readonly stat: StatKey;
+  /** New value minus old value (negative for shorter timers), rounded to 3 decimals. */
+  readonly amount: number;
+}
+
+/** Each weapon's stats in the order a card lists them, with the row field each one reads. */
+const WEAPON_STAT_ORDER: {
+  readonly [W in WeaponKind]: readonly (readonly [StatKey, keyof WeaponRows[W][number]])[];
+} = {
+  bolt: [
+    ['boltDamage', 'damage'],
+    ['boltCount', 'count'],
+    ['boltTicks', 'ticks'],
+  ],
+  pulse: [
+    ['pulseDamage', 'damage'],
+    ['pulseHalf', 'half'],
+    ['pulseTicks', 'ticks'],
+  ],
+  satellites: [
+    ['satelliteCount', 'count'],
+    ['satelliteDamage', 'damage'],
+    ['satelliteSpeed', 'speed'],
+    ['satelliteRehit', 'rehit'],
+  ],
+};
+
+const PASSIVE_STAT: Readonly<Record<PassiveKind, StatKey>> = {
+  quickStep: 'moveSpeed',
+  sturdyFrame: 'maxHealth',
+  gemPull: 'pickupRadius',
+};
+
+function rounded(value: number): number {
+  return Math.round(value * 1000) / 1000;
+}
+
+/**
+ * What going from `level − 1` to `level` (2..top) changes, read from the tables so the card text
+ * always matches the tuned numbers (research.md R2). A passive's level adds its step.
+ */
+export function levelAdditions(item: ItemKind, level: number): StatChange[] {
+  if (!isWeapon(item)) return [{ stat: PASSIVE_STAT[item], amount: PASSIVE_STATS[item].step }];
+  const rows = WEAPON_LEVELS[item] as unknown as readonly Record<string, number>[];
+  const before = rows[level - 2];
+  const after = rows[level - 1];
+  if (before === undefined || after === undefined) return [];
+  const changes: StatChange[] = [];
+  for (const [stat, field] of WEAPON_STAT_ORDER[item] as readonly (readonly [StatKey, string])[]) {
+    const amount = rounded(after[field]! - before[field]!);
+    if (amount !== 0) changes.push({ stat, amount });
+  }
+  return changes;
+}

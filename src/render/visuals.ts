@@ -1,9 +1,7 @@
 import type Phaser from 'phaser';
 import { VISUALS, type Visual, type VisualKey } from '../assets/manifest';
-import { PULSE_INTERVAL } from '../core/balance';
-import { HERO_STATS } from '../core/heroes';
-import type { HeroKind, Player } from '../core/types';
-import { pulseHalf } from '../core/upgrades';
+import { pulseHalf, pulseTicks, weaponSlot } from '../core/stats';
+import type { HeroKind, ItemKind, Player } from '../core/types';
 
 /** Game object that draws a visual key: a flat shape today, a sprite once art replaces it. */
 export type VisualObject = Phaser.GameObjects.Rectangle;
@@ -19,23 +17,37 @@ export function heroVisual(hero: HeroKind): VisualKey {
   return `hero.${hero}`;
 }
 
-/** Ticks the Pulse flash stays on screen after each pulse, less than `PULSE_INTERVAL` (research.md R8). */
-export const PULSE_FLASH_TICKS = 6;
+/** Visual key of an item's icon, or of Breather's. */
+export function iconVisual(item: ItemKind | 'breather'): VisualKey {
+  return `icon.${item}`;
+}
 
-/**
- * Whether the Pulse flash shows at `tick` for a Pulse whose next pulse is `cooldown` ticks away: for
- * `PULSE_FLASH_TICKS` ticks from each pulse (the cooldown was just reset to `PULSE_INTERVAL`),
- * never before the first pulse.
- */
-export function pulseFlashShown(cooldown: number, tick: number): boolean {
-  return tick >= PULSE_INTERVAL && PULSE_INTERVAL - cooldown < PULSE_FLASH_TICKS;
+/** Makes an existing `object` draw `key` instead (size, color and opacity from the manifest). */
+export function setVisual(object: VisualObject, key: VisualKey): VisualObject {
+  const visual: Visual = VISUALS[key];
+  return object.setSize(visual.size, visual.size).setFillStyle(visual.color, visual.alpha ?? 1);
 }
 
 /**
- * Draws Brick's Pulse around `player` drawn at (x, y): `area` (an `effect.pulse` object) always
- * shows while the hero lives, sized to the core's `2 × pulseHalf`, and `flash` (an
- * `effect.pulseFlash` object) shows over it right after each pulse. Both stay hidden for heroes
- * without Pulse and once the hero is down.
+ * Ticks the Pulse flash stays on screen after each pulse, less than the shortest interval between
+ * pulses (`PULSE_MIN_TICKS`, research.md R8).
+ */
+export const PULSE_FLASH_TICKS = 6;
+
+/**
+ * Whether the Pulse flash shows at `tick` for a Pulse of `interval` ticks whose next pulse is
+ * `timer` ticks away: for `PULSE_FLASH_TICKS` ticks from each pulse (the timer was just reset to
+ * the interval), never before the run's first pulse.
+ */
+export function pulseFlashShown(timer: number, interval: number, tick: number): boolean {
+  return tick >= interval && interval - timer < PULSE_FLASH_TICKS;
+}
+
+/**
+ * Draws the Pulse around `player` drawn at (x, y): `area` (an `effect.pulse` object) always shows
+ * while the hero lives, sized to the core's `2 × pulseHalf`, and `flash` (an `effect.pulseFlash`
+ * object) shows over it right after each pulse. Both stay hidden while the hero holds no Pulse and
+ * once the hero is down.
  */
 export function drawPulse(
   area: VisualObject,
@@ -45,12 +57,13 @@ export function drawPulse(
   y: number,
   tick: number,
 ): void {
-  if (HERO_STATS[player.hero].weapon !== 'pulse' || player.health <= 0) {
+  const slot = weaponSlot(player, 'pulse');
+  if (slot === undefined || player.health <= 0) {
     area.setVisible(false);
     flash.setVisible(false);
     return;
   }
-  const side = 2 * pulseHalf(player);
+  const side = 2 * pulseHalf(player, slot);
   area
     .setPosition(x, y)
     .setScale(side / VISUALS['effect.pulse'].size)
@@ -58,7 +71,7 @@ export function drawPulse(
   flash
     .setPosition(x, y)
     .setScale(side / VISUALS['effect.pulseFlash'].size)
-    .setVisible(pulseFlashShown(player.cooldown, tick));
+    .setVisible(pulseFlashShown(slot.timer, pulseTicks(player, slot), tick));
 }
 
 /**

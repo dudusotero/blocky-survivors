@@ -73,9 +73,6 @@ export const SLAB_SPEED = 0.6;
 export const SLAB_HEALTH = 6;
 export const SLAB_CONTACT_DAMAGE = 2;
 
-/** Ticks between Bolt shots while a target exists. */
-export const BOLT_COOLDOWN = 45;
-export const BOLT_DAMAGE = 1;
 /** Bolt speed in units per tick. */
 export const BOLT_SPEED = 8;
 /** Distance after which a Bolt disappears. */
@@ -102,49 +99,31 @@ export const PICKUP_RADIUS = 64;
 export const XP_BASE = 5;
 export const XP_STEP = 4;
 
-/** Highest level of each upgrade. */
-export const UPGRADE_MAX_LEVEL = 5;
-/** Most upgrades offered at one level-up. */
+/** Most cards offered at one level-up. */
 export const OFFER_SIZE = 3;
-
-/** Per-level steps of the upgrades (research.md R3). */
-export const DAMAGE_STEP = 1;
-export const COOLDOWN_STEP = 6;
-export const MULTISHOT_STEP = 1;
-export const SPEED_STEP = 0.25;
-export const VITALITY_STEP = 100;
-export const REACH_STEP = 24;
-/** Wide Pulse: half side added per level (60 → 95 at level 5). */
-export const PULSE_SIZE_STEP = 7;
-/** Heavy Pulse: damage added per level (0.21 → 0.31 at level 5). */
-export const PULSE_DAMAGE_STEP = 0.02;
-export const SATELLITE_COUNT_STEP = 1;
-/** Swift Orbit: turn units per tick added per level (72 → 107 at level 5). */
-export const SATELLITE_SPEED_STEP = 7;
+/** Weapon and passive slots of a build (specs/009-build-slots FR-001). */
+export const WEAPON_SLOTS = 6;
+export const PASSIVE_SLOTS = 6;
+/** Breather, the fallback card: heals this share of maximum health, never above it. */
+export const BREATHER_HEAL = 0.25;
 
 /** Brick's passive: share of contact damage it takes (armor) and health regained per tick. */
 export const BRICK_DAMAGE_TAKEN = 0.625;
 export const BRICK_REGEN = 0.0625;
-/** Orbit's passive: factor of its weapon timers (floored) and of the experience per gem. */
-export const ORBIT_COOLDOWN_FACTOR = 0.75;
+/**
+ * Orbit's passive: its weapon timers in percent (applied in integer maths and floored once, see
+ * `weaponTicks`) and the factor of its experience per gem.
+ */
+export const ORBIT_TIMER_PERCENT = 75;
 export const ORBIT_XP_MULTIPLIER = 1.5;
 
 /**
- * Pulse (Brick): a constant area around Brick that pulses every `PULSE_INTERVAL` ticks (four times
- * a second), whether or not an enemy is inside; the first pulse comes one interval after the start
- * (specs/008-balance-lab research.md R5).
+ * Pulse: a constant area around its holder that pulses every few ticks (`WEAPON_LEVELS.pulse`),
+ * whether or not an enemy is inside; the first pulse comes one interval after the weapon is taken
+ * (specs/008-balance-lab research.md R5). Cooldown effects never bring the interval below
+ * `PULSE_MIN_TICKS`, so the push per second (8 × 60 / 7 ≈ 69) stays below a Cube's walk (72).
  */
-export const PULSE_INTERVAL = 15;
-/**
- * Half side of the square the area covers around Brick: 40 past Brick's body (half 20), tuned with
- * the balance lab (research.md R9).
- */
-export const PULSE_HALF = 60;
-/**
- * Damage each enemy inside takes per pulse: 0.84 per second, below 1 per pulse so a Cube (health 2)
- * survives several pulses and can reach Brick's body (research.md R5, R9).
- */
-export const PULSE_DAMAGE = 0.21;
+export const PULSE_MIN_TICKS = 7;
 /**
  * Distance an enemy that survives a pulse is pushed away from Brick: 32 units per second, less than
  * a Cube walks (72), so the area slows the crowd without holding it off (research.md R5).
@@ -166,32 +145,23 @@ export const PUSH_FALLBACK: readonly { readonly x: number; readonly y: number }[
 ];
 
 /**
- * Satellites (Orbit): count at the start, distance from Orbit's centre and collision half size.
- * Each satellite is joined to Orbit's centre by a tether that hits too (specs/008-balance-lab
- * research.md R6), so the ring of 60 reaches far into the crowd while an enemy pressed against
- * Orbit's body (half 15) is still swept by the tethers every turn. The satellite square is closest
- * to Orbit's body at the diagonals, 60 × 0.7071 − 15 − 12 ≈ 15.4, so a gap of at least 12 always
- * separates them.
+ * Satellites: the ring lies this far past the holder's body half (Dash 57, Brick 65, Orbit 60).
+ * Each satellite is joined to the holder's centre by a tether that hits too (specs/008-balance-lab
+ * research.md R6). The satellite square is closest to the body at the diagonals; for Brick, the
+ * tightest, 65 × 0.7071 − 20 − 12 ≈ 14.0, so a gap of at least 12 always separates them.
  */
-export const SATELLITE_COUNT = 2;
-export const SATELLITE_RING = 60;
+export const SATELLITE_RING_PAST_BODY = 45;
 export const SATELLITE_HALF = 12;
-/** Turn speed in turn units per tick (`TURN` = 5040 units per turn): one turn in 70 ticks. */
-export const SATELLITE_SPEED = 72;
-/**
- * Damage per hit of a satellite or a tether, tuned with the balance lab (research.md R10): a Chip
- * falls to one hit, a Cube to two and a Slab to five.
- */
-export const SATELLITE_DAMAGE = 1.25;
-/**
- * Ticks before the Satellites may hit the same enemy again (before Orbit's passive, 23 after): short
- * enough that two satellites hit on every pass up to Swift Orbit level 5 (research.md R6).
- */
-export const SATELLITE_REHIT = 31;
+/** Most satellites one Satellites weapon can have (`TURN` divides evenly by 2 to 8). */
+export const MAX_SATELLITES = 8;
+
+/** Most Bolts in one shot. */
+export const MAX_BOLTS_PER_SHOT = 8;
 
 /**
  * Turns of the extra Bolts that find no enemy of their own, aimed around the nearest enemy:
- * +10°, −10°, +20°, −20°, +30°, as cosine and sine literals (no trigonometry at run time).
+ * +10°, −10°, +20°, −20°, +30°, −30°, +40°, as cosine and sine literals (no trigonometry at run
+ * time); enough for `MAX_BOLTS_PER_SHOT`.
  */
 export const SPREAD_TURNS: readonly { readonly cos: number; readonly sin: number }[] = [
   { cos: 0.984807753012208, sin: 0.17364817766693033 },
@@ -199,6 +169,8 @@ export const SPREAD_TURNS: readonly { readonly cos: number; readonly sin: number
   { cos: 0.9396926207859084, sin: 0.3420201433256687 },
   { cos: 0.9396926207859084, sin: -0.3420201433256687 },
   { cos: 0.8660254037844387, sin: 0.5 },
+  { cos: 0.8660254037844387, sin: -0.5 },
+  { cos: 0.766044443118978, sin: 0.6427876096865393 },
 ];
 
 /**

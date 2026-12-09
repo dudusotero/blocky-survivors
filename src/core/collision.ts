@@ -7,7 +7,7 @@ import {
 } from './balance';
 import { ENEMY_STATS } from './enemies';
 import type { Enemy, Player, RunState } from './types';
-import { heroHalf } from './upgrades';
+import { heroHalf } from './stats';
 
 /**
  * Collisions between bodies (specs/006-collisions/research.md R1, R2, R4, R5, R8). Every body is an

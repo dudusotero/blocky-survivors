@@ -1,18 +1,13 @@
-import { GEM_CAP, GEM_HALF, GEM_SPEED, GEM_XP, ORBIT_XP_MULTIPLIER } from './balance';
+import { GEM_CAP, GEM_HALF, GEM_SPEED } from './balance';
 import { recordEvent } from './events';
 import type { Player, RunState } from './types';
-import { heroHalf, pickupRadius, xpToNext } from './upgrades';
+import { heroHalf, pickupRadius, xpPerGem, xpToNext } from './stats';
 
 /** Drops a gem at (x, y); beyond `GEM_CAP` gems the oldest one is removed. */
 export function dropGem(state: RunState, x: number, y: number): void {
   if (state.gems.length >= GEM_CAP) state.gems.shift();
   state.gems.push({ id: state.nextId, x, y, px: x, py: y, target: -1 });
   state.nextId += 1;
-}
-
-/** Experience `p` gains per gem: Orbit's passive multiplies it by 1.5 (exact in binary). */
-export function xpPerGem(p: Pick<Player, 'hero'>): number {
-  return p.hero === 'orbit' ? GEM_XP * ORBIT_XP_MULTIPLIER : GEM_XP;
 }
 
 /**

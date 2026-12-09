@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createRun, stepRun } from '../../src/core/run';
-import { EMPTY_COMMAND, type Enemy } from '../../src/core/types';
+import { type Card, EMPTY_COMMAND, type Enemy } from '../../src/core/types';
+import { createBot, type PickPolicy } from '../../lab/bot';
 import { damageDealt, runOne } from '../../lab/play';
 import { renderReport, type LabOptions } from '../../lab/report';
 
@@ -37,6 +38,35 @@ describe('runOne (specs/008-balance-lab, SC-006)', () => {
   }, 120_000);
 });
 
+describe('pick policies (specs/009-build-slots/contracts/lab-cli.md)', () => {
+  const offer: Card[] = [
+    { item: 'bolt', card: 'level', level: 2 },
+    { item: 'pulse', card: 'new', level: 1 },
+    { item: 'quickStep', card: 'new', level: 1 },
+  ];
+  const choiceOf = (pick: PickPolicy): number | undefined => {
+    const state = createRun({ seed: 1, heroes: ['dash'], invulnerable: true });
+    state.players[0]!.offer = offer.map((card) => ({ ...card }));
+    return createBot('dash', 1, pick).next(state).choice;
+  };
+
+  it("takes the named item's card, NEW or level, else card 0", () => {
+    expect(choiceOf('pulse')).toBe(1);
+    expect(choiceOf('quickStep')).toBe(2);
+    expect(choiceOf('bolt')).toBe(0);
+    expect(choiceOf('gemPull')).toBe(0);
+  });
+
+  it('takes card 0 with first and a card of the offer with random', () => {
+    expect(choiceOf('first')).toBe(0);
+    expect([0, 1, 2]).toContain(choiceOf('random'));
+  });
+
+  it('gives identical rows for the same hero, seed, cap and an item pick', () => {
+    expect(runOne('brick', 2, 2, 'satellites')).toEqual(runOne('brick', 2, 2, 'satellites'));
+  }, 60_000);
+});
+
 describe('damageDealt (data-model.md Lab, damage dealt)', () => {
   it('counts health lost by survivors and all health of removed enemies, never new enemies', () => {
     const before = [
@@ -62,7 +92,7 @@ describe('damageDealt (data-model.md Lab, damage dealt)', () => {
       enemy(4, 'chip', 0, -50, 0.2),
     );
     state.nextId = 5;
-    state.players[0]!.cooldown = 1;
+    state.players[0]!.build.weapons[0]!.timer = 1;
     const before = state.enemies.map(({ id, health }) => ({ id, health }));
     stepRun(state, [EMPTY_COMMAND]);
     expect(state.kills).toBe(1);

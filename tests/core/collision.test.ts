@@ -10,7 +10,7 @@ import {
 import { ENEMY_KINDS, ENEMY_STATS } from '../../src/core/enemies';
 import { createRng, nextFloat, nextInt } from '../../src/core/rng';
 import { createRun, stepRun } from '../../src/core/run';
-import { heroSpeed } from '../../src/core/upgrades';
+import { heroSpeed } from '../../src/core/stats';
 import type { Enemy, EnemyKind, HeroKind, RunState } from '../../src/core/types';
 
 function newRun(hero: HeroKind = 'dash', invulnerable = false): RunState {

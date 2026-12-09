@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { BOLT_SPEED, GEM_CAP } from '../../src/core/balance';
 import { updateBolts } from '../../src/core/combat';
-import { dropGem, updateGems, xpPerGem } from '../../src/core/gems';
+import { dropGem, updateGems } from '../../src/core/gems';
+import { PASSIVE_STATS } from '../../src/core/items';
+import { giveItem } from '../../src/core/offers';
 import { createRun } from '../../src/core/run';
 import type { HeroKind, RunState } from '../../src/core/types';
-import { heroSpeed, pickupRadius, UPGRADE_MAX_LEVEL, xpToNext } from '../../src/core/upgrades';
+import { heroSpeed, pickupRadius, xpPerGem, xpToNext } from '../../src/core/stats';
 
 function newRun(invulnerable = false, hero: HeroKind = 'dash'): RunState {
   return createRun({ seed: 3, heroes: [hero], invulnerable });
@@ -48,7 +50,7 @@ describe('gems (US1 scenarios 1 and 2)', () => {
   it('keeps flying to a hero who runs away at top speed and reaches it', () => {
     const state = newRun();
     const player = state.players[0]!;
-    player.upgrades.speed = UPGRADE_MAX_LEVEL;
+    giveItem(player, 'quickStep', PASSIVE_STATS.quickStep.top);
     dropGem(state, -pickupRadius(player), 0);
     let ticks = 0;
     while (state.gems.length > 0 && ticks < 300) {
@@ -100,7 +102,7 @@ describe('gems (US1 scenarios 1 and 2)', () => {
 
 describe("Orbit's experience passive (US3-2, SC-003)", () => {
   it('gives Orbit 1.5 experience per gem where Dash gains 1', () => {
-    expect(xpPerGem({ hero: 'dash' })).toBe(1);
+    expect(xpPerGem({ hero: 'dash', build: { weapons: [], passives: [] } })).toBe(1);
     const state = newRun(false, 'orbit');
     dropGem(state, 0, 0);
     updateGems(state);
