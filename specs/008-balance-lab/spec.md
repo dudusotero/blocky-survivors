@@ -1,6 +1,6 @@
 # Feature Specification: Balance lab, and Brick and Orbit as strong as Dash
 
-**Feature Branch**: `dudusotero/menhaden`
+**Feature Branch**: `dudusotero/spec-008-balance-lab`
 
 **Created**: 2026-12-09
 
