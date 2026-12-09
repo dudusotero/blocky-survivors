@@ -86,7 +86,7 @@ description: "Task list for three more weapons for the build (part 2)"
 - [x] T028 [P] [US1] (visible) Add Tagalong's name, description ("A drone zaps the toughest enemy") and stat texts to src/ui/text.ts; Spare Parts' description becomes "More bolts, satellites, hops, blocks, tiles, swipes and drones; longer embers." if it fits a card at 390×844, else "More of every weapon; longer embers." (research.md R8, tests/ui/offerLayout.test.ts)
 - [x] T029 [US1] Snapshot tests of the Tagalong summary (drones, `lastVolley` with each shot's target health and centre) in tests/debug/api.test.ts, `?build=tagalong:3` in tests/debug/flags.test.ts, and a determinism case with Tagalong in tests/core/determinism.test.ts
 - [x] T030 [US5] Set `WEAPON_ROLE.tagalong = 'single'` in lab/report.ts (contracts/lab-cli.md); create tests/lab/levels-tagalong.test.ts and add `tagalong` to the `WEAPON_KINDS` pin in tests/lab/targets.test.ts; add the three new names to the `--pick` test in tests/lab/play.test.ts or tests/lab/report.test.ts; run the bench and tune only Tagalong's table if (a), (b) or (c) needs it (research.md R12)
-- [ ] T031 [US5] Re-check the kill band seeds and the idle test as T012 does, re-picking `BAND_SEEDS` if needed (research.md R13); save Tagalong's bench rows and the full-lab band for the PR description
+- [x] T031 [US5] Re-check the kill band seeds and the idle test as T012 does, re-picking `BAND_SEEDS` if needed (research.md R13); save Tagalong's bench rows and the full-lab band for the PR description
 
 **Checkpoint (slice 3 PR)**: quickstart A and B1, B2, B6 for Tagalong.
 
