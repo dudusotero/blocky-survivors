@@ -25,8 +25,8 @@ function runWithOffer(): RunState {
 
 /** Everything a give-up step must leave as it was (all but phase, endReason, events and offers). */
 function unchangedPart(state: RunState): string {
-  const copy = JSON.parse(JSON.stringify(state)) as Partial<RunState> & {
-    players: Partial<RunState['players'][number]>[];
+  const copy = JSON.parse(JSON.stringify(state)) as Record<string, unknown> & {
+    players: Record<string, unknown>[];
   };
   delete copy.phase;
   delete copy.endReason;

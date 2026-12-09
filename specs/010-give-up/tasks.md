@@ -14,10 +14,10 @@
 
 Core (determinism of `src/core`, high risk):
 
-- [ ] T002 [P] Add `giveUp?: true` to `InputCommand` (data-model.md `InputCommand.giveUp`) and `endReason: 'died' | 'gaveUp' | null` to `RunState` (data-model.md `RunState.endReason`, declared right after `phase`) in src/core/types.ts
-- [ ] T003 In src/core/run.ts: `createRun` sets `endReason: null` right after `phase` in the literal; `stepRun` follows the step order of data-model.md "Step order" (research.md R2): over check first; then, when every player's command has `giveUp: true`, the give-up decision step (`events = []`, every `offer = null`, `phase = 'over'`, `endReason = 'gaveUp'`, `recordEvent(state, 'gameOver', -1)`, return true; tick and every other field unchanged); then the existing offer branch; the death branch also sets `endReason = 'died'`. Update the doc comment of `stepRun` (depends on T002)
-- [ ] T004 [P] Unit tests for SC-005 in tests/core/giveUp.test.ts (new): a give-up request ends a one-player run in that step with tick, player positions, enemies (ids and positions), health, kills and level unchanged, `phase === 'over'`, `endReason === 'gaveUp'` and events exactly one `gameOver`; the same with a level-up offer pending (reach one with a scripted run from tests/core/scripts.ts, or set `offer` and `offersOwed` on the state directly), after which `offer === null`; a later command with `choice: 0` returns false and changes nothing (same hash); a second give-up on the over run returns false; a run that dies has `endReason === 'died'`; a fresh run and a running run have `null`. Add `endReason: null` to the `createRun` expectation in tests/core/run.test.ts (depends on T003)
-- [ ] T005 [P] In tests/core/determinism.test.ts add a case: same seed, heroes and commands with a give-up request at a fixed tick, played twice, give the same `hashState` (SC-005) (depends on T003)
+- [x] T002 [P] Add `giveUp?: true` to `InputCommand` (data-model.md `InputCommand.giveUp`) and `endReason: 'died' | 'gaveUp' | null` to `RunState` (data-model.md `RunState.endReason`, declared right after `phase`) in src/core/types.ts
+- [x] T003 In src/core/run.ts: `createRun` sets `endReason: null` right after `phase` in the literal; `stepRun` follows the step order of data-model.md "Step order" (research.md R2): over check first; then, when every player's command has `giveUp: true`, the give-up decision step (`events = []`, every `offer = null`, `phase = 'over'`, `endReason = 'gaveUp'`, `recordEvent(state, 'gameOver', -1)`, return true; tick and every other field unchanged); then the existing offer branch; the death branch also sets `endReason = 'died'`. Update the doc comment of `stepRun` (depends on T002)
+- [x] T004 [P] Unit tests for SC-005 in tests/core/giveUp.test.ts (new): a give-up request ends a one-player run in that step with tick, player positions, enemies (ids and positions), health, kills and level unchanged, `phase === 'over'`, `endReason === 'gaveUp'` and events exactly one `gameOver`; the same with a level-up offer pending (reach one with a scripted run from tests/core/scripts.ts, or set `offer` and `offersOwed` on the state directly), after which `offer === null`; a later command with `choice: 0` returns false and changes nothing (same hash); a second give-up on the over run returns false; a run that dies has `endReason === 'died'`; a fresh run and a running run have `null`. Add `endReason: null` to the `createRun` expectation in tests/core/run.test.ts (depends on T003)
+- [x] T005 [P] In tests/core/determinism.test.ts add a case: same seed, heroes and commands with a give-up request at a fixed tick, played twice, give the same `hashState` (SC-005) (depends on T003)
 
 Layouts (pure, `src/ui` and `src/render`):
 
@@ -28,7 +28,7 @@ Layouts (pure, `src/ui` and `src/render`):
 
 Confirmation keys (pure):
 
-- [ ] T010 [P] Create src/ui/giveUpInput.ts with `giveUpKey(key, highlight)` mapping key names to `giveUp` / `back` / `highlight` / `none` per research.md R8 (Y; N, Escape, P; Left, Up, A → Give up; Right, Down, D → Back; Enter and Space follow the highlight; O, Q and others → none), and tests/ui/giveUpInput.test.ts covering each key of FR-002 and both highlights
+- [x] T010 [P] Create src/ui/giveUpInput.ts with `giveUpKey(key, highlight)` mapping key names to `giveUp` / `back` / `highlight` / `none` per research.md R8 (Y; N, Escape, P; Left, Up, A → Give up; Right, Down, D → Back; Enter and Space follow the highlight; O, Q and others → none), and tests/ui/giveUpInput.test.ts covering each key of FR-002 and both highlights
 
 **Checkpoint**: `pnpm test` and `pnpm typecheck` pass; nothing is visible yet (GameScene passes the hero rect and ignores the third button until US1).
 
