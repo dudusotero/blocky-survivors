@@ -81,6 +81,38 @@ describe('pair separation (research.md R1, R2, R4)', () => {
     expect([cube.x, cube.y]).toEqual([5, 0]);
   });
 
+  it('separates two overlapping enemies in the grid pass of resolveCollisions', () => {
+    const state = newRun('dash');
+    const a = addEnemy(state, 'cube', 200, 0);
+    const b = addEnemy(state, 'cube', 210, 0);
+    resolveCollisions(state, 1);
+    expect([a.x, a.y, b.x, b.y]).toEqual([193, 0, 217, 0]);
+    expect(collisionStats(state).overlapPairs).toBe(0);
+  });
+
+  it('separates along y when the y penetration is the smaller one', () => {
+    const a = enemy(1, 'cube', 0, 0);
+    const b = enemy(2, 'cube', 3, 20);
+    separatePair(a, b);
+    expect([a.x, a.y, b.x, b.y]).toEqual([0, -2, 3, 22]);
+    const state = newRun('dash');
+    const cube = addEnemy(state, 'cube', 3, 10);
+    resolveCollisions(state, 1);
+    expect([cube.x, cube.y]).toEqual([3, 24]);
+  });
+
+  it("pushes an enemy on a hero's exact centre along x, in a direction fixed by its id", () => {
+    const pushed = (id: number) => {
+      const state = newRun('dash');
+      state.nextId = id;
+      const cube = addEnemy(state, 'cube', 0, 0);
+      resolveCollisions(state, 1);
+      return [cube.x, cube.y];
+    };
+    expect(pushed(2)).toEqual([24, 0]);
+    expect(pushed(3)).toEqual([-24, 0]);
+  });
+
   it('counts the same overlapping pairs through the grid as by brute force', () => {
     const rng = createRng(4242);
     const state = newRun('dash');
