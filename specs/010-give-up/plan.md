@@ -110,7 +110,7 @@ CLAUDE.md          # debug section: endReason, pause, contract link
 
 ## Slices
 
-One PR (`ui`): the core change is small and only reachable through the new screen. Tasks are grouped so the core and layout work can run in parallel before the scene wiring.
+Two slices (`ui`): slice 1 (PR #67) delivered the core give-up step, `RunState.endReason`, `InputCommand.giveUp`, the confirmation key mapping and these plan docs; slice 2 delivers the strings, the layouts, the confirmation panel, the scene wiring, the snapshot fields and the CLAUDE.md update. Tasks are grouped so the core and layout work can run in parallel before the scene wiring.
 
 ## Verification
 

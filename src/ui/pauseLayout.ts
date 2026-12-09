@@ -134,8 +134,10 @@ export function pauseLayout(
         more: [],
       };
     }
-    if (side !== null && pairWidth <= side.rightWidth && side.listTop + twoColumns <= bottom) {
-      const listX = side.half + Math.floor((side.rightWidth - pairWidth) / 2);
+    // With no passive yet the right half holds one column, centred there.
+    const sideWidth = passives === 0 ? size.columnWidth : pairWidth;
+    if (side !== null && sideWidth <= side.rightWidth && side.listTop + twoColumns <= bottom) {
+      const listX = side.half + Math.floor((side.rightWidth - sideWidth) / 2);
       return {
         arrangement: 'sideBySide',
         label: side.label,

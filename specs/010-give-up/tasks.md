@@ -8,7 +8,7 @@
 
 ## Phase 1: Setup (shared strings)
 
-- [ ] T001 [P] Add `giveUp` ("Give up"), `giveUpHeading` ("Give up this run?"), `giveUpHint` ("Y to give up · N or Esc to go back") and `gaveUp` ("You gave up") to `TEXT`, and change `resumeHint` to "Press P, Esc, Enter or Space, or tap to resume · O options · M mute · Q give up" (FR-001, FR-002, FR-003, FR-007) in src/ui/text.ts; extend the `resumeHint` assertions with `Q give up` and assert the four new strings in tests/ui/text.test.ts
+- [x] T001 [P] Add `giveUp` ("Give up"), `giveUpHeading` ("Give up this run?"), `giveUpHint` ("Y to give up · N or Esc to go back") and `gaveUp` ("You gave up") to `TEXT`, and change `resumeHint` to "Press P, Esc, Enter or Space, or tap to resume · O options · M mute · Q give up" (FR-001, FR-002, FR-003, FR-007) in src/ui/text.ts; extend the `resumeHint` assertions with `Q give up` and assert the four new strings in tests/ui/text.test.ts
 
 ## Phase 2: Foundational (core rule, layouts, key mapping; blocks every story)
 
@@ -21,10 +21,10 @@ Core (determinism of `src/core`, high risk):
 
 Layouts (pure, `src/ui` and `src/render`):
 
-- [ ] T006 [P] Add `heroScreenRect(width, height, half): ButtonRect` (research.md R6) in src/render/view.ts with a test per Web QA size (1280×720, 390×844, 844×390, 640×280) for Brick in tests/render/view.test.ts
-- [ ] T007 `pauseButtons` returns `{ options, mute, giveUp }`: one row of three when 512 px fit the free width, else Options/Mute as today and Give up centred on the next row (research.md R5) in src/ui/optionsLayout.ts; update tests/ui/optionsLayout.test.ts (three buttons on screen, apart, at least 44 × 44, one row at 1280×720 and 844×390, two rows at 390×844)
-- [ ] T008 In src/ui/pauseLayout.ts: `PauseLayout.buttons` gains `giveUp`; `pauseLayout(width, height, hintHeight, weapons, passives, hero)` places Give up per research.md R5 (top right of the right half in the side frame, `HUD_MARGIN` left of the pause button, list under the timer as today), accepts the one- and two-column arrangements only when the hint box is clear of `hero`, and the overflow fallback prefers the side frame when the centred hint would cover the hero; add `giveUpLayout(width, height, measure, hero)` returning data-model.md "Pause layout" `GiveUpLayout` (research.md R7: centred frame, or the left-half frame when the heading or hint would cover the hero; heading 32 px, or 24 px when wider than the frame) (depends on T007)
-- [ ] T009 Layout tests in tests/ui/pauseLayout.test.ts (research.md R12, reviewer notes 3 and 4): hint estimate 610 px; at 1280×720, 390×844, 844×390 and 640×280, with builds 1 + 0 and 6 + 6 and each hero's `heroScreenRect`: pause and confirmation boxes inside the screen, no two of label/heading, hint, buttons and list rows overlapping (hero aside), buttons ≥ 44 × 44, list font ≥ 12, hint (and confirmation heading) clear of the hero rectangle, everything clear of the HUD pause button, timer, level, health and experience bars; 640×280 with the starting build no longer uses `oneColumn` (#50); keep the existing extra sizes' on-screen checks (depends on T006, T008)
+- [x] T006 [P] Add `heroScreenRect(width, height, half): ButtonRect` (research.md R6) in src/render/view.ts with a test per Web QA size (1280×720, 390×844, 844×390, 640×280) for Brick in tests/render/view.test.ts
+- [x] T007 `pauseButtons` returns `{ options, mute, giveUp }`: one row of three when 512 px fit the free width, else Options/Mute as today and Give up centred on the next row (research.md R5) in src/ui/optionsLayout.ts; update tests/ui/optionsLayout.test.ts (three buttons on screen, apart, at least 44 × 44, one row at 1280×720 and 844×390, two rows at 390×844)
+- [x] T008 In src/ui/pauseLayout.ts: `PauseLayout.buttons` gains `giveUp`; `pauseLayout(width, height, hintHeight, weapons, passives, hero)` places Give up per research.md R5 (top right of the right half in the side frame, `HUD_MARGIN` left of the pause button, list under the timer as today), accepts the one- and two-column arrangements only when the hint box is clear of `hero`, and the overflow fallback prefers the side frame when the centred hint would cover the hero; add `giveUpLayout(width, height, measure, hero)` returning data-model.md "Pause layout" `GiveUpLayout` (research.md R7: centred frame, or the left-half frame when the heading or hint would cover the hero; heading 32 px, or 24 px when wider than the frame) (depends on T007)
+- [x] T009 Layout tests in tests/ui/pauseLayout.test.ts (research.md R12, reviewer notes 3 and 4): hint estimate 610 px; at 1280×720, 390×844, 844×390 and 640×280, with builds 1 + 0 and 6 + 6 and each hero's `heroScreenRect`: pause and confirmation boxes inside the screen, no two of label/heading, hint, buttons and list rows overlapping (hero aside), buttons ≥ 44 × 44, list font ≥ 12, hint (and confirmation heading) clear of the hero rectangle, everything clear of the HUD pause button, timer, level, health and experience bars; 640×280 with the starting build no longer uses `oneColumn` (#50); keep the existing extra sizes' on-screen checks (depends on T006, T008)
 
 Confirmation keys (pure):
 
@@ -36,12 +36,12 @@ Confirmation keys (pure):
 
 **Goal**: P, Q, Y ends the run on the results screen titled "You gave up". **Independent test**: quickstart.md B1 (SC-001).
 
-- [ ] T011 [P] [US1] Create src/scenes/GiveUpPanel.ts (like OfferPanel): heading, hint, Give up and Back buttons with labels from `TEXT`, `layout(width, height, hero)` from `giveUpLayout`, `show()` (highlight Back), `hide()`, `setHighlight()`, `rects` and drawn bounds for the snapshot; colours from `UI_COLORS`, highlight as the results screen's
-- [ ] T012 [US1] In src/scenes/GameScene.ts draw and place the pause screen's Give up button and label (from `pauseLayout(..., heroScreenRect(width, height, HERO_STATS[hero].half))`, pause overlay container), create the `GiveUpPanel`, add the view state of data-model.md "Pause view" (`confirm` shown flag, `shownAt`, highlight), make `pauseScreenShown()` false while the confirmation is shown, hide the pause overlay while it is (depends on T008, T011)
-- [ ] T013 [US1] In src/scenes/GameScene.ts key routing (input, high risk): Q on the pause screen opens the confirmation; while it is shown every key goes to `giveUpKey` and is dropped before `CONFIRM_INPUT_DELAY_MS = 500`; `back` returns to the pause screen; `giveUp` runs the give-up step; Q does nothing elsewhere; `onHidden` clears `shownAt` and the update loop sets it again once visible (as for the offer); `layout()` relays the confirmation out and keeps the highlight; `resume()` closes the confirmation (depends on T010, T012)
-- [ ] T014 [US1] In src/scenes/GameScene.ts the give-up step (game loop, high risk): `stepRun(state, localCommands({ ...EMPTY_COMMAND, giveUp: true }))`, `gameSound.playEvents(state.events)`, hide the confirmation; the results heading reads `TEXT.gaveUp` when `state.endReason === 'gaveUp'`, else `TEXT.gameOver` (set when the results screen appears) (depends on T003, T013)
-- [ ] T015 [P] [US1] In src/debug/api.ts add `run.endReason` and top-level `pause: PauseSnapshot | null` per contracts/debug-api.md, read through a new `GameSession.pauseView()`; tests in tests/debug/api.test.ts (fake session returning a pause view and an over run with `endReason: 'gaveUp'`; `pause` null on other screens) (depends on T002)
-- [ ] T016 [US1] Implement `pauseView()` in src/scenes/GameScene.ts: screen, size, drawn bounds of the Paused label or heading and of the hint, button rectangles with names, the list panel bounds (null on the confirmation), `heroScreenRect`, highlight; null unless the pause screen or the confirmation is shown (depends on T012, T015)
+- [x] T011 [P] [US1] Create src/scenes/GiveUpPanel.ts (like OfferPanel): heading, hint, Give up and Back buttons with labels from `TEXT`, `layout(width, height, hero)` from `giveUpLayout`, `show()` (highlight Back), `hide()`, `setHighlight()`, `rects` and drawn bounds for the snapshot; colours from `UI_COLORS`, highlight as the results screen's
+- [x] T012 [US1] In src/scenes/GameScene.ts draw and place the pause screen's Give up button and label (from `pauseLayout(..., heroScreenRect(width, height, HERO_STATS[hero].half))`, pause overlay container), create the `GiveUpPanel`, add the view state of data-model.md "Pause view" (`confirm` shown flag, `shownAt`, highlight), make `pauseScreenShown()` false while the confirmation is shown, hide the pause overlay while it is (depends on T008, T011)
+- [x] T013 [US1] In src/scenes/GameScene.ts key routing (input, high risk): Q on the pause screen opens the confirmation; while it is shown every key goes to `giveUpKey` and is dropped before `CONFIRM_INPUT_DELAY_MS = 500`; `back` returns to the pause screen; `giveUp` runs the give-up step; Q does nothing elsewhere; `onHidden` clears `shownAt` and the update loop sets it again once visible (as for the offer); `layout()` relays the confirmation out and keeps the highlight; `resume()` closes the confirmation (depends on T010, T012)
+- [x] T014 [US1] In src/scenes/GameScene.ts the give-up step (game loop, high risk): `stepRun(state, localCommands({ ...EMPTY_COMMAND, giveUp: true }))`, `gameSound.playEvents(state.events)`, hide the confirmation; the results heading reads `TEXT.gaveUp` when `state.endReason === 'gaveUp'`, else `TEXT.gameOver` (set when the results screen appears) (depends on T003, T013)
+- [x] T015 [P] [US1] In src/debug/api.ts add `run.endReason` and top-level `pause: PauseSnapshot | null` per contracts/debug-api.md, read through a new `GameSession.pauseView()`; tests in tests/debug/api.test.ts (fake session returning a pause view and an over run with `endReason: 'gaveUp'`; `pause` null on other screens) (depends on T002)
+- [x] T016 [US1] Implement `pauseView()` in src/scenes/GameScene.ts: screen, size, drawn bounds of the Paused label or heading and of the hint, button rectangles with names, the list panel bounds (null on the confirmation), `heroScreenRect`, highlight; null unless the pause screen or the confirmation is shown (depends on T012, T015)
 
 **Checkpoint**: quickstart B1 passes at 1280×720.
 
@@ -49,7 +49,7 @@ Confirmation keys (pure):
 
 **Goal**: the same by taps and clicks. **Independent test**: quickstart.md B2 (SC-002).
 
-- [ ] T017 [US2] In src/scenes/GameScene.ts pointer routing (input, high risk): `pausePress.target` gains `'giveUp'` (lifted over Give up opens the confirmation; a tap elsewhere still resumes); on the confirmation a press counts only when ready and started on Give up or Back and acts when the same pointer is lifted over the same button; a press or tap anywhere else does nothing; presses are dropped on resize and on a hidden page (research.md R8, R9) (depends on T013, T014)
+- [x] T017 [US2] In src/scenes/GameScene.ts pointer routing (input, high risk): `pausePress.target` gains `'giveUp'` (lifted over Give up opens the confirmation; a tap elsewhere still resumes); on the confirmation a press counts only when ready and started on Give up or Back and acts when the same pointer is lifted over the same button; a press or tap anywhere else does nothing; presses are dropped on resize and on a hidden page (research.md R8, R9) (depends on T013, T014)
 
 **Checkpoint**: quickstart B2 passes at 390×844, 844×390 and 1280×720 with the mouse.
 
@@ -57,12 +57,12 @@ Confirmation keys (pure):
 
 **Goal**: best time saved after giving up. **Independent test**: quickstart.md B3 (SC-003).
 
-- [ ] T018 [US3] Check that `drawResults` in src/scenes/GameScene.ts records every over run through `recordRun` with no condition on the end reason (research.md R4); change nothing in src/save/bestTimes.ts. Only if a condition is found, remove it (depends on T014)
+- [x] T018 [US3] Check that `drawResults` in src/scenes/GameScene.ts records every over run through `recordRun` with no condition on the end reason (research.md R4); change nothing in src/save/bestTimes.ts. Only if a condition is found, remove it (depends on T014)
 
 ## Phase 6: Polish and verification
 
-- [ ] T019 [P] Update CLAUDE.md "Debug and test mode": snapshot `run.endReason` and `pause`, and add `specs/010-give-up/contracts/debug-api.md` to the contract list
-- [ ] T020 Run `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` (quickstart A)
+- [x] T019 [P] Update CLAUDE.md "Debug and test mode": snapshot `run.endReason` and `pause`, and add `specs/010-give-up/contracts/debug-api.md` to the contract list
+- [x] T020 Run `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` (quickstart A)
 - [ ] T021 Web QA on the production build: quickstart.md B1 to B5, including the layout checks at 640×280 (SC-004, #50)
 
 ## Dependencies
@@ -90,4 +90,4 @@ Within a set the tasks run in order. High-risk tasks: T003 (core determinism), T
 
 ## Implementation strategy
 
-One `ui` PR. MVP = Phases 1 to 3 (keyboard give-up with the new layout), then US2 and US3 in the same PR, then polish and Web QA.
+Two `ui` slices: slice 1 (PR #67) = T002 to T005 and T010 (core and key mapping); slice 2 = the rest, MVP = Phases 1 to 3 (keyboard give-up with the new layout), then US2 and US3 in the same PR, then polish and Web QA.

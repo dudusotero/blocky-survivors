@@ -282,6 +282,9 @@ describe('pause screen and confirmation at the Web QA sizes (spec 010 FR-006, re
     expect(layout.arrangement).toBe('sideBySide');
     expect(layout.hint.x + layout.hint.wrapWidth / 2).toBeLessThanOrEqual(320);
     expect(layout.buttons.giveUp).toEqual({ x: 392, y: 16, width: 160, height: 56 });
+    // The lone weapon row is centred in the right half, at the largest size.
+    expect(layout.fontSize).toBe(16);
+    expect(layout.rows[0]).toEqual({ x: 387, y: 112, width: 170, height: 20 });
   });
 
   it('uses the left half for the confirmation at 640×280 and the centred frame elsewhere', () => {
