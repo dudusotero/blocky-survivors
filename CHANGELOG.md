@@ -1,6 +1,31 @@
 # Changelog
 
 All notable changes to Blocky Survivors, newest first.
+## v0.10.0
+
+Three new weapons for every hero's build, and your hero now remembers which way it is facing. Runs are harder: Chips are faster, hit harder and show up more.
+
+**Play it in the browser:** https://blocky-survivors.dudusotero.workers.dev
+
+### What you can do
+
+- Take **Hopwire** from the level-up cards: a spark hits the nearest enemy and chains on from each defeated enemy's spot, up to 14 hits. It levels up to 8 (#44, #73).
+- Take **Stamper**: blocks fall on enemies in view and hit everything under them when they land. It levels up to 8 (#44, #74).
+- Take **Skimmer**: tiles fly out in the direction you are moving, turn and come back, hitting enemies both ways. It levels up to 8 (#44, #78).
+- Any hero can take all three, and the passive items apply to them: Spare Parts adds a hop, a block or a tile, and Wide Grid makes them bigger.
+- Your hero keeps facing the way it last moved, and Skimmer throws along it (#78).
+
+### What changed
+
+- Chips now run as fast as Dash, hit for 2 instead of 0.5 and are twice as common, so runs are harder. With six weapons in the offer pool, runs had become too easy (#85).
+
+### Under the hood
+
+- Pixel art for the characters: a sprite atlas for Dash, Brick, Orbit, Cube, Chip and Slab, made with PixelLab, and `CREDITS.md` (#75). Pixel art icons for the weapons and passive items (#79). The game does not draw them yet; #76 will.
+- Specs for the new weapons (#70, #71) and the shared weapon foundations in the core (#73). The balance lab covers all six weapons and the full band is restored (#85).
+- `facing` joins the player state and the state hash, so the pinned per-hero hashes in the bench test changed (#78).
+- README roadmap catches up and adds the bosses (#80, #84).
+
 ## v0.9.0
 
 You can now give up a run from the pause screen and see your results without reloading the page.
