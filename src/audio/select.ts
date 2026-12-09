@@ -25,28 +25,55 @@ export const EVENT_SOUNDS: Readonly<Record<GameEventKind, SoundKey>> = Object.fr
   levelUp: 'sound.levelUp',
   upgrade: 'sound.upgrade',
   gameOver: 'sound.gameOver',
+  pulse: 'sound.pulse',
 });
 
-/** Sounds started per key, as the end times (seconds, audio clock) of those that may still play. */
+/**
+ * Smallest gap in seconds between two starts of a key: a hit sound starts at most ten times a
+ * second however many enemies are hit (specs/008-balance-lab research.md R7).
+ */
+export const KEY_MIN_GAPS: Readonly<Partial<Record<SoundKey, number>>> = Object.freeze({
+  'sound.hit': 0.1,
+});
+
+/** Smallest gap in seconds between two starts of `key`; 0 when it has none. */
+export function minGap(key: SoundKey): number {
+  return KEY_MIN_GAPS[key] ?? 0;
+}
+
+/**
+ * Sounds started per key, as the end times (seconds, audio clock) of those that may still play,
+ * and the audio time of each key's last start.
+ */
 export interface Voices {
   readonly endTimes: Record<SoundKey, number[]>;
+  readonly lastStart: Record<SoundKey, number>;
 }
 
 export function createVoices(): Voices {
   const endTimes = {} as Record<SoundKey, number[]>;
-  for (const key of SOUND_KEYS) endTimes[key] = [];
-  return { endTimes };
+  const lastStart = {} as Record<SoundKey, number>;
+  for (const key of SOUND_KEYS) {
+    endTimes[key] = [];
+    lastStart[key] = -Infinity;
+  }
+  return { endTimes, lastStart };
 }
 
 /** Forgets every voice, for when all sounds were stopped. */
 export function clearVoices(voices: Voices): void {
-  for (const key of SOUND_KEYS) voices.endTimes[key].length = 0;
+  for (const key of SOUND_KEYS) {
+    voices.endTimes[key].length = 0;
+    voices.lastStart[key] = -Infinity;
+  }
 }
 
 /**
  * The sound keys to start for `events` at audio time `now`, in event order: each occurrence starts
- * its key only while fewer than `voiceLimit(key)` sounds of that key still play; a started one is
- * recorded in `voices` until `now + duration`. Each key keeps at most its limit of end times.
+ * its key only while fewer than `voiceLimit(key)` sounds of that key still play and at least
+ * `minGap(key)` seconds have passed since the key's last start; a started one is recorded in
+ * `voices` until `now + duration`. Others are dropped. Each key keeps at most its limit of end
+ * times.
  */
 export function selectSounds(
   events: readonly GameEvent[],
@@ -61,8 +88,11 @@ export function selectSounds(
       if (ends[i]! <= now) ends.splice(i, 1);
     }
     const limit = voiceLimit(key);
+    const gap = minGap(key);
     for (let n = 0; n < event.count && ends.length < limit; n++) {
+      if (now - voices.lastStart[key] < gap - 1e-9) break;
       ends.push(now + SOUNDS[key].duration);
+      voices.lastStart[key] = now;
       started.push(key);
     }
   }

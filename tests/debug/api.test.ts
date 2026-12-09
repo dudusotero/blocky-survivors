@@ -227,7 +227,7 @@ describe('debug API (contracts/debug-api.md)', () => {
     );
     const before = api.snapshot().sound;
     expect(before).toMatchObject({ volume: 6, muted: false, level: 0.36 });
-    expect(Object.values(before.started)).toEqual(Array(10).fill(0));
+    expect(Object.values(before.started)).toEqual(Array(11).fill(0));
     sound.playEvents([{ kind: 'defeat', player: 0, enemy: 'cube', count: 2 }]);
     sound.toggleMute();
     const after = api.snapshot().sound;
@@ -302,5 +302,32 @@ describe('debug API (contracts/debug-api.md)', () => {
         sound,
       ).snapshot().select,
     ).toBeNull();
+  });
+
+  it('reports each player’s weapon and the hit-sound gap (specs/008-balance-lab)', () => {
+    const session = fakeSession(4, ['dash', 'brick', 'orbit']);
+    const api = createDebugApi(
+      () => 'game',
+      () => session,
+      1,
+      createSound(fakePlayer(), createSoundSettingsStore(null)),
+    );
+    api.step(5);
+    const players = api.snapshot().run!.players;
+    expect(players[0]!.weapon).toEqual({
+      kind: 'bolt',
+      cooldown: session.state.players[0]!.cooldown,
+    });
+    expect(players[1]!.weapon).toEqual({
+      kind: 'pulse',
+      half: 60,
+      interval: 15,
+      damage: 0.21,
+      push: 8,
+      nextPulse: 10,
+    });
+    expect(Object.isFrozen(players[1]!.weapon)).toBe(true);
+    expect(api.snapshot().sound.minGap).toEqual({ 'sound.hit': 0.1 });
+    expect(Object.keys(api.snapshot().sound.started)).toHaveLength(11);
   });
 });

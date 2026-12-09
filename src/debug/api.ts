@@ -1,10 +1,11 @@
 import type Phaser from 'phaser';
 import type { SoundKey } from '../assets/manifest';
+import { KEY_MIN_GAPS } from '../audio/select';
 import type { Sound } from '../audio/sound';
 import { collisionStats } from '../core/collision';
 import { hashState } from '../core/hash';
 import type { EnemyKind, GameEventKind, HeroKind, UpgradeKind, UpgradeLevels } from '../core/types';
-import { xpToNext } from '../core/upgrades';
+import { type WeaponSummary, weaponSummary, xpToNext } from '../core/upgrades';
 import type { GameSession } from '../scenes/GameScene';
 
 /** The current run as automated checks see it (contracts/debug-api.md). */
@@ -35,6 +36,8 @@ export interface RunSnapshot {
     readonly touching: number;
     /** Enemies overlapping the hero beyond the tolerance (a quarter of the smaller half); 0 when fallen. */
     readonly overlapping: number;
+    /** Summary of the hero's weapon (specs/008-balance-lab/contracts/debug-api.md); null for Orbit until slice 3. */
+    readonly weapon: WeaponSummary | null;
   }[];
   /** Enemy pairs overlapping beyond the tolerance (specs/006-collisions/contracts/debug-api.md). */
   readonly overlapPairs: number;
@@ -109,6 +112,8 @@ export interface SoundSnapshot {
   readonly level: number;
   /** Sounds actually started since the page loaded, per sound key; 0 when never started. */
   readonly started: Readonly<Record<SoundKey, number>>;
+  /** Minimum seconds between two starts, per rate-limited key (specs/008-balance-lab/contracts/debug-api.md). */
+  readonly minGap: Readonly<Partial<Record<SoundKey, number>>>;
 }
 
 /** Debug and test API, installed only with `?debug=1` as `window.__blocky`. */
@@ -131,6 +136,10 @@ declare global {
   interface Window {
     __blocky?: DebugApi;
   }
+}
+
+function frozen<T extends object>(value: T | null): Readonly<T> | null {
+  return value === null ? null : Object.freeze(value);
 }
 
 function runSnapshot(session: GameSession): RunSnapshot {
@@ -160,6 +169,7 @@ function runSnapshot(session: GameSession): RunSnapshot {
           crowdFactor: p.crowd,
           touching: collisions.players[index]!.touching,
           overlapping: collisions.players[index]!.overlapping,
+          weapon: frozen(weaponSummary(p)),
         }),
       ),
     ),
@@ -184,6 +194,7 @@ function soundSnapshot(sound: Sound): SoundSnapshot {
     muted,
     level: sound.level(),
     started: Object.freeze(sound.started()),
+    minGap: Object.freeze({ ...KEY_MIN_GAPS }),
   });
 }
 

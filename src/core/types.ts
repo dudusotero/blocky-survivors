@@ -115,7 +115,7 @@ export interface Gem {
 
 /** Moments of a step the view reacts to (sound); `EVENT_SOUNDS` maps each to a sound key. */
 export type GameEventKind =
-  'fire' | 'hit' | 'defeat' | 'hurt' | 'gem' | 'levelUp' | 'upgrade' | 'gameOver';
+  'fire' | 'hit' | 'defeat' | 'hurt' | 'gem' | 'levelUp' | 'upgrade' | 'gameOver' | 'pulse';
 
 /** One kind of moment in a step: one entry per distinct (kind, player, enemy), with its count. */
 export interface GameEvent {

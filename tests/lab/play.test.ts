@@ -54,17 +54,18 @@ describe('damageDealt (data-model.md Lab, damage dealt)', () => {
 
   it('equals the health a pulse removes on a hand-built step', () => {
     const state = createRun({ seed: 1, heroes: ['brick'], invulnerable: true });
-    // Three Cubes (health 2) and a Chip (health 1) inside today's pulse square; the pulse fires on tick 1.
+    // Three Cubes (health 2) and a weakened Chip (health 0.2) inside the pulse square; the pulse fires this step.
     state.enemies.push(
       enemy(1, 'cube', 50, 0, 2),
       enemy(2, 'cube', 0, 50, 2),
       enemy(3, 'cube', -50, 0, 2),
-      enemy(4, 'chip', 0, -50, 1),
+      enemy(4, 'chip', 0, -50, 0.2),
     );
     state.nextId = 5;
+    state.players[0]!.cooldown = 1;
     const before = state.enemies.map(({ id, health }) => ({ id, health }));
     stepRun(state, [EMPTY_COMMAND]);
     expect(state.kills).toBe(1);
-    expect(damageDealt(before, state.enemies)).toBe(4);
+    expect(damageDealt(before, state.enemies)).toBeCloseTo(3 * 0.21 + 0.2, 9);
   });
 });

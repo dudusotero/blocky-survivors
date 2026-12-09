@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DASH_MAX_HEALTH, SPAWN_FIRST_TICK } from '../../src/core/balance';
+import { DASH_MAX_HEALTH, PULSE_INTERVAL, SPAWN_FIRST_TICK } from '../../src/core/balance';
 import { HERO_STATS } from '../../src/core/heroes';
 import { createRun, stepRun } from '../../src/core/run';
 import type { HeroKind, InputCommand, RunState } from '../../src/core/types';
@@ -28,7 +28,7 @@ describe('createRun', () => {
       state.players.map((p) => [p.id, p.hero, p.x, p.y, p.health, p.cooldown, p.orbitAngle]),
     ).toEqual([
       [0, 'dash', 0, 0, DASH_MAX_HEALTH, 0, 0],
-      [1, 'brick', 0, 0, HERO_STATS.brick.maxHealth, 0, 0],
+      [1, 'brick', 0, 0, HERO_STATS.brick.maxHealth, PULSE_INTERVAL, 0],
       [2, 'orbit', 0, 0, HERO_STATS.orbit.maxHealth, 0, 0],
     ]);
     for (const player of state.players) {

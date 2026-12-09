@@ -193,6 +193,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private grid!: Phaser.GameObjects.TileSprite;
   private heroes: VisualObject[] = [];
   private pulses: VisualObject[] = [];
+  private pulseFlashes: VisualObject[] = [];
   private satellites!: VisualPool;
   /** Satellite positions of the frame being drawn, reused every frame. */
   private satelliteEntities: Positioned[] = [];
@@ -249,6 +250,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.pulses = this.runHeroes().map(() =>
       addVisual(this, 'effect.pulse', 0, 0).setVisible(false),
     );
+    this.pulseFlashes = this.runHeroes().map(() =>
+      addVisual(this, 'effect.pulseFlash', 0, 0).setVisible(false),
+    );
     const pools: Partial<Record<EnemyKind, VisualPool>> = {};
     for (const kind of ENEMY_DRAW_ORDER)
       pools[kind] = new VisualPool(this, `enemy.${kind}`, ENEMY_CAP);
@@ -269,6 +273,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.grid,
       ...this.gems.objects,
       ...this.pulses,
+      ...this.pulseFlashes,
       ...ENEMY_KINDS.flatMap((kind) => this.enemyPools[kind].objects),
       ...this.bolts.objects,
       ...this.heroes,
@@ -684,8 +689,10 @@ export class GameScene extends Phaser.Scene implements GameSession {
     state.players.forEach((player, i) => {
       const { x, y } = interpolate(player, alpha);
       this.heroes[i]?.setPosition(x, y);
-      const wave = this.pulses[i];
-      if (wave !== undefined) drawPulse(wave, player, x, y, alpha);
+      const area = this.pulses[i];
+      const flash = this.pulseFlashes[i];
+      if (area !== undefined && flash !== undefined)
+        drawPulse(area, flash, player, x, y, state.tick);
       if (HERO_STATS[player.hero].weapon !== 'satellites') return;
       // The angle advanced by one step during the last tick: draw it part of the way, like positions.
       const back = state.tick > 0 && alpha < 1 ? satelliteSpeed(player) * (1 - alpha) : 0;

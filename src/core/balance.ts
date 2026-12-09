@@ -114,8 +114,10 @@ export const MULTISHOT_STEP = 1;
 export const SPEED_STEP = 0.25;
 export const VITALITY_STEP = 100;
 export const REACH_STEP = 24;
-export const PULSE_SIZE_STEP = 16;
-export const PULSE_DAMAGE_STEP = 1;
+/** Wide Pulse: half side added per level (60 → 95 at level 5). */
+export const PULSE_SIZE_STEP = 7;
+/** Heavy Pulse: damage added per level (0.21 → 0.31 at level 5). */
+export const PULSE_DAMAGE_STEP = 0.02;
 export const SATELLITE_COUNT_STEP = 1;
 export const SATELLITE_SPEED_STEP = 14;
 
@@ -126,16 +128,27 @@ export const BRICK_REGEN = 0.0625;
 export const ORBIT_COOLDOWN_FACTOR = 0.75;
 export const ORBIT_XP_MULTIPLIER = 1.5;
 
-/** Pulse (Brick): ticks between pulses; it fires whether or not an enemy is near (research.md R2). */
-export const PULSE_COOLDOWN = 150;
-/** Half side of the square a pulse reaches around Brick. */
-export const PULSE_HALF = 80;
-export const PULSE_DAMAGE = 1;
 /**
- * Distance an enemy of any kind that survives a pulse is pushed away from Brick; more than every
- * kind's speed (the fastest, `CHIP_SPEED`, is 2.4).
+ * Pulse (Brick): a constant area around Brick that pulses every `PULSE_INTERVAL` ticks (four times
+ * a second), whether or not an enemy is inside; the first pulse comes one interval after the start
+ * (specs/008-balance-lab research.md R5).
  */
-export const PULSE_PUSH = 32;
+export const PULSE_INTERVAL = 15;
+/**
+ * Half side of the square the area covers around Brick: 40 past Brick's body (half 20), tuned with
+ * the balance lab (research.md R9).
+ */
+export const PULSE_HALF = 60;
+/**
+ * Damage each enemy inside takes per pulse: 0.84 per second, below 1 per pulse so a Cube (health 2)
+ * survives several pulses and can reach Brick's body (research.md R5, R9).
+ */
+export const PULSE_DAMAGE = 0.21;
+/**
+ * Distance an enemy that survives a pulse is pushed away from Brick: 32 units per second, less than
+ * a Cube walks (72), so the area slows the crowd without holding it off (research.md R5).
+ */
+export const PULSE_PUSH = 8;
 /**
  * Push directions of an enemy exactly on Brick's centre, by `enemy.id % 8`: right, down-right, down,
  * down-left, left, up-left, up, up-right, as unit vectors (no trigonometry at run time).
@@ -201,9 +214,9 @@ export const CROWD_STEP_PERCENT = 15;
 export const CROWD_MIN_PERCENT = 40;
 /**
  * Steps of a Pulse push, with one collision pass after each. `PULSE_PUSH / PULSE_PUSH_STEPS` (8)
- * is no more than `CHIP_HALF`, so a pushed enemy cannot jump over a neighbour (research.md R7).
+ * is no more than `CHIP_HALF`, so a pushed enemy cannot jump over a neighbour (research.md R5).
  */
-export const PULSE_PUSH_STEPS = 4;
+export const PULSE_PUSH_STEPS = 1;
 
 /**
  * Damage bench (balance lab only, `bench.ts`): health of each dummy Cube, so no dummy is defeated

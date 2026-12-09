@@ -43,8 +43,8 @@ describe('upgrades (research.md R3, spec 003 R1 and R6)', () => {
       rehitInterval(p),
     ];
     expect(UPGRADE_MAX_LEVEL).toBe(5);
-    expect(stats(at(0))).toEqual([1, 45, 1, 3, 600, 96, 80, 1, 2, 84, 32]);
-    expect(stats(at(UPGRADE_MAX_LEVEL))).toEqual([6, 15, 6, 4.25, 1100, 216, 160, 6, 7, 154, 32]);
+    expect(stats(at(0))).toEqual([1, 45, 1, 3, 600, 96, 60, 0.21, 2, 84, 32]);
+    expect(stats(at(UPGRADE_MAX_LEVEL))).toEqual([6, 15, 6, 4.25, 1100, 216, 95, 0.31, 7, 154, 32]);
   });
 
   it('lists the kinds in their fixed order, matching the keys of a fresh upgrade record', () => {
