@@ -1,4 +1,4 @@
-import { TICKS_PER_SECOND } from '../core/balance';
+import { BREATHER_HEAL, TICKS_PER_SECOND } from '../core/balance';
 import { HERO_KINDS, HERO_STATS } from '../core/heroes';
 import { levelAdditions, topLevel, type StatKey } from '../core/items';
 import type { Card, HeroKind, ItemKind, PassiveKind, WeaponKind } from '../core/types';
@@ -90,7 +90,10 @@ export const PASSIVE_TEXT: Readonly<
 };
 
 /** Breather, the fallback card. */
-export const BREATHER_TEXT = { name: 'Breather', description: 'Heal 25% of your health' } as const;
+export const BREATHER_TEXT = {
+  name: 'Breather',
+  description: `Heal ${Math.round(BREATHER_HEAL * 100)}% of your health`,
+} as const;
 
 /** Name of any item. */
 export function itemName(item: ItemKind): string {

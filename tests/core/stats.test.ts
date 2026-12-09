@@ -80,7 +80,7 @@ describe('weapon stats (specs/009-build-slots T009, FR-003)', () => {
     }
   });
 
-  it("floors Orbit's timers once: Bolt 45 → 33, Satellites re-hit 20 → 15, Pulse 15 → 11", () => {
+  it("floors Orbit's timers once: Bolt 45 → 33, Satellites re-hit 20 → 15, Pulse 20 → 15", () => {
     const orbit = holder('orbit', [
       ['bolt', 1],
       ['pulse', 1],
@@ -88,7 +88,7 @@ describe('weapon stats (specs/009-build-slots T009, FR-003)', () => {
     expect(weaponTicks(orbit, 45)).toBe(33);
     expect(boltTicks(orbit, weaponSlot(orbit, 'bolt')!)).toBe(33);
     expect(rehitTicks(orbit, weaponSlot(orbit, 'satellites')!)).toBe(15);
-    expect(pulseTicks(orbit, weaponSlot(orbit, 'pulse')!)).toBe(11);
+    expect(pulseTicks(orbit, weaponSlot(orbit, 'pulse')!)).toBe(15);
     for (const hero of ['dash', 'brick'] as const) expect(weaponTicks(holder(hero), 45)).toBe(45);
   });
 
@@ -123,7 +123,7 @@ describe('hero and passive stats (spec 003 R1, specs/009-build-slots "Passive it
           ['gemPull', top],
         ]),
       ),
-    ).toEqual([4.25, 1100, 216]);
+    ).toEqual([4, 700, 216]);
     expect(stats(holder('brick'))).toEqual([2, 900, PICKUP_RADIUS]);
     expect(stats(holder('orbit'))).toEqual([HERO_SPEED, 700, PICKUP_RADIUS]);
   });

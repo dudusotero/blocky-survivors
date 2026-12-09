@@ -48,7 +48,7 @@ describe('offer card text (specs/009-build-slots T015)', () => {
     expect(cardText({ item: 'bolt', card: 'level', level: 2 })).toEqual({
       name: 'Bolt',
       label: 'Level 2',
-      description: '+1 damage, +1 Bolt per shot',
+      description: '+0.3 damage, +1 Bolt per shot',
     });
   });
 
@@ -56,7 +56,7 @@ describe('offer card text (specs/009-build-slots T015)', () => {
     expect(cardText(BREATHER)).toEqual({
       name: 'Breather',
       label: '',
-      description: 'Heal 25% of your health',
+      description: 'Heal 5% of your health',
     });
     expect(BREATHER_TEXT.name).toBe('Breather');
   });

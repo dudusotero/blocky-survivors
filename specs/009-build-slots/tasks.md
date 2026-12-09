@@ -127,12 +127,12 @@ Phases 1 to 3 ship together: once upgrades become items (phase 1) the offer must
 
 **Independent Test**: `pnpm balance` shows the tables of contracts/lab-cli.md; `pnpm test` runs the pins.
 
-- [ ] T041 [US5] Extend lab/bench.ts per research.md R9: rows for each weapon at levels 1 to 8 against 1, 5 and 30 dummies (data-model.md BenchRow.weapon, BenchRow.level, BenchRow.passive, BenchRow.dummies, BenchRow.dps) and the passive measures (Hard Edge and Tight Spring 0–5 on Bolt 8 vs 1, Wide Grid 0–5 on Pulse 1 vs 30, Spare Parts 0–2 on Bolt 8 vs 5)
-- [ ] T042 [US5] Extend lab/report.ts per contracts/lab-cli.md: `Time mean` column (`HeroSummary.timeMean`), spread line for FR-008 (d) (research.md R7), the bench and passive tables and the `Targets` line for (a), (b), (c); accept items in `--pick` in lab/main.ts
-- [ ] T043 [P] [US5] Update tests/lab/report.test.ts: spread line PASS and FAIL, mean with capped runs, targets line, rendered Markdown for a fixed set of rows
-- [ ] T044 [P] [US5] Create tests/lab/targets.test.ts: (a) each weapon's level 8 vs 30 within 75–125% of the median of the three; (b) Bolt level 8 vs 1 within 90–110% of 142.0, Pulse and Satellites level 8 vs 1 within 3–15
-- [ ] T045 [P] [US5] Create tests/lab/levels-bolt.test.ts, tests/lab/levels-pulse.test.ts and tests/lab/levels-satellites.test.ts: every level ≥ the previous against 1, 5 and 30 dummies and > in at least one (FR-008 c)
-- [ ] T046 [P] [US5] Create tests/lab/passives.test.ts: each level of Hard Edge, Tight Spring, Wide Grid and Spare Parts raises its named bench measure (FR-008 c; Wide Grid as research.md R10)
+- [x] T041 [US5] Extend lab/bench.ts per research.md R9: rows for each weapon at levels 1 to 8 against 1, 5 and 30 dummies (data-model.md BenchRow.weapon, BenchRow.level, BenchRow.passive, BenchRow.dummies, BenchRow.dps) and the passive measures (Hard Edge and Tight Spring 0–5 on Bolt 8 vs 1, Wide Grid 0–5 on Pulse 1 vs 30, Spare Parts 0–2 on Bolt 8 vs 5)
+- [x] T042 [US5] Extend lab/report.ts per contracts/lab-cli.md: `Time mean` column (`HeroSummary.timeMean`), spread line for FR-008 (d) (research.md R7), the bench and passive tables and the `Targets` line for (a), (b), (c); accept items in `--pick` in lab/main.ts
+- [x] T043 [P] [US5] Update tests/lab/report.test.ts: spread line PASS and FAIL, mean with capped runs, targets line, rendered Markdown for a fixed set of rows
+- [x] T044 [P] [US5] Create tests/lab/targets.test.ts: (a) each weapon's level 8 vs 30 within 75–125% of the median of the three; (b) Bolt level 8 vs 1 within 90–110% of 142.0, Pulse and Satellites level 8 vs 1 within 3–15
+- [x] T045 [P] [US5] Create tests/lab/levels-bolt.test.ts, tests/lab/levels-pulse.test.ts and tests/lab/levels-satellites.test.ts: every level ≥ the previous against 1, 5 and 30 dummies and > in at least one (FR-008 c)
+- [x] T046 [P] [US5] Create tests/lab/passives.test.ts: each level of Hard Edge, Tight Spring, Wide Grid and Spare Parts raises its named bench measure (FR-008 c; Wide Grid as research.md R10)
 
 **Checkpoint**: the lab shows every target; the pins fail or pass on today's numbers.
 
@@ -142,9 +142,9 @@ Phases 1 to 3 ship together: once upgrades become items (phase 1) the offer must
 
 **Goal**: every FR-008 target and spec 008's band hold, changing only numbers.
 
-- [ ] T047 [US5] Run the full `pnpm balance` on the slice's base and save it as the "before" report
-- [ ] T048 [US5] Tune only numbers in src/core/items.ts (weapon tables, passive table) and `BREATHER_HEAL` in src/core/balance.ts until the `Targets`, band and spread lines read PASS and the CI pins (T044–T046, tests/lab/kills-*.test.ts) pass: keep each level's stat kind (FR-003); keep re-hit steps in step with Satellites count and speed steps (research.md R6); keep every hero's cap share out of 40–60% where possible (R7); keep Wide Grid's 8% and Pulse level 1's half side 60 (R10). If the targets cannot all be met, escalate to the Coordinator with the report (FR-008). The tuning targets include spec 001 SC-003: an idle hero taking card 0 at every level-up dies within 3 minutes (Orbit within 5) on seeds 1–4 for each hero; T049 un-skips its test in tests/core/balance.test.ts. If the table levers cannot reach SC-003 together with FR-008, stop and escalate to the Coordinator
-- [ ] T049 [US5] (visible) Update card text tests in tests/ui/text.test.ts and any pinned values in tests/core/stats.test.ts for the tuned numbers; un-skip the spec 001 SC-003 idle-hero test in tests/core/balance.test.ts (card 0, every hero); run the full `pnpm balance` again as the "after" report
+- [x] T047 [US5] Run the full `pnpm balance` on the slice's base and save it as the "before" report
+- [x] T048 [US5] Tune only numbers in src/core/items.ts (weapon tables, passive table) and `BREATHER_HEAL` in src/core/balance.ts until the `Targets`, band and spread lines read PASS and the CI pins (T044–T046, tests/lab/kills-*.test.ts) pass: keep each level's stat kind (FR-003); keep re-hit steps in step with Satellites count and speed steps (research.md R6); keep every hero's cap share out of 40–60% where possible (R7); keep Wide Grid's 8% and Pulse level 1's half side 60 (R10). If the targets cannot all be met, escalate to the Coordinator with the report (FR-008). The tuning targets include spec 001 SC-003: an idle hero taking card 0 at every level-up dies within 3 minutes (Orbit within 5) on seeds 1–4 for each hero; T049 un-skips its test in tests/core/balance.test.ts. If the table levers cannot reach SC-003 together with FR-008, stop and escalate to the Coordinator
+- [x] T049 [US5] (visible) Update card text tests in tests/ui/text.test.ts and any pinned values in tests/core/stats.test.ts for the tuned numbers; un-skip the spec 001 SC-003 idle-hero test in tests/core/balance.test.ts (card 0, every hero); run the full `pnpm balance` again as the "after" report
 
 **Checkpoint**: FR-008 met; before and after tables ready for the PR.
 
@@ -153,9 +153,9 @@ Phases 1 to 3 ship together: once upgrades become items (phase 1) the offer must
 ## Phase 8: Polish (slice 4)
 
 - [ ] T050 [P] Update CLAUDE.md's debug section: `build`, `offer` cards and `weapons` replace `upgrades` and `weapon`; add `?build=` and the contract `specs/009-build-slots/contracts/debug-api.md`; add `specs/009-build-slots/contracts/lab-cli.md` to the lab options line
-- [ ] T051 [P] Remove leftovers of the upgrade model (`UPGRADE_*` names, unused visual or text keys) across src/ and lab/; confirm `grep -r "upgrades" src lab` only finds the `upgrade` event and sound
-- [ ] T052 Run quickstart.md A1 to A3
-- [ ] T053 Run lint, typecheck, test, build
+- [x] T051 [P] Remove leftovers of the upgrade model (`UPGRADE_*` names, unused visual or text keys) across src/ and lab/; confirm `grep -r "upgrades" src lab` only finds the `upgrade` event and sound
+- [x] T052 Run quickstart.md A1 to A3
+- [x] T053 Run lint, typecheck, test, build
 - [ ] T054 Open slice 4's PR with the before and after per-hero table, damage bench and passive measures in the description
 - [ ] T055 Web QA per quickstart.md B6 (smoke with the tuned numbers)
 

@@ -63,10 +63,10 @@ describe('createBench (specs/008-balance-lab/research.md R4)', () => {
 
 describe('ordinary runs keep their hashes (the bench adds no state)', () => {
   // Values pinned when the bench landed and re-pinned for the build of slots (specs/009-build-slots:
-  // every player now holds a build); an ordinary run must not change.
+  // every player now holds a build) and Brick's again for the tuned Pulse (T049: its first timer is 20); an ordinary run must not change.
   const PINNED: Record<HeroKind, { start: number; after600: number }> = {
     dash: { start: 3114126634, after600: 4029708559 },
-    brick: { start: 2016352492, after600: 1654223963 },
+    brick: { start: 2996751588, after600: 3227142151 },
     orbit: { start: 1083931522, after600: 899897177 },
   };
 

@@ -125,8 +125,8 @@ describe('passive items (specs/009-build-slots FR-008, US3)', () => {
     applyCard(p, { item: 'hardEdge', card: 'new', level: 1 });
     expect(boltDamage(p)).toBeGreaterThan(bolt);
     expect(pulseDamage(p, slot(p, 'pulse'))).toBeGreaterThan(pulse);
-    expect(boltDamage(p)).toBeCloseTo(WEAPON_LEVELS.bolt[0]!.damage * 1.1, 9);
-    expect(pulseDamage(p, slot(p, 'pulse'))).toBeCloseTo(WEAPON_LEVELS.pulse[0]!.damage * 1.1, 9);
+    expect(boltDamage(p)).toBeCloseTo(WEAPON_LEVELS.bolt[0]!.damage * 1.17, 9);
+    expect(pulseDamage(p, slot(p, 'pulse'))).toBeCloseTo(WEAPON_LEVELS.pulse[0]!.damage * 1.17, 9);
   });
 
   it('applies a passive taken before a weapon to that weapon taken after it', () => {
@@ -138,24 +138,24 @@ describe('passive items (specs/009-build-slots FR-008, US3)', () => {
     applyCard(p, { item: 'satellites', card: 'new', level: 1 });
     const pulse = slot(p, 'pulse');
     const satellites = slot(p, 'satellites');
-    expect(pulseDamage(p, pulse)).toBeCloseTo(WEAPON_LEVELS.pulse[0]!.damage * 1.3 * 1.2, 9);
+    expect(pulseDamage(p, pulse)).toBeCloseTo(WEAPON_LEVELS.pulse[0]!.damage * 1.51 * 1.2, 9);
     expect(pulseHalf(p, pulse)).toBeCloseTo(WEAPON_LEVELS.pulse[0]!.half * 1.16, 9);
     expect(satelliteDamage(p, satellites)).toBeCloseTo(
-      WEAPON_LEVELS.satellites[0]!.damage * 1.3,
+      WEAPON_LEVELS.satellites[0]!.damage * 1.51,
       9,
     );
     expect(satelliteCount(p, satellites)).toBe(WEAPON_LEVELS.satellites[0]!.count + 1);
     expect(satelliteRing(p)).toBeCloseTo((45 + HERO_STATS.dash.half) * 1.16, 9);
   });
 
-  it('gives Orbit with Tight Spring 5 a Pulse of 7 ticks (floor(15 × 70 × 75 / 10000))', () => {
+  it('gives Orbit with Tight Spring 5 a Pulse of 9 ticks (floor(20 × 60 × 75 / 10000))', () => {
     const p = runPlayer('orbit');
     giveItem(p, 'pulse', 1);
     giveItem(p, 'tightSpring', 5);
-    expect(timerPercent(p)).toBe(70);
-    expect(weaponTicks(p, 15)).toBe(Math.floor((15 * 70 * 75) / 10000));
-    expect(weaponTicks(p, 15)).toBe(7);
-    expect(pulseTicks(p, slot(p, 'pulse'))).toBe(7);
+    expect(timerPercent(p)).toBe(60);
+    expect(weaponTicks(p, 20)).toBe(Math.floor((20 * 60 * 75) / 10000));
+    expect(weaponTicks(p, 20)).toBe(9);
+    expect(pulseTicks(p, slot(p, 'pulse'))).toBe(9);
     expect(pulseTicks(p, slot(p, 'pulse'))).toBeGreaterThanOrEqual(PULSE_MIN_TICKS);
   });
 
@@ -164,8 +164,8 @@ describe('passive items (specs/009-build-slots FR-008, US3)', () => {
     const dash = runPlayer('dash');
     expect(contactFactor(brick)).toBe(BRICK_DAMAGE_TAKEN);
     for (const p of [brick, dash]) giveItem(p, 'thickPlating', 5);
-    expect(contactFactor(dash)).toBeCloseTo(0.7, 12);
-    expect(contactFactor(brick)).toBeCloseTo(BRICK_DAMAGE_TAKEN * 0.7, 12);
+    expect(contactFactor(dash)).toBeCloseTo(0.9, 12);
+    expect(contactFactor(brick)).toBeCloseTo(BRICK_DAMAGE_TAKEN * 0.9, 12);
   });
 
   it('adds Self Repair to Brick’s regeneration', () => {
@@ -174,8 +174,8 @@ describe('passive items (specs/009-build-slots FR-008, US3)', () => {
     expect(regenPerTick(brick)).toBe(BRICK_REGEN);
     expect(regenPerTick(dash)).toBe(0);
     for (const p of [brick, dash]) giveItem(p, 'selfRepair', 5);
-    expect(regenPerTick(dash)).toBeCloseTo(0.05, 12);
-    expect(regenPerTick(brick)).toBeCloseTo(BRICK_REGEN + 0.05, 12);
+    expect(regenPerTick(dash)).toBeCloseTo(0.01, 12);
+    expect(regenPerTick(brick)).toBeCloseTo(BRICK_REGEN + 0.01, 12);
   });
 
   it('multiplies Fast Learner with Orbit’s experience per gem', () => {
@@ -187,19 +187,19 @@ describe('passive items (specs/009-build-slots FR-008, US3)', () => {
     expect(xpPerGem(orbit)).toBeCloseTo(GEM_XP * ORBIT_XP_MULTIPLIER * 1.4, 12);
   });
 
-  it('heals Sturdy Frame’s 100 when its card is taken, NEW or level', () => {
+  it('heals Sturdy Frame’s 20 when its card is taken, NEW or level', () => {
     const p = runPlayer('dash');
     const base = maxHealth(p);
     p.health = 50;
     applyCard(p, { item: 'sturdyFrame', card: 'new', level: 1 });
-    expect(maxHealth(p)).toBe(base + 100);
-    expect(p.health).toBe(150);
+    expect(maxHealth(p)).toBe(base + 20);
+    expect(p.health).toBe(70);
     applyCard(p, { item: 'sturdyFrame', card: 'level', level: 2 });
-    expect(maxHealth(p)).toBe(base + 200);
-    expect(p.health).toBe(250);
-    p.health = base + 190;
+    expect(maxHealth(p)).toBe(base + 40);
+    expect(p.health).toBe(90);
+    p.health = base + 30;
     applyCard(p, { item: 'sturdyFrame', card: 'level', level: 3 });
-    expect(maxHealth(p)).toBe(base + 300);
-    expect(p.health).toBe(base + 290);
+    expect(maxHealth(p)).toBe(base + 60);
+    expect(p.health).toBe(base + 50);
   });
 });

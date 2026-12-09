@@ -246,7 +246,8 @@ describe('Satellites (Orbit, spec 003 US3-1; specs/008-balance-lab US2, SC-003)'
         const before = state.enemies[0]!.health;
         fireSatellites(state, orbit, slot);
         if (state.enemies[0]!.health < before) hitTicks.push(state.tick);
-        expect(before - state.enemies[0]!.health).toBeLessThanOrEqual(damage);
+        // At most one hit per tick; the tolerance only absorbs floating-point drift of the health.
+        expect(before - state.enemies[0]!.health).toBeLessThanOrEqual(damage + 1e-9);
         state.tick += 1;
       }
       expect(hitTicks.length).toBeGreaterThan(2);
