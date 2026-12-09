@@ -37,6 +37,7 @@ const gameScene = new GameScene(
     debug: flags.debug,
     seed: flags.seed,
     invulnerable: flags.invulnerable,
+    build: flags.build,
   },
   sound,
 );

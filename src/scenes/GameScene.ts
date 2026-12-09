@@ -30,6 +30,7 @@ import {
   type InputCommand,
   type Player,
   type RunState,
+  type StartItem,
 } from '../core/types';
 import { JOYSTICK_RADIUS } from '../input/command';
 import { TouchJoystick } from '../input/joystick';
@@ -69,6 +70,8 @@ export interface GameOptions {
   readonly seed: number | undefined;
   /** Test mode only: heroes take no contact damage and collect no gems. */
   readonly invulnerable: boolean;
+  /** Test mode only (`?build=`): items every player gets at the start of every run. */
+  readonly build: readonly StartItem[];
 }
 
 /** The running game as the debug API sees it: the run state and exact pause and step control. */
@@ -361,6 +364,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       seed: this.options.seed ?? randomSeed(),
       heroes: this.runHeroes(),
       invulnerable: this.options.debug && this.options.invulnerable,
+      startItems: this.options.debug ? this.options.build : [],
     });
     this.accumulator = 0;
     this.overAt = null;
