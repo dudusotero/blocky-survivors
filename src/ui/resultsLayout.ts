@@ -49,7 +49,8 @@ export interface ResultsLayout {
  * landscape); everything centred vertically. When even the side-by-side layout is taller than the
  * screen, the rows and gaps tighten (rows `RESULTS_COMPACT_ROW_HEIGHT` apart, no gap under the
  * heading, and the margin shrinks from 16 to `RESULTS_COMPACT_MARGIN` (8 px), less only when even that
- * does not fit) so the buttons keep their full height on screen down to about 260 px.
+ * does not fit, the block staying centred so the spare space is shared above and below) so the
+ * buttons keep their full height on screen down to about 260 px.
  */
 export function resultsLayout(width: number, height: number, buttonWidth: number): ResultsLayout {
   const blockWidth = Math.min(ROWS_MAX_WIDTH, width - 2 * RESULTS_MARGIN);
@@ -68,11 +69,8 @@ export function resultsLayout(width: number, height: number, buttonWidth: number
   const total = stacked
     ? stackedHeight
     : headOf(rowHeight, headingGap, buttonsGap) + RESULTS_BUTTON_HEIGHT;
-  // On the shortest screens the compact margin gives way first, so the buttons stay on screen.
-  const least = compact
-    ? Math.max(0, Math.min(RESULTS_COMPACT_MARGIN, height - total))
-    : RESULTS_MARGIN;
-  const top = Math.max(least, Math.round((height - total) / 2));
+  // Compact, the block is centred and may touch the edges, so the buttons stay on screen.
+  const top = Math.max(compact ? 0 : RESULTS_MARGIN, Math.round((height - total) / 2));
   const cx = Math.round(width / 2);
 
   const heading = { x: cx, y: top + RESULTS_HEADING_HEIGHT / 2 };

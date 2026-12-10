@@ -1,5 +1,6 @@
-import { runOne } from '../../lab/play';
+import { runOne, type RunRow } from '../../lab/play';
 import { killMeasure, median } from '../../lab/report';
+import { TICKS_PER_SECOND } from '../../src/core/balance';
 import type { HeroKind } from '../../src/core/types';
 
 /**
@@ -15,8 +16,37 @@ export const BAND_SEEDS = [10, 12, 36, 37, 40, 50] as const;
 /** Ticks of the CI runs: minute 5. */
 export const BAND_TICKS = 5 * 60 * 60;
 
+const cache = new Map<HeroKind, RunRow[]>();
+
+/**
+ * The runs of `hero` with the standard bot on the band seeds to minute 5, played once per test file
+ * and shared by the kill band and the boss target (specs/019-bosses-anvil research.md R15).
+ */
+export function bandRuns(hero: HeroKind): RunRow[] {
+  let rows = cache.get(hero);
+  if (rows === undefined) {
+    rows = BAND_SEEDS.map((seed) => runOne(hero, seed, 5, 'random'));
+    cache.set(hero, rows);
+  }
+  return rows;
+}
+
 /** Median kill measure of `hero` with the standard bot on the band seeds to minute 5, and the runs. */
 export function bandKills(hero: HeroKind): { median: number; ticks: number[] } {
-  const rows = BAND_SEEDS.map((seed) => runOne(hero, seed, 5, 'random'));
+  const rows = bandRuns(hero);
   return { median: median(rows.map(killMeasure)), ticks: rows.map((row) => row.ticks) };
+}
+
+/**
+ * specs/019-bosses-anvil FR-007 (a) on the band seeds: the median seconds from the 3:00 Anvil's
+ * arrival to its defeat over the runs whose hero lived at its arrival, an undefeated one counting
+ * as Infinity (above 60 s), and how many runs met it.
+ */
+export function bandBossTime(hero: HeroKind): { median: number; met: number } {
+  const times = bandRuns(hero).flatMap((row) =>
+    row.bossTime === undefined
+      ? []
+      : [row.bossTime === null ? Infinity : row.bossTime / TICKS_PER_SECOND],
+  );
+  return { median: median(times), met: times.length };
 }

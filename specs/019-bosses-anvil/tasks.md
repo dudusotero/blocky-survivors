@@ -95,13 +95,13 @@ description: "Task list for bosses (part 1): the boss system and Anvil"
 
 **Independent Test**: tests/lab/report.test.ts, tests/lab/bosses-*.test.ts; `pnpm balance`; quickstart.md A4, B4.
 
-- [ ] T027 [US3] Lab measures per research.md R15 in lab/play.ts (`RunRow` gains `bossesMet`, `bossesDefeated`, `bossTime`, `attackDamage`, `buildAtBoss`; `damageDealt` over regular enemies only) and lab/bench.ts (bench of a held build against one Anvil-sized dummy)
-- [ ] T028 [US3] Bosses table and `Boss targets` line per contracts/lab-cli.md in lab/report.ts and lab/main.ts; test in tests/lab/report.test.ts on fixed rows (an undefeated boss counts as above 60 s; `>60` printed)
-- [ ] T029 [US3] Run the full `pnpm balance` before any tuning and save the per-hero table, Bosses table, band, spread and damage bench for the PR description
-- [ ] T030 [US3] Tune per research.md R15: from the bench estimate and the full lab per hero, set `ANVIL_BASE_HEALTH` (and `ANVIL_HEALTH_GROWTH` only if a later boss breaks spec 008's band) in src/core/balance.ts until FR-007 (a) and (b) hold; update numbers in tests/core/bosses.test.ts if they read literals; if both cannot hold with these two numbers, stop and escalate to the Coordinator with the report (FR-007) — Risk: high (balance numbers of the game loop)
-- [ ] T031 [US3] Create tests/lab/bosses-dash.test.ts, tests/lab/bosses-brick.test.ts and tests/lab/bosses-orbit.test.ts checking FR-007 (a) on `BAND_SEEDS` to minute 5 with a cached runs helper shared with the kill band in tests/lab/kills.ts (SC-006)
-- [ ] T032 [US3] Run the full `pnpm balance` after tuning; confirm the `Boss targets`, band and spread lines read PASS and `tests/lab/kills-*.test.ts`, `targets.test.ts`, `levels-*.test.ts`, `fusions.test.ts` and tests/core/balance.test.ts pass
-- [ ] T033 Web QA frame measure per quickstart.md B4 (spec 012 SC-005 with `&boss=anvil`); if it fails, look for unbounded work in src/scenes/BossLayer.ts and re-run
+- [x] T027 [US3] Lab measures per research.md R15 in lab/play.ts (`RunRow` gains `bossesMet`, `bossesDefeated`, `bossTime`, `attackDamage`, `buildAtBoss`; `damageDealt` over regular enemies only) and lab/bench.ts (bench of a held build against one Anvil-sized dummy)
+- [x] T028 [US3] Bosses table and `Boss targets` line per contracts/lab-cli.md in lab/report.ts and lab/main.ts; test in tests/lab/report.test.ts on fixed rows (an undefeated boss counts as above 60 s; `>60` printed)
+- [x] T029 [US3] Run the full `pnpm balance` before any tuning and save the per-hero table, Bosses table, band, spread and damage bench for the PR description
+- [x] T030 [US3] Tune per research.md R15: from the bench estimate and the full lab per hero, set `ANVIL_BASE_HEALTH` (and `ANVIL_HEALTH_GROWTH` only if a later boss breaks spec 008's band) in src/core/balance.ts until FR-007 (a) and (b) hold; update numbers in tests/core/bosses.test.ts if they read literals; if both cannot hold with these two numbers, stop and escalate to the Coordinator with the report (FR-007) — Risk: high (balance numbers of the game loop)
+- [x] T031 [US3] Create tests/lab/bosses-dash.test.ts, tests/lab/bosses-brick.test.ts and tests/lab/bosses-orbit.test.ts checking FR-007 (a) on `BAND_SEEDS` to minute 5 with a cached runs helper shared with the kill band in tests/lab/kills.ts (SC-006)
+- [x] T032 [US3] Run the full `pnpm balance` after tuning; confirm the `Boss targets`, band and spread lines read PASS and `tests/lab/kills-*.test.ts`, `targets.test.ts`, `levels-*.test.ts`, `fusions.test.ts` and tests/core/balance.test.ts pass
+- [x] T033 Web QA frame measure per quickstart.md B4 (spec 012 SC-005 with `&boss=anvil`); if it fails, look for unbounded work in src/scenes/BossLayer.ts and re-run
 
 **Checkpoint**: quickstart A1, A4, B4; the PR pastes before and after tables.
 
@@ -109,8 +109,8 @@ description: "Task list for bosses (part 1): the boss system and Anvil"
 
 ## Phase 6: Docs (last group; slice 4)
 
-- [ ] T034 [P] (visible) Update README.md: bosses in "How to play" (the alarm, dodging the red areas, the chest), Anvil with its Charge and Slam, the Roadmap moving #82 from Next to Done (FR-005)
-- [ ] T035 [P] Update CLAUDE.md: add `specs/019-bosses-anvil/contracts/debug-api.md` and `specs/019-bosses-anvil/contracts/lab-cli.md` to the contract lists, `?boss=anvil`, the new snapshot fields (`bosses`, `warnings`, `bossNext`, `chests`, `bossesDefeated`, `offerSource`, `bossHud`), 14 sound keys and the `attackWarn` and `attackImpact` effects
+- [x] T034 [P] (visible) Update README.md: bosses in "How to play" (the alarm, dodging the red areas, the chest), Anvil with its Charge and Slam, the Roadmap moving #82 from Next to Done (FR-005)
+- [x] T035 [P] Update CLAUDE.md: add `specs/019-bosses-anvil/contracts/debug-api.md` and `specs/019-bosses-anvil/contracts/lab-cli.md` to the contract lists, `?boss=anvil`, the new snapshot fields (`bosses`, `warnings`, `bossNext`, `chests`, `bossesDefeated`, `offerSource`, `bossHud`), 14 sound keys and the `attackWarn` and `attackImpact` effects
 
 **Checkpoint (slice 4 PR)**: quickstart A1, A4, B4; README and CLAUDE.md current.
 

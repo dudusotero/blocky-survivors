@@ -97,4 +97,14 @@ describe('resultsLayout', () => {
       expect(b.height).toBe(RESULTS_BUTTON_HEIGHT);
     }
   });
+
+  it('centres the compact block between 260 and 275 px, so the buttons never sit on the bottom edge', () => {
+    for (const height of [262, 268, 274]) {
+      const layout = resultsLayout(640, height, BUTTON_WIDTH);
+      const top = layout.heading.y - RESULTS_HEADING_HEIGHT / 2;
+      const bottom = height - (layout.buttons[0].y + layout.buttons[0].height);
+      expect(bottom).toBeGreaterThan(0);
+      expect(Math.abs(top - bottom)).toBeLessThanOrEqual(1);
+    }
+  });
 });

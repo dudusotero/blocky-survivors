@@ -1,4 +1,4 @@
-import { BENCH_DUMMY_HEALTH, TICKS_PER_SECOND } from '../src/core/balance';
+import { BENCH_DUMMY_HEALTH, BENCH_RADIUS, TICKS_PER_SECOND } from '../src/core/balance';
 import { createBench } from '../src/core/bench';
 import { HERO_KINDS, HERO_STATS } from '../src/core/heroes';
 import { stepRun } from '../src/core/run';
@@ -7,6 +7,7 @@ import { baseWeapon, WEAPON_KINDS, WEAPON_TOP_LEVEL } from '../src/core/items';
 import {
   EMPTY_COMMAND,
   type FusedKind,
+  type HeroKind,
   type PassiveKind,
   type SlotWeapon,
   type StartItem,
@@ -113,4 +114,27 @@ export function fusedRows(
 /** Every weapon row, then every passive measure. */
 export function benchRows(): BenchRow[] {
   return [...WEAPON_KINDS.flatMap(weaponRows), ...PASSIVE_MEASURES.flatMap(passiveRows)];
+}
+
+/**
+ * Health removed per second by `hero` holding `build` (slot order, its own weapon among it) from one
+ * static dummy of Anvil's size (specs/019-bosses-anvil research.md R15): a bench with no Cubes and
+ * one Anvil body of `BENCH_DUMMY_HEALTH` at `BENCH_RADIUS`, without a boss record, so it never walks
+ * or attacks; weapons hit it as they hit a boss. A tuning aid for the Bosses table only.
+ */
+export function bossBenchDps(hero: HeroKind, build: readonly StartItem[]): number {
+  const state = createBench({ hero, items: build, dummies: 0, heroWeapon: false });
+  state.enemies.push({
+    id: state.nextId,
+    kind: 'anvil',
+    x: BENCH_RADIUS,
+    y: 0,
+    px: BENCH_RADIUS,
+    py: 0,
+    health: BENCH_DUMMY_HEALTH,
+  });
+  state.nextId += 1;
+  for (let tick = 0; tick < BENCH_TICKS; tick += 1) stepRun(state, [EMPTY_COMMAND]);
+  const removed = state.enemies.reduce((sum, e) => sum + (BENCH_DUMMY_HEALTH - e.health), 0);
+  return removed / (BENCH_TICKS / TICKS_PER_SECOND);
 }

@@ -1,4 +1,4 @@
-import { TICKS_PER_SECOND } from '../src/core/balance';
+import { ANVIL_BASE_HEALTH, TICKS_PER_SECOND } from '../src/core/balance';
 import { WEAPON_KINDS } from '../src/core/items';
 import type { FusedKind, HeroKind, ItemKind, WeaponKind } from '../src/core/types';
 import { BOT_DELAY, BOT_GAP, type PickPolicy } from './bot';
@@ -87,6 +87,10 @@ const MARGIN_MAX = 1.8;
 /** specs/018-fusions FR-007 (b): each fused form against 30 dummies, share of their median. */
 const FUSED_MIN = 0.75;
 const FUSED_MAX = 1.25;
+
+/** specs/019-bosses-anvil FR-007 (a): each hero's median 3:00 defeat time, in seconds. */
+const BOSS_MIN_SECONDS = 30;
+const BOSS_MAX_SECONDS = 60;
 
 /** Median; of an even count, the mean of the two middle values. */
 export function median(values: readonly number[]): number {
@@ -368,6 +372,55 @@ export function fusionTargetsLine(bench: readonly BenchRow[], fused: readonly Fu
   );
 }
 
+/** One hero's line of the Bosses table (specs/019-bosses-anvil contracts/lab-cli.md). */
+export interface BossSummary {
+  readonly hero: HeroKind;
+  readonly runs: number;
+  readonly met: number;
+  readonly defeated: number;
+  /** Median seconds from the 3:00 arrival to defeat; Infinity when an undefeated boss is the median. */
+  readonly defeatMedian: number;
+  /** Median of the base health over the bench dps of the build held at the 3:00 arrival, in seconds. */
+  readonly benchEstimate: number;
+  readonly attackDamageMedian: number;
+}
+
+export function summarizeBosses(hero: HeroKind, rows: readonly RunRow[]): BossSummary {
+  const own = rows.filter((row) => row.hero === hero);
+  const atBoss = own.filter((row) => row.bossTime !== undefined);
+  const times = atBoss.map((row) =>
+    row.bossTime === null || row.bossTime === undefined
+      ? Infinity
+      : row.bossTime / TICKS_PER_SECOND,
+  );
+  const estimates = atBoss.flatMap((row) =>
+    row.bossDps === null ? [] : [row.bossDps > 0 ? ANVIL_BASE_HEALTH / row.bossDps : Infinity],
+  );
+  return {
+    hero,
+    runs: own.length,
+    met: own.reduce((sum, row) => sum + row.bossesMet, 0),
+    defeated: own.reduce((sum, row) => sum + row.bossesDefeated, 0),
+    defeatMedian: median(times),
+    benchEstimate: median(estimates),
+    attackDamageMedian: median(own.map((row) => row.attackDamage)),
+  };
+}
+
+function seconds(value: number): string {
+  if (Number.isNaN(value)) return '-';
+  return value === Infinity ? `>${BOSS_MAX_SECONDS}` : value.toFixed(1);
+}
+
+/** FR-007 (a): every hero's median 3:00 defeat lies within 30-60 s (an undefeated median is outside). */
+export function bossTargetsLine(summaries: readonly BossSummary[]): string {
+  const inside = summaries.every(
+    (s) => s.defeatMedian >= BOSS_MIN_SECONDS && s.defeatMedian <= BOSS_MAX_SECONDS,
+  );
+  const parts = summaries.map((s) => `${s.hero} ${seconds(s.defeatMedian)}`).join(', ');
+  return `Boss targets: (a) median 3:00 defeat within ${BOSS_MIN_SECONDS}-${BOSS_MAX_SECONDS} s: ${parts} (${where(inside)}). Result: ${inside ? 'PASS' : 'FAIL'}`;
+}
+
 function seedRange(seeds: readonly number[]): string {
   const first = seeds[0];
   const last = seeds[seeds.length - 1];
@@ -407,6 +460,20 @@ export function renderReport(
   if (checks !== null) lines.push('', bandLine(checks));
   const spread = spreadLine(summaries);
   if (spread !== null) lines.push('', spread);
+  const bosses = options.heroes.map((hero) => summarizeBosses(hero, rows));
+  lines.push(
+    '',
+    '### Bosses',
+    '',
+    '| Hero | Runs | Met | Defeated | Median 3:00 defeat (s) | Bench estimate (s) | Median attack damage |',
+    '|---|---|---|---|---|---|---|',
+  );
+  for (const b of bosses) {
+    lines.push(
+      `| ${b.hero} | ${b.runs} | ${b.met} | ${b.defeated} | ${seconds(b.defeatMedian)} | ${seconds(b.benchEstimate)} | ${wholeOrOne(b.attackDamageMedian)} |`,
+    );
+  }
+  lines.push('', bossTargetsLine(bosses));
   if (benchRows !== null) {
     lines.push(
       '',

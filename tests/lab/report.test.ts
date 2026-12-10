@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { ANVIL_BASE_HEALTH } from '../../src/core/balance';
 import type { HeroKind } from '../../src/core/types';
 import type { RunRow } from '../../lab/play';
 import {
   bandChecks,
   bandLine,
+  bossTargetsLine,
   damageMeasure,
   fusionTargetsLine,
   killMeasure,
@@ -12,6 +14,7 @@ import {
   risingFailures,
   spreadLine,
   summarize,
+  summarizeBosses,
   targetsLine,
   type BenchRow,
   type FusedRow,
@@ -29,6 +32,12 @@ function row(hero: HeroKind, seed: number, minutes: number, kills5: number, leve
     kills5,
     damage5: kills5 * 2,
     ticks5: Math.min(ticks, 18000),
+    bossesMet: 0,
+    bossesDefeated: 0,
+    bossTime: undefined,
+    attackDamage: 0,
+    buildAtBoss: null,
+    bossDps: null,
   };
 }
 
@@ -223,6 +232,15 @@ describe('renderReport (contracts/lab-cli.md)', () => {
         '',
         'Spread: lowest median time 0.93 of highest (inside ≥ 0.80); mean 0.93 (informative). Result: PASS',
         '',
+        '### Bosses',
+        '',
+        '| Hero | Runs | Met | Defeated | Median 3:00 defeat (s) | Bench estimate (s) | Median attack damage |',
+        '|---|---|---|---|---|---|---|',
+        '| dash | 2 | 0 | 0 | - | - | 0 |',
+        '| brick | 2 | 0 | 0 | - | - | 0 |',
+        '',
+        'Boss targets: (a) median 3:00 defeat within 30-60 s: dash -, brick - (outside). Result: FAIL',
+        '',
         '## Damage bench (damage per second, 30 s; own hero, no passive items)',
         '',
         '| Weapon | Level | 1 dummy | 5 dummies | 30 dummies |',
@@ -304,5 +322,55 @@ describe('fused forms in the report (specs/018-fusions contracts/lab-cli.md)', (
     );
     expect(fusionTargetsLine(BENCH, weak)).toContain('rivetstorm 1.06');
     expect(fusionTargetsLine(BENCH, weak)).toMatch(/\(outside\); .*Result: FAIL$/);
+  });
+});
+
+describe('Bosses table and Boss targets (specs/019-bosses-anvil contracts/lab-cli.md)', () => {
+  /** A run that met the 3:00 boss and took `seconds` to defeat it (null: not defeated). */
+  function fight(hero: HeroKind, seed: number, seconds: number | null, damage = 0): RunRow {
+    return {
+      ...row(hero, seed, 10, 750),
+      bossesMet: seconds === null ? 1 : 2,
+      bossesDefeated: seconds === null ? 0 : 1,
+      bossTime: seconds === null ? null : seconds * 60,
+      attackDamage: damage,
+      buildAtBoss: [{ item: 'bolt', level: 4 }],
+      bossDps: 3,
+    };
+  }
+
+  it('summarizes met, defeated, the median defeat time, the bench estimate and attack damage', () => {
+    const rows = [
+      fight('dash', 1, 40, 120),
+      fight('dash', 2, 50, 0),
+      fight('dash', 3, null, 240),
+      row('dash', 4, 2, 100),
+    ];
+    const s = summarizeBosses('dash', rows);
+    expect(s).toMatchObject({ runs: 4, met: 5, defeated: 2, defeatMedian: 50 });
+    expect(s.benchEstimate).toBeCloseTo(ANVIL_BASE_HEALTH / 3);
+    // Attack damage over every run, the one that never met the boss included.
+    expect(s.attackDamageMedian).toBe(60);
+  });
+
+  it('counts an undefeated boss as above 60 s and prints >60 when it is the median', () => {
+    const rows = [fight('brick', 1, 40), fight('brick', 2, null), fight('brick', 3, null)];
+    const s = summarizeBosses('brick', rows);
+    expect(s.defeatMedian).toBe(Infinity);
+    expect(bossTargetsLine([s])).toBe(
+      'Boss targets: (a) median 3:00 defeat within 30-60 s: brick >60 (outside). Result: FAIL',
+    );
+  });
+
+  it('passes when every hero is within 30-60 s and fails below 30 s', () => {
+    const pass = [
+      summarizeBosses('dash', [fight('dash', 1, 30)]),
+      summarizeBosses('orbit', [fight('orbit', 1, 60)]),
+    ];
+    expect(bossTargetsLine(pass)).toBe(
+      'Boss targets: (a) median 3:00 defeat within 30-60 s: dash 30.0, orbit 60.0 (inside). Result: PASS',
+    );
+    const fast = [summarizeBosses('dash', [fight('dash', 1, 29.5)])];
+    expect(bossTargetsLine(fast)).toMatch(/dash 29\.5 \(outside\)\. Result: FAIL$/);
   });
 });

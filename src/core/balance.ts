@@ -291,7 +291,7 @@ export const ANVIL_CONTACT_DAMAGE = 3;
  * Anvil's health at arrival is `ANVIL_BASE_HEALTH × (1 + ANVIL_HEALTH_GROWTH × (n − 1)) × living
  * heroes` for cycle n (research.md R4); these two are the only numbers FR-007's tuning may change.
  */
-export const ANVIL_BASE_HEALTH = 600;
+export const ANVIL_BASE_HEALTH = 90;
 export const ANVIL_HEALTH_GROWTH = 0.5;
 
 /** Walking pause before each attack: 120 ticks at cycle 1, 20 fewer per later cycle, at least 60. */
