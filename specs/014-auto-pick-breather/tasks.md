@@ -63,7 +63,7 @@ description: "Task list for auto-pick Breather"
 ## Phase 4: Polish
 
 - [X] T013 [P] Update CLAUDE.md's debug line (`autoBreather`, `offerScreen`, `step` stops only at a level-up whose offer holds the run, contract `specs/014-auto-pick-breather/contracts/debug-api.md`) and README.md (how-to-play paragraph: the checkbox and B; debug paragraph: `step` wording)
-- [ ] T014 Run `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, then quickstart.md Q1 to Q4 against `pnpm preview` once as a smoke check before handing the PR to Web QA
+- [X] T014 Run `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, then quickstart.md Q1 to Q4 against `pnpm preview` once as a smoke check before handing the PR to Web QA
 
 ---
 
