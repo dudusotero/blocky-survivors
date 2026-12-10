@@ -72,3 +72,9 @@ Budget at 640×280: 16 + 38 + 8 + 96 + 8 + 44 + 8 + 20 + 16 = 254 ≤ 280. The u
 ## R9. Nothing saved, reset per run
 
 **Decision**: `createRun` sets `autoBreather: false` for every player; Restart and Change hero already call `createRun` (`startRun`), so FR-006 needs no scene change. No storage code changes.
+
+## R10. Pinned hash values
+
+**Decision**: `tests/core/bench.test.ts` pins the state hash of a fresh run and after 600 still ticks for every hero (`PINNED`). The new `Player.autoBreather` key changes `JSON.stringify(state)`, so the implementing task re-pins these values and adds the reason to the test's comment, as spec 011 did for `facing`. No balance number changes, so `pnpm balance` output and the lab's band seeds stay the same and the PR needs no balance table.
+
+**Rationale**: the spec's "Changes to earlier specs" already says hash values of a given seed differ from before this feature; the pin guards against unintended simulation changes, and an ordinary run's ticks are otherwise unchanged.

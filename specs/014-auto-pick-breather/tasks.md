@@ -21,10 +21,10 @@ description: "Task list for auto-pick Breather"
 
 **Goal**: the run state and the input command can carry the setting and the request.
 
-- [ ] T001 ⚠ high-risk (determinism) Add `Player.autoBreather: boolean` after `offer` and `InputCommand.autoBreather?: true` in src/core/types.ts, with doc comments (data-model.md `Player.autoBreather`, `InputCommand.autoBreather`)
-- [ ] T002 ⚠ high-risk (determinism) Set `autoBreather: false` for every player in `createRun` in src/core/run.ts and assert it in tests/core/run.test.ts (FR-006, research.md R9); update the `stepRun` doc comment's decision-step line for the request
+- [ ] T001 ⚠ high-risk (determinism) Add `Player.autoBreather: boolean` after `offer` and `InputCommand.autoBreather?: true` in src/core/types.ts, with doc comments (data-model.md `Player.autoBreather`, `InputCommand.autoBreather`); add the field to every hand-built player object in tests (for example tests/debug/api.test.ts) so `pnpm typecheck` passes
+- [ ] T002 ⚠ high-risk (determinism) Set `autoBreather: false` for every player in `createRun` in src/core/run.ts and assert it in tests/core/run.test.ts (FR-006, research.md R9); update the `stepRun` doc comment's decision-step line for the request; re-pin `PINNED` in tests/core/bench.test.ts (the new key on every player changes `start` and `after600` of every hero, as `facing` did in spec 011) and extend its comment with this reason (research.md R10)
 
-**Checkpoint**: `pnpm typecheck` and `pnpm test` pass (hash values change only where a test pins them; none does today).
+**Checkpoint**: `pnpm typecheck` and `pnpm test` pass; the only pinned hash values that change are bench.test.ts's `PINNED`, and nothing else in tests/core changes.
 
 ---
 
@@ -37,7 +37,7 @@ description: "Task list for auto-pick Breather"
 - [ ] T003 ⚠ high-risk (determinism, game loop) In src/core/offers.ts add `isBreatherAlone(offer)`, `autoPick(state, player)` (the only place that records the auto-pick's `upgrade`, with a comment pointing to research.md R2) and `settleOffers(state, player)`; make `drawOffers` and `applyChoices` use `settleOffers`; in `applyChoices` set `player.autoBreather = true` when the command has `autoBreather: true` and the chosen card is Breather of a Breather-alone offer, before applying the card and settling (data-model.md Offers and step order, research.md R1, R3)
 - [ ] T004 [P] [US1] In tests/core/autoBreather.test.ts (new; build every slot at its top level with `startItems`, reach levels by giving experience or with `walkToGems` from tests/core/scripts.ts): US1 AS2 — choosing Breather with `autoBreather: true` sets the setting, heals by `BREATHER_HEAL` and, with two offers owed, settles the second in the same decision step; US1 AS3 — the next level-up of an auto player leaves `offer` null after the tick, raises the level, heals, and that tick's events hold `levelUp` and `upgrade`
 - [ ] T005 [P] [US2] In tests/core/autoBreather.test.ts: US2 AS1 — choosing Breather without the request leaves `autoBreather` false and the next Breather-alone offer pending
-- [ ] T006 [P] [US3] In tests/core/autoBreather.test.ts: US3 AS1 / FR-005 — same seed, hero and walking script (`walkToGems`), one run sending the request at its first Breather-alone offer and one taking Breather by hand each time; after each ordinary tick once the by-hand run has taken its Breather, the states are equal apart from `autoBreather` and `events`, the generator included; and the same seed and commands (requests included) give the same `hashState` twice (SC-004)
+- [ ] T006 [P] [US3] In tests/core/autoBreather.test.ts: US3 AS1 / FR-005 — same seed, hero and walking script (`walkToGems`), one run sending the request at its first Breather-alone offer and one taking Breather by hand each time; after each ordinary tick of both runs, and at a level-up tick only after the by-hand run's decision step, once the by-hand run has taken its first Breather, the states are equal apart from `autoBreather` and `events`, the generator included; and the same seed and commands (requests included) give the same `hashState` twice (SC-004)
 - [ ] T007 [P] In tests/core/autoBreather.test.ts: one guard test (research.md R4) — an auto player whose build still has an eligible item card gets a pending offer, and a request sent with an item-card choice leaves a player's setting off
 
 **Checkpoint**: core done; `pnpm test` passes.

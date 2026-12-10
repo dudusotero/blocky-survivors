@@ -41,6 +41,7 @@ Details and alternatives in [research.md](./research.md), data in [data-model.md
 7. **Test mode** (R7): `players[i].autoBreather`, top-level `offerScreen`; `step()` code unchanged.
 8. **Acceptance by walking** (R8): quickstart reaches offers in real time, polls snapshots for SC-002.
 9. **Reset per run** (R9): `createRun` sets false; Restart and Change hero already create a run.
+10. **Pinned hashes** (R10): `tests/core/bench.test.ts` `PINNED` is re-pinned for the new player key; no balance number changes, so no `pnpm balance` table is needed.
 
 ### Spec review notes (PR #95)
 
@@ -51,6 +52,12 @@ The Code Reviewer's notes on [PR #95](https://github.com/dudusotero/blocky-survi
 3. **Card text at 640×280** (r4865826419): confirmed, the card's description starts at +64 (`offerLayout.ts` `CARD_PADDING` 14 + `DESCRIPTION_TOP` 50), so `CARD_MIN_HEIGHT` 56 would clip it. The helper keeps the card ≥ 96 and budgets the checkbox with 8 px gaps; the unit test checks `offerCardParts(card).description.height ≥ 18` (R5).
 4. **Press-and-lift** (r4865826424): confirmed, cards act only on a press started on a ready offer and lifted over the same card, never on a cancelled touch (`GameScene.ts:964-998`). The checkbox uses the same rule (R6).
 5. **Extra upgrade sound** (r4865826437): confirmed, `upgrade` and `levelUp` map to two sound keys (`src/audio/select.ts:25-26`). Kept as specified, recorded only in `autoPick` (R2).
+
+### Analysis fixes (`/speckit-analyze`)
+
+- HIGH (inconsistency): tasks.md said no test pins hash values, but `tests/core/bench.test.ts` pins `PINNED` start and after-600 hashes per hero; the new player key changes them. T002 now re-pins them with the reason in the comment (R10).
+- MEDIUM (underspecified): T006 now says when to compare at a level-up tick (after the by-hand run's decision step), as the spec's equivalence assumption describes.
+- MEDIUM (coverage): T001 now updates hand-built player objects in tests (for example `tests/debug/api.test.ts`) for typecheck.
 
 ## Constitution Check
 
