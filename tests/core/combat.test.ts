@@ -20,7 +20,7 @@ import {
   updateBolts,
 } from '../../src/core/combat';
 import { ENEMY_STATS } from '../../src/core/enemies';
-import { WEAPON_LEVELS, WEAPON_TOP_LEVEL } from '../../src/core/items';
+import { FUSED_STATS, WEAPON_LEVELS, WEAPON_TOP_LEVEL } from '../../src/core/items';
 import { eligibleCards, giveItem } from '../../src/core/offers';
 import { createRun, stepRun } from '../../src/core/run';
 import { boltTicks, pulseTicks, satelliteSpeed } from '../../src/core/stats';
@@ -529,9 +529,16 @@ describe('Rivetstorm (specs/018-fusions research.md R6, SC-002)', () => {
     expect(state.bolts.every((b) => b.rivet && b.pierce === 3 && b.hit.length === 0)).toBe(true);
   });
 
-  it('a rivet hits 3 Cubes placed on one line, each once, and a plain Bolt stops at its first hit', () => {
+  it('a rivet hits 3 Cubes placed on one line, each once, the later two at the pierce share, and a plain Bolt stops at its first hit', () => {
     const rivetstorm = newRun(true, 'dash', [{ item: 'rivetstorm', level: 1 }]);
-    expect(throughLine(rivetstorm, [60, 100, 140, 180], true)).toEqual([6, 6, 6, 0]);
+    const { damage, pierceShare } = FUSED_STATS.rivetstorm;
+    expect(pierceShare).toBeGreaterThan(0);
+    expect(pierceShare).toBeLessThan(1);
+    const taken = throughLine(rivetstorm, [60, 100, 140, 180], true);
+    expect(taken[0]).toBe(damage);
+    expect(taken[1]).toBeCloseTo(damage * pierceShare, 6);
+    expect(taken[2]).toBeCloseTo(damage * pierceShare, 6);
+    expect(taken[3]).toBe(0);
     expect(throughLine(newRun(true, 'dash'), [60, 100], false)).toEqual([1, 0]);
   });
 });

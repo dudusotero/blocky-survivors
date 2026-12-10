@@ -134,7 +134,8 @@ export function pauseLayout(
   const overArt = (box: ButtonRect): boolean => art !== null && rectsOverlap(box, art);
   let buttons = pauseButtons(width, height, centredHint);
   if (art !== null && Object.values(buttons).some(overArt)) {
-    buttons = pauseButtons(width, height, Math.ceil(art.y + art.height));
+    buttons =
+      flankArt(buttons, art, width) ?? pauseButtons(width, height, Math.ceil(art.y + art.height));
   }
   const listTop =
     Math.max(...Object.values(buttons).map((b: ButtonRect) => b.y + b.height)) + LIST_GAP;
@@ -268,6 +269,50 @@ export function pauseLayout(
     rows: all.rows.map((rect) => (rect === null ? null : { ...rect, width: columnWidth })),
     more: all.more.map((row) => ({ ...row, rect: { ...row.rect, width: columnWidth } })),
   };
+}
+
+/**
+ * The centred buttons moved aside so they keep clear of the hero's `art` on their own rows: each
+ * row of buttons that crosses the art is split around it, its first half (Options, and Mute when
+ * three share the row) ending `BUTTON_GAP` left of the art and the rest starting `BUTTON_GAP` right
+ * of it, all buttons of the split rows one width (at most 160 px). Rows clear of the art stay. Null
+ * when a split row's buttons would be narrower than their labels or a row holds one button, so the
+ * caller moves the buttons under the art instead (specs/018-fusions slice 4: a full build keeps
+ * every row on short phones).
+ */
+function flankArt(buttons: PauseButtons, art: ButtonRect, width: number): PauseButtons | null {
+  const order = ['options', 'mute', 'giveUp'] as const;
+  const rows = new Map<number, (typeof order)[number][]>();
+  for (const name of order) rows.set(buttons[name].y, [...(rows.get(buttons[name].y) ?? []), name]);
+  const leftRoom = Math.floor(art.x) - BUTTON_GAP - HUD_MARGIN;
+  const rightStart = Math.ceil(art.x + art.width) + BUTTON_GAP;
+  const rightRoom = width - HUD_MARGIN - rightStart;
+  const split = [...rows.values()].filter((names) =>
+    names.some((name) => rectsOverlap(buttons[name], art)),
+  );
+  if (split.some((names) => names.length < 2)) return null;
+  const each = (room: number, count: number): number =>
+    Math.floor((room - (count - 1) * BUTTON_GAP) / count);
+  const buttonWidth = Math.min(
+    GIVE_UP_BUTTON_WIDTH,
+    ...split.flatMap((names) => {
+      const left = Math.ceil(names.length / 2);
+      return [each(leftRoom, left), each(rightRoom, names.length - left)];
+    }),
+  );
+  if (buttonWidth < SIDE_BUTTON_MIN_WIDTH) return null;
+  const moved: Record<(typeof order)[number], ButtonRect> = { ...buttons };
+  for (const names of split) {
+    const left = Math.ceil(names.length / 2);
+    names.forEach((name, i) => {
+      const x =
+        i < left
+          ? Math.floor(art.x) - BUTTON_GAP - (left - i) * buttonWidth - (left - 1 - i) * BUTTON_GAP
+          : rightStart + (i - left) * (buttonWidth + BUTTON_GAP);
+      moved[name] = { ...buttons[name], x, width: buttonWidth };
+    });
+  }
+  return moved;
 }
 
 type ListSize = (typeof LIST_SIZES)[number];

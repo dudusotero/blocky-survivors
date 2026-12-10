@@ -425,10 +425,10 @@ describe('Lodestar (specs/018-fusions research.md R8, SC-002)', () => {
     );
     const damage = satelliteDamage(player, slot);
     fireSatellites(state, player, slot);
-    expect(1e6 - state.enemies[0]!.health).toBe(damage);
+    expect(1e6 - state.enemies[0]!.health).toBeCloseTo(damage, 6);
     expect(slot.rehits.filter((entry) => entry.enemy === 500)).toHaveLength(1);
     // Cube 501's square starts 24 past the inner satellite's, under the outer satellite only.
     expect(outerRing - 12 - (ring + 12)).toBe(24);
-    expect(1e6 - state.enemies[1]!.health).toBe(damage);
+    expect(1e6 - state.enemies[1]!.health).toBeCloseTo(damage, 6);
   });
 });

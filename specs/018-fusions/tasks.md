@@ -108,13 +108,13 @@ description: "Task list for weapon fusions"
 
 **Independent Test**: tests/lab/fusions.test.ts; `pnpm balance`; quickstart.md A4, B5.
 
-- [ ] T031 [US3] Run the full `pnpm balance` before any tuning and save the per-hero table, band, spread and fused bench rows for the PR description
-- [ ] T032 [US3] Create tests/lab/fusions.test.ts pinning FR-007 (a) (margin 1.4 to 1.8 against 1 dummy for Rivetstorm and Entourage, against 30 for the other seven) and (b) (each fused form against 30 dummies within 75% to 125% of the nine's median)
-- [ ] T033 [US3] Tune only `FUSED_STATS` rows in src/core/items.ts (damage per hit, cadence and the behaviour's own numbers; never base weapon or passive numbers; same kinds of stats as each row's base, spec 009 FR-003) until T032 passes; update the numbers in the fused rule tests
-- [ ] T034 [US3] Run the full `pnpm balance` after tuning: restore spec 008's band and spec 009 FR-008 (d)'s spread through the fused rows only; re-check `tests/lab/kills-*.test.ts`, `BAND_SEEDS` in tests/lab/kills.ts (re-pick by spec 008 research R11's rule only if a seed fails) and tests/core/balance.test.ts; if the targets cannot all be met that way, escalate to the Coordinator with the lab report (FR-007)
+- [x] T031 [US3] Run the full `pnpm balance` before any tuning and save the per-hero table, band, spread and fused bench rows for the PR description
+- [x] T032 [US3] Create tests/lab/fusions.test.ts pinning FR-007 (a) (margin 1.4 to 1.8 against 1 dummy for Rivetstorm and Entourage, against 30 for the other seven) and (b) (each fused form against 30 dummies within 75% to 125% of the nine's median)
+- [x] T033 [US3] Tune only `FUSED_STATS` rows in src/core/items.ts (damage per hit, cadence and the behaviour's own numbers; never base weapon or passive numbers; same kinds of stats as each row's base, spec 009 FR-003) until T032 passes; update the numbers in the fused rule tests
+- [x] T034 [US3] Run the full `pnpm balance` after tuning: restore spec 008's band and spec 009 FR-008 (d)'s spread through the fused rows only; re-check `tests/lab/kills-*.test.ts`, `BAND_SEEDS` in tests/lab/kills.ts (re-pick by spec 008 research R11's rule only if a seed fails) and tests/core/balance.test.ts; if the targets cannot all be met that way, escalate to the Coordinator with the lab report (FR-007)
 - [ ] T035 Web QA frame measure per quickstart.md B5; if it fails, lower the caps of research.md R12 within the spec and re-run
-- [ ] T036 [P] (visible) Update README.md: fusions in "How to play", the nine partner pairs and fused forms in the heroes and items section, the Roadmap moving #46 from Next to Done (FR-006)
-- [ ] T037 [P] Update CLAUDE.md: add `specs/018-fusions/contracts/debug-api.md` and `specs/018-fusions/contracts/lab-cli.md` to the contract lists, mention fused forms in `?build=`, `pause.rows` and `drawn().weaponKeys`
+- [x] T036 [P] (visible) Update README.md: fusions in "How to play", the nine partner pairs and fused forms in the heroes and items section, the Roadmap moving #46 from Next to Done (FR-006)
+- [x] T037 [P] Update CLAUDE.md: add `specs/018-fusions/contracts/debug-api.md` and `specs/018-fusions/contracts/lab-cli.md` to the contract lists, mention fused forms in `?build=`, `pause.rows` and `drawn().weaponKeys`
 
 **Checkpoint (slice 4 PR)**: quickstart A1, A4, B5; the PR pastes before and after tables.
 

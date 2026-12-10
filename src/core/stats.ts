@@ -162,6 +162,11 @@ export function rivetPierce(slot: SlotRef): number {
   return slot.item === 'rivetstorm' ? FUSED_STATS.rivetstorm.pierce : 1;
 }
 
+/** Damage share of a rivet's hits after its first (specs/018-fusions research.md R6). */
+export function rivetPierceShare(): number {
+  return FUSED_STATS.rivetstorm.pierceShare;
+}
+
 /** Half side of `p`'s Bolts' hit square. */
 export function boltHalf(p: Holder): number {
   return BOLT_HALF * areaFactor(p);

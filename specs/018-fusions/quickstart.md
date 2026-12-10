@@ -29,4 +29,4 @@ At 390×844 by touch: `/?debug=1&seed=1&build=satellites:8,gemPull:5`, tap Orbit
 
 ### B5. Frame rate (SC-004 last part) — slice 4
 
-Spec 012 SC-005's measure at 390×844 with 4× CPU throttling, as Dash with `?debug=1&seed=12345&invulnerable=1&build=plateshock:1,forkwire:1,quakeblock:1,scatterskim:1,crosscut:1` and 100 enemies: median frame ≤ 18 ms, none > 50 ms.
+Spec 012 SC-005's measure at 390×844 with 4× CPU throttling and 100 enemies, as Dash, once with each of two builds: `?debug=1&seed=12345&invulnerable=1&build=plateshock:1,forkwire:1,quakeblock:1,scatterskim:1,crosscut:1` (six weapons, five fused; SC-004) and `?debug=1&seed=12345&invulnerable=1&build=forkwire:1,scatterskim:1,cinderpath:1,entourage:1,spareParts:2` (the heaviest per-tick work: Forkwire's forks, Scatterskim's up to 24 shards, Cinderpath at its 100-tile cap in the crowd, Entourage's 5 drones with splash). Step until the crowd is at the enemy cap before measuring. Each: median frame ≤ 18 ms, none > 50 ms.

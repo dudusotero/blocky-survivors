@@ -267,6 +267,8 @@ export const WEAPON_LEVELS: WeaponRows = Object.freeze({
 export interface RivetstormRow extends BoltRow {
   /** Enemies each rivet hits before it stops. */
   readonly pierce: number;
+  /** Damage share of a rivet's hits after its first. */
+  readonly pierceShare: number;
 }
 
 export interface PlateshockRow extends PulseRow {
@@ -335,15 +337,15 @@ export interface FusedRows {
  * only these rows (FR-007), in the feature's balance slice.
  */
 export const FUSED_STATS: FusedRows = Object.freeze({
-  rivetstorm: { damage: 6, ticks: 15, count: 9, pierce: 3 },
-  plateshock: { half: 66, damage: 1.25, ticks: 15, heavyEvery: 3, heavyFactor: 3 },
-  lodestar: { count: 6, damage: 1, speed: 92, rehit: 14, outerGap: 48 },
-  forkwire: { hits: 16, damage: 6, ticks: 30, jump: 96, forks: 2 },
-  quakeblock: { blocks: 5, half: 30, damage: 4, ticks: 54, wideHalf: 60, shock: 0.5 },
-  scatterskim: { tiles: 4, damage: 4.5, ticks: 70, speed: 9, shards: 3, spread: 315 },
+  rivetstorm: { damage: 6, ticks: 15, count: 9, pierce: 3, pierceShare: 0.2 },
+  plateshock: { half: 66, damage: 1.3, ticks: 15, heavyEvery: 3, heavyFactor: 3 },
+  lodestar: { count: 6, damage: 1.1, speed: 92, rehit: 10, outerGap: 48 },
+  forkwire: { hits: 16, damage: 7.5, ticks: 30, jump: 96, forks: 2 },
+  quakeblock: { blocks: 5, half: 30, damage: 4, ticks: 54, wideHalf: 60, shock: 0.45 },
+  scatterskim: { tiles: 4, damage: 4.5, ticks: 70, speed: 9, shards: 3, spread: 336 },
   crosscut: { damage: 4.5, ticks: 30, width: 210, bars: 4 },
-  cinderpath: { damage: 3, half: 40, life: 416, burnTicks: 13 },
-  entourage: { drones: 3, damage: 12, ticks: 10, range: 240, splashHalf: 36, splash: 0.5 },
+  cinderpath: { damage: 3.25, half: 40, life: 416, burnTicks: 13 },
+  entourage: { drones: 3, damage: 12, ticks: 10, range: 240, splashHalf: 24, splash: 0.08 },
 });
 
 /** A passive's top level and what each level adds (levels add; spec "Passive items"). */

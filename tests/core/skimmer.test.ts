@@ -8,6 +8,7 @@ import {
 } from '../../src/core/balance';
 import { ENEMY_STATS } from '../../src/core/enemies';
 import { FUSED_STATS, WEAPON_LEVELS, WEAPON_TOP_LEVEL } from '../../src/core/items';
+import { TURN } from '../../src/core/trig';
 import { giveItem } from '../../src/core/offers';
 import { createRun, stepRun } from '../../src/core/run';
 import { fireSkimmer, skimmerSummary } from '../../src/core/skimmer';
@@ -371,13 +372,14 @@ describe('Scatterskim (specs/018-fusions research.md R10, SC-002)', () => {
     const tiles = scatterSlot(state).tiles;
     expect(tiles).toHaveLength(row.tiles * row.shards);
     expect(tiles.every((tile) => tile.shard && !tile.back && tile.travelled === 0)).toBe(true);
-    // The right tile's three shards, at its reach, fly back left: 1/16 turn up, straight, down.
+    // The right tile's three shards, at its reach, fly back left: `spread` turn units up, straight, down.
     const right = tiles.filter((tile) => tile.x === SKIMMER_REACH && tile.y === 0);
     expect(right).toHaveLength(3);
     expect(right[1]).toMatchObject({ dx: -1, dy: 0 });
     for (const shard of [right[0]!, right[2]!]) {
-      expect(shard.dx).toBeCloseTo(-Math.cos(Math.PI / 8), 9);
-      expect(Math.abs(shard.dy)).toBeCloseTo(Math.sin(Math.PI / 8), 9);
+      const angle = (2 * Math.PI * row.spread) / TURN;
+      expect(shard.dx).toBeCloseTo(-Math.cos(angle), 9);
+      expect(Math.abs(shard.dy)).toBeCloseTo(Math.sin(angle), 9);
     }
     expect(Math.sign(right[0]!.dy)).toBe(-Math.sign(right[2]!.dy));
     // One enemy on each shard's line, 75 units along it (clear of the other shards' paths).

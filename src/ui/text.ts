@@ -146,7 +146,7 @@ export const FUSED_TEXT: Readonly<
 > = {
   rivetstorm: {
     name: 'Rivetstorm',
-    description: `Rivets pierce ${FUSED_STATS.rivetstorm.pierce} enemies, ${FUSED_STATS.rivetstorm.count} per shot`,
+    description: `${FUSED_STATS.rivetstorm.count} rivets pierce ${FUSED_STATS.rivetstorm.pierce} (${Math.round(FUSED_STATS.rivetstorm.pierceShare * 100)}% past the 1st)`,
   },
   plateshock: {
     name: 'Plateshock',
@@ -169,7 +169,7 @@ export const FUSED_TEXT: Readonly<
   cinderpath: { name: 'Cinderpath', description: 'Faster burns; defeats leave a tile' },
   entourage: {
     name: 'Entourage',
-    description: `${FUSED_STATS.entourage.drones} drones; each shot splashes`,
+    description: `${FUSED_STATS.entourage.drones} drones, +Spare Parts; shots splash`,
   },
 };
 
