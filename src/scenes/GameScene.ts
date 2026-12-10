@@ -70,7 +70,7 @@ import {
   type Tint,
   tintOf,
 } from '../render/characterView';
-import { cameraZoom, heroScreenRect } from '../render/view';
+import { cameraZoom, heroArtRect, heroScreenRect } from '../render/view';
 import {
   addCharacter,
   addVisual,
@@ -1053,6 +1053,11 @@ export class GameScene extends Phaser.Scene implements GameSession {
     return heroScreenRect(width, height, HERO_STATS[this.hero].half);
   }
 
+  /** The box of the hero's art on a `width` × `height` screen, which the pause screen keeps clear. */
+  private heroArt(width: number, height: number): ButtonRect {
+    return heroArtRect(width, height, HERO_STATS[this.hero].half, VISUALS[heroKey(this.hero)]);
+  }
+
   pauseView(): PauseSnapshot | null {
     const confirm = this.giveUpPanel.shown;
     if (!confirm && !this.pauseScreenShown()) return null;
@@ -1678,7 +1683,12 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.pauseButton.setPosition(hud.pause.x + THUMB / 2, hud.pause.y + THUMB / 2);
     this.timer.setPosition(hud.timer.x + hud.timer.width, hud.timer.y);
     this.layoutPause(width, height);
-    this.giveUpPanel.layout(width, height, this.heroRect(width, height));
+    this.giveUpPanel.layout(
+      width,
+      height,
+      this.heroRect(width, height),
+      this.heroArt(width, height),
+    );
 
     this.dim.setSize(width, height);
     // Restart above Change hero when the screen is tall enough, side by side otherwise (a phone in
@@ -1728,7 +1738,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
     const hintHeight = (wrapWidth: number) =>
       this.resumeHint.setWordWrapWidth(Math.max(1, wrapWidth)).height;
     const hero = this.heroRect(width, height);
-    const pause = pauseLayout(width, height, hintHeight, weapons, passives, hero);
+    const art = this.heroArt(width, height);
+    const pause = pauseLayout(width, height, hintHeight, weapons, passives, hero, art);
     this.pausedLabel.setPosition(pause.label.x, pause.label.y);
     this.resumeHint.setWordWrapWidth(pause.hint.wrapWidth).setPosition(pause.hint.x, pause.hint.y);
     this.pauseRects = pause.buttons;

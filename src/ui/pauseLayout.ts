@@ -79,6 +79,11 @@ export interface PauseLayout {
  * screen; otherwise the side-by-side frame is used, also when the list has to be cut, so the hint
  * never covers the hero (specs/010-give-up research.md R5, #50). In the side-by-side frame the
  * Give up button sits top right, left of the pause button.
+ *
+ * `art`, when given, is the box the hero's art takes on screen (taller than its square): the
+ * buttons and the list keep clear of it, going under it in the centred frame and leaving it room
+ * in the side-by-side frame, so the hero idling at the centre stays in sight (specs/013-pixel-art
+ * FR-005).
  */
 export function pauseLayout(
   width: number,
@@ -87,66 +92,85 @@ export function pauseLayout(
   weapons: number,
   passives: number,
   hero: ButtonRect,
+  art: ButtonRect | null = null,
 ): PauseLayout {
   const bottom = height - HUD_MARGIN;
   const labelY = Math.max(HUD_MARGIN + THUMB + 32, height * 0.25);
   const hintY = labelY + HINT_OFFSET;
   const wrapWidth = Math.max(1, width - 2 * HUD_MARGIN);
   const centredHint = hintY + hintHeight(wrapWidth);
-  const buttons = pauseButtons(width, height, centredHint);
+  const overArt = (box: ButtonRect): boolean => art !== null && rectsOverlap(box, art);
+  let buttons = pauseButtons(width, height, centredHint);
+  if (art !== null && Object.values(buttons).some(overArt)) {
+    buttons = pauseButtons(width, height, art.y + art.height);
+  }
   const listTop =
     Math.max(...Object.values(buttons).map((b: ButtonRect) => b.y + b.height)) + LIST_GAP;
+  /** Top of a list block `x`, `blockWidth` × `blockHeight` from `top`: moved under the art if it would cross it. */
+  const clearTop = (x: number, top: number, blockWidth: number, blockHeight: number): number =>
+    overArt({ x, y: top, width: blockWidth, height: blockHeight })
+      ? Math.max(top, art!.y + art!.height + LIST_GAP)
+      : top;
   const hintBox = {
     x: (width - wrapWidth) / 2,
     y: hintY,
     width: wrapWidth,
     height: centredHint - hintY,
   };
-  const centredClear = !rectsOverlap(hintBox, hero);
+  const centredClear = !rectsOverlap(hintBox, hero) && !Object.values(buttons).some(overArt);
   const centred = {
     label: { x: width / 2, y: labelY },
     hint: { x: width / 2, y: hintY, wrapWidth },
     buttons,
   };
-  const side = sideBySide(width, height, hintHeight);
+  const side = sideBySide(width, height, hintHeight, art);
 
   for (const size of LIST_SIZES) {
     const oneColumn = (weapons + passives) * size.rowHeight;
-    if (centredClear && size.columnWidth <= wrapWidth && listTop + oneColumn <= bottom) {
+    if (centredClear && size.columnWidth <= wrapWidth) {
       const x = Math.round((width - size.columnWidth) / 2);
-      return {
-        arrangement: 'oneColumn',
-        ...centred,
-        fontSize: size.fontSize,
-        rows: column(x, listTop, size, weapons + passives),
-        more: [],
-      };
+      const top = clearTop(x, listTop, size.columnWidth, oneColumn);
+      if (top + oneColumn <= bottom) {
+        return {
+          arrangement: 'oneColumn',
+          ...centred,
+          fontSize: size.fontSize,
+          rows: column(x, top, size, weapons + passives),
+          more: [],
+        };
+      }
     }
     const twoColumns = Math.max(weapons, passives) * size.rowHeight;
     const pairWidth = 2 * size.columnWidth + LIST_GAP;
-    if (centredClear && pairWidth <= wrapWidth && listTop + twoColumns <= bottom) {
+    if (centredClear && pairWidth <= wrapWidth) {
       const x = Math.round((width - pairWidth) / 2);
-      return {
-        arrangement: 'twoColumns',
-        ...centred,
-        fontSize: size.fontSize,
-        rows: pair(x, listTop, size, weapons, passives),
-        more: [],
-      };
+      const top = clearTop(x, listTop, pairWidth, twoColumns);
+      if (top + twoColumns <= bottom) {
+        return {
+          arrangement: 'twoColumns',
+          ...centred,
+          fontSize: size.fontSize,
+          rows: pair(x, top, size, weapons, passives),
+          more: [],
+        };
+      }
     }
     // With no passive yet the right half holds one column, centred there.
     const sideWidth = passives === 0 ? size.columnWidth : pairWidth;
-    if (side !== null && sideWidth <= side.rightWidth && side.listTop + twoColumns <= bottom) {
+    if (side !== null && sideWidth <= side.rightWidth) {
       const listX = side.half + Math.floor((side.rightWidth - sideWidth) / 2);
-      return {
-        arrangement: 'sideBySide',
-        label: side.label,
-        hint: side.hint,
-        buttons: side.buttons,
-        fontSize: size.fontSize,
-        rows: pair(listX, side.listTop, size, weapons, passives),
-        more: [],
-      };
+      const top = clearTop(listX, side.listTop, sideWidth, twoColumns);
+      if (top + twoColumns <= bottom) {
+        return {
+          arrangement: 'sideBySide',
+          label: side.label,
+          hint: side.hint,
+          buttons: side.buttons,
+          fontSize: size.fontSize,
+          rows: pair(listX, top, size, weapons, passives),
+          more: [],
+        };
+      }
     }
   }
 
@@ -155,8 +179,10 @@ export function pauseLayout(
   // when the centred hint would cover the hero.
   const size = LIST_SIZES[LIST_SIZES.length - 1]!;
   if (!centredClear && side !== null) {
-    const fit = Math.max(0, Math.floor((bottom - side.listTop) / size.rowHeight));
     const pairWidth = 2 * size.columnWidth + LIST_GAP;
+    const sideX = side.half + Math.floor((side.rightWidth - pairWidth) / 2);
+    const sideTop = clearTop(sideX, side.listTop, pairWidth, bottom - side.listTop);
+    const fit = Math.max(0, Math.floor((bottom - sideTop) / size.rowHeight));
     const frame = {
       arrangement: 'sideBySide' as const,
       label: side.label,
@@ -165,26 +191,27 @@ export function pauseLayout(
       fontSize: size.fontSize,
     };
     if (pairWidth <= side.rightWidth) {
-      const x = side.half + Math.floor((side.rightWidth - pairWidth) / 2);
-      const left = cut(x, side.listTop, size, weapons, fit);
-      const right = cut(x + size.columnWidth + LIST_GAP, side.listTop, size, passives, fit);
+      const left = cut(sideX, sideTop, size, weapons, fit);
+      const right = cut(sideX + size.columnWidth + LIST_GAP, sideTop, size, passives, fit);
       return { ...frame, rows: [...left.rows, ...right.rows], more: [...left.more, ...right.more] };
     }
     const columnWidth = Math.min(size.columnWidth, side.rightWidth);
     const x = side.half + Math.floor((side.rightWidth - columnWidth) / 2);
-    const all = cut(x, side.listTop, size, weapons + passives, fit);
+    const all = cut(x, sideTop, size, weapons + passives, fit);
     return {
       ...frame,
       rows: all.rows.map((rect) => (rect === null ? null : { ...rect, width: columnWidth })),
       more: all.more.map((row) => ({ ...row, rect: { ...row.rect, width: columnWidth } })),
     };
   }
-  const fit = Math.max(0, Math.floor((bottom - listTop) / size.rowHeight));
   const pairWidth = 2 * size.columnWidth + LIST_GAP;
+  const across = Math.min(pairWidth, wrapWidth);
+  const top = clearTop(Math.round((width - across) / 2), listTop, across, bottom - listTop);
+  const fit = Math.max(0, Math.floor((bottom - top) / size.rowHeight));
   if (pairWidth <= wrapWidth) {
     const x = Math.round((width - pairWidth) / 2);
-    const left = cut(x, listTop, size, weapons, fit);
-    const right = cut(x + size.columnWidth + LIST_GAP, listTop, size, passives, fit);
+    const left = cut(x, top, size, weapons, fit);
+    const right = cut(x + size.columnWidth + LIST_GAP, top, size, passives, fit);
     return {
       arrangement: 'twoColumns',
       ...centred,
@@ -194,7 +221,7 @@ export function pauseLayout(
     };
   }
   const columnWidth = Math.min(size.columnWidth, wrapWidth);
-  const all = cut(Math.round((width - columnWidth) / 2), listTop, size, weapons + passives, fit);
+  const all = cut(Math.round((width - columnWidth) / 2), top, size, weapons + passives, fit);
   return {
     arrangement: 'oneColumn',
     ...centred,
@@ -211,12 +238,14 @@ type ListSize = (typeof LIST_SIZES)[number];
  * to each other in the left half under the level label, Give up at the top of the right half left
  * of the pause button, the list's room in the right half under the run timer. Null when the screen
  * is portrait, the buttons would be narrower than their labels, Give up would cross into the left
- * half or the hint and buttons do not fit the left half's height.
+ * half or the hint and buttons do not fit the left half's height. The left half ends before the
+ * hero's `art` when it reaches into it.
  */
 function sideBySide(
   width: number,
   height: number,
   hintHeight: (wrapWidth: number) => number,
+  art: ButtonRect | null,
 ): {
   half: number;
   rightWidth: number;
@@ -227,7 +256,9 @@ function sideBySide(
 } | null {
   if (width <= height) return null;
   const half = Math.floor(width / 2);
-  const leftWidth = half - 2 * HUD_MARGIN;
+  const leftEnd = Math.min(half, art === null ? half : Math.floor(art.x)) - HUD_MARGIN;
+  const leftWidth = leftEnd - HUD_MARGIN;
+  const leftCentre = HUD_MARGIN + leftWidth / 2;
   const buttonWidth = Math.floor((leftWidth - BUTTON_GAP) / 2);
   if (buttonWidth < SIDE_BUTTON_MIN_WIDTH) return null;
   const sideLabelY = LEVEL_BOTTOM + 4 + PAUSE_LABEL_SIZE.height / 2;
@@ -240,8 +271,8 @@ function sideBySide(
     half,
     rightWidth: width - half - HUD_MARGIN,
     listTop: TIMER_BOTTOM + 8,
-    label: { x: half / 2, y: sideLabelY },
-    hint: { x: half / 2, y: sideHintY, wrapWidth: leftWidth },
+    label: { x: leftCentre, y: sideLabelY },
+    hint: { x: leftCentre, y: sideHintY, wrapWidth: leftWidth },
     buttons: {
       options: { x: HUD_MARGIN, y: buttonY, width: buttonWidth, height: MENU_BUTTON_HEIGHT },
       mute: {
@@ -327,22 +358,29 @@ export function headingHeight(fontSize: number): number {
  * The give-up confirmation (specs/010-give-up research.md R7): the heading "Give up this run?",
  * the hint and Give up and Back side by side under it. It uses the pause screen's centred frame
  * when the heading and hint are clear of `hero`, the hero square on screen; otherwise, on a
- * landscape screen where it fits, the left half of the side-by-side frame. No build list.
+ * landscape screen where it fits, the left half of the side-by-side frame. No build list. With
+ * `art`, the box of the hero's art, its buttons must also keep clear of the art, and the left
+ * half ends before it (specs/013-pixel-art FR-005).
  */
 export function giveUpLayout(
   width: number,
   height: number,
   measure: GiveUpMeasure,
   hero: ButtonRect,
+  art: ButtonRect | null = null,
 ): GiveUpLayout {
   const labelY = Math.max(HUD_MARGIN + THUMB + 32, height * 0.25);
   const wrapWidth = Math.max(1, width - 2 * HUD_MARGIN);
   const centred = confirmation(width / 2, labelY, wrapWidth, measure, 'centred', height);
-  if (!coversHero(centred, measure, hero) || width <= height) return centred;
+  const overArt = (button: ButtonRect): boolean => art !== null && rectsOverlap(button, art);
+  const centredCovers =
+    coversHero(centred, measure, hero) || Object.values(centred.buttons).some(overArt);
+  if (!centredCovers || width <= height) return centred;
   const half = Math.floor(width / 2);
-  const leftWidth = half - 2 * HUD_MARGIN;
+  const leftEnd = Math.min(half, art === null ? half : Math.floor(art.x)) - HUD_MARGIN;
+  const leftWidth = leftEnd - HUD_MARGIN;
   const side = confirmation(
-    half / 2,
+    HUD_MARGIN + leftWidth / 2,
     LEVEL_BOTTOM + 4 + PAUSE_LABEL_SIZE.height / 2,
     leftWidth,
     measure,

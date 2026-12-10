@@ -23,3 +23,28 @@ export function heroScreenRect(width: number, height: number, half: number): But
   const side = 2 * half * cameraZoom(width, height);
   return { x: width / 2 - side / 2, y: height / 2 - side / 2, width: side, height: side };
 }
+
+/**
+ * The box the hero's art takes on screen while the camera centres on it, in CSS pixels: its whole
+ * frame (`frameSize × zoom`), placed by its feet anchor on the middle of the hero square's bottom
+ * edge (specs/013-pixel-art research.md R3). Taller than the square, since the art stands on it.
+ */
+export function heroArtRect(
+  width: number,
+  height: number,
+  half: number,
+  visual: {
+    readonly frameSize: number;
+    readonly anchor?: { readonly x: number; readonly y: number };
+  },
+): ButtonRect {
+  const zoom = cameraZoom(width, height);
+  const anchor = visual.anchor ?? { x: visual.frameSize / 2, y: visual.frameSize };
+  const side = visual.frameSize * zoom;
+  return {
+    x: width / 2 - anchor.x * zoom,
+    y: height / 2 + half * zoom - anchor.y * zoom,
+    width: side,
+    height: side,
+  };
+}
