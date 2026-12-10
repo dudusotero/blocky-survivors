@@ -267,6 +267,24 @@ export interface Gem {
   py: number;
   /** Id of the player it flies to, or -1 while it waits. */
   target: number;
+  /** Dropped gems it stands for: 1 at drop, grows only by merging. */
+  value: number;
+  /**
+   * Ticks spent waiting since it dropped or last started flying (the drop tick counts); ripe at
+   * `GEM_REST_TICKS`.
+   */
+  waited: number;
+}
+
+/** One gem absorbed in a step: plain data for the view, no rule reads it. */
+export interface MergeRecord {
+  /** The absorbed gem's id. */
+  readonly id: number;
+  /** The absorbed gem's position when absorbed. */
+  readonly x: number;
+  readonly y: number;
+  /** The gem it joined at that moment; a later record of the same step may absorb that gem in turn. */
+  readonly into: number;
 }
 
 /** Moments of a step the view reacts to (sound); `EVENT_SOUNDS` maps each to a sound key. */
@@ -302,11 +320,16 @@ export interface RunState {
   enemies: Enemy[];
   /** Ordered by id. */
   bolts: Bolt[];
-  /** Ordered by id; never longer than `GEM_CAP`. */
+  /** Ordered by id; never longer than `GEM_CAP` (a drop at the cap merges two gems first). */
   gems: Gem[];
   kills: number;
   /** Game events of the last step that changed the run, in order of first occurrence. No rule reads them. */
   events: GameEvent[];
+  /**
+   * Gem merges of the last step, in the order they happened (cap merges, then the merge pass);
+   * replaced together with `events`. No rule reads them.
+   */
+  merges: MergeRecord[];
 }
 
 /**

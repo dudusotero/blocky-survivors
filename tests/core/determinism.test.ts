@@ -245,6 +245,30 @@ describe('determinism with choices (US3 scenario 1, SC-004)', () => {
   });
 });
 
+describe('determinism of merging gems (specs/015-merging-gems US3 scenario 1)', () => {
+  it('gives equal gems, merges and hashes at every tick over 6 minutes for the same seed and commands', () => {
+    // Both runs step in lockstep on the commands the gem-walking script gives for the first one.
+    const a = createRun({ seed: 1515, heroes: ['dash'], invulnerable: false });
+    const b = createRun({ seed: 1515, heroes: ['dash'], invulnerable: false });
+    let differing = 0;
+    let merges = 0;
+    while (a.tick < 21600 && a.phase === 'running') {
+      const commands = walkToGems(a);
+      stepRun(a, commands);
+      stepRun(b, commands);
+      merges += a.merges.length;
+      const same =
+        hashState(a) === hashState(b) &&
+        JSON.stringify(a.merges) === JSON.stringify(b.merges) &&
+        JSON.stringify(a.gems) === JSON.stringify(b.gems);
+      if (!same) differing += 1;
+    }
+    expect(differing).toBe(0);
+    expect(merges).toBeGreaterThan(0);
+    expect(b.tick).toBe(a.tick);
+  }, 60_000);
+});
+
 describe('determinism with a give-up (specs/010-give-up SC-005)', () => {
   /** The gem-walking script with its choices, then a give-up request at tick 900; hash per call. */
   function giveUpRun() {

@@ -231,6 +231,14 @@ describe('debug API (contracts/debug-api.md)', () => {
     dropGem(session.state, 500, 0);
     const after = api.step(1);
     expect(after.run?.gems).toBe(1);
+    const far = session.state.gems[0]!;
+    expect(after.run?.gemList).toEqual([
+      { id: far.id, x: 500, y: 0, value: 1, waited: 1, flying: false },
+    ]);
+    expect(Object.isFrozen(after.run?.gemList) && Object.isFrozen(after.run?.gemList[0])).toBe(
+      true,
+    );
+    expect(after.run?.merges).toEqual([]);
     const view = after.run!.players[0]!;
     expect([view.level, view.xp, view.xpToNext]).toEqual([2, 0, 9]);
     expect(view.build.weapons).toEqual([{ item: 'bolt', level: 2 }]);
@@ -246,6 +254,28 @@ describe('debug API (contracts/debug-api.md)', () => {
     }
     // A step with an offer pending never advances nor chooses.
     expect(api.step(5).run).toMatchObject({ tick: 1, players: [{ offer: view.offer }] });
+  });
+
+  it('reports the merges of the last step (specs/015-merging-gems FR-007)', () => {
+    const session = fakeSession(12345);
+    const api = createDebugApi(
+      () => 'game',
+      () => session,
+      1,
+      createSound(fakePlayer(), createSoundSettingsStore(null)),
+    );
+    session.state.nextSpawnTick = Number.MAX_SAFE_INTEGER;
+    session.state.tick = 29;
+    dropGem(session.state, 1000, 0);
+    dropGem(session.state, 1030, 0);
+    for (const gem of session.state.gems) gem.waited = 300;
+    const [a, b] = session.state.gems;
+    const run = api.step(1).run!;
+    expect(run.merges).toEqual([{ id: b!.id, x: 1030, y: 0, into: a!.id }]);
+    expect(Object.isFrozen(run.merges) && Object.isFrozen(run.merges[0])).toBe(true);
+    expect(run.gemList).toEqual([
+      { id: a!.id, x: 1000, y: 0, value: 2, waited: 301, flying: false },
+    ]);
   });
 
   it('reports the sound settings, level and sounds started, also before a run (spec 005)', () => {

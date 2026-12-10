@@ -68,6 +68,29 @@ export interface RunSnapshot {
   readonly kills: number;
   /** Gems on the field, at most 200. */
   readonly gems: number;
+  /** Every gem on the field in id order (specs/015-merging-gems/contracts/debug-api.md). */
+  readonly gemList: readonly {
+    readonly id: number;
+    readonly x: number;
+    readonly y: number;
+    /** Dropped gems it stands for, at least 1. */
+    readonly value: number;
+    /** Ticks spent waiting since it dropped or last started flying. */
+    readonly waited: number;
+    /** True while it flies to a hero. */
+    readonly flying: boolean;
+  }[];
+  /**
+   * The merges of the last step that changed the run, in the order they happened (cap merges, then
+   * the merge pass); empty after a decision or give-up step. A later record of the same step may
+   * absorb the gem an earlier record joined, so follow the records in order to the gem that remains.
+   */
+  readonly merges: readonly {
+    readonly id: number;
+    readonly x: number;
+    readonly y: number;
+    readonly into: number;
+  }[];
   /** `hashState` of the core state, unsigned 32-bit. */
   readonly hash: number;
   /** Game events of the last step that changed the run (copy of `state.events`). */
@@ -309,6 +332,19 @@ function runSnapshot(session: GameSession): RunSnapshot {
     }),
     kills: state.kills,
     gems: state.gems.length,
+    gemList: Object.freeze(
+      state.gems.map((gem) =>
+        Object.freeze({
+          id: gem.id,
+          x: gem.x,
+          y: gem.y,
+          value: gem.value,
+          waited: gem.waited,
+          flying: gem.target >= 0,
+        }),
+      ),
+    ),
+    merges: Object.freeze(state.merges.map((merge) => Object.freeze({ ...merge }))),
     overlapPairs: collisions.overlapPairs,
     hash: hashState(state),
     events: Object.freeze(state.events.map((event) => Object.freeze({ ...event }))),

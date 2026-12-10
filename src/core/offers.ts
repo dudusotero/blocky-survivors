@@ -1,5 +1,5 @@
 import { BREATHER_HEAL, OFFER_SIZE, PASSIVE_SLOTS, WEAPON_SLOTS } from './balance';
-import { recordEvent } from './events';
+import { recordEvent, resetStepData } from './events';
 import { isWeapon, PASSIVE_KINDS, PASSIVE_STATS, topLevel, WEAPON_KINDS } from './items';
 import { nextInt } from './rng';
 import {
@@ -252,7 +252,7 @@ export function applyChoices(state: RunState, commands: readonly InputCommand[])
     if (choice === undefined || !Number.isInteger(choice)) continue;
     const card = offer[choice];
     if (card === undefined) continue;
-    if (!applied) state.events = [];
+    if (!applied) resetStepData(state);
     applied = true;
     recordEvent(state, 'upgrade', player.id);
     if (command?.autoBreather === true && isBreatherAlone(offer)) player.autoBreather = true;
