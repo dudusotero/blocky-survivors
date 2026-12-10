@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SHATTER_COLORS } from '../../../src/assets/manifest';
 import { createRun } from '../../../src/core/run';
-import type { Enemy, EnemyKind, Gem, RunState } from '../../../src/core/types';
+import type { Enemy, EnemyKind, Gem, RunState, Warning } from '../../../src/core/types';
 import { EffectsEngine } from '../../../src/render/effects/engine';
 import { gemTrailSource, registerMoments } from '../../../src/render/effects/moments';
 import { createViewRandom } from '../../../src/render/effects/random';
@@ -111,5 +111,61 @@ describe('shared moments (specs/017-power-glow US2, FR-003)', () => {
     state.players[0]!.level += 1;
     at(fx, state, 2);
     expect(service.started.levelUpBeam).toBe(1);
+  });
+});
+
+describe('boss attack effects (specs/019-bosses-anvil research.md R17, FR-004)', () => {
+  const slam = (start: number, land: number): Warning => ({
+    boss: 99,
+    attack: 'slam',
+    shape: 'circle',
+    x: 100,
+    y: 200,
+    radius: 64,
+    angle: null,
+    length: null,
+    halfWidth: null,
+    start,
+    land,
+  });
+
+  /** A warning from tick 10 landing during tick 76 (gone once the tick is 77); Reduce effects as given. */
+  function play(reduce: boolean) {
+    const { service, fx, state } = setup();
+    service.setReduce(reduce);
+    state.warnings.push(slam(10, 76));
+    at(fx, state, 10);
+    at(fx, state, 40);
+    state.warnings.length = 0;
+    at(fx, state, 77);
+    return { service, fx };
+  }
+
+  it('counts one attackWarn and one attackImpact, the impact with a flash and a shake', () => {
+    const { service, fx } = play(false);
+    expect(service.started.attackWarn).toBe(1);
+    expect(service.started.attackImpact).toBe(1);
+    expect(service.started.flash).toBe(1);
+    expect(service.started.shake).toBe(1);
+    const impact = fx.frame(77, 0).effects.find((e) => e.kind === 'attackImpact');
+    expect(impact).toMatchObject({ x: 100, y: 200, light: 'flash' });
+    expect(fx.frame(77, 0).shakeStart).toBe(77);
+  });
+
+  it('starts no flash and no shake under Reduce effects, but still counts the impact', () => {
+    const { service, fx } = play(true);
+    expect(service.started.attackImpact).toBe(1);
+    expect(service.started.flash).toBe(0);
+    expect(service.started.shake).toBe(0);
+    expect(fx.frame(77, 0).shakeStart).toBeNull();
+  });
+
+  it('starts no impact for a warning removed before it lands (its boss defeated)', () => {
+    const { service, fx, state } = setup();
+    state.warnings.push(slam(10, 76));
+    at(fx, state, 10);
+    state.warnings.length = 0;
+    at(fx, state, 76);
+    expect(service.started.attackImpact).toBe(0);
   });
 });

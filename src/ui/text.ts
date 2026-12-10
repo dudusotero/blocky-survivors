@@ -10,7 +10,15 @@ import {
   topLevel,
   type StatKey,
 } from '../core/items';
-import type { Card, FusedKind, HeroKind, ItemKind, PassiveKind, WeaponKind } from '../core/types';
+import type {
+  BossKind,
+  Card,
+  FusedKind,
+  HeroKind,
+  ItemKind,
+  PassiveKind,
+  WeaponKind,
+} from '../core/types';
 
 /** Every player-facing string, in one place so the game can be translated later. */
 export const TEXT = {
@@ -59,7 +67,24 @@ export const TEXT = {
   max: 'MAX',
   /** Label of a fusion card, in place of NEW or the level (specs/018-fusions FR-002). */
   fusion: 'FUSION',
+  /** Heading of a boss chest's offer (specs/019-bosses-anvil FR-005). */
+  bossChest: 'Boss chest!',
+  /** Results row: bosses defeated in the run. */
+  bossesDefeated: 'Bosses defeated',
 } as const;
+
+/** Each boss's name, as the boss health bar and the alarm banner show it (specs/019-bosses-anvil). */
+const BOSS_NAMES: Readonly<Record<BossKind, string>> = { anvil: 'ANVIL' };
+
+/** The name of a boss: "ANVIL". */
+export function bossName(kind: BossKind): string {
+  return BOSS_NAMES[kind];
+}
+
+/** The alarm banner before a boss arrives: "BOSS · ANVIL". */
+export function bossBanner(name: string): string {
+  return `BOSS · ${name}`;
+}
 
 /** Name, weapon line and passive line of each hero, as shown on the character select cards. */
 export const HERO_TEXT: Readonly<

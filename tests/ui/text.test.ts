@@ -3,6 +3,8 @@ import { HERO_KINDS } from '../../src/core/heroes';
 import { FUSED_KINDS, PASSIVE_KINDS, PASSIVE_STATS, WEAPON_KINDS } from '../../src/core/items';
 import { BREATHER } from '../../src/core/offers';
 import {
+  bossBanner,
+  bossName,
   BREATHER_TEXT,
   buildRow,
   cardText,
@@ -361,5 +363,14 @@ describe('fusion text (specs/018-fusions research.md R15)', () => {
       partner: ' · Thick Plating',
     });
     expect(buildRow('tightSpring', 2, null)).toEqual({ item: 'Tight Spring  Lv 2', partner: '' });
+  });
+});
+
+describe('boss text (specs/019-bosses-anvil FR-001, FR-005)', () => {
+  it('names Anvil, its banner, the chest heading and the results row', () => {
+    expect(bossName('anvil')).toBe('ANVIL');
+    expect(bossBanner(bossName('anvil'))).toBe('BOSS · ANVIL');
+    expect(TEXT.bossChest).toBe('Boss chest!');
+    expect(TEXT.bossesDefeated).toBe('Bosses defeated');
   });
 });

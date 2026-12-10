@@ -18,6 +18,7 @@ import {
   createDebugApi,
   type DrawnCharacterEntry,
   type DrawnFrame,
+  type BossHudSnapshot,
   type JoystickSnapshot,
   type OfferScreenSnapshot,
   type PauseSnapshot,
@@ -46,6 +47,7 @@ function fakeSession(
   view: PauseSnapshot | null;
   offerView: OfferScreenSnapshot | null;
   stick: JoystickSnapshot | null;
+  hud: BossHudSnapshot;
 } {
   const session = {
     state: createRun({ seed, heroes, invulnerable: false }),
@@ -53,7 +55,15 @@ function fakeSession(
     view: null as PauseSnapshot | null,
     offerView: null as OfferScreenSnapshot | null,
     stick: null as JoystickSnapshot | null,
+    hud: {
+      banner: null,
+      bar: null,
+      arrow: null,
+      timer: { x: 1200, y: 80, width: 64, height: 24 },
+      pauseButton: null,
+    } as BossHudSnapshot,
     joystickView: () => session.stick,
+    bossHud: () => session.hud,
     pauseView: () => session.view,
     offerScreen: () => session.offerView,
     pause() {
@@ -295,7 +305,7 @@ describe('debug API (contracts/debug-api.md)', () => {
     );
     const before = api.snapshot().sound;
     expect(before).toMatchObject({ volume: 6, muted: false, level: 0.36 });
-    expect(Object.values(before.started)).toEqual(Array(11).fill(0));
+    expect(Object.values(before.started)).toEqual(Array(14).fill(0));
     sound.playEvents([{ kind: 'defeat', player: 0, enemy: 'cube', count: 2 }]);
     sound.toggleMute();
     const after = api.snapshot().sound;
@@ -420,7 +430,7 @@ describe('debug API (contracts/debug-api.md)', () => {
       'sound.fire': 0.1,
       'sound.pulse': 0.1,
     });
-    expect(Object.keys(api.snapshot().sound.started)).toHaveLength(11);
+    expect(Object.keys(api.snapshot().sound.started)).toHaveLength(14);
   });
 
   it('lists every weapon of the build in slot order, with the snapshot fields removed (spec 009)', () => {
@@ -944,6 +954,32 @@ describe('bosses in the snapshot (specs/019-bosses-anvil/contracts/debug-api.md)
   });
 });
 
+describe('bossHud (specs/019-bosses-anvil/contracts/debug-api.md)', () => {
+  it('reports the boss HUD frozen while scene game is on top, and null on any other scene', () => {
+    const session = fakeSession(4);
+    session.hud = {
+      banner: { text: 'BOSS · ANVIL', side: 'left' },
+      bar: { rect: { x: 544, y: 36, width: 360, height: 10 }, name: 'ANVIL', share: 0.5 },
+      arrow: { x: 24, y: 360 },
+      timer: { x: 1200, y: 80, width: 64, height: 24 },
+      pauseButton: null,
+    };
+    let scene = 'game';
+    const api = createDebugApi(
+      () => scene,
+      () => session,
+      4,
+      createSound(fakePlayer(), createSoundSettingsStore(null)),
+    );
+    const hud = api.snapshot().bossHud!;
+    expect(hud).toEqual(session.hud);
+    expect(Object.keys(hud)).toEqual(['banner', 'bar', 'arrow', 'timer', 'pauseButton']);
+    expect(Object.isFrozen(hud) && Object.isFrozen(hud.bar!.rect)).toBe(true);
+    scene = 'title';
+    expect(api.snapshot().bossHud).toBeNull();
+  });
+});
+
 describe('drawn() (specs/013-pixel-art/contracts/debug-api.md)', () => {
   it('returns a frozen copy of what the scene on top draws, empty without one', () => {
     const session = fakeSession(1);
@@ -1037,6 +1073,8 @@ describe('effects in the snapshot (specs/017-power-glow/contracts/debug-api.md)'
         shatter: 0,
         gemStreak: 0,
         levelUpBeam: 0,
+        attackWarn: 0,
+        attackImpact: 0,
         flash: 0,
         shake: 0,
       },

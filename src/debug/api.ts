@@ -235,6 +235,22 @@ export interface OfferScreenSnapshot {
 }
 
 /** Read-only view of the game for automated checks and developers. */
+/**
+ * The boss HUD as drawn (specs/019-bosses-anvil/contracts/debug-api.md), in CSS pixels: the alarm
+ * banner, the boss health bar, the arrow to a boss out of view, and the timer and pause button
+ * rectangles it stays clear of (`pauseButton` null where the pause button is not drawn).
+ */
+export interface BossHudSnapshot {
+  readonly banner: {
+    readonly text: string;
+    readonly side: 'top' | 'right' | 'bottom' | 'left';
+  } | null;
+  readonly bar: { readonly rect: Rect; readonly name: string; readonly share: number } | null;
+  readonly arrow: { readonly x: number; readonly y: number } | null;
+  readonly timer: Rect;
+  readonly pauseButton: Rect | null;
+}
+
 export interface DebugSnapshot {
   /** Key of the scene drawn on top, for example `title` or `game`. */
   readonly scene: string | undefined;
@@ -263,6 +279,8 @@ export interface DebugSnapshot {
    * and always null on desktop (specs/016-joystick-either-side/contracts/debug-api.md).
    */
   readonly joystick: JoystickSnapshot | null;
+  /** The boss HUD while scene `game` is on top; null otherwise (specs/019-bosses-anvil). */
+  readonly bossHud: BossHudSnapshot | null;
   /**
    * The effects' setting, counts and limits; present on every scene, before any run
    * (specs/017-power-glow/contracts/debug-api.md).
@@ -533,6 +551,7 @@ export function createDebugApi(
     const pause = scene === 'game' ? (session?.pauseView() ?? null) : null;
     const offerScreen = scene === 'game' ? (session?.offerScreen() ?? null) : null;
     const joystick = scene === 'game' ? (session?.joystickView() ?? null) : null;
+    const bossHud = scene === 'game' ? (session?.bossHud() ?? null) : null;
     return Object.freeze({
       scene,
       seed: session?.state.seed ?? pageSeed,
@@ -542,6 +561,7 @@ export function createDebugApi(
       pause: pause === null ? null : freezePause(pause),
       offerScreen: offerScreen === null ? null : freezeOfferScreen(offerScreen),
       joystick: joystick === null ? null : Object.freeze({ ...joystick }),
+      bossHud: bossHud === null ? null : freezeBossHud(bossHud),
       effects: effectsSnapshot(effects),
     });
   };
@@ -582,6 +602,19 @@ function freezeOfferScreen(screen: OfferScreenSnapshot): OfferScreenSnapshot {
     ...screen,
     cards: Object.freeze(screen.cards.map((card) => Object.freeze({ ...card }))),
     checkbox: screen.checkbox === null ? null : Object.freeze({ ...screen.checkbox }),
+  });
+}
+
+function freezeBossHud(hud: BossHudSnapshot): BossHudSnapshot {
+  return Object.freeze({
+    banner: hud.banner === null ? null : Object.freeze({ ...hud.banner }),
+    bar:
+      hud.bar === null
+        ? null
+        : Object.freeze({ ...hud.bar, rect: Object.freeze({ ...hud.bar.rect }) }),
+    arrow: hud.arrow === null ? null : Object.freeze({ ...hud.arrow }),
+    timer: Object.freeze({ ...hud.timer }),
+    pauseButton: hud.pauseButton === null ? null : Object.freeze({ ...hud.pauseButton }),
   });
 }
 
