@@ -1,6 +1,27 @@
 # Changelog
 
 All notable changes to Blocky Survivors, newest first.
+## v0.12.0
+
+Blocky Survivors gets its pixel art: heroes and enemies are now animated pixel-art characters, and every weapon and passive item has its own icon on the level-up cards and in the build slots.
+
+**Play it in the browser:** https://blocky-survivors.dudusotero.workers.dev
+
+### What you can see
+
+- Dash, Brick and Orbit, and the Cubes, Chips and Slabs they face, are drawn as pixel-art characters that walk when they move and idle when they stand, face the way they are going (enemies face the nearest hero), stand on shadows and overlap front to back by where their feet are (#76, #96).
+- Hits read at a glance: an enemy flashes white when it loses health, your hero turns red and fades back, and the health bar flashes white (#76, #97).
+- Each weapon and passive item has a pixel-art icon, shown on the level-up cards beside its name and level and in the build slots of the HUD; the slots hide while level-up cards are shown, so the cards never cover them on short landscape screens (#76, #98).
+- The character select shows each hero's idle animation on its card instead of a spinning shape (#76, #96, #98).
+- The pause screen and the give-up confirmation show your hero's art clear of the buttons and the build list at every screen size (#76, #98).
+
+### Under the hood
+
+- The art is drawn only by the renderer: no game rule, `snapshot()` field or state hash changes. The world draws in ground, character and air layers, and weapons now draw over every hero and enemy (spec 013, #96).
+- Test mode gains `window.__blocky.drawn()`, listing the characters, icons and health bar flash the scene on top draws (#96, #97, #98).
+- The README shows a new title card, the heroes' look and the enemy descriptions, and the Roadmap moves the pixel art to Done (#98).
+- Spec 014 for the auto-pick Breather checkbox (#72) is written, not built yet (#95).
+
 ## v0.11.0
 
 Three more weapons for every hero's build: a wide swipe, burning footsteps and drones that zap the toughest enemy. Chips are a little faster, so even the fastest hero can no longer outrun them without Quick Step.
