@@ -3,7 +3,7 @@
 All notable changes to Blocky Survivors, newest first.
 ## v0.14.0
 
-Experience gems no longer vanish: gems left on the ground join into bigger gems worth more, so a crowded floor turns into a few medium and large gems instead of losing experience at the cap.
+Experience gems no longer vanish: gems left on the ground join into bigger gems worth more, so a crowded floor turns into a few medium and large gems instead of losing experience at the cap. On touch screens the joystick now starts under your thumb wherever it lands, on either side of the screen.
 
 **Play it in the browser:** https://blocky-survivors.dudusotero.workers.dev
 
@@ -14,6 +14,10 @@ Experience gems no longer vanish: gems left on the ground join into bigger gems 
 - Gems come in three sizes: small (worth 1), medium (2 to 9) and large (10 or more), in lighter greens that never look like a weapon (#89, #110).
 - When gems join, each absorbed gem slides into the one that remains over a fifth of a second while that gem pulses (#89, #110).
 
+### What you can do
+
+- On a phone or tablet, the touch joystick appears wherever your first finger lands on the game screen, on the left or the right, instead of only on the left half, so left-handed and right-handed players both get it under their thumb (#102, #113).
+
 ### Balance
 
 - Pulse level 2 and level 3 damage goes from 0.21 to 0.2075, which keeps Brick inside the spec 008 balance band with merging gems (its cap share would otherwise rise from 65% to 80%); level 3 still raises only the area (#109).
@@ -22,8 +26,10 @@ Experience gems no longer vanish: gems left on the ground join into bigger gems 
 
 - Each gem in the run state has a `value` and a `waited` counter, merges run every 30 ticks in id order and the step's merge records are kept in `merges`; all of it is deterministic and in the state hash. The slide and pulse are view only (spec 015, #109, #110).
 - Test mode shows `gemList` (each gem's id, position, value, waited and flying) and the last step's `merges` in `snapshot().run` (#109).
-- The README explains merging gems and moves them from Next to Done in the Roadmap (#110).
-- Spec 016 for the touch joystick on either side of the screen (#102) is written, not built yet (#106), and constitution principle VII now lets the joystick start anywhere on the screen (v1.0.1, #107).
+- Test mode shows the touch joystick as drawn in `snapshot().joystick` (base and knob centres in CSS px) while it is on screen; the joystick is view and input only, so the run state and its hash are unchanged (spec 016, #106, #113).
+- Constitution principle VII now lets the joystick start anywhere on the screen (v1.0.1, #107).
+- The README explains merging gems and the joystick anywhere on the screen, and moves both from Next to Done in the Roadmap (#110, #113).
+- Spec 017 for light and glow on the powers (#77) is written, not built yet (#112).
 
 ## v0.13.0
 
