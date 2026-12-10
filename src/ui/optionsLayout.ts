@@ -12,6 +12,8 @@ export const MENU_MARGIN = 16;
 export const MENU_BUTTON_HEIGHT = 56;
 /** Widest the Options column gets. */
 const COLUMN_MAX_WIDTH = 420;
+/** Widest the Options column gets when Mute and Reduce effects share a row (short landscape). */
+const PAIRED_COLUMN_MAX_WIDTH = 560;
 /** Width of the Volume label at the left of its row. */
 const VOLUME_LABEL_WIDTH = 96;
 /** Gap between the parts of the volume row. */
@@ -38,22 +40,32 @@ export interface OptionsLayout {
     readonly plus: ButtonRect;
   };
   readonly mute: ButtonRect;
+  readonly reduceEffects: ButtonRect;
   readonly back: ButtonRect;
 }
 
 /**
- * Lays out the Options screen on a `width` × `height` screen: the title, then three rows (Volume
- * with its − button, bar and + button; Mute; Back), each `MENU_BUTTON_HEIGHT` tall, in a centred
- * column `min(420, width − 32)` wide and centred vertically. When the regular spacing does not fit,
- * the title gets smaller and the gaps tighter, so a 280 px tall screen still shows everything.
+ * Lays out the Options screen on a `width` × `height` screen: the title, then four rows (Volume
+ * with its − button, bar and + button; Mute; Reduce effects; Back), each `MENU_BUTTON_HEIGHT` tall,
+ * in a centred column `min(420, width − 32)` wide and centred vertically. When the regular spacing
+ * does not fit, the title gets smaller and the gaps tighter; when even that does not fit (a 280 px
+ * tall screen), Mute and Reduce effects share one row in a column up to `min(560, width − 32)` wide
+ * (specs/017-power-glow research.md R14). The keyboard order stays Volume, Mute, Reduce effects,
+ * Back.
  */
 export function optionsLayout(width: number, height: number): OptionsLayout {
-  const columnWidth = Math.min(COLUMN_MAX_WIDTH, width - 2 * MENU_MARGIN);
+  const free = height - 2 * MENU_MARGIN;
+  const totalOf = (s: typeof REGULAR | typeof COMPACT, rows: number): number =>
+    s.titleHeight + s.titleGap + rows * MENU_BUTTON_HEIGHT + (rows - 1) * s.rowGap;
+  const paired = totalOf(COMPACT, 4) > free;
+  const rows = paired ? 3 : 4;
+  const spacing = !paired && totalOf(REGULAR, 4) <= free ? REGULAR : COMPACT;
+  const columnWidth = Math.min(
+    paired ? PAIRED_COLUMN_MAX_WIDTH : COLUMN_MAX_WIDTH,
+    width - 2 * MENU_MARGIN,
+  );
   const left = Math.round((width - columnWidth) / 2);
-  const totalOf = (s: typeof REGULAR | typeof COMPACT): number =>
-    s.titleHeight + s.titleGap + 3 * MENU_BUTTON_HEIGHT + 2 * s.rowGap;
-  const spacing = totalOf(REGULAR) <= height - 2 * MENU_MARGIN ? REGULAR : COMPACT;
-  const top = Math.max(MENU_MARGIN, Math.round((height - totalOf(spacing)) / 2));
+  const top = Math.max(MENU_MARGIN, Math.round((height - totalOf(spacing, rows)) / 2));
   const rowY = (i: number): number =>
     top + spacing.titleHeight + spacing.titleGap + i * (MENU_BUTTON_HEIGHT + spacing.rowGap);
   const row = (i: number): ButtonRect => ({
@@ -62,6 +74,7 @@ export function optionsLayout(width: number, height: number): OptionsLayout {
     width: columnWidth,
     height: MENU_BUTTON_HEIGHT,
   });
+  const half = Math.floor((columnWidth - ROW_INNER_GAP) / 2);
 
   const y = rowY(0);
   const square = (x: number): ButtonRect => ({
@@ -85,8 +98,9 @@ export function optionsLayout(width: number, height: number): OptionsLayout {
       bar: { x: barX, y, width: plusX - ROW_INNER_GAP - barX, height: MENU_BUTTON_HEIGHT },
       plus: square(plusX),
     },
-    mute: row(1),
-    back: row(2),
+    mute: paired ? { ...row(1), width: half } : row(1),
+    reduceEffects: paired ? { ...row(1), x: left + columnWidth - half, width: half } : row(2),
+    back: row(paired ? 2 : 3),
   };
 }
 

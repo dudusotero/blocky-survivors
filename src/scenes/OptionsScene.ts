@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { TEXT_STYLE, UI_COLORS } from '../assets/manifest';
 import type { Sound } from '../audio/sound';
+import type { Effects } from '../render/effects/service';
 import { VOLUME_STEPS } from '../save/soundSettings';
 import {
   MENU_MARGIN,
@@ -27,12 +28,13 @@ export interface OptionsClosedData {
   readonly closedAt: number;
 }
 
-/** Highlighted row: the volume, the mute toggle or Back. */
+/** Highlighted row: the volume, the mute toggle, the Reduce effects toggle or Back. */
 const ROW_VOLUME = 0;
 const ROW_MUTE = 1;
-const ROW_BACK = 2;
+const ROW_REDUCE = 2;
+const ROW_BACK = 3;
 
-type Target = 'minus' | 'plus' | 'mute' | 'back';
+type Target = 'minus' | 'plus' | 'mute' | 'reduce' | 'back';
 
 const HIGHLIGHT_WIDTH = 4;
 const DIM_ALPHA = 0.96;
@@ -65,21 +67,25 @@ export function openOptions(scene: Phaser.Scene, from: OptionsFrom): void {
 
 /**
  * The Options screen (FR-005): effects volume with − and + and a bar of `VOLUME_STEPS` cells, a
- * mute toggle and Back, over the paused select or pause screen. Keys: Up/Down or W/S move the
- * highlight, Left/Right or A/D change the volume from any row, Enter or Space toggle mute or pick
- * Back, Escape goes back; every handled key stops there. A tap acts when lifted over the button it
- * went down on. The settings are drawn every frame, since M changes them from outside.
+ * mute toggle, the Reduce effects toggle (specs/017-power-glow FR-005) and Back, over the paused
+ * select or pause screen. Keys: Up/Down or W/S move the highlight, Left/Right or A/D change the
+ * volume from any row, Enter or Space toggle mute or Reduce effects or pick Back, Escape goes back;
+ * every handled key stops there. A tap acts when lifted over the button it
+ * went down on. The sound and effects settings are drawn every frame, since M changes mute from
+ * outside.
  */
 export class OptionsScene extends Phaser.Scene {
   static readonly KEY = 'options';
 
   private readonly gameSound: Sound;
+  private readonly effects: Effects;
   private from: OptionsFrom = 'title';
   private highlight = ROW_VOLUME;
 
-  constructor(sound: Sound) {
+  constructor(sound: Sound, effects: Effects) {
     super(OptionsScene.KEY);
     this.gameSound = sound;
+    this.effects = effects;
   }
 
   init(data: OptionsStartData): void {
@@ -100,6 +106,7 @@ export class OptionsScene extends Phaser.Scene {
     const minus = button('−', 28);
     const plus = button('+', 28);
     const mute = button('', 22);
+    const reduce = button('', 22);
     const back = button(TEXT.back, 22);
     const cells = Array.from({ length: VOLUME_STEPS }, () =>
       this.add.rectangle(0, 0, 1, CELL_HEIGHT, UI_COLORS.button).setOrigin(0, 0.5),
@@ -130,6 +137,7 @@ export class OptionsScene extends Phaser.Scene {
       place(minus, v.minus);
       place(plus, v.plus);
       place(mute, layout.mute);
+      place(reduce, layout.reduceEffects);
       place(back, layout.back);
       const cellWidth = (v.bar.width - (VOLUME_STEPS - 1) * CELL_GAP) / VOLUME_STEPS;
       cells.forEach((cell, i) => {
@@ -151,6 +159,7 @@ export class OptionsScene extends Phaser.Scene {
     const redraw = (): void => {
       const settings = this.gameSound.settings();
       mute.label.setText(`${TEXT.mute}: ${settings.muted ? TEXT.on : TEXT.off}`);
+      reduce.label.setText(`${TEXT.reduceEffects}: ${this.effects.reduce() ? TEXT.on : TEXT.off}`);
       cells.forEach((cell, i) => {
         const filled = i < settings.volume;
         cell
@@ -163,6 +172,7 @@ export class OptionsScene extends Phaser.Scene {
       };
       outline(volumeFrame, ROW_VOLUME);
       outline(mute.back, ROW_MUTE);
+      outline(reduce.back, ROW_REDUCE);
       outline(back.back, ROW_BACK);
     };
     this.redraw = redraw;
@@ -190,6 +200,7 @@ export class OptionsScene extends Phaser.Scene {
       if (target === 'minus') changeVolume(-1);
       else if (target === 'plus') changeVolume(1);
       else if (target === 'mute') this.gameSound.toggleMute();
+      else if (target === 'reduce') this.effects.toggle();
       else close();
     };
 
@@ -209,6 +220,7 @@ export class OptionsScene extends Phaser.Scene {
         changeVolume(1);
       } else if (code === KEY.ENTER || code === KEY.SPACE) {
         if (this.highlight === ROW_MUTE) act('mute');
+        else if (this.highlight === ROW_REDUCE) act('reduce');
         else if (this.highlight === ROW_BACK) act('back');
       } else if (code === KEY.ESC) {
         close();
@@ -224,6 +236,7 @@ export class OptionsScene extends Phaser.Scene {
       if (rectContains(layout.volume.minus, x, y)) return 'minus';
       if (rectContains(layout.volume.plus, x, y)) return 'plus';
       if (rectContains(layout.mute, x, y)) return 'mute';
+      if (rectContains(layout.reduceEffects, x, y)) return 'reduce';
       if (rectContains(layout.back, x, y)) return 'back';
       return null;
     };
@@ -231,6 +244,7 @@ export class OptionsScene extends Phaser.Scene {
       const target = closed ? null : targetAt(pointer.x, pointer.y);
       press = target === null ? null : { pointerId: pointer.id, target };
       if (target === 'mute') this.highlight = ROW_MUTE;
+      else if (target === 'reduce') this.highlight = ROW_REDUCE;
       else if (target === 'back') this.highlight = ROW_BACK;
       else if (target !== null) this.highlight = ROW_VOLUME;
       redraw();

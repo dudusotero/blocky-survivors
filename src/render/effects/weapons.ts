@@ -121,6 +121,8 @@ function detectBolts(state: RunState, memory: EngineMemory, start: (s: EffectSta
       duration: MUZZLE_TICKS,
       colors: [style.boltMuzzle.core, style.boltMuzzle.halo],
       flash: true,
+      // The muzzle flash is all flash: none starts under Reduce effects (FR-005).
+      reducible: true,
     });
   }
   for (const [id, last] of memory.bolts) {
@@ -267,6 +269,8 @@ export const detectWeaponEffects: Detector = (state, memory, start) => {
           colors: [style.emberFlare.core, style.emberFlare.halo],
           burst: { count: 4, life: 16, speed: [0.3, 1], size: style.emberFlare.size, spin: 0.2 },
           flash: true,
+          // The flare is all flash: none starts under Reduce effects (FR-005); the tiles still glow.
+          reducible: true,
         });
       }
     }

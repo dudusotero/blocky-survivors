@@ -43,24 +43,59 @@ function apart(boxes: readonly ButtonRect[]): void {
   }
 }
 
-describe('optionsLayout (research.md R10, SC-003)', () => {
-  it.each(SIZES)('fits the title and every row inside a %i×%i screen', (width, height) => {
-    const layout = optionsLayout(width, height);
-    const titleBox: ButtonRect = {
-      x: MENU_MARGIN,
-      y: layout.title.y - layout.title.size / 2 - 4,
-      width: width - 2 * MENU_MARGIN,
-      height: layout.title.size + 8,
-    };
-    const { label, minus, bar, plus } = layout.volume;
-    const boxes = [titleBox, label, minus, bar, plus, layout.mute, layout.back];
-    for (const box of boxes) inside(box, width, height);
-    apart(boxes);
-    for (const button of [minus, plus, layout.mute, layout.back]) {
-      expect(button.height).toBeGreaterThanOrEqual(MENU_BUTTON_HEIGHT);
-      expect(button.width).toBeGreaterThanOrEqual(MENU_BUTTON_HEIGHT);
-    }
-    expect(bar.width).toBeGreaterThanOrEqual(60);
+describe('optionsLayout (research.md R10, SC-003; specs/017-power-glow research.md R14)', () => {
+  it.each([...SIZES, [375, 548]] as const)(
+    'fits the title and every row inside a %i×%i screen',
+    (width, height) => {
+      const layout = optionsLayout(width, height);
+      const titleBox: ButtonRect = {
+        x: MENU_MARGIN,
+        y: layout.title.y - layout.title.size / 2 - 4,
+        width: width - 2 * MENU_MARGIN,
+        height: layout.title.size + 8,
+      };
+      const { label, minus, bar, plus } = layout.volume;
+      const boxes = [
+        titleBox,
+        label,
+        minus,
+        bar,
+        plus,
+        layout.mute,
+        layout.reduceEffects,
+        layout.back,
+      ];
+      for (const box of boxes) inside(box, width, height);
+      apart(boxes);
+      for (const button of [minus, plus, layout.mute, layout.reduceEffects, layout.back]) {
+        expect(button.height).toBe(MENU_BUTTON_HEIGHT);
+        expect(button.width).toBeGreaterThanOrEqual(MENU_BUTTON_HEIGHT);
+      }
+      expect(bar.width).toBeGreaterThanOrEqual(60);
+    },
+  );
+
+  it.each([
+    [1280, 720],
+    [390, 844],
+    [844, 390],
+    [375, 548],
+  ] as const)('stacks Mute, Reduce effects and Back in that order at %i×%i', (width, height) => {
+    const { mute, reduceEffects, back } = optionsLayout(width, height);
+    expect(reduceEffects.x).toBe(mute.x);
+    expect(reduceEffects.width).toBe(mute.width);
+    expect(reduceEffects.y).toBeGreaterThan(mute.y);
+    expect(back.y).toBeGreaterThan(reduceEffects.y);
+  });
+
+  it('pairs Mute and Reduce effects in one row at 640×280, wide enough for their labels', () => {
+    const { mute, reduceEffects, back } = optionsLayout(640, 280);
+    expect(reduceEffects.y).toBe(mute.y);
+    expect(mute.x).toBeLessThan(reduceEffects.x);
+    expect(reduceEffects.width).toBe(mute.width);
+    // "Reduce effects: Off" in 20 px bold is about 200 px wide.
+    expect(mute.width).toBeGreaterThanOrEqual(240);
+    expect(back.y).toBeGreaterThan(mute.y);
   });
 });
 

@@ -1,3 +1,4 @@
+import type { EffectsSettingsStore } from '../../save/effectsSettings';
 import { type Caps, capsFor, type Counts } from './budget';
 
 /** Effect kinds counted in `snapshot().effects.started` (specs/017-power-glow/contracts/debug-api.md). */
@@ -42,8 +43,12 @@ export interface Effects {
   setLive(counts: Counts): void;
 }
 
-export function createEffects(): Effects {
-  let reduce = false;
+/**
+ * The page's effects; with a `store`, the setting is read from it at start and written to it on
+ * every change (FR-005).
+ */
+export function createEffects(store?: EffectsSettingsStore): Effects {
+  let reduce = store?.read().reduce ?? false;
   const live: MutableCounts = { particles: 0, trails: 0, lights: 0 };
   const peak: MutableCounts = { particles: 0, trails: 0, lights: 0 };
   const started = Object.fromEntries(STARTED_KEYS.map((key) => [key, 0])) as Record<
@@ -54,6 +59,7 @@ export function createEffects(): Effects {
     if (on === reduce) return;
     reduce = on;
     Object.assign(peak, live);
+    store?.write({ reduce });
   };
   return {
     reduce: () => reduce,

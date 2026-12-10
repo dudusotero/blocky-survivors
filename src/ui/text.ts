@@ -39,6 +39,7 @@ export const TEXT = {
   options: 'Options',
   volume: 'Volume',
   mute: 'Mute',
+  reduceEffects: 'Reduce effects',
   back: 'Back',
   soundOn: 'Sound: On',
   soundOff: 'Sound: Off',
