@@ -172,6 +172,10 @@ describe('new weapon text (specs/011-new-weapons-1 R8, FR-002)', () => {
     }
   });
 
+  it('leaves out a change that rounds to zero: Pulse level 3 reads only its area', () => {
+    expect(levelLine('pulse', 3)).toBe('+2 area size');
+  });
+
   it('words each Hopwire level from its table (US1 scenario 2)', () => {
     expect([2, 3, 4, 5, 6, 7, 8].map((level) => levelLine('hopwire', level))).toEqual([
       '+1 hit per strike',
