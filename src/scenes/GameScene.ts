@@ -25,6 +25,7 @@ import {
 import { ENEMY_KINDS, ENEMY_STATS } from '../core/enemies';
 import { HERO_STATS } from '../core/heroes';
 import { PASSIVE_KINDS, topLevel, WEAPON_TOP_LEVEL } from '../core/items';
+import { isBreatherAlone } from '../core/offers';
 import { createRun, stepRun } from '../core/run';
 import {
   boltTicks,
@@ -55,7 +56,13 @@ import { KeyboardInput } from '../input/keyboard';
 import { swathSummary } from '../core/swath';
 import { tagalongSummary } from '../core/tagalong';
 import { satellitePositions } from '../core/weapons';
-import type { DrawnCharacterEntry, DrawnFrame, DrawnIcon, PauseSnapshot } from '../debug/api';
+import type {
+  DrawnCharacterEntry,
+  DrawnFrame,
+  DrawnIcon,
+  OfferScreenSnapshot,
+  PauseSnapshot,
+} from '../debug/api';
 import {
   applyTick,
   barFlash,
@@ -99,7 +106,7 @@ import {
   type VisualObject,
 } from '../render/visuals';
 import { browserStorage, createBestTimeStore, recordRun } from '../save/bestTimes';
-import { cardAt, type CardRect } from '../ui/offerLayout';
+import { cardAt, inside, type CardRect } from '../ui/offerLayout';
 import {
   HEALTH_BAR_HEIGHT,
   hudLayout,
@@ -153,11 +160,14 @@ export interface GameSession {
   resume(): void;
   /**
    * Runs up to `ticks` core ticks with no input while paused, stopping at game over or at the first
-   * level-up: a pending offer holds the run until the player chooses (after `resume()`).
+   * level-up whose offer holds the run until the player chooses (after `resume()`); an auto-picked
+   * Breather-alone level-up never holds it.
    */
   step(ticks: number): void;
   /** The pause screen or the give-up confirmation as drawn, or null when neither is shown. */
   pauseView(): PauseSnapshot | null;
+  /** The level-up offer screen as drawn, or null when no offer of the local player is shown. */
+  offerScreen(): OfferScreenSnapshot | null;
 }
 
 /** Game registry key set once a touch has been seen in the page (the Play tap counts). */
@@ -324,6 +334,12 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private highlight = 0;
   /** A pointer pressed on a card of a ready offer: it chooses that card if it is lifted over it. */
   private cardPress: { readonly pointerId: number; readonly index: number } | null = null;
+  /**
+   * The auto-pick checkbox of a shown Breather-alone offer (specs/014-auto-pick-breather data-model.md):
+   * whether it is ticked (view state, sent only with the choice) and a press that started on it.
+   */
+  private autoTicked = false;
+  private checkboxPress: { readonly pointerId: number } | null = null;
   /** Keeps one best time per hero in the browser, with an in-memory fallback. */
   private readonly bestTimes = createBestTimeStore(browserStorage());
   /** The hero's best and whether this run set it, recorded once when the results screen appears. */
@@ -568,6 +584,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       }
       this.offerShownAt = null;
       this.cardPress = null;
+      this.checkboxPress = null;
       this.joystick.reset();
     };
     const onVisible = (): void => {
@@ -677,6 +694,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.shownOffer = null;
     this.offerShownAt = null;
     this.cardPress = null;
+    this.checkboxPress = null;
+    this.autoTicked = false;
     this.offerPanel.hide();
     this.closeConfirm();
     this.draw(1);
@@ -750,7 +769,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
   /**
    * P and Escape pause and resume; Enter and Space resume. On the game-over screen the arrows and
    * A/D move the highlight between Restart and Change hero, and Enter or Space acts on it. On the
-   * offer screen 1, 2, 3 choose, the arrows move the highlight and Enter chooses it; P and Escape do
+   * offer screen 1, 2, 3 choose, the arrows move the highlight, Enter chooses it and B toggles the
+   * auto-pick checkbox of a Breather-alone offer; P and Escape do
    * nothing there, and while paused (test mode) any key resumes first. On the pause screen O opens
    * Options and Q the give-up confirmation, whose keys go to `giveUpKey` (M, which mutes, is handled
    * for the whole page in main.ts).
@@ -891,13 +911,29 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.setHighlight(Math.min(offer.length - 1, this.highlight + 1));
     } else if (code === KEY.ENTER) {
       this.choose(this.highlight);
+    } else if (code === KEY.B && isBreatherAlone(offer)) {
+      this.toggleAutoBreather();
     }
   }
 
-  /** The choice enters the core as the local player's input command, in one decision step. */
+  /** Ticks or unticks the auto-pick checkbox; never takes Breather nor resumes the run. */
+  private toggleAutoBreather(): void {
+    this.autoTicked = !this.autoTicked;
+    this.offerPanel.setTicked(this.autoTicked);
+  }
+
+  /**
+   * The choice enters the core as the local player's input command, in one decision step; taking
+   * Breather from a Breather-alone offer with the checkbox ticked also carries the auto-pick request.
+   */
   private choose(index: number): void {
     this.cardPress = null;
-    if (stepRun(this.state, this.localCommands({ ...EMPTY_COMMAND, choice: index }))) {
+    this.checkboxPress = null;
+    const auto = this.autoTicked && isBreatherAlone(this.shownOffer);
+    const command: InputCommand = auto
+      ? { ...EMPTY_COMMAND, choice: index, autoBreather: true }
+      : { ...EMPTY_COMMAND, choice: index };
+    if (stepRun(this.state, this.localCommands(command))) {
       this.gameSound.playEvents(this.state.events);
     }
     this.draw(1);
@@ -931,6 +967,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.offerShownAt = this.time.now;
     this.highlight = 0;
     this.cardPress = null;
+    this.checkboxPress = null;
+    this.autoTicked = false;
     this.joystick.reset();
     this.offerPanel.show(offer);
   }
@@ -967,6 +1005,13 @@ export class GameScene extends Phaser.Scene implements GameSession {
     // While an offer is shown the joystick and the pause button take no touch; a press on a card
     // counts only once the offer is ready (a thumb already down never chooses).
     if (this.shownOffer !== null) {
+      // A press on the auto-pick checkbox once the offer is ready toggles it when lifted inside it.
+      const checkbox = this.offerPanel.checkbox;
+      if (checkbox !== null && this.offerReady() && inside(checkbox, pointer.x, pointer.y)) {
+        this.cardPress = null;
+        this.checkboxPress = { pointerId: pointer.id };
+        return;
+      }
       const index = this.offerReady() ? cardAt(this.offerPanel.cards, pointer.x, pointer.y) : -1;
       this.cardPress = index >= 0 ? { pointerId: pointer.id, index } : null;
       if (index >= 0) this.setHighlight(index);
@@ -983,11 +1028,23 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.joystick.move(pointer);
   }
 
+  /** The same pointer, not cancelled, lifted inside the checkbox of a ready offer toggles it. */
+  private onCheckboxPointerUp(pointer: Phaser.Input.Pointer): void {
+    const press = this.checkboxPress;
+    if (press === null || press.pointerId !== pointer.id) return;
+    this.checkboxPress = null;
+    if (pointer.wasCanceled) return;
+    const checkbox = this.offerPanel.checkbox;
+    if (checkbox === null || this.shownOffer === null || !this.offerReady()) return;
+    if (inside(checkbox, pointer.x, pointer.y)) this.toggleAutoBreather();
+  }
+
   private onPointerUp(pointer: Phaser.Input.Pointer): void {
     this.joystick.release(pointer);
     this.onOverPointerUp(pointer);
     this.onConfirmPointerUp(pointer);
     this.onPausePointerUp(pointer);
+    this.onCheckboxPointerUp(pointer);
     const press = this.cardPress;
     if (press === null || press.pointerId !== pointer.id) return;
     this.cardPress = null;
@@ -1057,6 +1114,18 @@ export class GameScene extends Phaser.Scene implements GameSession {
   /** The box of the hero's art on a `width` × `height` screen, which the pause screen keeps clear. */
   private heroArt(width: number, height: number): ButtonRect {
     return heroArtRect(width, height, HERO_STATS[this.hero].half, VISUALS[heroKey(this.hero)]);
+  }
+
+  offerScreen(): OfferScreenSnapshot | null {
+    if (this.shownOffer === null || !this.offerPanel.container.visible) return null;
+    const { width, height } = this.scale;
+    const checkbox = this.offerPanel.checkbox;
+    return {
+      width,
+      height,
+      cards: this.offerPanel.cards.map((card) => ({ ...card })),
+      checkbox: checkbox === null ? null : { ...checkbox, ticked: this.autoTicked },
+    };
   }
 
   pauseView(): PauseSnapshot | null {
@@ -1743,6 +1812,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     // screen.
     this.joystick.reset();
     this.cardPress = null;
+    this.checkboxPress = null;
     this.overPress = null;
     this.pausePress = null;
     this.confirmPress = null;

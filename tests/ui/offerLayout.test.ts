@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BREATHER_CARD_MIN,
+  breatherScreen,
   CARD_MIN_HEIGHT,
+  CHECKBOX_LABEL_FONT,
+  CHECKBOX_TARGET,
+  HINT_LINE,
   cardAt,
   OFFER_MARGIN,
   offerCardParts,
@@ -227,4 +232,45 @@ describe('offerCardParts (specs/013-pixel-art research.md R9)', () => {
     expect(slotsShown({ ...play, confirm: true })).toBe(false);
     expect(slotsShown({ ...play, over: true })).toBe(false);
   });
+});
+
+describe('breatherScreen (specs/014-auto-pick-breather FR-008)', () => {
+  const SIZES: [number, number][] = [
+    [1280, 720],
+    [390, 844],
+    [844, 390],
+    [640, 280],
+  ];
+  for (const [width, height] of SIZES) {
+    it(`fits title, card, checkbox and hint at ${width}×${height}`, () => {
+      const screen = breatherScreen(width, height);
+      const { card, checkbox, box, label, key } = screen;
+      // Title above the card, inside the top margin (the title is 38 px of reserved room).
+      expect(screen.titleBottom - 38).toBeGreaterThanOrEqual(OFFER_MARGIN);
+      expect(screen.titleBottom).toBeLessThan(card.y);
+      expectInside([card], width, height);
+      expect(checkbox.y + checkbox.height).toBeLessThanOrEqual(height - OFFER_MARGIN);
+      expect(card.y + card.height).toBeLessThan(checkbox.y);
+      expect(checkbox.y + checkbox.height).toBeLessThan(screen.hintTop);
+      expect(screen.hintLines).toBe(width < 640 ? 2 : 1);
+      expect(screen.hintTop + screen.hintLines * HINT_LINE).toBeLessThanOrEqual(
+        height - OFFER_MARGIN,
+      );
+      expect(checkbox.width).toBeGreaterThanOrEqual(CHECKBOX_TARGET);
+      expect(checkbox.height).toBeGreaterThanOrEqual(CHECKBOX_TARGET);
+      expect(card.height).toBeGreaterThanOrEqual(BREATHER_CARD_MIN);
+      expect(offerCardParts(card).description.height).toBeGreaterThanOrEqual(18);
+      // Box, label and key inside the row, left to right, without overlap.
+      for (const part of [box, label, key]) {
+        expect(part.x).toBeGreaterThanOrEqual(checkbox.x);
+        expect(part.y).toBeGreaterThanOrEqual(checkbox.y);
+        expect(part.x + part.width).toBeLessThanOrEqual(checkbox.x + checkbox.width);
+        expect(part.y + part.height).toBeLessThanOrEqual(checkbox.y + checkbox.height);
+      }
+      expect(box.x + box.width).toBeLessThan(label.x);
+      expect(label.x + label.width).toBeLessThan(key.x);
+      expect(label.width).toBeGreaterThanOrEqual(200);
+      expect(CHECKBOX_LABEL_FONT).toBeGreaterThanOrEqual(12);
+    });
+  }
 });

@@ -52,6 +52,7 @@ export function createRun(config: RunConfig): RunState {
       build,
       offersOwed: 0,
       offer: null,
+      autoBreather: false,
     };
   });
   return {
@@ -122,7 +123,9 @@ function copyPreviousPositions(state: RunState): void {
  *    is cleared, the run ends with `endReason = 'gaveUp'` and the only event is `gameOver`; the
  *    tick and every other field stay as they were. A request from only some players is ignored.
  * 3. While any player has a pending offer the call is a decision step instead: valid `choice` values
- *    are applied and nothing else changes, the tick included (specs/002-xp-levels data-model.md).
+ *    are applied and nothing else changes, the tick included (specs/002-xp-levels data-model.md); a
+ *    choice of Breather from a Breather-alone offer with `autoBreather: true` also turns that
+ *    player's auto-pick setting on (specs/014-auto-pick-breather data-model.md, step order).
  * 4. Otherwise an ordinary tick; when every hero's health reaches zero the run ends with
  *    `endReason = 'died'`.
  *

@@ -25,6 +25,10 @@ export const TEXT = {
   restart: 'Restart',
   levelUp: 'Level up!',
   offerHint: 'Press 1, 2 or 3, or use the arrows and Enter, or tap or click a card',
+  /** The checkbox of a Breather-alone offer (specs/014-auto-pick-breather FR-001). */
+  autoBreatherLabel: 'Auto-pick Breather from now on',
+  /** The key that toggles that checkbox, shown next to its label. */
+  autoBreatherKey: 'B',
   levelReached: 'Level reached',
   selectHint: 'Arrows or A/D to pick, Enter to start, or tap a hero · O options',
   changeHero: 'Change hero',

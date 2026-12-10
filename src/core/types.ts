@@ -215,6 +215,12 @@ export interface Player {
   offersOwed: number;
   /** The pending offer (1-3 different cards), or null when none is shown. */
   offer: Card[] | null;
+  /**
+   * Auto-pick Breather (specs/014-auto-pick-breather): false at the start of every run; turned on
+   * by a decision step that takes Breather from a Breather-alone offer with the auto-pick request,
+   * and never off during the run. While on, every Breather-alone offer is applied at once.
+   */
+  autoBreather: boolean;
 }
 
 /** An enemy the Satellites hit, which they cannot hit again before tick `until`. */
@@ -307,12 +313,15 @@ export interface RunState {
  * One player's input for one tick: movement axes as integers in [-127, 127], and while the player
  * has a pending offer, optionally the index of the chosen card in it. `giveUp: true` asks to end
  * the run (sent once, when the player confirms); it is absent otherwise, never `false`.
+ * `autoBreather: true` rides with the `choice` that takes Breather from a Breather-alone offer while
+ * the auto-pick checkbox is ticked (specs/014-auto-pick-breather); absent otherwise, never `false`.
  */
 export interface InputCommand {
   readonly moveX: number;
   readonly moveY: number;
   readonly choice?: number;
   readonly giveUp?: true;
+  readonly autoBreather?: true;
 }
 
 export const EMPTY_COMMAND: InputCommand = Object.freeze({ moveX: 0, moveY: 0 });
