@@ -3,12 +3,27 @@
 All notable changes to Blocky Survivors, newest first.
 ## v0.14.0
 
-Experience gems no longer vanish: gems left on the ground join into bigger gems worth more, so a crowded floor turns into a few medium and large gems instead of losing experience at the cap. On touch screens the joystick now starts under your thumb wherever it lands, on either side of the screen.
+The powers now shine: the arena is a little darker, each hero walks in a pool of its own coloured light, every weapon lights up the floor with its own glow and sparks, defeated enemies shatter, gems glow, and a beam of light marks every level-up; a new Reduce effects switch in Options tones it down. Experience gems no longer vanish: gems left on the ground join into bigger gems worth more, so a crowded floor turns into a few medium and large gems instead of losing experience at the cap. On touch screens the joystick now starts under your thumb wherever it lands, on either side of the screen.
 
 **Play it in the browser:** https://blocky-survivors.dudusotero.workers.dev
 
 ### What you can see
 
+- The field is drawn a little darker, and each hero walks in a soft pool of its own colour (Dash cyan, Brick red-orange, Orbit gold) that lights the floor around it and the enemies near it; the HUD and every menu and overlay stay unlit (#77, #114).
+- Every weapon has its own light and particles (#77, #117):
+  - Bolt: a glowing white-cyan dart with a short trail, a muzzle flash on the hero and square sparks where it hits.
+  - Pulse: a square shockwave runs out to the area's edge, the floor grid inside lights up with a warm flash, and the edge glows faintly between pulses.
+  - Satellites: gold halos, short afterimage trails and shimmering tethers.
+  - Hopwire: flickering jagged arcs with sparks at each hit.
+  - Stamper: the shadow grows as the block falls, then an impact flash, a ring of square dust and a small camera shake.
+  - Skimmer: spinning tiles with a motion trail and a soft glow.
+  - Swath: a bright sweep that fades back from its leading edge, with sparks on the enemies it hit.
+  - Emberstep: flickering tiles, rising embers, a warm light at the newest tile and a flare on each burn.
+  - Tagalong: blinking drones and a thin glowing tracer with sparks for each shot.
+- A defeated enemy breaks into spinning square fragments in its own colours; the Slab breaks into more and larger ones (#77, #118).
+- Every gem has a soft glow that pulses slowly, stronger for merged gems, and a gem flying to a hero leaves a short streak (#77, #118).
+- A level-up sends a vertical beam of light and a spreading square ring through the hero; with an offer on screen the beam waits and plays once you choose (#77, #118).
+- The enemy hit flash is a bright white that fades over a tenth of a second, and the hero's red hurt tint is full red again (#77, #118).
 - Gems that wait on the ground for 5 seconds join nearby resting gems into one gem worth the sum of their experience; picking it up gives all of it at once (#89, #109).
 - No experience is ever lost: when the floor already holds 200 gems, a new drop makes the oldest resting gem join its nearest neighbour instead of deleting a gem (#89, #109).
 - Gems come in three sizes: small (worth 1), medium (2 to 9) and large (10 or more), in lighter greens that never look like a weapon (#89, #110).
@@ -16,6 +31,7 @@ Experience gems no longer vanish: gems left on the ground join into bigger gems 
 
 ### What you can do
 
+- Options has a new **Reduce effects** switch between Mute and Back (keyboard, click or tap). While it is on, no camera shake and no light flash start and particle bursts are much smaller; the shapes, trails, shockwaves, arcs and beams stay. The setting is kept in the browser (#77, #119).
 - On a phone or tablet, the touch joystick appears wherever your first finger lands on the game screen, on the left or the right, instead of only on the left half, so left-handed and right-handed players both get it under their thumb (#102, #113).
 
 ### Balance
@@ -24,12 +40,16 @@ Experience gems no longer vanish: gems left on the ground join into bigger gems 
 
 ### Under the hood
 
+- Light and glow are view only: a new effects engine in `src/render/effects/` reads the run state and each step's events after every tick and draws additive blocky shapes, particles, trails and lights within fixed caps (particles 256, 64 under Reduce effects; trails 64; lights 12), with its own view-only random numbers. No file under `src/core/` changed, and the state hash is the same with effects on, with Reduce effects on and before the feature (spec 017, #114, #117, #118, #119, #120).
+- Lighting is a hybrid: Phaser point lights light only the heroes and enemies, and each light lays an additive glow on an unlit floor, because per-pixel lighting of the whole floor doubled the frame time on phones. With every effect on, the frame-rate target of spec 012 is still met (median 16.7 ms at 390×844 with 4× CPU throttling, no frame above 50 ms) (#114, #120).
+- The Reduce effects setting is saved in `localStorage['blocky-survivors.effects']` (`{"reduce":false}`), separate from the best times and the sound settings; a missing, damaged or blocked entry reads as off (#119).
+- Test mode shows `snapshot().effects` (`reduce`, live, peak and cap counts of particles, trails and lights, and how many of each effect kind started), present before any run (#114, #117, #118, #119).
 - Each gem in the run state has a `value` and a `waited` counter, merges run every 30 ticks in id order and the step's merge records are kept in `merges`; all of it is deterministic and in the state hash. The slide and pulse are view only (spec 015, #109, #110).
 - Test mode shows `gemList` (each gem's id, position, value, waited and flying) and the last step's `merges` in `snapshot().run` (#109).
 - Test mode shows the touch joystick as drawn in `snapshot().joystick` (base and knob centres in CSS px) while it is on screen; the joystick is view and input only, so the run state and its hash are unchanged (spec 016, #106, #113).
 - Constitution principle VII now lets the joystick start anywhere on the screen (v1.0.1, #107).
-- The README explains merging gems and the joystick anywhere on the screen, and moves both from Next to Done in the Roadmap (#110, #113).
-- Spec 017 for light and glow on the powers (#77) is written, not built yet (#112).
+- Spec 017 for light and glow on the powers is written and built (#112, #114, #117, #118, #119, #120).
+- The README explains merging gems, the joystick anywhere on the screen, the new look and Reduce effects, and moves all three from Next to Done in the Roadmap (#110, #113, #120); its Roadmap also moves fusions (#46) ahead of the bosses in Next (#115).
 
 ## v0.13.0
 
