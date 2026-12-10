@@ -1,7 +1,10 @@
 import type { CardRect } from './offerLayout';
 
-/** Rows of the results screen: hero, time survived, level reached, enemies defeated, best time. */
-export const RESULT_ROWS = 5;
+/**
+ * Rows of the results screen: hero, time survived, level reached, enemies defeated, bosses defeated
+ * (specs/019-bosses-anvil FR-005), best time.
+ */
+export const RESULT_ROWS = 6;
 /** Space kept free around the results screen, in CSS pixels. */
 export const RESULTS_MARGIN = 16;
 /** Height of the heading line (a 40 px bold text). */
@@ -21,7 +24,7 @@ const BUTTON_GAP = 16;
 const COMPACT_HEADING_GAP = 0;
 const COMPACT_BUTTONS_GAP = 12;
 /** Least space kept above and below the results screen when the screen is shorter still. */
-const COMPACT_MARGIN = 8;
+export const RESULTS_COMPACT_MARGIN = 8;
 
 /** Where each part of the results screen goes, in CSS pixels. */
 export interface ResultsLayout {
@@ -45,7 +48,8 @@ export interface ResultsLayout {
  * buttons `buttonWidth` wide, stacked when the height allows and side by side otherwise (a phone in
  * landscape); everything centred vertically. When even the side-by-side layout is taller than the
  * screen, the rows and gaps tighten (rows `RESULTS_COMPACT_ROW_HEIGHT` apart, no gap under the
- * heading) so the buttons keep their full height on screen down to about 252 px.
+ * heading, and below about 276 px less margin) so the buttons keep their full height on screen down
+ * to about 260 px.
  */
 export function resultsLayout(width: number, height: number, buttonWidth: number): ResultsLayout {
   const blockWidth = Math.min(ROWS_MAX_WIDTH, width - 2 * RESULTS_MARGIN);
@@ -64,7 +68,11 @@ export function resultsLayout(width: number, height: number, buttonWidth: number
   const total = stacked
     ? stackedHeight
     : headOf(rowHeight, headingGap, buttonsGap) + RESULTS_BUTTON_HEIGHT;
-  const top = Math.max(compact ? COMPACT_MARGIN : RESULTS_MARGIN, Math.round((height - total) / 2));
+  // On the shortest screens the compact margin gives way first, so the buttons stay on screen.
+  const least = compact
+    ? Math.max(0, Math.min(RESULTS_COMPACT_MARGIN, height - total))
+    : RESULTS_MARGIN;
+  const top = Math.max(least, Math.round((height - total) / 2));
   const cx = Math.round(width / 2);
 
   const heading = { x: cx, y: top + RESULTS_HEADING_HEIGHT / 2 };

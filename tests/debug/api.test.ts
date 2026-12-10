@@ -4,6 +4,8 @@ import { hashState } from '../../src/core/hash';
 import { dropGem } from '../../src/core/gems';
 import { HERO_KINDS, HERO_STATS } from '../../src/core/heroes';
 import { createRun, stepRun } from '../../src/core/run';
+import { BREATHER } from '../../src/core/offers';
+import { TEXT } from '../../src/ui/text';
 import { EMBERSTEP_BURN_TICKS, SWATH_REACH } from '../../src/core/balance';
 import { FUSED_STATS, WEAPON_LEVELS } from '../../src/core/items';
 import { xpToNext } from '../../src/core/stats';
@@ -557,6 +559,7 @@ describe('debug API (contracts/debug-api.md)', () => {
     const view: OfferScreenSnapshot = {
       width: 640,
       height: 280,
+      heading: 'Level up!',
       cards: [{ x: 80, y: 62, width: 480, height: 120 }],
       checkbox: { x: 80, y: 190, width: 480, height: 44, ticked: true },
     };
@@ -567,6 +570,28 @@ describe('debug API (contracts/debug-api.md)', () => {
     expect(Object.isFrozen(shown!.checkbox)).toBe(true);
     scene = 'options';
     expect(api.snapshot().offerScreen).toBeNull();
+  });
+
+  it('reports the heading of a boss chest offer (specs/019-bosses-anvil US2 AS1)', () => {
+    const session = fakeSession(12345);
+    const api = createDebugApi(
+      () => 'game',
+      () => session,
+      1,
+      createSound(fakePlayer(), createSoundSettingsStore(null)),
+    );
+    session.state.players[0]!.offer = [BREATHER];
+    session.state.players[0]!.offerSource = 'chest';
+    session.offerView = {
+      width: 1280,
+      height: 720,
+      heading: TEXT.bossChest,
+      cards: [{ x: 400, y: 300, width: 480, height: 120 }],
+      checkbox: null,
+    };
+    const snap = api.snapshot();
+    expect(snap.offerScreen!.heading).toBe('Boss chest!');
+    expect(snap.run!.players[0]!.offerSource).toBe('chest');
   });
 
   it('reports the touch joystick as drawn only while scene game is on top (spec 016 FR-006)', () => {
@@ -934,6 +959,7 @@ describe('drawn() (specs/013-pixel-art/contracts/debug-api.md)', () => {
       icons: [],
       healthBarFlash: false,
       weaponKeys: [],
+      pickups: {},
     });
     const entry: DrawnCharacterEntry = {
       key: 'enemy.chip',
@@ -954,6 +980,7 @@ describe('drawn() (specs/013-pixel-art/contracts/debug-api.md)', () => {
       icons: [],
       healthBarFlash: false,
       weaponKeys: [{ key: 'weapon.rivet', count: 9 }],
+      pickups: { 'pickup.chest': 1 },
     };
     const drawn = createDebugApi(
       () => 'game',
@@ -969,6 +996,7 @@ describe('drawn() (specs/013-pixel-art/contracts/debug-api.md)', () => {
     expect(Object.isFrozen(drawn.characters) && Object.isFrozen(drawn.characters[0])).toBe(true);
     expect(Object.isFrozen(drawn.icons)).toBe(true);
     expect(Object.isFrozen(drawn.weaponKeys) && Object.isFrozen(drawn.weaponKeys[0])).toBe(true);
+    expect(Object.isFrozen(drawn.pickups)).toBe(true);
     // The run state and its hash are not touched.
     expect(
       createDebugApi(

@@ -232,7 +232,18 @@ export function drawCards(
   return offer;
 }
 
+/**
+ * Draws `player`'s next owed offer (specs/019-bosses-anvil research.md R9): a chest offer first while
+ * a chest offer is owed, with the fusion place request (`offerSource` `'chest'`), else a level-up
+ * offer (`'level'`).
+ */
 function drawOffer(state: RunState, player: Player): void {
+  if (player.chestsOwed > 0) {
+    player.offer = drawCards(state.rng, eligibleCards(player.build), { fusionFirst: true });
+    player.offerSource = 'chest';
+    player.chestsOwed -= 1;
+    return;
+  }
   player.offer = drawCards(state.rng, eligibleCards(player.build));
   player.offerSource = 'level';
   player.offersOwed -= 1;
@@ -256,13 +267,14 @@ function autoPick(state: RunState, player: Player): void {
 }
 
 /**
- * While `player` has no pending offer and owes one, draws it; a Breather-alone offer of a player
+ * While `player` has no pending offer and owes one (a chest offer before a level-up offer), draws
+ * it; a Breather-alone offer of a player
  * whose auto-pick setting is on is applied at once, so it never holds the run
  * (specs/014-auto-pick-breather research.md R1). A Breather-alone offer draws nothing from the
  * generator, so the run stays as if Breather were taken by hand.
  */
 function settleOffers(state: RunState, player: Player): void {
-  while (player.offer === null && player.offersOwed > 0) {
+  while (player.offer === null && (player.chestsOwed > 0 || player.offersOwed > 0)) {
     drawOffer(state, player);
     if (player.autoBreather && isBreatherAlone(player.offer)) autoPick(state, player);
   }

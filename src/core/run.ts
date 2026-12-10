@@ -1,5 +1,5 @@
 import { BOSS_INTERVAL_TICKS, MERGE_INTERVAL, MOVE_AXIS_MAX, SPAWN_FIRST_TICK } from './balance';
-import { firstBoss, stepBosses, updateBossSchedule } from './bosses';
+import { firstBoss, stepBosses, updateBossSchedule, updateChests } from './bosses';
 import {
   applyContactDamage,
   applyRegeneration,
@@ -176,6 +176,7 @@ export function stepRun(state: RunState, commands: readonly InputCommand[]): boo
   applyContactDamage(state);
   applyRegeneration(state);
   updateGems(state);
+  updateChests(state);
   state.tick += 1;
   if (state.tick % MERGE_INTERVAL === 0) mergeGems(state);
   if (state.players.every((player) => player.health <= 0)) {

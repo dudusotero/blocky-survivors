@@ -176,3 +176,21 @@ describe('the bot leaves boss warnings first (specs/019-bosses-anvil research.md
     expect(command.moveY).toBe(-127);
   });
 });
+
+describe('the bot walks to a boss chest before gems (specs/019-bosses-anvil research.md R14)', () => {
+  it('heads for the nearest chest even with a gem closer, while no enemy is near', () => {
+    const state = createRun({ seed: 1, heroes: ['dash'], invulnerable: false });
+    state.gems.push({ id: 50, x: 30, y: 0, px: 30, py: 0, target: -1, value: 1, waited: 0 });
+    state.chests.push({ id: 51, x: 0, y: 400 }, { id: 52, x: 0, y: -200 });
+    const command = createBot('dash', 1, 'first').next(state);
+    expect(command).toEqual({ moveX: 0, moveY: -127 });
+  });
+
+  it('still flees an enemy that is near before walking to the chest', () => {
+    const state = createRun({ seed: 1, heroes: ['dash'], invulnerable: false });
+    state.chests.push({ id: 51, x: 0, y: -200 });
+    state.enemies.push(enemy(60, 'cube', 0, -20, 10));
+    const command = createBot('dash', 1, 'first').next(state);
+    expect([Math.abs(command.moveX), command.moveY]).toEqual([0, 127]);
+  });
+});
