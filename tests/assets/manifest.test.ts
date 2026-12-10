@@ -58,3 +58,21 @@ describe('manifest sprites against the atlases (specs/013-pixel-art data-model.m
     }
   });
 });
+
+describe('gem sizes (specs/015-merging-gems R7)', () => {
+  const luminance = (color: number) =>
+    0.2126 * ((color >> 16) & 0xff) + 0.7152 * ((color >> 8) & 0xff) + 0.0722 * (color & 0xff);
+
+  it('draws the three gems as rects growing in size and luminance, apart from weapon colours', () => {
+    const gems = [VISUALS['pickup.xp'], VISUALS['pickup.xpMedium'], VISUALS['pickup.xpLarge']];
+    for (const gem of gems) expect(gem.kind).toBe('rect');
+    for (let i = 1; i < gems.length; i++) {
+      expect(gems[i]!.size).toBeGreaterThan(gems[i - 1]!.size);
+      expect(luminance(gems[i]!.color)).toBeGreaterThan(luminance(gems[i - 1]!.color));
+    }
+    const weaponColors = Object.entries(VISUALS)
+      .filter(([key, visual]) => key.startsWith('weapon.') && visual.kind !== 'sprite')
+      .map(([, visual]) => (visual as { color: number }).color);
+    for (const gem of gems) expect(weaponColors).not.toContain(gem.color);
+  });
+});

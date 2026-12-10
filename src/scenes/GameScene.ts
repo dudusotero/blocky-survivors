@@ -42,10 +42,12 @@ import {
   type Card,
   EMPTY_COMMAND,
   type Enemy,
+  type Gem,
   type EnemyKind,
   type HeroKind,
   type InputCommand,
   type ItemKind,
+  type MergeRecord,
   type Player,
   type RunState,
   type StartItem,
@@ -78,6 +80,8 @@ import {
   tintOf,
 } from '../render/characterView';
 import { cameraZoom, heroArtRect, heroScreenRect } from '../render/view';
+import { GEM_KEYS, gemVisual, type GemKey } from '../render/gems';
+import { resolveMerges } from '../render/gemMerges';
 import {
   addCharacter,
   addVisual,
@@ -130,6 +134,7 @@ import {
   TEXT,
 } from '../ui/text';
 import { advanceFixedStep } from './fixedStep';
+import { GemMergeEffects } from './GemMergeEffects';
 import { bounds, GiveUpPanel } from './GiveUpPanel';
 import { OfferPanel } from './OfferPanel';
 import { openOptions, type OptionsClosedData } from './OptionsScene';
@@ -414,7 +419,23 @@ export class GameScene extends Phaser.Scene implements GameSession {
   /** Enemies of each kind in the frame being drawn, reused every frame. */
   private readonly enemiesByKind: Record<EnemyKind, Enemy[]> = { cube: [], chip: [], slab: [] };
   private bolts!: VisualPool;
-  private gems!: VisualPool;
+  /** Gems by look (specs/015-merging-gems R8): one pool per gem key. */
+  private gemPools!: Record<GemKey, VisualPool>;
+  /** The gems of the frame being drawn, by key, reused every frame. */
+  private readonly gemsByKey: Record<GemKey, Gem[]> = {
+    'pickup.xp': [],
+    'pickup.xpMedium': [],
+    'pickup.xpLarge': [],
+  };
+  /** Each gem's key in the last draw, for the size of its slide when it is absorbed. */
+  private readonly gemKeys = new Map<number, GemKey>();
+  /** Each gem's object in the last draw, where slides end. */
+  private readonly gemObjects = new Map<number, VisualObject>();
+  /** Gem ids on the field, rebuilt when a frame's merges are resolved. */
+  private readonly liveGemIds = new Set<number>();
+  /** The merge records of the ticks run in this frame, in order (research.md R6). */
+  private readonly frameMerges: MergeRecord[] = [];
+  private mergeEffects!: GemMergeEffects;
   private uiCamera!: Phaser.Cameras.Scene2D.Camera;
   private healthBack!: Phaser.GameObjects.Rectangle;
   private healthFill!: Phaser.GameObjects.Rectangle;
@@ -478,7 +499,12 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.emberTileObjects = Array.from({ length: PLAYER_COUNT * MAX_EMBER_TILES }, () =>
       addVisual(this, 'weapon.emberTile', 0, 0).setVisible(false),
     );
-    this.gems = new VisualPool(this, 'pickup.xp', GEM_CAP);
+    this.gemPools = {
+      'pickup.xp': new VisualPool(this, 'pickup.xp', GEM_CAP),
+      'pickup.xpMedium': new VisualPool(this, 'pickup.xpMedium', GEM_CAP),
+      'pickup.xpLarge': new VisualPool(this, 'pickup.xpLarge', GEM_CAP),
+    };
+    this.mergeEffects = new GemMergeEffects(this);
     this.pulses = this.runHeroes().map(() =>
       addVisual(this, 'effect.pulse', 0, 0).setVisible(false),
     );
@@ -532,7 +558,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
     const ground = this.add.layer([
       this.grid,
       ...this.emberTileObjects,
-      ...this.gems.objects,
+      ...GEM_KEYS.flatMap((key) => this.gemPools[key].objects),
+      ...this.mergeEffects.objects,
       ...this.pulses,
       ...this.pulseFlashes,
       ...this.stamperShadows,
@@ -690,7 +717,11 @@ export class GameScene extends Phaser.Scene implements GameSession {
     resetCharacterMemory(this.characterMemory);
     this.satellites.clear();
     this.bolts.clear();
-    this.gems.clear();
+    for (const key of GEM_KEYS) this.gemPools[key].clear();
+    this.gemKeys.clear();
+    this.gemObjects.clear();
+    this.frameMerges.length = 0;
+    this.mergeEffects.clear();
     this.shownOffer = null;
     this.offerShownAt = null;
     this.cardPress = null;
@@ -720,6 +751,27 @@ export class GameScene extends Phaser.Scene implements GameSession {
     if (this.shownOffer !== null) this.offerShownAt = this.time.now;
   }
 
+  /** Keeps the merge records of the step just run for this frame's effects. */
+  private collectMerges(): void {
+    for (const record of this.state.merges) this.frameMerges.push(record);
+  }
+
+  /**
+   * Resolves the frame's merge records against the gems on the field and starts their slides and
+   * pulses (specs/015-merging-gems research.md R6, R8).
+   */
+  private startMergeEffects(): void {
+    if (this.frameMerges.length === 0) return;
+    this.liveGemIds.clear();
+    for (const gem of this.state.gems) this.liveGemIds.add(gem.id);
+    this.mergeEffects.start(
+      resolveMerges(this.frameMerges, this.liveGemIds),
+      this.gemKeys,
+      this.time.now,
+    );
+    this.frameMerges.length = 0;
+  }
+
   /** Test mode only: steps the run exactly and plays nothing. */
   step(ticks: number): void {
     const commands = this.emptyCommands();
@@ -738,10 +790,15 @@ export class GameScene extends Phaser.Scene implements GameSession {
       const local = this.joystick.active ? this.joystick.command() : this.keyboard.command();
       const commands = this.localCommands(local);
       for (let i = 0; i < frame.ticks && this.state.phase === 'running'; i++) {
-        // Each tick's events are played right after it, so every tick of a long frame is heard.
-        if (stepRun(this.state, commands)) this.gameSound.playEvents(this.state.events);
+        // Each tick's events are played right after it, so every tick of a long frame is heard;
+        // its merges are kept for the frame's effects, resolved once after the loop.
+        if (stepRun(this.state, commands)) {
+          this.gameSound.playEvents(this.state.events);
+          this.collectMerges();
+        }
         if (this.offerPending()) break;
       }
+      this.startMergeEffects();
       alpha = this.state.phase === 'running' && !this.offerPending() ? frame.alpha : 1;
     } else {
       this.accumulator = 0;
@@ -842,6 +899,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.closeConfirm();
     if (stepRun(this.state, this.localCommands({ ...EMPTY_COMMAND, giveUp: true }))) {
       this.gameSound.playEvents(this.state.events);
+      this.collectMerges();
+      this.startMergeEffects();
     }
     this.draw(1);
   }
@@ -935,6 +994,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
       : { ...EMPTY_COMMAND, choice: index };
     if (stepRun(this.state, this.localCommands(command))) {
       this.gameSound.playEvents(this.state.events);
+      this.collectMerges();
+      this.startMergeEffects();
     }
     this.draw(1);
   }
@@ -1471,7 +1532,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       });
     }
     this.bolts.sync(state.bolts, alpha);
-    this.gems.sync(state.gems, alpha);
+    this.drawGems(alpha);
 
     // The main camera follows the local hero exactly (no camera lag, so Dash stays centred).
     const cx = this.cameraCentre.x;
@@ -1488,6 +1549,26 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.grid.setPosition(left, top);
 
     this.drawInterface();
+  }
+
+  /**
+   * Draws each gem with its key's pool, a pulsing gem scaled, then the merge slides into the gems
+   * as drawn (FR-006, research.md R8).
+   */
+  private drawGems(alpha: number): void {
+    const now = this.time.now;
+    for (const key of GEM_KEYS) this.gemsByKey[key].length = 0;
+    for (const gem of this.state.gems) this.gemsByKey[gemVisual(gem.value)].push(gem);
+    this.gemKeys.clear();
+    this.gemObjects.clear();
+    for (const key of GEM_KEYS) {
+      this.gemPools[key].sync(this.gemsByKey[key], alpha, (object, gem) => {
+        object.setScale(this.mergeEffects.pulseScale(gem.id, now));
+        this.gemKeys.set(gem.id, key);
+        this.gemObjects.set(gem.id, object);
+      });
+    }
+    this.mergeEffects.draw(now, this.gemObjects);
   }
 
   private drawInterface(): void {

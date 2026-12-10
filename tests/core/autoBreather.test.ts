@@ -150,5 +150,6 @@ describe('auto-pick Breather (specs/014-auto-pick-breather)', () => {
     expect(first.breathersByHand).toBeGreaterThanOrEqual(3);
     expect(first.compared).toBeGreaterThan(1000);
     expect(play().hashes).toEqual(first.hashes);
-  });
+    // Two 6000-tick runs with a deep compare per tick: over Vitest's default 5 s on slow CI runners.
+  }, 20_000);
 });

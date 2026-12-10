@@ -590,11 +590,19 @@ export class VisualPool {
     return this.pool.objects;
   }
 
-  /** Draws `entities` (at most the pool capacity) at their interpolated positions. */
-  sync(entities: readonly Positioned[], alpha: number): void {
+  /**
+   * Draws `entities` (at most the pool capacity) at their interpolated positions, then calls `each`
+   * (when given) with each drawn object and its entity.
+   */
+  sync<E extends Positioned>(
+    entities: readonly E[],
+    alpha: number,
+    each?: (object: VisualObject, entity: E) => void,
+  ): void {
     this.pool.sync(entities, (object, entity) => {
       const { x, y } = interpolate(entity, alpha);
       object.setPosition(x, y).setVisible(true);
+      each?.(object, entity);
     });
   }
 
