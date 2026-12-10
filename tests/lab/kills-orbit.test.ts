@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BAND_TICKS, bandKills } from './kills';
 
 describe('CI kill band: Orbit (FR-008, specs/008-balance-lab research.md R11)', () => {
-  it('keeps Orbit’s median kills within 0.80–1.20 of Dash’s on seeds 9, 12, 14, 15, 19, 20', () => {
+  it('keeps Orbit’s median kills within 0.80–1.20 of Dash’s on seeds 12, 16, 20, 22, 25, 28', () => {
     const dash = bandKills('dash');
     expect(dash.ticks).toEqual(Array(6).fill(BAND_TICKS));
     const orbit = bandKills('orbit');

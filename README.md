@@ -32,11 +32,16 @@ Defeated enemies drop green gems; walk near them and they fly to your hero. Gems
 | Brick | big red square, slow and sturdy | Pulse: a square area around the hero that hurts the enemies inside four times a second and nudges them back | armor and slow health regeneration |
 | Orbit | yellow square | Satellites: two small squares circling the hero at a distance, joined to it by tethers that hit too | shorter weapon cooldowns and more experience per gem |
 
-Every hero can add the other starting weapons and three more from level-up cards:
+Every hero can add the other starting weapons and six more from level-up cards:
 
 - Hopwire: a spark that leaps from enemy to enemy.
 - Stamper: blocks that drop on enemies around you; a shadow marks where each one lands.
 - Skimmer: a tile thrown the way you move that flies back to you, hitting enemies both ways.
+- Swath: a wide bar swiped in front of you, the way you last moved, hitting every enemy it touches.
+- Emberstep: your steps leave glowing floor tiles that burn the enemies standing on them; standing still keeps one tile under you.
+- Tagalong: drones that float beside you and zap the toughest enemy in their range.
+
+Passive items fill the other six slots: Hard Edge (more damage), Tight Spring (shorter cooldowns), Wide Grid (larger areas and reach), Spare Parts (more of every weapon, a stronger Pulse and longer-lasting embers), Quick Step (speed), Sturdy Frame (maximum health), Gem Pull (pickup radius), Thick Plating (armor), Self Repair (health regeneration) and Fast Learner (more experience).
 
 Everything is drawn with geometric shapes for now. Each entity refers to a key in the asset manifest (`src/assets/manifest.ts`), so original pixel art can replace the shapes later without changing game code.
 
@@ -53,18 +58,18 @@ Done:
 - A build of up to six weapons and six passive items, balanced with a lab where a bot plays every hero.
 - Giving up a run from the pause screen.
 - Three new weapons: Hopwire, Stamper and Skimmer.
+- Three more weapons: Swath, Emberstep and Tagalong.
 
 Next, in the order the team builds them:
 
-1. Three more weapons: Swath, Emberstep and Tagalong ([#45](https://github.com/dudusotero/blocky-survivors/issues/45)).
-2. Pixel art for the heroes, the enemies and the item icons ([#76](https://github.com/dudusotero/blocky-survivors/issues/76)).
-3. An option to skip level-ups that only offer Breather ([#72](https://github.com/dudusotero/blocky-survivors/issues/72)).
-4. Gems that merge into bigger ones when left on the ground, so no experience is lost ([#89](https://github.com/dudusotero/blocky-survivors/issues/89)).
-5. Light and glow for the powers: the build lights up the arena ([#77](https://github.com/dudusotero/blocky-survivors/issues/77)).
-6. Bosses whose attacks are marked on the ground before they land, so you can dodge them, starting with Anvil ([#82](https://github.com/dudusotero/blocky-survivors/issues/82)).
-7. Two more bosses, Streak and Glyph, and stronger returns of all three ([#83](https://github.com/dudusotero/blocky-survivors/issues/83)).
-8. Fusions: each weapon evolves with its partner passive ([#46](https://github.com/dudusotero/blocky-survivors/issues/46)).
-9. Online co-op with a friend ([#5](https://github.com/dudusotero/blocky-survivors/issues/5)), then reviving a downed friend and up to four players ([#6](https://github.com/dudusotero/blocky-survivors/issues/6)).
+1. Pixel art for the heroes, the enemies and the item icons ([#76](https://github.com/dudusotero/blocky-survivors/issues/76)).
+2. An option to skip level-ups that only offer Breather ([#72](https://github.com/dudusotero/blocky-survivors/issues/72)).
+3. Gems that merge into bigger ones when left on the ground, so no experience is lost ([#89](https://github.com/dudusotero/blocky-survivors/issues/89)).
+4. Light and glow for the powers: the build lights up the arena ([#77](https://github.com/dudusotero/blocky-survivors/issues/77)).
+5. Bosses whose attacks are marked on the ground before they land, so you can dodge them, starting with Anvil ([#82](https://github.com/dudusotero/blocky-survivors/issues/82)).
+6. Two more bosses, Streak and Glyph, and stronger returns of all three ([#83](https://github.com/dudusotero/blocky-survivors/issues/83)).
+7. Fusions: each weapon evolves with its partner passive ([#46](https://github.com/dudusotero/blocky-survivors/issues/46)).
+8. Online co-op with a friend ([#5](https://github.com/dudusotero/blocky-survivors/issues/5)), then reviving a downed friend and up to four players ([#6](https://github.com/dudusotero/blocky-survivors/issues/6)).
 
 ## Development
 
@@ -83,7 +88,7 @@ pnpm balance      # balance lab: a bot plays every hero on seeds 1-20 and prints
 
 ### Debug and test mode
 
-Open the game with `?debug=1` to get a debug API as `window.__blocky`, used by automated browser tests: `snapshot()` returns the scene, the seed and the run state (tick, phase, players with their hero, level, experience, build of weapons and passive items and pending offer cards, enemies in total and per kind, gems, kills and a state hash), and `pause()`, `resume()` and `step(ticks)` control the run; `step` stops at a level-up, since a pending offer holds the run until a choice. In this mode every run starts paused at tick 0. Add `&seed=<number>` to give every run in the page the same seed, `&invulnerable=1` (only with `debug=1`) so the hero takes no damage and collects no gems, and `&build=<item:level,...>` (only with `debug=1`) to start every run with those items, for example `&build=bolt:8,pulse:8`. The only data the game saves is one best time per hero and the sound settings (volume and mute), in the browser's local storage under `blocky-survivors.best` and `blocky-survivors.sound`.
+Open the game with `?debug=1` to get a debug API as `window.__blocky`, used by automated browser tests: `snapshot()` returns the scene, the seed and the run state (tick, phase, players with their hero, level, experience, build of weapons and passive items and pending offer cards, enemies in total and per kind, gems, kills and a state hash), and `pause()`, `resume()` and `step(ticks)` control the run; `step` stops at a level-up, since a pending offer holds the run until a choice. In this mode every run starts paused at tick 0. Add `&seed=<number>` to give every run in the page the same seed, `&invulnerable=1` (only with `debug=1`) so the hero takes no damage and collects no gems, and `&build=<item:level,...>` (only with `debug=1`) to start every run with those items, for example `&build=swath:8,emberstep:8,tagalong:8`. The only data the game saves is one best time per hero and the sound settings (volume and mute), in the browser's local storage under `blocky-survivors.best` and `blocky-survivors.sound`.
 
 ## Architecture
 

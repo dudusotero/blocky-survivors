@@ -415,16 +415,17 @@ export class GameScene extends Phaser.Scene implements GameSession {
   create(): void {
     this.createGridTexture();
     this.grid = this.add.tileSprite(0, 0, 1, 1, GRID_TEXTURE).setOrigin(0, 0);
+    // Created before the gems and the enemies, so burning tiles lie under both and a gem on a glowing
+    // tile keeps its own colour (specs/012-new-weapons-2 R9).
+    this.emberTileObjects = Array.from({ length: PLAYER_COUNT * MAX_EMBER_TILES }, () =>
+      addVisual(this, 'weapon.emberTile', 0, 0).setVisible(false),
+    );
     this.gems = new VisualPool(this, 'pickup.xp', GEM_CAP);
     this.pulses = this.runHeroes().map(() =>
       addVisual(this, 'effect.pulse', 0, 0).setVisible(false),
     );
     this.pulseFlashes = this.runHeroes().map(() =>
       addVisual(this, 'effect.pulseFlash', 0, 0).setVisible(false),
-    );
-    // Created before the enemies, so burning tiles lie under them (specs/012-new-weapons-2 R9).
-    this.emberTileObjects = Array.from({ length: PLAYER_COUNT * MAX_EMBER_TILES }, () =>
-      addVisual(this, 'weapon.emberTile', 0, 0).setVisible(false),
     );
     const pools: Partial<Record<EnemyKind, VisualPool>> = {};
     for (const kind of ENEMY_DRAW_ORDER)
@@ -471,10 +472,10 @@ export class GameScene extends Phaser.Scene implements GameSession {
     // The world is drawn by the zoomed main camera, the interface by an unzoomed one on top.
     const worldObjects = [
       this.grid,
+      ...this.emberTileObjects,
       ...this.gems.objects,
       ...this.pulses,
       ...this.pulseFlashes,
-      ...this.emberTileObjects,
       ...ENEMY_KINDS.flatMap((kind) => this.enemyPools[kind].objects),
       ...this.bolts.objects,
       ...this.tethers,
