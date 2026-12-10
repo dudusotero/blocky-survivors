@@ -70,11 +70,13 @@ describe('ordinary runs keep their hashes (the bench adds no state)', () => {
   // player's `facing` (specs/011-new-weapons-1 research.md R10, slice 3: a new key on every player;
   // without it the hashes equal the previous pins) and for the third set of weapons' slot state
   // (specs/012-new-weapons-2 research.md R11: every weapon slot gains `swipe`, `embers` and
-  // `volley`; existing weapons simulate as before); an ordinary run must not change.
+  // `volley`; existing weapons simulate as before) and for the player's auto-pick setting
+  // (specs/014-auto-pick-breather research.md R10: a new `autoBreather` key on every player; without
+  // it the hashes equal the previous pins); an ordinary run must not change.
   const PINNED: Record<HeroKind, { start: number; after600: number }> = {
-    dash: { start: 1741932127, after600: 1161079502 },
-    brick: { start: 4056282215, after600: 664406980 },
-    orbit: { start: 594265375, after600: 3730789236 },
+    dash: { start: 3591771618, after600: 1709507963 },
+    brick: { start: 1016389546, after600: 1555287089 },
+    orbit: { start: 1576599714, after600: 1037844001 },
   };
 
   it('gives the same hash at the start and after 600 still ticks for every hero', () => {

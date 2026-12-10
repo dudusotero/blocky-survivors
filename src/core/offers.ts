@@ -177,11 +177,41 @@ function drawOffer(state: RunState, player: Player): void {
   player.offersOwed -= 1;
 }
 
-/** End of a tick: every player (in id order) with no pending offer and an owed one gets it. */
-export function drawOffers(state: RunState): void {
-  for (const player of state.players) {
-    if (player.offer === null && player.offersOwed > 0) drawOffer(state, player);
+/** Whether `offer` holds Breather alone (no item card is eligible, spec 009 FR-002). */
+export function isBreatherAlone(offer: readonly Card[] | null): boolean {
+  return offer !== null && offer.length === 1 && offer[0]?.item === 'breather';
+}
+
+/**
+ * Takes `player`'s pending Breather-alone offer at once, as a choice would: records `upgrade` (the
+ * only place an auto-pick adds that event and its sound, specs/014-auto-pick-breather research.md
+ * R2), heals as Breather says and clears the offer.
+ */
+function autoPick(state: RunState, player: Player): void {
+  recordEvent(state, 'upgrade', player.id);
+  applyCard(player, BREATHER);
+  player.offer = null;
+}
+
+/**
+ * While `player` has no pending offer and owes one, draws it; a Breather-alone offer of a player
+ * whose auto-pick setting is on is applied at once, so it never holds the run
+ * (specs/014-auto-pick-breather research.md R1). A Breather-alone offer draws nothing from the
+ * generator, so the run stays as if Breather were taken by hand.
+ */
+function settleOffers(state: RunState, player: Player): void {
+  while (player.offer === null && player.offersOwed > 0) {
+    drawOffer(state, player);
+    if (player.autoBreather && isBreatherAlone(player.offer)) autoPick(state, player);
   }
+}
+
+/**
+ * End of a tick: every player (in id order) with no pending offer and an owed one gets it, and an
+ * auto-pick player's Breather-alone offers are applied in this tick.
+ */
+export function drawOffers(state: RunState): void {
+  for (const player of state.players) settleOffers(state, player);
 }
 
 /** Heals a living `player` by `amount`, never above its maximum health. */
@@ -207,7 +237,9 @@ export function applyCard(player: Player, card: Card): void {
 
 /**
  * Decision step: each player with a pending offer and a valid `choice` takes that card, and the
- * next owed offer, if any, is drawn at once. The events are replaced by one `upgrade` per player who
+ * next owed offers, if any, are settled at once (`settleOffers`). Breather chosen from a
+ * Breather-alone offer with `autoBreather: true` first turns the player's auto-pick setting on; the
+ * request is ignored with any other choice or offer. The events are replaced by one `upgrade` per player who
  * chose; returns whether any choice was applied (without one, nothing changes).
  */
 export function applyChoices(state: RunState, commands: readonly InputCommand[]): boolean {
@@ -215,16 +247,18 @@ export function applyChoices(state: RunState, commands: readonly InputCommand[])
   for (const player of state.players) {
     const offer = player.offer;
     if (offer === null) continue;
-    const choice = commands[player.id]?.choice;
+    const command = commands[player.id];
+    const choice = command?.choice;
     if (choice === undefined || !Number.isInteger(choice)) continue;
     const card = offer[choice];
     if (card === undefined) continue;
     if (!applied) state.events = [];
     applied = true;
     recordEvent(state, 'upgrade', player.id);
+    if (command?.autoBreather === true && isBreatherAlone(offer)) player.autoBreather = true;
     applyCard(player, card);
     player.offer = null;
-    if (player.offersOwed > 0) drawOffer(state, player);
+    settleOffers(state, player);
   }
   return applied;
 }

@@ -54,6 +54,8 @@ describe('createRun', () => {
     ]);
     for (const player of state.players) {
       expect([player.level, player.xp, player.offersOwed, player.offer]).toEqual([1, 0, 0, null]);
+      // Auto-pick Breather starts off in every run (specs/014-auto-pick-breather FR-006).
+      expect(player.autoBreather).toBe(false);
     }
     expect(state).toMatchObject({
       tick: 0,
