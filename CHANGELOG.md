@@ -1,6 +1,30 @@
 # Changelog
 
 All notable changes to Blocky Survivors, newest first.
+## v0.14.0
+
+Experience gems no longer vanish: gems left on the ground join into bigger gems worth more, so a crowded floor turns into a few medium and large gems instead of losing experience at the cap.
+
+**Play it in the browser:** https://blocky-survivors.dudusotero.workers.dev
+
+### What you can see
+
+- Gems that wait on the ground for 5 seconds join nearby resting gems into one gem worth the sum of their experience; picking it up gives all of it at once (#89, #109).
+- No experience is ever lost: when the floor already holds 200 gems, a new drop makes the oldest resting gem join its nearest neighbour instead of deleting a gem (#89, #109).
+- Gems come in three sizes: small (worth 1), medium (2 to 9) and large (10 or more), in lighter greens that never look like a weapon (#89, #110).
+- When gems join, each absorbed gem slides into the one that remains over a fifth of a second while that gem pulses (#89, #110).
+
+### Balance
+
+- Pulse level 2 and level 3 damage goes from 0.21 to 0.2075, which keeps Brick inside the spec 008 balance band with merging gems (its cap share would otherwise rise from 65% to 80%); level 3 still raises only the area (#109).
+
+### Under the hood
+
+- Each gem in the run state has a `value` and a `waited` counter, merges run every 30 ticks in id order and the step's merge records are kept in `merges`; all of it is deterministic and in the state hash. The slide and pulse are view only (spec 015, #109, #110).
+- Test mode shows `gemList` (each gem's id, position, value, waited and flying) and the last step's `merges` in `snapshot().run` (#109).
+- The README explains merging gems and moves them from Next to Done in the Roadmap (#110).
+- Spec 016 for the touch joystick on either side of the screen (#102) is written, not built yet (#106), and constitution principle VII now lets the joystick start anywhere on the screen (v1.0.1, #107).
+
 ## v0.13.0
 
 Late in a long run, once every item is at its top level, a level-up that offers only Breather no longer has to stop the game each time: tick one box and Breather is taken for you for the rest of the run.
