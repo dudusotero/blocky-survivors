@@ -254,6 +254,11 @@ const RIVET_POOL = PLAYER_COUNT * RIVETS_PER_PLAYER;
 const DRAWN_ENEMY_KINDS: readonly EnemyKind[] = [...ENEMY_KINDS, ...BOSS_KINDS];
 /** Images of each boss kind: one boss lives at a time. */
 const BOSS_POOL = 1;
+/**
+ * Boss chests drawn at once: chests stay on the ground and Anvil returns every 3:00, so a player who
+ * leaves chests behind can have several (specs/019-bosses-anvil).
+ */
+const CHEST_POOL = 4;
 /** Most Hopwire links a hero shows at once: one per hit of its largest strike. */
 /**
  * Most Stamper blocks a hero has falling, or flashes showing, at once: two drops of the largest size
@@ -283,7 +288,8 @@ const ROW_HERO = 0;
 const ROW_TIME = 1;
 const ROW_LEVEL = 2;
 const ROW_KILLS = 3;
-const ROW_BEST = 4;
+const ROW_BOSSES = 4;
+const ROW_BEST = 5;
 /** Gap between the best time and the `New best` tag before it. */
 const NEW_BEST_GAP = 12;
 /**
@@ -501,6 +507,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
   /** The run's Bolts and rivets split for their pools, reused every frame. */
   private readonly plainBolts: Bolt[] = [];
   private readonly rivetBolts: Bolt[] = [];
+  /** The boss chests on the ground (specs/019-bosses-anvil), matched to chests by id. */
+  private chests!: IdPool<VisualObject>;
   /** Gems by look (specs/015-merging-gems R8): one pool per gem key. */
   private gemPools!: Record<GemKey, VisualPool>;
   /** The gems of the frame being drawn, by key, reused every frame. */
@@ -617,6 +625,11 @@ export class GameScene extends Phaser.Scene implements GameSession {
       'pickup.xpLarge': new VisualPool(this, 'pickup.xpLarge', GEM_CAP),
     };
     this.mergeEffects = new GemMergeEffects(this);
+    this.chests = new IdPool(
+      Array.from({ length: CHEST_POOL }, () =>
+        addVisual(this, 'pickup.chest', 0, 0).setVisible(false),
+      ),
+    );
     this.pulses = this.runHeroes().map(() =>
       addVisual(this, 'effect.pulse', 0, 0).setVisible(false),
     );
@@ -707,6 +720,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       ...this.emberTileObjects,
       ...this.cinderTileObjects,
       ...GEM_KEYS.flatMap((key) => this.gemPools[key].objects),
+      ...this.chests.objects,
       ...this.mergeEffects.objects,
       ...this.pulses,
       ...this.plateshockAreas,
@@ -892,6 +906,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.satellites.clear();
     this.bolts.clear();
     for (const key of GEM_KEYS) this.gemPools[key].clear();
+    this.chests.clear();
     this.gemKeys.clear();
     this.gemObjects.clear();
     this.frameMerges.length = 0;
@@ -1208,7 +1223,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.checkboxPress = null;
     this.autoTicked = false;
     this.joystick.reset();
-    this.offerPanel.show(offer);
+    this.offerPanel.show(offer, player.offerSource === 'chest' ? TEXT.bossChest : TEXT.levelUp);
   }
 
   private onPointerDown(pointer: Phaser.Input.Pointer): void {
@@ -1361,6 +1376,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     return {
       width,
       height,
+      heading: this.offerPanel.heading,
       cards: this.offerPanel.cards.map((card) => ({ ...card })),
       checkbox: checkbox === null ? null : { ...checkbox, ticked: this.autoTicked },
     };
@@ -1500,6 +1516,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       characters: entries.map((e) => e.entry),
       icons: [...this.offerPanel.drawnIcons(), ...slots],
       healthBarFlash: this.healthBarFlash,
+      pickups: { 'pickup.chest': this.chests.objects.filter((o) => o.visible).length },
       weaponKeys: countWeaponKeys([
         ['projectile.bolt', this.bolts.objects],
         ['effect.pulse', this.pulses],
@@ -1954,6 +1971,10 @@ export class GameScene extends Phaser.Scene implements GameSession {
       );
     });
     this.drawGems(alpha);
+    // A chest never moves, so it needs no interpolation.
+    this.chests.sync(this.state.chests, (object, chest) => {
+      object.setPosition(chest.x, chest.y).setVisible(true);
+    });
 
     // The main camera follows the local hero exactly (no camera lag, so Dash stays centred).
     const cx = this.cameraCentre.x;
@@ -2143,6 +2164,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.rowValues[ROW_TIME]?.setText(formatTime(state.tick));
       this.rowValues[ROW_LEVEL]?.setText(String(player?.level ?? 1));
       this.rowValues[ROW_KILLS]?.setText(String(state.kills));
+      this.rowValues[ROW_BOSSES]?.setText(String(state.bossesDefeated));
       this.rowValues[ROW_BEST]?.setText(formatTime(this.result.best * TICKS_PER_SECOND));
       this.placeNewBestTag();
     }
@@ -2246,6 +2268,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       TEXT.timeSurvived,
       TEXT.levelReached,
       TEXT.enemiesDefeated,
+      TEXT.bossesDefeated,
       TEXT.bestTime,
     ];
     this.rowLabels = labels.map((label) =>

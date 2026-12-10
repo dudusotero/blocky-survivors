@@ -80,6 +80,10 @@ export class OfferPanel {
   private readonly checkKeyBack: Phaser.GameObjects.Rectangle;
   private readonly checkKey: Phaser.GameObjects.Text;
   private breatherAlone = false;
+  /** The heading shown: "Level up!" or, for a boss chest's offer, "Boss chest!". */
+  get heading(): string {
+    return this.title.text;
+  }
   private ticked = false;
   private count = 0;
   private width = 1;
@@ -157,7 +161,8 @@ export class OfferPanel {
   }
 
   /** Shows `offer` with the first card highlighted (and, for Breather alone, the checkbox unticked). */
-  show(offer: readonly Card[]): void {
+  show(offer: readonly Card[], heading: string = TEXT.levelUp): void {
+    this.title.setText(heading);
     this.count = Math.min(offer.length, this.cardObjects.length);
     this.breatherAlone = isBreatherAlone(offer);
     for (const part of [

@@ -3,6 +3,8 @@ import {
   RESULT_ROWS,
   RESULTS_HEADING_HEIGHT,
   RESULTS_BUTTON_HEIGHT,
+  RESULTS_COMPACT_MARGIN,
+  RESULTS_COMPACT_ROW_HEIGHT,
   RESULTS_MARGIN,
   resultsLayout,
 } from '../../src/ui/resultsLayout';
@@ -18,7 +20,10 @@ interface Box {
 const BUTTON_WIDTH = 210;
 
 /** Every element of the results screen as a box: heading, rows, buttons. */
-function boxes(width: number, height: number): { boxes: Box[]; buttons: readonly Box[] } {
+function boxes(
+  width: number,
+  height: number,
+): { boxes: Box[]; buttons: readonly Box[]; margin: number } {
   const layout = resultsLayout(width, height, BUTTON_WIDTH);
   const rowWidth = (layout.rows[0]?.valueX ?? 0) - (layout.rows[0]?.labelX ?? 0);
   const heading: Box = {
@@ -33,7 +38,10 @@ function boxes(width: number, height: number): { boxes: Box[]; buttons: readonly
     width: r.valueX - r.labelX,
     height: layout.rowHeight,
   }));
-  return { boxes: [heading, ...rows, ...layout.buttons], buttons: layout.buttons };
+  // A short screen tightens the rows and keeps `RESULTS_COMPACT_MARGIN` above and below (spec 010).
+  const margin =
+    layout.rowHeight === RESULTS_COMPACT_ROW_HEIGHT ? RESULTS_COMPACT_MARGIN : RESULTS_MARGIN;
+  return { boxes: [heading, ...rows, ...layout.buttons], buttons: layout.buttons, margin };
 }
 
 describe('resultsLayout', () => {
@@ -44,14 +52,15 @@ describe('resultsLayout', () => {
     // A 360 dp Android phone in landscape, with Chrome's bars shown.
     [780, 290],
     [640, 280],
-  ])('fits the heading, five rows and both buttons inside a %i×%i screen', (width, height) => {
-    const { boxes: all, buttons } = boxes(width, height);
+  ])('fits the heading, six rows and both buttons inside a %i×%i screen', (width, height) => {
+    const { boxes: all, buttons, margin } = boxes(width, height);
+    expect(RESULT_ROWS).toBe(6);
     expect(all).toHaveLength(1 + RESULT_ROWS + 2);
     for (const b of all) {
       expect(b.x).toBeGreaterThanOrEqual(RESULTS_MARGIN);
-      expect(b.y).toBeGreaterThanOrEqual(RESULTS_MARGIN);
+      expect(b.y).toBeGreaterThanOrEqual(margin);
       expect(b.x + b.width).toBeLessThanOrEqual(width - RESULTS_MARGIN);
-      expect(b.y + b.height).toBeLessThanOrEqual(height - RESULTS_MARGIN);
+      expect(b.y + b.height).toBeLessThanOrEqual(height - margin);
     }
     for (let i = 0; i < all.length; i++) {
       for (let j = i + 1; j < all.length; j++) {

@@ -10,6 +10,7 @@ import {
   BOSS_ALARM_TICKS,
   BOSS_INTERVAL_TICKS,
   CHARGE_HALF_WIDTH,
+  CHEST_HALF,
   CHARGE_MIN_LENGTH,
   SLAM_RADIUS,
   SPAWN_HALF,
@@ -276,13 +277,42 @@ export function stepBosses(state: RunState): void {
 /**
  * A boss's body was defeated (research.md R5, R8; called by `defeatEnemy`, which counted the kill
  * and recorded `defeat`): records `bossDefeat`, removes its record and its warnings, so nothing
- * lands, and counts it in `bossesDefeated`. It drops no gem.
+ * lands, counts it in `bossesDefeated` and drops a chest where it fell instead of a gem.
  */
 export function defeatBoss(state: RunState, body: Enemy): void {
   state.bosses = state.bosses.filter((boss) => boss.id !== body.id);
   state.warnings = state.warnings.filter((warning) => warning.boss !== body.id);
   state.bossesDefeated += 1;
   recordEvent(state, 'bossDefeat', -1);
+  state.chests.push({ id: state.nextId, x: body.x, y: body.y });
+  state.nextId += 1;
+}
+
+/**
+ * Chest pickup (research.md R8; data-model.md "Step order" step 13, after the gems): a chest whose
+ * square overlaps a living hero's body square (strictly) is picked up by the first such hero in id
+ * order, which records `chest`; every living hero then owes one more chest offer. Invulnerable
+ * heroes pick chests up too. Chests never move.
+ */
+export function updateChests(state: RunState): void {
+  if (state.chests.length === 0) return;
+  const remaining = [];
+  for (const chest of state.chests) {
+    const picker = state.players.find((player) => {
+      if (player.health <= 0) return false;
+      const reach = heroHalf(player) + CHEST_HALF;
+      return Math.abs(player.x - chest.x) < reach && Math.abs(player.y - chest.y) < reach;
+    });
+    if (picker === undefined) {
+      remaining.push(chest);
+      continue;
+    }
+    recordEvent(state, 'chest', picker.id);
+    for (const player of state.players) {
+      if (player.health > 0) player.chestsOwed += 1;
+    }
+  }
+  state.chests = remaining;
 }
 
 /** The boss record of the enemy `id`, if that enemy is a boss. */

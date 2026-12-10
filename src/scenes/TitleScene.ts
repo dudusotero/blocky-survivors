@@ -127,7 +127,7 @@ export class TitleScene extends Phaser.Scene {
         height: image.displayHeight,
       };
     });
-    return { characters, icons: [], healthBarFlash: false, weaponKeys: [] };
+    return { characters, icons: [], healthBarFlash: false, weaponKeys: [], pickups: {} };
   }
 
   /** Each hero plays its idle animation on the scene's clock (specs/013-pixel-art research.md R8). */

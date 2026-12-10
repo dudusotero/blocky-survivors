@@ -226,6 +226,8 @@ export interface OfferScreenSnapshot {
   /** Screen (game canvas) size. */
   readonly width: number;
   readonly height: number;
+  /** The heading: "Level up!" or "Boss chest!" (specs/019-bosses-anvil/contracts/debug-api.md). */
+  readonly heading: string;
   /** Card rectangles in offer order. */
   readonly cards: readonly Rect[];
   /** The auto-pick checkbox's touch rectangle and state; null when the offer holds an item card. */
@@ -370,6 +372,8 @@ export interface DrawnFrame {
    * `game` (specs/018-fusions contracts/debug-api.md).
    */
   readonly weaponKeys: readonly { readonly key: string; readonly count: number }[];
+  /** Pickups other than gems on screen, by key: `{ 'pickup.chest': n }`; empty outside scene `game`. */
+  readonly pickups: Readonly<Record<string, number>>;
 }
 
 /** Nothing drawn: any scene other than the select and the run. */
@@ -378,6 +382,7 @@ export const EMPTY_DRAWN: DrawnFrame = Object.freeze({
   icons: Object.freeze([]),
   healthBarFlash: false,
   weaponKeys: Object.freeze([]),
+  pickups: Object.freeze({}),
 });
 
 /** Debug and test API, installed only with `?debug=1` as `window.__blocky`. */
@@ -588,6 +593,7 @@ export function freezeDrawn(drawn: DrawnFrame): DrawnFrame {
     icons: Object.freeze(drawn.icons.map((i) => Object.freeze({ ...i }))),
     healthBarFlash: drawn.healthBarFlash,
     weaponKeys: Object.freeze(drawn.weaponKeys.map((w) => Object.freeze({ ...w }))),
+    pickups: Object.freeze({ ...drawn.pickups }),
   });
 }
 

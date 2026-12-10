@@ -58,7 +58,8 @@ export function escapeDirection(
 /**
  * The standard bot of the balance lab (research.md R2), the same for every hero: first step out of
  * any boss warning area its body overlaps by the shortest way (specs/019-bosses-anvil research.md
- * R14), else flee from the enemies within `BOT_GAP` of the hero's body, otherwise walk to the nearest gem, otherwise stand;
+ * R14), else flee from the enemies within `BOT_GAP` of the hero's body, otherwise walk to the
+ * nearest boss chest, otherwise to the nearest gem, otherwise stand;
  * the move is recomputed on even ticks and scaled to the full axis range. Offers are answered in the
  * same step by `pick`.
  */
@@ -104,7 +105,9 @@ export function createBot(hero: HeroKind, seed: number, pick: PickPolicy): Bot {
       toY = -sumY;
     } else {
       let best = Infinity;
-      for (const gem of state.gems) {
+      // A boss chest comes before any gem (specs/019-bosses-anvil research.md R14).
+      const targets = state.chests.length > 0 ? state.chests : state.gems;
+      for (const gem of targets) {
         const dx = gem.x - player.x;
         const dy = gem.y - player.y;
         const squared = dx * dx + dy * dy;

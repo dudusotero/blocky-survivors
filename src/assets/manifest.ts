@@ -116,6 +116,8 @@ export const VISUALS = {
   // green, so the three sizes read apart on a phone; never Skimmer's lime nor Satellites' yellow.
   'pickup.xpMedium': { kind: 'rect', color: 0xb0ff8a, size: 16 },
   'pickup.xpLarge': { kind: 'rect', color: 0xe2ffd2, size: 22 },
+  // A boss chest (specs/019-bosses-anvil data-model.md): gold, twice `CHEST_HALF`, never in the red band.
+  'pickup.chest': { kind: 'rect', color: 0xffc83d, size: 24 },
   'weapon.satellite': { kind: 'rect', color: 0xfff1a8, size: 24 },
   // One per satellite from Orbit's centre, scaled to the distance and rotated (src/render/visuals.ts).
   'weapon.tether': { kind: 'rect', color: 0xfff1a8, size: 2, alpha: 0.5 },
