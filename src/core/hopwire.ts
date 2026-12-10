@@ -53,7 +53,7 @@ export function fireHopwire(state: RunState, player: Player, slot: WeaponSlot): 
     else recordEvent(state, 'hit', player.id, enemy.kind);
     index = nextLink(state, hit, enemy.x, enemy.y, jump);
   }
-  slot.strike = { tick: state.tick, points };
+  slot.strike = { tick: state.tick, points, from: points.slice(1).map((_, i) => i) };
   slot.timer = hopwireTicks(player, slot);
 }
 
@@ -81,6 +81,7 @@ export function hopwireSummary(p: Holder, slot: WeaponSlot): HopwireSummary {
         : Object.freeze({
             tick: strike.tick,
             points: Object.freeze(strike.points.map((point) => Object.freeze({ ...point }))),
+            from: Object.freeze([...strike.from]),
           }),
   };
 }

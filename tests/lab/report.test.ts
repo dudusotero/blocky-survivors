@@ -5,6 +5,7 @@ import {
   bandChecks,
   bandLine,
   damageMeasure,
+  fusionTargetsLine,
   killMeasure,
   median,
   renderReport,
@@ -13,6 +14,7 @@ import {
   summarize,
   targetsLine,
   type BenchRow,
+  type FusedRow,
   type LabOptions,
 } from '../../lab/report';
 
@@ -254,5 +256,53 @@ describe('renderReport (contracts/lab-cli.md)', () => {
         '',
       ].join('\n'),
     );
+  });
+});
+
+describe('fused forms in the report (specs/018-fusions contracts/lab-cli.md)', () => {
+  const FUSED: FusedRow[] = [
+    { fused: 'rivetstorm', base: 'bolt', dummies: 1, dps: 213 },
+    { fused: 'rivetstorm', base: 'bolt', dummies: 5, dps: 300 },
+    { fused: 'rivetstorm', base: 'bolt', dummies: 30, dps: 300 },
+    { fused: 'plateshock', base: 'pulse', dummies: 1, dps: 7.2 },
+    { fused: 'plateshock', base: 'pulse', dummies: 5, dps: 36 },
+    { fused: 'plateshock', base: 'pulse', dummies: 30, dps: 230.4 },
+  ];
+
+  it('prints the Fused forms section and the Fusion targets line after the Targets line', () => {
+    const options: LabOptions = {
+      seeds: [1],
+      capMinutes: 10,
+      heroes: ['dash'],
+      pick: 'random',
+      threads: 1,
+      bench: true,
+    };
+    const report = renderReport(options, [row('dash', 1, 10, 750, 30)], BENCH, FUSED);
+    expect(report).toContain(
+      [
+        '## Fused forms (damage per second, 30 s; held as the base weapon, no passive items)',
+        '',
+        '| Fused form | Base | vs 1 | vs 5 | vs 30 | L8 in role | Margin |',
+        '|---|---|---|---|---|---|---|',
+        '| rivetstorm | bolt | 213.00 | 300.00 | 300.00 | 142.00 (1) | 1.50 |',
+        '| plateshock | pulse | 7.20 | 36.00 | 230.40 | 144.00 (30) | 1.60 |',
+        '',
+        'Targets: ',
+      ].join('\n'),
+    );
+    expect(report.trimEnd().split('\n').at(-1)).toBe(
+      'Fusion targets: (a) margin in role within 1.40-1.80: rivetstorm 1.50, plateshock 1.60 (inside); (b) vs 30 within 75%-125% of median 265.20: rivetstorm 113%, plateshock 87% (inside). Result: PASS',
+    );
+    // Without fused rows the report is as before.
+    expect(renderReport(options, [row('dash', 1, 10, 750, 30)], BENCH)).not.toContain('Fused');
+  });
+
+  it('fails a margin outside 1.40-1.80', () => {
+    const weak = FUSED.map((r) =>
+      r.fused === 'rivetstorm' && r.dummies === 1 ? { ...r, dps: 150 } : r,
+    );
+    expect(fusionTargetsLine(BENCH, weak)).toContain('rivetstorm 1.06');
+    expect(fusionTargetsLine(BENCH, weak)).toMatch(/\(outside\); .*Result: FAIL$/);
   });
 });

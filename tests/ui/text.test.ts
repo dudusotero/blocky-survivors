@@ -1,17 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { HERO_KINDS } from '../../src/core/heroes';
-import { PASSIVE_KINDS, PASSIVE_STATS, WEAPON_KINDS } from '../../src/core/items';
+import { FUSED_KINDS, PASSIVE_KINDS, PASSIVE_STATS, WEAPON_KINDS } from '../../src/core/items';
 import { BREATHER } from '../../src/core/offers';
 import {
   BREATHER_TEXT,
+  buildRow,
   cardText,
   formatTime,
+  FUSED_TEXT,
+  fusionPair,
   HERO_TEXT,
   itemName,
   levelLabel,
   levelLine,
   levelShort,
   PASSIVE_TEXT,
+  slotLevel,
   TEXT,
 } from '../../src/ui/text';
 
@@ -41,6 +45,7 @@ describe('offer card text (specs/009-build-slots T015)', () => {
       name: 'Pulse',
       label: 'NEW',
       description: 'Pulse: an area that hurts every enemy around you',
+      pair: '',
     });
     expect(TEXT.new).toBe('NEW');
   });
@@ -50,6 +55,7 @@ describe('offer card text (specs/009-build-slots T015)', () => {
       name: 'Bolt',
       label: 'Level 2',
       description: '+0.3 damage, +1 Bolt per shot',
+      pair: '',
     });
   });
 
@@ -79,6 +85,7 @@ describe('offer card text (specs/009-build-slots T015)', () => {
       name: 'Breather',
       label: '',
       description: 'Heal 5% of your health',
+      pair: '',
     });
     expect(BREATHER_TEXT.name).toBe('Breather');
   });
@@ -161,6 +168,7 @@ describe('new weapon text (specs/011-new-weapons-1 R8, FR-002)', () => {
       name: 'Hopwire',
       label: 'NEW',
       description: 'A spark leaps from enemy to enemy',
+      pair: '',
     });
     expect(itemName('hopwire')).toBe('Hopwire');
   });
@@ -198,6 +206,7 @@ describe('new weapon text (specs/011-new-weapons-1 R8, FR-002)', () => {
       name: 'Skimmer',
       label: 'NEW',
       description: 'A tile flies where you move and comes back',
+      pair: '',
     });
     expect(itemName('skimmer')).toBe('Skimmer');
   });
@@ -219,6 +228,7 @@ describe('new weapon text (specs/011-new-weapons-1 R8, FR-002)', () => {
       name: 'Swath',
       label: 'NEW',
       description: 'A wide swipe ahead of you',
+      pair: '',
     });
     expect(itemName('swath')).toBe('Swath');
   });
@@ -240,6 +250,7 @@ describe('new weapon text (specs/011-new-weapons-1 R8, FR-002)', () => {
       name: 'Emberstep',
       label: 'NEW',
       description: 'Your steps leave burning tiles',
+      pair: '',
     });
     expect(itemName('emberstep')).toBe('Emberstep');
   });
@@ -261,6 +272,7 @@ describe('new weapon text (specs/011-new-weapons-1 R8, FR-002)', () => {
       name: 'Tagalong',
       label: 'NEW',
       description: 'A drone zaps the toughest enemy',
+      pair: '',
     });
     expect(itemName('tagalong')).toBe('Tagalong');
   });
@@ -282,6 +294,7 @@ describe('new weapon text (specs/011-new-weapons-1 R8, FR-002)', () => {
       name: 'Stamper',
       label: 'NEW',
       description: 'Blocks drop on enemies around you',
+      pair: '',
     });
     expect(itemName('stamper')).toBe('Stamper');
   });
@@ -296,5 +309,38 @@ describe('new weapon text (specs/011-new-weapons-1 R8, FR-002)', () => {
       '+1 block per drop, drops more often',
       '+1 block per drop, +1 damage, drops more often',
     ]);
+  });
+});
+
+describe('fusion text (specs/018-fusions research.md R15)', () => {
+  it('names and describes all nine fused forms', () => {
+    for (const fused of FUSED_KINDS) {
+      expect(FUSED_TEXT[fused].name.length, fused).toBeGreaterThan(0);
+      expect(FUSED_TEXT[fused].description.length, fused).toBeGreaterThan(0);
+      expect(itemName(fused)).toBe(FUSED_TEXT[fused].name);
+    }
+    expect(new Set(FUSED_KINDS.map((fused) => itemName(fused))).size).toBe(9);
+    expect(itemName('rivetstorm')).toBe('Rivetstorm');
+  });
+
+  it('shows a fusion card with FUSION, its pair line and its description', () => {
+    expect(TEXT.fusion).toBe('FUSION');
+    expect(fusionPair('rivetstorm')).toBe('Bolt + Tight Spring');
+    expect(fusionPair('lodestar')).toBe('Satellites + Gem Pull');
+    expect(fusionPair('entourage')).toBe('Tagalong + Spare Parts');
+    expect(cardText({ item: 'rivetstorm', card: 'fusion', level: 1 })).toEqual({
+      name: 'Rivetstorm',
+      label: 'FUSION',
+      description: 'Rivets pierce 3 enemies, 9 per shot',
+      pair: 'Bolt + Tight Spring',
+    });
+    expect(cardText({ item: 'plateshock', card: 'fusion', level: 1 }).description).toBe(
+      'Every 3rd pulse hits 3× as hard',
+    );
+  });
+
+  it('shows MAX for a fused form in the HUD slot and the pause list', () => {
+    expect(slotLevel('rivetstorm', 1)).toBe('MAX');
+    expect(buildRow('lodestar', 1)).toBe('Lodestar  MAX');
   });
 });

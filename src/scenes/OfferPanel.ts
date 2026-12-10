@@ -1,10 +1,10 @@
 import Phaser from 'phaser';
-import { type IconKey, TEXT_STYLE, UI_COLORS, VISUALS } from '../assets/manifest';
+import { FUSION_GOLD, type IconKey, TEXT_STYLE, UI_COLORS, VISUALS } from '../assets/manifest';
 import { OFFER_SIZE } from '../core/balance';
 import { isBreatherAlone } from '../core/offers';
 import type { Card } from '../core/types';
 import type { DrawnIcon } from '../debug/api';
-import { addIcon, iconVisual } from '../render/visuals';
+import { addFusedFrame, addIcon, iconVisual, isFusedIcon } from '../render/visuals';
 import {
   breatherScreen,
   CHECKBOX_LABEL_FONT,
@@ -19,15 +19,27 @@ const DIM_ALPHA = 0.75;
 const HIGHLIGHT_WIDTH = 4;
 const BOX_STROKE = 2;
 const TICK_WIDTH = 3;
+/** A fusion card's gold frame sits this far inside the card's edge, inside the highlight. */
+const FUSION_FRAME_INSET = 6;
+/** The gold of fusion text as a CSS color. */
+const FUSION_TEXT_COLOR = `#${FUSION_GOLD.toString(16).padStart(6, '0')}`;
 
 interface CardObjects {
   readonly back: Phaser.GameObjects.Rectangle;
   readonly icon: Phaser.GameObjects.Image;
   /** The icon the card shows. */
   key: IconKey;
+  /** The gold frame over a fused form's icon. */
+  readonly iconFrame: Phaser.GameObjects.Rectangle;
+  /** A fusion card's gold frame (specs/018-fusions FR-002). */
+  readonly fusionFrame: Phaser.GameObjects.Rectangle;
   readonly name: Phaser.GameObjects.Text;
   readonly level: Phaser.GameObjects.Text;
+  /** A fusion card's "<weapon> + <passive>" line. */
+  readonly pair: Phaser.GameObjects.Text;
   readonly description: Phaser.GameObjects.Text;
+  /** Whether the card shown is a fusion card. */
+  fusion: boolean;
 }
 
 function textStyle(
@@ -45,7 +57,8 @@ function textStyle(
 
 /**
  * The level-up offer screen: a dimmed field, a title, one card per offered card (32 px item icon,
- * name, NEW or the level it leads to, and what changes; Breather without a label) with a highlight,
+ * name, NEW or the level it leads to, and what changes; Breather without a label; a fusion card in a
+ * gold frame with "FUSION", the fused icon and the pair line, specs/018-fusions FR-002) with a highlight,
  * and a hint. A Breather-alone offer also shows the auto-pick checkbox (box, label and key) between
  * the card and the hint (specs/014-auto-pick-breather FR-001, research.md R5). Created once, drawn
  * by the UI camera; it shows what the scene gives it and never changes the run.
@@ -111,16 +124,34 @@ export class OfferPanel {
       this.checkKey,
     ];
     for (let i = 0; i < OFFER_SIZE; i++) {
+      const frame = VISUALS['card.fusionFrame'];
       const card: CardObjects = {
         back: scene.add.rectangle(0, 0, 1, 1, UI_COLORS.card).setOrigin(0, 0),
         icon: addIcon(scene, 'icon.bolt', 0, 0),
         key: 'icon.bolt',
+        iconFrame: addFusedFrame(scene, 0, 0),
+        fusionFrame: scene.add
+          .rectangle(0, 0, 1, 1)
+          .setOrigin(0, 0)
+          .setFillStyle()
+          .setStrokeStyle(frame.size, frame.color),
         name: scene.add.text(0, 0, '', textStyle(20, TEXT_STYLE.color, true)),
         level: scene.add.text(0, 0, '', textStyle(14, TEXT_STYLE.mutedColor, false)),
+        pair: scene.add.text(0, 0, '', textStyle(14, FUSION_TEXT_COLOR, false)),
         description: scene.add.text(0, 0, '', textStyle(15, TEXT_STYLE.color, false)),
+        fusion: false,
       };
       this.cardObjects.push(card);
-      objects.push(card.back, card.icon, card.name, card.level, card.description);
+      objects.push(
+        card.back,
+        card.fusionFrame,
+        card.icon,
+        card.iconFrame,
+        card.name,
+        card.level,
+        card.pair,
+        card.description,
+      );
     }
     this.container = scene.add.container(0, 0, objects).setVisible(false);
   }
@@ -142,17 +173,28 @@ export class OfferPanel {
     this.cardObjects.forEach((card, i) => {
       const offered = offer[i];
       const shown = offered !== undefined && i < this.count;
+      card.fusion = shown && offered.card === 'fusion';
       card.back.setVisible(shown);
       card.icon.setVisible(shown);
       card.name.setVisible(shown);
       card.level.setVisible(shown);
       card.description.setVisible(shown);
-      if (offered === undefined) return;
+      card.fusionFrame.setVisible(card.fusion);
+      card.pair.setVisible(card.fusion);
+      if (offered === undefined) {
+        card.iconFrame.setVisible(false);
+        return;
+      }
       const text = cardText(offered);
       card.key = iconVisual(offered.item);
       card.icon.setFrame(VISUALS[card.key].still);
+      card.iconFrame.setVisible(shown && isFusedIcon(card.key));
       card.name.setText(text.name);
-      card.level.setText(text.label);
+      card.level
+        .setText(text.label)
+        .setColor(card.fusion ? FUSION_TEXT_COLOR : TEXT_STYLE.mutedColor)
+        .setFontStyle(card.fusion ? 'bold' : 'normal');
+      card.pair.setText(text.pair);
       card.description.setText(text.description);
     });
     this.layout(this.width, this.height);
@@ -233,12 +275,20 @@ export class OfferPanel {
     this.cards.forEach((rect, i) => {
       const card = this.cardObjects[i];
       if (card === undefined) return;
-      const parts = offerCardParts(rect);
+      const parts = offerCardParts(rect, card.fusion);
       card.back.setPosition(rect.x, rect.y).setSize(rect.width, rect.height);
+      card.fusionFrame
+        .setPosition(rect.x + FUSION_FRAME_INSET, rect.y + FUSION_FRAME_INSET)
+        .setSize(rect.width - 2 * FUSION_FRAME_INSET, rect.height - 2 * FUSION_FRAME_INSET);
       // Top-left origin on whole pixels, so the 32 px art keeps one pixel per CSS pixel.
       card.icon.setOrigin(0, 0).setPosition(Math.round(parts.icon.x), Math.round(parts.icon.y));
+      card.iconFrame.setPosition(
+        Math.round(parts.icon.x) + parts.icon.width / 2,
+        Math.round(parts.icon.y) + parts.icon.height / 2,
+      );
       card.name.setPosition(parts.name.x, parts.name.y);
       card.level.setPosition(parts.level.x, parts.level.y);
+      if (parts.pair !== null) card.pair.setPosition(parts.pair.x, parts.pair.y);
       card.description
         .setWordWrapWidth(Math.max(1, parts.description.width))
         .setPosition(parts.description.x, parts.description.y);
@@ -254,6 +304,7 @@ export class OfferPanel {
       frame: card.icon.frame.name,
       place: 'card' as const,
       size: card.icon.displayWidth,
+      fused: isFusedIcon(card.key),
     }));
   }
 }

@@ -5,6 +5,7 @@ import { recordEvent } from './events';
 import { fireEmberstep } from './emberstep';
 import { dropGem } from './gems';
 import { fireHopwire } from './hopwire';
+import { baseWeapon } from './items';
 import { fireSkimmer } from './skimmer';
 import { fireTagalong } from './tagalong';
 import { fireStamper } from './stamper';
@@ -14,6 +15,8 @@ import {
   boltHalf,
   boltsPerShot,
   boltTicks,
+  rivetPierce,
+  rivetsPerShot,
   contactFactor,
   maxHealth,
   regenPerTick,
@@ -121,9 +124,12 @@ export function defeatEnemy(state: RunState, index: number, player: number): voi
 }
 
 /**
- * Bolts fly straight; a Bolt is removed when it reaches `BOLT_RANGE`, leaves its owner's target
- * square, or hits an enemy (the first overlapping one by id, at its kind's half) for its owner's Bolt
- * damage at hit time (from the owner's Bolt slot). An enemy at 0 health is removed, counted as a kill and drops a gem where it stood.
+ * Bolts fly straight; a Bolt is removed when it reaches `BOLT_RANGE` or leaves its owner's target
+ * square. Each tick it hits at most one enemy: the first by id that overlaps it (at its kind's half)
+ * and that it has not hit yet, for its owner's Bolt damage at hit time (from the owner's Bolt or
+ * Rivetstorm slot); each hit takes one off its `pierce`, and it is removed at 0 (a Bolt after its
+ * first hit, a Rivetstorm rivet after `pierce` different enemies, specs/018-fusions research.md R6).
+ * An enemy at 0 health is removed, counted as a kill and drops a gem where it stood.
  */
 export function updateBolts(state: RunState): void {
   const remaining = [];
@@ -136,14 +142,19 @@ export function updateBolts(state: RunState): void {
     if (!inTargetSquare(owner, bolt.x, bolt.y)) continue;
 
     const half = boltHalf(owner);
-    const hitIndex = state.enemies.findIndex((enemy) =>
-      overlaps(bolt.x, bolt.y, half, enemy.x, enemy.y, ENEMY_STATS[enemy.kind].half),
+    const hitIndex = state.enemies.findIndex(
+      (enemy) =>
+        !bolt.hit.includes(enemy.id) &&
+        overlaps(bolt.x, bolt.y, half, enemy.x, enemy.y, ENEMY_STATS[enemy.kind].half),
     );
     const hit = state.enemies[hitIndex];
     if (hit === undefined) {
       remaining.push(bolt);
       continue;
     }
+    bolt.hit.push(hit.id);
+    bolt.pierce -= 1;
+    if (bolt.pierce > 0) remaining.push(bolt);
     hit.health -= boltDamage(owner);
     if (hit.health <= 0) defeatEnemy(state, hitIndex, owner.id);
     else recordEvent(state, 'hit', owner.id, hit.kind);
@@ -161,12 +172,15 @@ function unitDirection(dx: number, dy: number): { x: number; y: number } {
  * Bolt: counts down its slot's timer; at 0 it fires, if it has a target, one shot of
  * `boltsPerShot` Bolts and resets the timer to `boltTicks`. Bolt `i` aims at the `i`-th
  * nearest enemy in the target square; Bolts beyond the enemies there aim at the nearest one, turned by
- * the entries of `SPREAD_TURNS` in order. Without a target it waits at 0.
+ * the entries of `SPREAD_TURNS` in order. Without a target it waits at 0. Rivetstorm fires the same
+ * way `rivetsPerShot` rivets that each pierce `rivetPierce` enemies (specs/018-fusions R6).
  */
 function fireBolt(state: RunState, player: Player, slot: WeaponSlot): void {
   if (slot.timer > 0) slot.timer -= 1;
   if (slot.timer > 0) return;
-  const count = boltsPerShot(player, slot);
+  const rivet = slot.item === 'rivetstorm';
+  const count = rivet ? rivetsPerShot(player, slot) : boltsPerShot(player, slot);
+  const pierce = rivetPierce(slot);
   const targets = findTargets(state, player, count);
   const nearest = targets[0];
   if (nearest === undefined) return;
@@ -193,6 +207,9 @@ function fireBolt(state: RunState, player: Player, slot: WeaponSlot): void {
       dx: direction.x,
       dy: direction.y,
       travelled: 0,
+      pierce,
+      hit: [],
+      rivet,
     });
     state.nextId += 1;
   }
@@ -209,7 +226,9 @@ export function fireWeapons(state: RunState): void {
   for (const player of state.players) {
     if (!isLiving(player)) continue;
     for (const slot of player.build.weapons) {
-      switch (slot.item) {
+      // A fused form is stepped by its base weapon's module (specs/018-fusions research.md R1).
+      const weapon = baseWeapon(slot.item);
+      switch (weapon) {
         case 'bolt':
           fireBolt(state, player, slot);
           break;
@@ -238,7 +257,7 @@ export function fireWeapons(state: RunState): void {
           fireTagalong(state, player, slot);
           break;
         default: {
-          const unknown: never = slot.item;
+          const unknown: never = weapon;
           throw new Error(`unknown weapon ${String(unknown)}`);
         }
       }

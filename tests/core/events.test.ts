@@ -30,6 +30,9 @@ function addBolt(state: RunState, x: number, y: number): void {
     dx: 1,
     dy: 0,
     travelled: 0,
+    pierce: 1,
+    hit: [],
+    rivet: false,
   });
   state.nextId += 1;
 }

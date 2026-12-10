@@ -39,7 +39,20 @@ function enemy(id: number, x: number, y: number): Enemy {
 }
 
 function bolt(id: number, x: number, travelled: number): Bolt {
-  return { id, owner: 0, x, y: 0, px: x, py: 0, dx: 1, dy: 0, travelled };
+  return {
+    id,
+    owner: 0,
+    x,
+    y: 0,
+    px: x,
+    py: 0,
+    dx: 1,
+    dy: 0,
+    travelled,
+    pierce: 1,
+    hit: [],
+    rivet: false,
+  };
 }
 
 /** Moves the run to `tick` (as a step does) and lets the engine see it. */
@@ -118,6 +131,7 @@ describe('weapon effect starts (specs/017-power-glow US1 AS1, research.md R6)', 
         { x: 50, y: 0 },
         { x: 90, y: 10 },
       ],
+      from: [0, 1],
     };
     advance(fx, state, 42);
     // A choice re-runs the engine on the same tick.
@@ -147,8 +161,8 @@ describe('weapon effect starts (specs/017-power-glow US1 AS1, research.md R6)', 
     slot(state, 'tagalong').volley = {
       tick: 99,
       shots: [
-        { drone: 0, target },
-        { drone: 1, target: { ...target, id: 6 } },
+        { drone: 0, target, splash: [] },
+        { drone: 1, target: { ...target, id: 6 }, splash: [] },
       ],
     };
     advance(fx, state, 100);

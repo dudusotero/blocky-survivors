@@ -69,6 +69,7 @@ export function fireTagalong(state: RunState, player: Player, slot: WeaponSlot):
     shots.push({
       drone,
       target: { id: target.id, kind: target.kind, health: target.health, x: target.x, y: target.y },
+      splash: [],
     });
     target.health -= damage;
     if (target.health <= 0) {
@@ -111,7 +112,11 @@ export function tagalongSummary(
             tick: volley.tick,
             shots: Object.freeze(
               volley.shots.map((shot) =>
-                Object.freeze({ drone: shot.drone, target: Object.freeze({ ...shot.target }) }),
+                Object.freeze({
+                  drone: shot.drone,
+                  target: Object.freeze({ ...shot.target }),
+                  splash: Object.freeze([...shot.splash]),
+                }),
               ),
             ),
           }),

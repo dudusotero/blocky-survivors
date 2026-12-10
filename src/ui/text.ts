@@ -1,13 +1,16 @@
 import { BREATHER_HEAL, TICKS_PER_SECOND } from '../core/balance';
 import { HERO_KINDS, HERO_STATS } from '../core/heroes';
+import { PARTNERS } from '../core/fusions';
 import {
+  baseWeapon,
+  FUSED_STATS,
   levelAdditions,
   PASSIVE_STATS,
   SPARE_PARTS_PULSE_ECHO,
   topLevel,
   type StatKey,
 } from '../core/items';
-import type { Card, HeroKind, ItemKind, PassiveKind, WeaponKind } from '../core/types';
+import type { Card, FusedKind, HeroKind, ItemKind, PassiveKind, WeaponKind } from '../core/types';
 
 /** Every player-facing string, in one place so the game can be translated later. */
 export const TEXT = {
@@ -48,8 +51,10 @@ export const TEXT = {
   optionsHint: 'Up/Down to pick, Left/Right for volume, Enter to toggle, Esc to go back',
   /** Label of a card that adds an item to the build. */
   new: 'NEW',
-  /** Shown instead of the level number of an item at its top level. */
+  /** Shown instead of the level number of an item at its top level (and for a fused form). */
   max: 'MAX',
+  /** Label of a fusion card, in place of NEW or the level (specs/018-fusions FR-002). */
+  fusion: 'FUSION',
 } as const;
 
 /** Name, weapon line and passive line of each hero, as shown on the character select cards. */
@@ -126,6 +131,48 @@ export const PASSIVE_TEXT: Readonly<
   fastLearner: { name: 'Fast Learner', description: 'More experience from gems.' },
 };
 
+/** 1st, 2nd, 3rd, 4th, … (for counts under 20). */
+function ordinal(n: number): string {
+  const suffix = n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th';
+  return `${n}${suffix}`;
+}
+
+/**
+ * Name and one-line description of each fused form (specs/018-fusions "Fusion table"), as its fusion
+ * card shows them; each description fits one line of a stacked card at 390×844 under the pair line.
+ */
+export const FUSED_TEXT: Readonly<
+  Record<FusedKind, { readonly name: string; readonly description: string }>
+> = {
+  rivetstorm: {
+    name: 'Rivetstorm',
+    description: `Rivets pierce ${FUSED_STATS.rivetstorm.pierce} enemies, ${FUSED_STATS.rivetstorm.count} per shot`,
+  },
+  plateshock: {
+    name: 'Plateshock',
+    description: `Every ${ordinal(FUSED_STATS.plateshock.heavyEvery)} pulse hits ${FUSED_STATS.plateshock.heavyFactor}× as hard`,
+  },
+  lodestar: { name: 'Lodestar', description: 'A second ring turns the other way' },
+  forkwire: {
+    name: 'Forkwire',
+    description: `The spark forks to ${FUSED_STATS.forkwire.forks} enemies a hit`,
+  },
+  quakeblock: { name: 'Quakeblock', description: 'Landings also shake a wide square' },
+  scatterskim: {
+    name: 'Scatterskim',
+    description: `Tiles split into ${FUSED_STATS.scatterskim.shards} returning shards`,
+  },
+  crosscut: {
+    name: 'Crosscut',
+    description: `Swipes ${FUSED_STATS.crosscut.bars} bars around you at once`,
+  },
+  cinderpath: { name: 'Cinderpath', description: 'Faster burns; defeats leave a tile' },
+  entourage: {
+    name: 'Entourage',
+    description: `${FUSED_STATS.entourage.drones} drones; each shot splashes`,
+  },
+};
+
 /** Breather, the fallback card. */
 export const BREATHER_TEXT = {
   name: 'Breather',
@@ -134,9 +181,15 @@ export const BREATHER_TEXT = {
 
 /** Name of any item. */
 export function itemName(item: ItemKind): string {
-  return item in WEAPON_TEXT
-    ? WEAPON_TEXT[item as WeaponKind].name
-    : PASSIVE_TEXT[item as PassiveKind].name;
+  if (item in WEAPON_TEXT) return WEAPON_TEXT[item as WeaponKind].name;
+  if (item in FUSED_TEXT) return FUSED_TEXT[item as FusedKind].name;
+  return PASSIVE_TEXT[item as PassiveKind].name;
+}
+
+/** The pair line of a fused form's fusion card: "Bolt + Tight Spring". */
+export function fusionPair(fused: FusedKind): string {
+  const weapon = baseWeapon(fused);
+  return `${WEAPON_TEXT[weapon].name} + ${PASSIVE_TEXT[PARTNERS[weapon]].name}`;
 }
 
 /** A share as a whole signed percent: 0.06 reads "+6%". */
@@ -203,14 +256,42 @@ export function levelLine(item: ItemKind, level: number): string {
     .join(', ');
 }
 
-/** Name, label (NEW, "Level n", or none for Breather) and change line of an offer card. */
-export function cardText(card: Card): { name: string; label: string; description: string } {
+/** What an offer card shows: its name, label, change line and, for a fusion card, its pair line. */
+export interface CardText {
+  readonly name: string;
+  /** NEW, "Level n", FUSION, or none for Breather. */
+  readonly label: string;
+  readonly description: string;
+  /** "<weapon> + <passive>" on a fusion card; empty otherwise. */
+  readonly pair: string;
+}
+
+/** The text of an offer card. */
+export function cardText(card: Card): CardText {
   if (card.item === 'breather') {
-    return { name: BREATHER_TEXT.name, label: '', description: BREATHER_TEXT.description };
+    return {
+      name: BREATHER_TEXT.name,
+      label: '',
+      description: BREATHER_TEXT.description,
+      pair: '',
+    };
   }
   const name = itemName(card.item);
+  if (card.card === 'fusion') {
+    return {
+      name,
+      label: TEXT.fusion,
+      description: FUSED_TEXT[card.item].description,
+      pair: fusionPair(card.item),
+    };
+  }
   if (card.card === 'level') {
-    return { name, label: levelLabel(card.level), description: levelLine(card.item, card.level) };
+    return {
+      name,
+      label: levelLabel(card.level),
+      description: levelLine(card.item, card.level),
+      pair: '',
+    };
   }
   if (card.item in WEAPON_TEXT) {
     // A NEW hero weapon reads as on the character select card of the hero who starts with it.
@@ -219,9 +300,14 @@ export function cardText(card: Card): { name: string; label: string; description
       owner === undefined
         ? (WEAPON_TEXT[card.item as WeaponKind].description ?? '')
         : HERO_TEXT[owner].weapon;
-    return { name, label: TEXT.new, description };
+    return { name, label: TEXT.new, description, pair: '' };
   }
-  return { name, label: TEXT.new, description: PASSIVE_TEXT[card.item as PassiveKind].description };
+  return {
+    name,
+    label: TEXT.new,
+    description: PASSIVE_TEXT[card.item as PassiveKind].description,
+    pair: '',
+  };
 }
 
 /** Run time as `m:ss`, counting whole seconds of ticks. */
@@ -232,12 +318,15 @@ export function formatTime(ticks: number): string {
   return `${minutes}:${seconds < 10 ? '0' : ''}${seconds}`;
 }
 
-/** Level under a HUD build slot: the number, or `MAX` at the item's top level. */
+/** Level under a HUD build slot: the number, or `MAX` at the item's top level (a fused form's only). */
 export function slotLevel(item: ItemKind, level: number): string {
   return level >= topLevel(item) ? TEXT.max : String(level);
 }
 
-/** One row of the paused screen's build list: "Name  Lv n", or "Name  MAX" at the top level. */
+/**
+ * One row of the paused screen's build list: "Name  Lv n", or "Name  MAX" at the top level (always
+ * for a fused form).
+ */
 export function buildRow(item: ItemKind, level: number): string {
   return `${itemName(item)}  ${level >= topLevel(item) ? TEXT.max : levelShort(level)}`;
 }

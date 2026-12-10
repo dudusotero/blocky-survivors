@@ -81,7 +81,9 @@ describe('weapon stats (specs/009-build-slots T009, FR-003)', () => {
     const top = holder('dash', [['bolt', 8]]);
     const slot = weaponSlot(top, 'bolt')!;
     expect([boltDamage(top), boltTicks(top, slot), boltsPerShot(top, slot)]).toEqual([6, 15, 6]);
-    expect([boltDamage(holder('dash')), boltTicks(top, { level: 1 })]).toEqual([1, 45]);
+    expect([boltDamage(holder('dash')), boltTicks(top, { item: 'bolt', level: 1 })]).toEqual([
+      1, 45,
+    ]);
   });
 
   it('reads Pulse at levels 1 and 8 from the table', () => {

@@ -4,7 +4,7 @@ import type { Tile } from '../../src/core/types';
 import { interpolate, trackTiles, type TrackedTile } from '../../src/render/visuals';
 
 function tile(x: number, y: number, dx: number, dy: number, age: number): Tile {
-  return { x, y, dx, dy, travelled: 0, back: false, age, hit: [] };
+  return { x, y, dx, dy, travelled: 0, back: false, age, hit: [], shard: false };
 }
 
 describe('Skimmer looks (specs/011-new-weapons-1 FR-002)', () => {

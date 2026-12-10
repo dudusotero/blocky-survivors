@@ -4,6 +4,7 @@ import {
   BRICK_REGEN,
   GEM_XP,
   MAX_BOLTS_PER_SHOT,
+  MAX_RIVETS_PER_SHOT,
   MAX_HOPWIRE_HITS,
   MAX_SKIMMER_TILES,
   MAX_STAMPER_BLOCKS,
@@ -23,7 +24,22 @@ import {
   TAGALONG_DRONE_RADIUS,
 } from './balance';
 import { HERO_STATS } from './heroes';
-import { PASSIVE_STATS, SPARE_PARTS_PULSE_ECHO, WEAPON_LEVELS } from './items';
+import {
+  baseWeapon,
+  FUSED_STATS,
+  PASSIVE_STATS,
+  SPARE_PARTS_PULSE_ECHO,
+  WEAPON_LEVELS,
+  type BoltRow,
+  type EmberstepRow,
+  type HopwireRow,
+  type PulseRow,
+  type SatellitesRow,
+  type SkimmerRow,
+  type StamperRow,
+  type SwathRow,
+  type TagalongRow,
+} from './items';
 import { TURN, turnCosSin } from './trig';
 import type { Build, HeroKind, ItemKind, PassiveKind, WeaponKind, WeaponSlot } from './types';
 
@@ -55,10 +71,13 @@ export function itemLevel(p: Holder, item: ItemKind): number {
   return 0;
 }
 
-/** `p`'s slot of `weapon`, if it holds it. */
+/** `p`'s slot of `weapon` or of its fused form, if it holds either (specs/018-fusions research.md R1). */
 export function weaponSlot(p: Holder, weapon: WeaponKind): WeaponSlot | undefined {
-  return p.build.weapons.find((slot) => slot.item === weapon);
+  return p.build.weapons.find((slot) => baseWeapon(slot.item) === weapon);
 }
+
+/** What the row accessors read of a weapon slot: its item (base or fused) and level. */
+export type SlotRef = Pick<WeaponSlot, 'item' | 'level'>;
 
 function passiveTotal(p: Holder, passive: PassiveKind): number {
   return itemLevel(p, passive) * PASSIVE_STATS[passive].step;
@@ -97,16 +116,18 @@ export function weaponTicks(p: Holder, base: number): number {
   return Math.floor((base * timerPercent(p) * heroTimerPercent(p)) / 10000);
 }
 
-function boltRow(slot: Pick<WeaponSlot, 'level'>) {
-  return WEAPON_LEVELS.bolt[slot.level - 1]!;
+function boltRow(slot: SlotRef): BoltRow {
+  return slot.item === 'rivetstorm' ? FUSED_STATS.rivetstorm : WEAPON_LEVELS.bolt[slot.level - 1]!;
 }
 
-function pulseRow(slot: Pick<WeaponSlot, 'level'>) {
-  return WEAPON_LEVELS.pulse[slot.level - 1]!;
+function pulseRow(slot: SlotRef): PulseRow {
+  return slot.item === 'plateshock' ? FUSED_STATS.plateshock : WEAPON_LEVELS.pulse[slot.level - 1]!;
 }
 
-function satellitesRow(slot: Pick<WeaponSlot, 'level'>) {
-  return WEAPON_LEVELS.satellites[slot.level - 1]!;
+function satellitesRow(slot: SlotRef): SatellitesRow {
+  return slot.item === 'lodestar'
+    ? FUSED_STATS.lodestar
+    : WEAPON_LEVELS.satellites[slot.level - 1]!;
 }
 
 /** Damage per Bolt of `p`; 0 without Bolt in the build. */
@@ -115,7 +136,7 @@ export function boltDamage(p: Holder): number {
   return slot === undefined ? 0 : boltRow(slot).damage * damageFactor(p);
 }
 
-export function boltTicks(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+export function boltTicks(p: Holder, slot: SlotRef): number {
   return weaponTicks(p, boltRow(slot).ticks);
 }
 
@@ -124,8 +145,18 @@ function spareParts(p: Holder): number {
   return passiveTotal(p, 'spareParts');
 }
 
-export function boltsPerShot(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+export function boltsPerShot(p: Holder, slot: SlotRef): number {
   return Math.min(MAX_BOLTS_PER_SHOT, boltRow(slot).count + spareParts(p));
+}
+
+/** Rivets per Rivetstorm shot: the row's count plus Spare Parts, capped (specs/018-fusions R6). */
+export function rivetsPerShot(p: Holder, slot: SlotRef): number {
+  return Math.min(MAX_RIVETS_PER_SHOT, boltRow(slot).count + spareParts(p));
+}
+
+/** Enemies each projectile of `slot` may hit: Rivetstorm's `pierce` for a rivet, 1 for a Bolt. */
+export function rivetPierce(slot: SlotRef): number {
+  return slot.item === 'rivetstorm' ? FUSED_STATS.rivetstorm.pierce : 1;
 }
 
 /** Half side of `p`'s Bolts' hit square. */
@@ -133,36 +164,46 @@ export function boltHalf(p: Holder): number {
   return BOLT_HALF * areaFactor(p);
 }
 
-export function pulseHalf(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+export function pulseHalf(p: Holder, slot: SlotRef): number {
   return pulseRow(slot).half * areaFactor(p);
 }
 
 /** Damage per pulse: Hard Edge and Spare Parts' echo multiply the row's damage. */
-export function pulseDamage(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+export function pulseDamage(p: Holder, slot: SlotRef): number {
   const echo = 1 + itemLevel(p, 'spareParts') * SPARE_PARTS_PULSE_ECHO;
   return pulseRow(slot).damage * damageFactor(p) * echo;
 }
 
 /** Ticks between pulses, never below `PULSE_MIN_TICKS`. */
-export function pulseTicks(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+export function pulseTicks(p: Holder, slot: SlotRef): number {
   return Math.max(PULSE_MIN_TICKS, weaponTicks(p, pulseRow(slot).ticks));
 }
 
-export function satelliteCount(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+/**
+ * Plateshock's heavy pulse (specs/018-fusions R7): every `every`-th pulse deals `factor` times the
+ * damage; null for Pulse.
+ */
+export function plateshockHeavy(slot: SlotRef): { every: number; factor: number } | null {
+  if (slot.item !== 'plateshock') return null;
+  const row = FUSED_STATS.plateshock;
+  return { every: row.heavyEvery, factor: row.heavyFactor };
+}
+
+export function satelliteCount(p: Holder, slot: SlotRef): number {
   return Math.min(MAX_SATELLITES, satellitesRow(slot).count + spareParts(p));
 }
 
-export function satelliteDamage(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+export function satelliteDamage(p: Holder, slot: SlotRef): number {
   return satellitesRow(slot).damage * damageFactor(p);
 }
 
 /** Turn units the satellites advance per tick. */
-export function satelliteSpeed(_p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+export function satelliteSpeed(_p: Holder, slot: SlotRef): number {
   return satellitesRow(slot).speed;
 }
 
 /** Ticks before the Satellites may hit the same enemy again. */
-export function rehitTicks(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+export function rehitTicks(p: Holder, slot: SlotRef): number {
   return weaponTicks(p, satellitesRow(slot).rehit);
 }
 
@@ -171,60 +212,73 @@ export function satelliteRing(p: Holder): number {
   return (SATELLITE_RING_PAST_BODY + heroHalf(p)) * areaFactor(p);
 }
 
-function hopwireRow(slot: Pick<WeaponSlot, 'level'>) {
-  return WEAPON_LEVELS.hopwire[slot.level - 1]!;
+/**
+ * Radius of Lodestar's second ring (specs/018-fusions R8): `outerGap` (grown by Wide Grid) past the
+ * first; null for the Satellites.
+ */
+export function lodestarOuterRing(p: Holder, slot: SlotRef): number | null {
+  if (slot.item !== 'lodestar') return null;
+  return satelliteRing(p) + FUSED_STATS.lodestar.outerGap * areaFactor(p);
+}
+
+function hopwireRow(slot: SlotRef): HopwireRow {
+  return slot.item === 'forkwire' ? FUSED_STATS.forkwire : WEAPON_LEVELS.hopwire[slot.level - 1]!;
 }
 
 /** Enemies one Hopwire strike hits at most: the row's hits plus Spare Parts, capped. */
-export function hopwireHits(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+export function hopwireHits(p: Holder, slot: SlotRef): number {
   return Math.min(MAX_HOPWIRE_HITS, hopwireRow(slot).hits + spareParts(p));
 }
 
 /** Damage per Hopwire hit (Hard Edge). */
-export function hopwireDamage(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+export function hopwireDamage(p: Holder, slot: SlotRef): number {
   return hopwireRow(slot).damage * damageFactor(p);
 }
 
 /** Ticks between Hopwire strikes (Tight Spring and Orbit, floored once). */
-export function hopwireTicks(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+export function hopwireTicks(p: Holder, slot: SlotRef): number {
   return weaponTicks(p, hopwireRow(slot).ticks);
 }
 
 /** Hopwire's jump range (Wide Grid). */
-export function hopwireJump(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+export function hopwireJump(p: Holder, slot: SlotRef): number {
   return hopwireRow(slot).jump * areaFactor(p);
 }
 
-function stamperRow(slot: Pick<WeaponSlot, 'level'>) {
-  return WEAPON_LEVELS.stamper[slot.level - 1]!;
+function stamperRow(slot: SlotRef): StamperRow {
+  return slot.item === 'quakeblock'
+    ? FUSED_STATS.quakeblock
+    : WEAPON_LEVELS.stamper[slot.level - 1]!;
 }
 
 /** Blocks per Stamper drop: the row's blocks plus Spare Parts, capped. */
-export function stamperBlocks(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+export function stamperBlocks(p: Holder, slot: SlotRef): number {
   return Math.min(MAX_STAMPER_BLOCKS, stamperRow(slot).blocks + spareParts(p));
 }
 
 /** Half side of a Stamper block's impact square (Wide Grid). */
-export function stamperHalf(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+export function stamperHalf(p: Holder, slot: SlotRef): number {
   return stamperRow(slot).half * areaFactor(p);
 }
 
 /** Damage per Stamper block hit (Hard Edge). */
-export function stamperDamage(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+export function stamperDamage(p: Holder, slot: SlotRef): number {
   return stamperRow(slot).damage * damageFactor(p);
 }
 
 /** Ticks between Stamper drops (Tight Spring and Orbit, floored once); the fall is never shortened. */
-export function stamperTicks(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+export function stamperTicks(p: Holder, slot: SlotRef): number {
   return weaponTicks(p, stamperRow(slot).ticks);
 }
 
-function skimmerRow(slot: Pick<WeaponSlot, 'level'>) {
-  return WEAPON_LEVELS.skimmer[slot.level - 1]!;
+function skimmerRow(slot: SlotRef): SkimmerRow {
+  return slot.item === 'scatterskim'
+    ? FUSED_STATS.scatterskim
+    : WEAPON_LEVELS.skimmer[slot.level - 1]!;
 }
 
 /** Tiles per Skimmer throw: the row's tiles plus Spare Parts, capped. */
-export function skimmerTiles(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+export function skimmerTiles(p: Holder, slot: SlotRef): number {
   return Math.min(MAX_SKIMMER_TILES, skimmerRow(slot).tiles + spareParts(p));
 }
 
@@ -234,22 +288,22 @@ export function skimmerHalf(p: Holder): number {
 }
 
 /** Damage per Skimmer tile hit (Hard Edge). */
-export function skimmerDamage(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+export function skimmerDamage(p: Holder, slot: SlotRef): number {
   return skimmerRow(slot).damage * damageFactor(p);
 }
 
 /** Ticks between Skimmer throws (Tight Spring and Orbit, floored once). */
-export function skimmerTicks(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+export function skimmerTicks(p: Holder, slot: SlotRef): number {
   return weaponTicks(p, skimmerRow(slot).ticks);
 }
 
 /** Units a Skimmer tile flies per tick, out and back. */
-export function skimmerSpeed(slot: Pick<WeaponSlot, 'level'>): number {
+export function skimmerSpeed(slot: SlotRef): number {
   return skimmerRow(slot).speed;
 }
 
-function swathRow(slot: Pick<WeaponSlot, 'level'>) {
-  return WEAPON_LEVELS.swath[slot.level - 1]!;
+function swathRow(slot: SlotRef): SwathRow {
+  return slot.item === 'crosscut' ? FUSED_STATS.crosscut : WEAPON_LEVELS.swath[slot.level - 1]!;
 }
 
 /** Bars per Swath swipe: one plus Spare Parts, capped (specs/012-new-weapons-2 FR-004). */
@@ -258,12 +312,12 @@ export function swathSwipes(p: Holder): number {
 }
 
 /** Damage per enemy per Swath swipe (Hard Edge). */
-export function swathDamage(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+export function swathDamage(p: Holder, slot: SlotRef): number {
   return swathRow(slot).damage * damageFactor(p);
 }
 
 /** Ticks between Swath swipes (Tight Spring and Orbit, floored once). */
-export function swathTicks(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+export function swathTicks(p: Holder, slot: SlotRef): number {
   return weaponTicks(p, swathRow(slot).ticks);
 }
 
@@ -273,16 +327,18 @@ export function swathReach(p: Holder): number {
 }
 
 /** Width of a Swath swipe across the facing (Wide Grid). */
-export function swathWidth(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+export function swathWidth(p: Holder, slot: SlotRef): number {
   return swathRow(slot).width * areaFactor(p);
 }
 
-function emberstepRow(slot: Pick<WeaponSlot, 'level'>) {
-  return WEAPON_LEVELS.emberstep[slot.level - 1]!;
+function emberstepRow(slot: SlotRef): EmberstepRow {
+  return slot.item === 'cinderpath'
+    ? FUSED_STATS.cinderpath
+    : WEAPON_LEVELS.emberstep[slot.level - 1]!;
 }
 
 /** Damage per enemy per Emberstep burn (Hard Edge). */
-export function emberstepDamage(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+export function emberstepDamage(p: Holder, slot: SlotRef): number {
   return emberstepRow(slot).damage * damageFactor(p);
 }
 
@@ -292,7 +348,7 @@ export function emberstepTicks(p: Holder): number {
 }
 
 /** Half side of a new Emberstep tile (Wide Grid). */
-export function emberstepHalf(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+export function emberstepHalf(p: Holder, slot: SlotRef): number {
   return emberstepRow(slot).half * areaFactor(p);
 }
 
@@ -300,31 +356,33 @@ export function emberstepHalf(p: Holder, slot: Pick<WeaponSlot, 'level'>): numbe
  * Lifetime in ticks of a new Emberstep tile: each Spare Parts level adds half the level's lifetime,
  * floored so lifetimes stay whole ticks (specs/012-new-weapons-2 research.md R6).
  */
-export function emberstepLife(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+export function emberstepLife(p: Holder, slot: SlotRef): number {
   return Math.floor((emberstepRow(slot).life * (2 + spareParts(p))) / 2);
 }
 
-function tagalongRow(slot: Pick<WeaponSlot, 'level'>) {
-  return WEAPON_LEVELS.tagalong[slot.level - 1]!;
+function tagalongRow(slot: SlotRef): TagalongRow {
+  return slot.item === 'entourage'
+    ? FUSED_STATS.entourage
+    : WEAPON_LEVELS.tagalong[slot.level - 1]!;
 }
 
 /** Tagalong's drones: the level's drones plus Spare Parts, capped (specs/012-new-weapons-2 FR-004). */
-export function tagalongDrones(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+export function tagalongDrones(p: Holder, slot: SlotRef): number {
   return Math.min(MAX_TAGALONG_DRONES, tagalongRow(slot).drones + spareParts(p));
 }
 
 /** Damage per Tagalong shot (Hard Edge). */
-export function tagalongDamage(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+export function tagalongDamage(p: Holder, slot: SlotRef): number {
   return tagalongRow(slot).damage * damageFactor(p);
 }
 
 /** Ticks between Tagalong volleys (Tight Spring and Orbit, floored once). */
-export function tagalongTicks(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+export function tagalongTicks(p: Holder, slot: SlotRef): number {
   return weaponTicks(p, tagalongRow(slot).ticks);
 }
 
 /** Range of each Tagalong drone from its own centre (Wide Grid). */
-export function tagalongRange(p: Holder, slot: Pick<WeaponSlot, 'level'>): number {
+export function tagalongRange(p: Holder, slot: SlotRef): number {
   return tagalongRow(slot).range * areaFactor(p);
 }
 
@@ -334,7 +392,7 @@ export function tagalongRange(p: Holder, slot: Pick<WeaponSlot, 'level'>): numbe
  */
 export function tagalongSpots(
   p: Holder & { readonly x: number; readonly y: number },
-  slot: Pick<WeaponSlot, 'level'>,
+  slot: SlotRef,
 ): { x: number; y: number }[] {
   const n = tagalongDrones(p, slot);
   const spots: { x: number; y: number }[] = [];

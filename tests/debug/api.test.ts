@@ -381,10 +381,18 @@ describe('debug API (contracts/debug-api.md)', () => {
     api.step(5);
     const players = api.snapshot().run!.players;
     expect(players[0]!.weapons).toEqual([
-      { kind: 'bolt', cooldown: session.state.players[0]!.build.weapons[0]!.timer },
+      { item: 'bolt', kind: 'bolt', cooldown: session.state.players[0]!.build.weapons[0]!.timer },
     ]);
     expect(players[1]!.weapons).toEqual([
-      { kind: 'pulse', half: 60, interval: 15, damage: 0.2025, push: 8, nextPulse: 10 },
+      {
+        item: 'pulse',
+        kind: 'pulse',
+        half: 60,
+        interval: 15,
+        damage: 0.2025,
+        push: 8,
+        nextPulse: 10,
+      },
     ]);
     expect(Object.isFrozen(players[1]!.weapons) && Object.isFrozen(players[1]!.weapons[0])).toBe(
       true,
@@ -393,6 +401,7 @@ describe('debug API (contracts/debug-api.md)', () => {
     const slot = orbit.build.weapons[0]!;
     expect(players[2]!.weapons).toEqual([
       {
+        item: 'satellites',
         kind: 'satellites',
         count: 2,
         ring: 60,
@@ -588,6 +597,7 @@ describe('debug API (contracts/debug-api.md)', () => {
       { item: 'hopwire', level: 3 },
     ]);
     expect(view().weapons[1]).toEqual({
+      item: 'hopwire',
       kind: 'hopwire',
       cooldown: 60,
       hits: 4,
@@ -623,6 +633,7 @@ describe('debug API (contracts/debug-api.md)', () => {
       { item: 'stamper', level: 2 },
     ]);
     expect(view().weapons[1]).toEqual({
+      item: 'stamper',
       kind: 'stamper',
       cooldown: 75,
       blocks: 2,
@@ -659,6 +670,7 @@ describe('debug API (contracts/debug-api.md)', () => {
       { item: 'skimmer', level: 2 },
     ]);
     expect(view().weapons[1]).toEqual({
+      item: 'skimmer',
       kind: 'skimmer',
       cooldown: 90,
       tiles: 2,
@@ -696,6 +708,7 @@ describe('debug API (contracts/debug-api.md)', () => {
       { item: 'swath', level: 3 },
     ]);
     expect(view().weapons[1]).toEqual({
+      item: 'swath',
       kind: 'swath',
       cooldown: row.ticks,
       swipes: 1,
@@ -749,6 +762,7 @@ describe('debug API (contracts/debug-api.md)', () => {
       { item: 'tagalong', level: 3 },
     ]);
     expect(view().weapons[1]).toEqual({
+      item: 'tagalong',
       kind: 'tagalong',
       cooldown: row.ticks,
       range: row.range,
@@ -805,6 +819,7 @@ describe('debug API (contracts/debug-api.md)', () => {
       { item: 'emberstep', level: 3 },
     ]);
     expect(view().weapons[1]).toEqual({
+      item: 'emberstep',
       kind: 'emberstep',
       cooldown: EMBERSTEP_BURN_TICKS,
       half: row.half,
@@ -833,7 +848,12 @@ describe('drawn() (specs/013-pixel-art/contracts/debug-api.md)', () => {
       1,
       sound,
     ).drawn();
-    expect(empty).toEqual({ characters: [], icons: [], healthBarFlash: false });
+    expect(empty).toEqual({
+      characters: [],
+      icons: [],
+      healthBarFlash: false,
+      weaponKeys: [],
+    });
     const entry: DrawnCharacterEntry = {
       key: 'enemy.chip',
       id: 4,
@@ -848,7 +868,12 @@ describe('drawn() (specs/013-pixel-art/contracts/debug-api.md)', () => {
       width: 32,
       height: 32,
     };
-    const frame: DrawnFrame = { characters: [entry], icons: [], healthBarFlash: false };
+    const frame: DrawnFrame = {
+      characters: [entry],
+      icons: [],
+      healthBarFlash: false,
+      weaponKeys: [{ key: 'weapon.rivet', count: 9 }],
+    };
     const drawn = createDebugApi(
       () => 'game',
       () => session,
@@ -862,6 +887,7 @@ describe('drawn() (specs/013-pixel-art/contracts/debug-api.md)', () => {
     expect(Object.isFrozen(drawn)).toBe(true);
     expect(Object.isFrozen(drawn.characters) && Object.isFrozen(drawn.characters[0])).toBe(true);
     expect(Object.isFrozen(drawn.icons)).toBe(true);
+    expect(Object.isFrozen(drawn.weaponKeys) && Object.isFrozen(drawn.weaponKeys[0])).toBe(true);
     // The run state and its hash are not touched.
     expect(
       createDebugApi(
@@ -913,5 +939,60 @@ describe('effects in the snapshot (specs/017-power-glow/contracts/debug-api.md)'
     expect(later.started.shatter).toBe(1);
     expect(later.peak).toEqual({ particles: 5, trails: 1, lights: 2 });
     expect(snapshot.started.shatter).toBe(0);
+  });
+
+  it('reports fused forms given by ?build= and a fusion card in the offer (specs/018-fusions FR-008)', () => {
+    const session = fakeSession(4, ['dash']);
+    const startItems = readUrlFlags(
+      '?debug=1&build=bolt:8,rivetstorm:1,plateshock:1,lodestar:1',
+    ).build;
+    session.state = createRun({ seed: 4, heroes: ['dash'], invulnerable: true, startItems });
+    session.state.nextSpawnTick = Number.MAX_SAFE_INTEGER;
+    session.state.enemies.push({ id: 99, kind: 'slab', x: 150, y: 0, px: 150, py: 0, health: 1e6 });
+    session.state.players[0]!.offer = [
+      { item: 'rivetstorm', card: 'fusion', level: 1 },
+      { item: 'breather', card: 'fallback', level: null },
+    ];
+    const api = createDebugApi(
+      () => 'game',
+      () => session,
+      1,
+      createSound(fakePlayer(), createSoundSettingsStore(null)),
+    );
+    const view = () => api.snapshot().run!.players[0]!;
+    expect(view().offer).toEqual([
+      { item: 'rivetstorm', card: 'fusion', level: 1 },
+      { item: 'breather', card: 'fallback', level: null },
+    ]);
+    session.state.players[0]!.offer = null;
+    expect(view().build.weapons).toEqual([
+      { item: 'rivetstorm', level: 1 },
+      { item: 'plateshock', level: 1 },
+      { item: 'lodestar', level: 1 },
+    ]);
+    expect(view().weapons[0]).toEqual({
+      item: 'rivetstorm',
+      kind: 'bolt',
+      cooldown: 0,
+      count: 9,
+      pierce: 3,
+      rivets: [],
+    });
+    expect(view().weapons[1]).toMatchObject({
+      item: 'plateshock',
+      kind: 'pulse',
+      nextHeavy: 2,
+      heavyFactor: 3,
+    });
+    const lodestar = view().weapons[2]!;
+    if (lodestar.kind !== 'satellites') throw new Error('slot 3 holds Lodestar');
+    expect(lodestar.item).toBe('lodestar');
+    expect(lodestar.outerRing).toBe(lodestar.ring + 48);
+    expect(lodestar.outer).toHaveLength(lodestar.count);
+    api.step(1);
+    const rivetstorm = view().weapons[0]!;
+    if (rivetstorm.kind !== 'bolt') throw new Error('slot 1 holds Rivetstorm');
+    expect(rivetstorm.rivets).toHaveLength(9);
+    expect(rivetstorm.rivets!.every((rivet) => rivet.pierce === 3)).toBe(true);
   });
 });

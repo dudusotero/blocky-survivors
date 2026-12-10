@@ -1,4 +1,4 @@
-import type { ItemKind, PassiveKind, WeaponKind } from './types';
+import type { FusedKind, ItemKind, PassiveKind, SlotWeapon, WeaponKind } from './types';
 
 /**
  * The build's items and their levels (specs/009-build-slots spec, "Weapon level tables" and "Passive
@@ -31,6 +31,22 @@ export const PASSIVE_KINDS: readonly PassiveKind[] = Object.freeze([
   'thickPlating',
   'selfRepair',
   'fastLearner',
+]);
+
+/**
+ * Every fused form in its base weapons' order (specs/018-fusions research.md R1): `FUSED_KINDS[i]`
+ * is the fused form of `WEAPON_KINDS[i]`.
+ */
+export const FUSED_KINDS: readonly FusedKind[] = Object.freeze([
+  'rivetstorm',
+  'plateshock',
+  'lodestar',
+  'forkwire',
+  'quakeblock',
+  'scatterskim',
+  'crosscut',
+  'cinderpath',
+  'entourage',
 ]);
 
 /** Highest level of every weapon. */
@@ -248,6 +264,88 @@ export const WEAPON_LEVELS: WeaponRows = Object.freeze({
   ]),
 });
 
+export interface RivetstormRow extends BoltRow {
+  /** Enemies each rivet hits before it stops. */
+  readonly pierce: number;
+}
+
+export interface PlateshockRow extends PulseRow {
+  /** Every this many pulses one is heavy. */
+  readonly heavyEvery: number;
+  /** Damage factor of a heavy pulse. */
+  readonly heavyFactor: number;
+}
+
+export interface LodestarRow extends SatellitesRow {
+  /** How much farther out the second ring sits, before Wide Grid. */
+  readonly outerGap: number;
+}
+
+export interface ForkwireRow extends HopwireRow {
+  /** Enemies each hit passes the spark on to (`hits` is the per-strike hit limit). */
+  readonly forks: number;
+}
+
+export interface QuakeblockRow extends StamperRow {
+  /** Half side of the wide square around each impact, before Wide Grid. */
+  readonly wideHalf: number;
+  /** Damage share of a hit in the wide square only. */
+  readonly shock: number;
+}
+
+export interface ScatterskimRow extends SkimmerRow {
+  /** Shards each tile splits into at its reach. */
+  readonly shards: number;
+  /** Turn units between two shards of the fan (`TURN` = 5040). */
+  readonly spread: number;
+}
+
+export interface CrosscutRow extends SwathRow {
+  /** Bars per swipe before Spare Parts. */
+  readonly bars: number;
+}
+
+export interface CinderpathRow extends EmberstepRow {
+  /** Ticks between two burns, before passives. */
+  readonly burnTicks: number;
+}
+
+export interface EntourageRow extends TagalongRow {
+  /** Half side of the splash square around each shot's target, before Wide Grid. */
+  readonly splashHalf: number;
+  /** Damage share of a splash hit. */
+  readonly splash: number;
+}
+
+export interface FusedRows {
+  readonly rivetstorm: RivetstormRow;
+  readonly plateshock: PlateshockRow;
+  readonly lodestar: LodestarRow;
+  readonly forkwire: ForkwireRow;
+  readonly quakeblock: QuakeblockRow;
+  readonly scatterskim: ScatterskimRow;
+  readonly crosscut: CrosscutRow;
+  readonly cinderpath: CinderpathRow;
+  readonly entourage: EntourageRow;
+}
+
+/**
+ * Stats of each fused form (specs/018-fusions data-model.md "Fused rows"): its base weapon's level 8
+ * row plus its new behaviour's numbers, starting at the spec's "Fusion table" values. Tuning edits
+ * only these rows (FR-007), in the feature's balance slice.
+ */
+export const FUSED_STATS: FusedRows = Object.freeze({
+  rivetstorm: { damage: 6, ticks: 15, count: 9, pierce: 3 },
+  plateshock: { half: 66, damage: 1.25, ticks: 15, heavyEvery: 3, heavyFactor: 3 },
+  lodestar: { count: 6, damage: 1, speed: 92, rehit: 14, outerGap: 48 },
+  forkwire: { hits: 16, damage: 6, ticks: 30, jump: 96, forks: 2 },
+  quakeblock: { blocks: 5, half: 30, damage: 4, ticks: 54, wideHalf: 60, shock: 0.5 },
+  scatterskim: { tiles: 4, damage: 4.5, ticks: 70, speed: 9, shards: 3, spread: 315 },
+  crosscut: { damage: 4.5, ticks: 30, width: 210, bars: 4 },
+  cinderpath: { damage: 3, half: 40, life: 416, burnTicks: 13 },
+  entourage: { drones: 3, damage: 12, ticks: 10, range: 240, splashHalf: 36, splash: 0.5 },
+});
+
 /** A passive's top level and what each level adds (levels add; spec "Passive items"). */
 export interface PassiveStats {
   readonly top: number;
@@ -278,12 +376,34 @@ export const PASSIVE_STATS: Readonly<Record<PassiveKind, PassiveStats>> = Object
 /** Spare Parts on Pulse: each level folds an echo of this share into every pulse's damage. */
 export const SPARE_PARTS_PULSE_ECHO = 0.2;
 
+/** Whether `item` is a base weapon (not a fused form). */
 export function isWeapon(item: ItemKind): item is WeaponKind {
   return (WEAPON_KINDS as readonly string[]).includes(item);
 }
 
-/** Highest level of `item`. */
+/** Whether `item` is a fused form. */
+export function isFused(item: ItemKind): item is FusedKind {
+  return (FUSED_KINDS as readonly string[]).includes(item);
+}
+
+/** Whether `item` goes into a weapon slot: a base weapon or a fused form. */
+export function isSlotWeapon(item: ItemKind): item is SlotWeapon {
+  return isWeapon(item) || isFused(item);
+}
+
+/** The base weapon of a slot's item: itself for a base weapon, the weapon it fused from otherwise. */
+export function baseWeapon(item: SlotWeapon): WeaponKind {
+  return isFused(item) ? WEAPON_KINDS[FUSED_KINDS.indexOf(item)]! : item;
+}
+
+/** The fused form of `weapon`. */
+export function fusedForm(weapon: WeaponKind): FusedKind {
+  return FUSED_KINDS[WEAPON_KINDS.indexOf(weapon)]!;
+}
+
+/** Highest level of `item`: a fused form has one level. */
 export function topLevel(item: ItemKind): number {
+  if (isFused(item)) return 1;
   return isWeapon(item) ? WEAPON_TOP_LEVEL : PASSIVE_STATS[item].top;
 }
 
@@ -416,6 +536,7 @@ function rounded(value: number): number {
  * always matches the tuned numbers (research.md R2). A passive's level adds its step.
  */
 export function levelAdditions(item: ItemKind, level: number): StatChange[] {
+  if (isFused(item)) return [];
   if (!isWeapon(item)) return [{ stat: PASSIVE_STAT[item], amount: PASSIVE_STATS[item].step }];
   const rows = WEAPON_LEVELS[item] as unknown as readonly Record<string, number>[];
   const before = rows[level - 2];

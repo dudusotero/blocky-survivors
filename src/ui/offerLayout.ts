@@ -168,33 +168,44 @@ const LEVEL_TOP = 26;
 const DESCRIPTION_TOP = 50;
 const NAME_HEIGHT = 24;
 const LEVEL_HEIGHT = 18;
+/** Room of a fusion card's pair line (14 px text), which pushes the description down one line. */
+export const PAIR_HEIGHT = 20;
 
-/** Where a card's parts go: the icon box, the name and level boxes beside it, the description box under them. */
+/**
+ * Where a card's parts go: the icon box, the name and level boxes beside it, the description box
+ * under them, and a fusion card's pair line between them and the description.
+ */
 export interface CardParts {
   readonly icon: CardRect;
   readonly name: CardRect;
   readonly level: CardRect;
+  /** A fusion card's "<weapon> + <passive>" line; null on other cards. */
+  readonly pair: CardRect | null;
   readonly description: CardRect;
 }
 
 /**
  * The parts of the offer card `rect` (specs/013-pixel-art research.md R9): the 32 px icon at the
  * inner top-left corner, the name (20 px) and the level (14 px) right of it, the description under
- * them to the card's inner bottom edge. Card sizes do not change with the icon.
+ * them to the card's inner bottom edge. A fusion card (specs/018-fusions research.md R15) puts its
+ * pair line under them and the description one line lower, so it wraps one line less. Card sizes do
+ * not change with the icon or the pair line.
  */
-export function offerCardParts(rect: CardRect): CardParts {
+export function offerCardParts(rect: CardRect, fusion = false): CardParts {
   const x = rect.x + CARD_PADDING;
   const y = rect.y + CARD_PADDING;
   const inner = rect.width - 2 * CARD_PADDING;
+  const top = y + DESCRIPTION_TOP + (fusion ? PAIR_HEIGHT : 0);
   return {
     icon: { x, y, width: CARD_ICON, height: CARD_ICON },
     name: { x: x + TEXT_LEFT, y, width: inner - TEXT_LEFT, height: NAME_HEIGHT },
     level: { x: x + TEXT_LEFT, y: y + LEVEL_TOP, width: inner - TEXT_LEFT, height: LEVEL_HEIGHT },
+    pair: fusion ? { x, y: y + DESCRIPTION_TOP, width: inner, height: PAIR_HEIGHT } : null,
     description: {
       x,
-      y: y + DESCRIPTION_TOP,
+      y: top,
       width: inner,
-      height: rect.y + rect.height - CARD_PADDING - (y + DESCRIPTION_TOP),
+      height: rect.y + rect.height - CARD_PADDING - top,
     },
   };
 }

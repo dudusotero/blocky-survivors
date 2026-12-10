@@ -12,7 +12,7 @@ import type {
   GameEventKind,
   HeroKind,
   PassiveKind,
-  WeaponKind,
+  SlotWeapon,
 } from '../core/types';
 import { type WeaponSummary, weaponSummary } from '../core/weapons';
 import type { Counts } from '../render/effects/budget';
@@ -41,7 +41,7 @@ export interface RunSnapshot {
     readonly xpToNext: number;
     /** Items and levels held, in slot order (specs/009-build-slots/contracts/debug-api.md). */
     readonly build: {
-      readonly weapons: readonly { readonly item: WeaponKind; readonly level: number }[];
+      readonly weapons: readonly { readonly item: SlotWeapon; readonly level: number }[];
       readonly passives: readonly { readonly item: PassiveKind; readonly level: number }[];
       readonly weaponSlots: number;
       readonly passiveSlots: number;
@@ -277,6 +277,8 @@ export interface DrawnIcon {
   readonly frame: string;
   readonly place: 'card' | 'slot';
   readonly size: number;
+  /** A fused form's icon, drawn in the gold fused frame (specs/018-fusions). */
+  readonly fused: boolean;
 }
 
 /** What the scene on top draws in the current frame (specs/013-pixel-art/contracts/debug-api.md). */
@@ -286,6 +288,12 @@ export interface DrawnFrame {
   readonly icons: readonly DrawnIcon[];
   /** Whether the local hero's health bar is flashing. */
   readonly healthBarFlash: boolean;
+  /**
+   * The visual keys of the weapon shapes visible in the current frame (`projectile.bolt`,
+   * `effect.pulse` and every `weapon.*` key), each with its count, in key order; empty outside scene
+   * `game` (specs/018-fusions contracts/debug-api.md).
+   */
+  readonly weaponKeys: readonly { readonly key: string; readonly count: number }[];
 }
 
 /** Nothing drawn: any scene other than the select and the run. */
@@ -293,6 +301,7 @@ export const EMPTY_DRAWN: DrawnFrame = Object.freeze({
   characters: Object.freeze([]),
   icons: Object.freeze([]),
   healthBarFlash: false,
+  weaponKeys: Object.freeze([]),
 });
 
 /** Debug and test API, installed only with `?debug=1` as `window.__blocky`. */
@@ -358,7 +367,7 @@ function runSnapshot(session: GameSession): RunSnapshot {
           touching: collisions.players[index]!.touching,
           overlapping: collisions.players[index]!.overlapping,
           weapons: Object.freeze(
-            p.build.weapons.map((slot) => Object.freeze(weaponSummary(p, slot))),
+            p.build.weapons.map((slot) => Object.freeze(weaponSummary(p, slot, state.bolts))),
           ),
         }),
       ),
@@ -470,6 +479,7 @@ export function freezeDrawn(drawn: DrawnFrame): DrawnFrame {
     characters: Object.freeze(drawn.characters.map((c) => Object.freeze({ ...c }))),
     icons: Object.freeze(drawn.icons.map((i) => Object.freeze({ ...i }))),
     healthBarFlash: drawn.healthBarFlash,
+    weaponKeys: Object.freeze(drawn.weaponKeys.map((w) => Object.freeze({ ...w }))),
   });
 }
 

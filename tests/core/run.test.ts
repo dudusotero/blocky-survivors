@@ -43,6 +43,7 @@ describe('createRun', () => {
           swipe: null,
           embers: [],
           volley: null,
+          beats: 0,
         },
       ],
       passives: [],

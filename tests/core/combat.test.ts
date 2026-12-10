@@ -55,7 +55,20 @@ function addCube(state: RunState, x: number, y: number): void {
 }
 
 function addBolt(state: RunState, x: number, y: number, dx: number, dy: number): void {
-  state.bolts.push({ id: state.nextId, owner: 0, x, y, px: x, py: y, dx, dy, travelled: 0 });
+  state.bolts.push({
+    id: state.nextId,
+    owner: 0,
+    x,
+    y,
+    px: x,
+    py: y,
+    dx,
+    dy,
+    travelled: 0,
+    pierce: 1,
+    hit: [],
+    rivet: false,
+  });
   state.nextId += 1;
 }
 
@@ -358,6 +371,7 @@ describe('a weapon taken mid-run starts as at run start (specs/009-build-slots r
       swipe: null,
       embers: [],
       volley: null,
+      beats: 0,
     });
     addEnemy(state, 'cube', 150, 0, CUBE_HEALTH);
     stepRun(state, [{ moveX: 0, moveY: 0 }]);
@@ -439,8 +453,8 @@ describe('passive items on Bolt (specs/009-build-slots US3)', () => {
     const dash = newRun(false, 'dash').players[0]!;
     const orbit = newRun(false, 'orbit', [{ item: 'bolt', level: 1 }]).players[0]!;
     for (let level = 1; level <= WEAPON_TOP_LEVEL; level++) {
-      expect(boltTicks(orbit, { level }), `level ${level}`).toBeLessThan(
-        boltTicks(dash, { level }),
+      expect(boltTicks(orbit, { item: 'bolt', level }), `level ${level}`).toBeLessThan(
+        boltTicks(dash, { item: 'bolt', level }),
       );
     }
   });
@@ -457,7 +471,7 @@ describe('passive items on Bolt (specs/009-build-slots US3)', () => {
     // Main direction (0, −1); each turn rotates it: (x cos − y sin, x sin + y cos).
     expect(state.bolts.map((b) => [b.dx, b.dy])).toEqual([
       [0, -1],
-      ...SPREAD_TURNS.map((turn) => [turn.sin, -turn.cos]),
+      ...SPREAD_TURNS.slice(0, MAX_BOLTS_PER_SHOT - 1).map((turn) => [turn.sin, -turn.cos]),
     ]);
   });
 
@@ -479,5 +493,45 @@ describe('passive items on Bolt (specs/009-build-slots US3)', () => {
       ...turns.map((turn) => [-turn.cos, -turn.sin]),
     ]);
     expect(slotOf(state).timer).toBe(boltTicks(player, slotOf(state)));
+  });
+});
+
+describe('Rivetstorm (specs/018-fusions research.md R6, SC-002)', () => {
+  const TOUGH = 1e6;
+
+  function addTough(state: RunState, x: number): number {
+    const id = state.nextId;
+    state.enemies.push({ id, kind: 'cube', x, y: 0, px: x, py: 0, health: TOUGH });
+    state.nextId += 1;
+    return id;
+  }
+
+  /** Flies one projectile of player 0 along the x axis through Cubes at `xs`; damage each took. */
+  function throughLine(state: RunState, xs: readonly number[], rivet: boolean): number[] {
+    state.nextSpawnTick = Number.MAX_SAFE_INTEGER;
+    const ids = xs.map((x) => addTough(state, x));
+    addBolt(state, 0, 0, 1, 0);
+    if (rivet) state.bolts[0] = { ...state.bolts[0]!, pierce: 3, rivet: true };
+    stepUntil(
+      () => state.bolts.length === 0,
+      () => updateBolts(state),
+      200,
+      'projectile gone',
+    );
+    return ids.map((id) => TOUGH - state.enemies.find((e) => e.id === id)!.health);
+  }
+
+  it('fires 9 rivets per shot that each pierce 3 enemies', () => {
+    const state = newRun(true, 'dash', [{ item: 'rivetstorm', level: 1 }]);
+    addTough(state, 100);
+    fireWeapons(state);
+    expect(state.bolts).toHaveLength(9);
+    expect(state.bolts.every((b) => b.rivet && b.pierce === 3 && b.hit.length === 0)).toBe(true);
+  });
+
+  it('a rivet hits 3 Cubes placed on one line, each once, and a plain Bolt stops at its first hit', () => {
+    const rivetstorm = newRun(true, 'dash', [{ item: 'rivetstorm', level: 1 }]);
+    expect(throughLine(rivetstorm, [60, 100, 140, 180], true)).toEqual([6, 6, 6, 0]);
+    expect(throughLine(newRun(true, 'dash'), [60, 100], false)).toEqual([1, 0]);
   });
 });

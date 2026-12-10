@@ -9,6 +9,8 @@ import {
 } from '../../src/assets/manifest';
 import characters from '../../src/assets/sprites/characters.json';
 import icons from '../../src/assets/sprites/icons.json';
+import { baseWeapon, FUSED_KINDS, isFused } from '../../src/core/items';
+import type { ItemKind } from '../../src/core/types';
 
 type Atlas = { frames: Record<string, { frame: { w: number; h: number } }> };
 const ATLASES: Record<SpriteVisual['texture'], Atlas> = { characters, icons };
@@ -32,13 +34,29 @@ describe('manifest sprites against the atlases (specs/013-pixel-art data-model.m
   it('draws every item icon and Breather as a 32 px sprite of the icons atlas, one per frame', () => {
     const iconKeys = sprites.filter(([, v]) => v.texture === 'icons').map(([key]) => key);
     expect(iconKeys).toEqual(Object.keys(VISUALS).filter((key) => key.startsWith('icon.')));
-    expect(iconKeys.map((key) => `icon/${key.slice('icon.'.length)}`).sort()).toEqual(
+    // Fused forms reuse their base weapon's frame (specs/018-fusions research.md R14).
+    const ownKeys = iconKeys.filter((key) => !isFused(key.slice('icon.'.length) as ItemKind));
+    expect(ownKeys.map((key) => `icon/${key.slice('icon.'.length)}`).sort()).toEqual(
       Object.keys(icons.frames).sort(),
     );
-    for (const key of iconKeys) {
+    for (const key of ownKeys) {
       const visual = VISUALS[key as keyof typeof VISUALS] as SpriteVisual;
       expect(visual.still, key).toBe(`icon/${key.slice('icon.'.length)}`);
       expect(visual.frameSize, key).toBe(32);
+      expect(visual.fused, key).toBeUndefined();
+    }
+  });
+
+  it("maps every fused form's icon key to its base weapon's frame, marked fused (specs/018-fusions)", () => {
+    for (const fused of FUSED_KINDS) {
+      const visual = VISUALS[`icon.${fused}`] as SpriteVisual;
+      expect(visual, fused).toMatchObject({
+        kind: 'sprite',
+        texture: 'icons',
+        still: `icon/${baseWeapon(fused)}`,
+        frameSize: 32,
+        fused: true,
+      });
     }
   });
 

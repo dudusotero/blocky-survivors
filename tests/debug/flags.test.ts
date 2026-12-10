@@ -65,6 +65,21 @@ describe('url flags', () => {
     expect(readUrlFlags('?debug=1').build).toEqual([]);
   });
 
+  it('accept the fused forms at level 1 only, counted with their base weapon (specs/018-fusions)', () => {
+    expect(readUrlFlags('?debug=1&build=bolt:8,rivetstorm:1').build).toEqual([
+      { item: 'bolt', level: 8 },
+      { item: 'rivetstorm', level: 1 },
+    ]);
+    expect(readUrlFlags('?debug=1&build=lodestar:2,plateshock:1').build).toEqual([
+      { item: 'plateshock', level: 1 },
+    ]);
+    const six = 'pulse:1,satellites:1,hopwire:1,stamper:1,skimmer:1,swath:1';
+    expect(readUrlFlags(`?debug=1&build=${six},plateshock:1,tagalong:1`).build.at(-1)).toEqual({
+      item: 'plateshock',
+      level: 1,
+    });
+  });
+
   it('drop invalid build entries', () => {
     const flags = readUrlFlags(
       '?debug=1&build=laser:3,bolt:0,bolt:9,pulse:x,spareParts:3,hardEdge:5,hardEdge:2,,wideGrid',

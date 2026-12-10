@@ -2,14 +2,17 @@ import { BENCH_DUMMY_HEALTH, TICKS_PER_SECOND } from '../src/core/balance';
 import { createBench } from '../src/core/bench';
 import { HERO_KINDS, HERO_STATS } from '../src/core/heroes';
 import { stepRun } from '../src/core/run';
-import { WEAPON_KINDS, WEAPON_TOP_LEVEL } from '../src/core/items';
+import { FUSIONS } from '../src/core/fusions';
+import { baseWeapon, WEAPON_KINDS, WEAPON_TOP_LEVEL } from '../src/core/items';
 import {
   EMPTY_COMMAND,
+  type FusedKind,
   type PassiveKind,
+  type SlotWeapon,
   type StartItem,
   type WeaponKind,
 } from '../src/core/types';
-import type { BenchRow } from './report';
+import type { BenchRow, FusedRow } from './report';
 
 /** Ticks of one bench: 30 seconds. */
 export const BENCH_TICKS = 1800;
@@ -38,15 +41,17 @@ export const PASSIVE_MEASURES: readonly PassiveMeasure[] = Object.freeze([
  * Health removed per second from the dummies of one bench (specs/008-balance-lab research.md R4):
  * `weapon` at `level`, held by the hero that starts with it, or by Dash without his Bolt for a
  * weapon no hero starts with (specs/011-new-weapons-1 research.md R9), with `passive` at its level
- * or no passive item.
+ * or no passive item. A fused form (level 1) is held as its base weapon is, in place of the hero's
+ * own weapon when that is its base (specs/018-fusions FR-007).
  */
 export function benchDps(
-  weapon: WeaponKind,
+  weapon: SlotWeapon,
   level: number,
   dummies: number,
   passive: StartItem | null = null,
 ): number {
-  const owner = HERO_KINDS.find((kind) => HERO_STATS[kind].weapon === weapon);
+  const base = baseWeapon(weapon);
+  const owner = HERO_KINDS.find((kind) => HERO_STATS[kind].weapon === base);
   const items: StartItem[] = [{ item: weapon, level }];
   if (passive !== null && passive.level > 0) items.push(passive);
   const state = createBench({
@@ -86,6 +91,23 @@ export function passiveRows(measure: PassiveMeasure): BenchRow[] {
     });
   }
   return rows;
+}
+
+/**
+ * The bench rows of the fused forms in `FUSIONS` (the ones built so far), each against 1, 5 and 30
+ * dummies, held as `benchDps` says (specs/018-fusions research.md R16).
+ */
+export function fusedRows(
+  fused: readonly FusedKind[] = FUSIONS.map((fusion) => fusion.fused),
+): FusedRow[] {
+  return fused.flatMap((form) =>
+    DUMMY_COUNTS.map((dummies) => ({
+      fused: form,
+      base: baseWeapon(form),
+      dummies,
+      dps: benchDps(form, 1, dummies),
+    })),
+  );
 }
 
 /** Every weapon row, then every passive measure. */
