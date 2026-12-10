@@ -16,7 +16,7 @@ git diff --stat origin/main -- src/core   # must be empty (SC-006)
 
 | ID | Slice | Scenario | Pass |
 |---|---|---|---|
-| Q1 | 1 | SC-001: each hero, `?debug=1&seed=12345`, hold left ~1 s, right ~1 s, left, let go; `drawn()` and a screenshot at each moment | walk mirrored, walk, walk mirrored, idle mirrored; width/height = frame × zoom ± 1; Dash's walk rate > Brick's; no green missing-texture box; no console error |
+| Q1 | 1 | SC-001: each hero, `?debug=1&seed=12345`, hold left ~1 s, right ~1 s, left, let go; `drawn()` and a screenshot at each moment | walk mirrored, walk, walk mirrored, idle mirrored; width/height = frame × zoom ± 1; Dash's walk rate > Brick's; on the pause screen the hero is `idle` with its frame changing over real time; no green missing-texture box; no console error |
 | Q2 | 1 | SC-002: `?debug=1&seed=12345&invulnerable=1` as Dash, `step(10800)` (answer offers), resume, walk ~2 s | Cubes, Chips, Slabs with art and shadows; two or more walk frames within a kind; median Chip rate > Slab rate; feet `y` never decreases back to front |
 | Q3 | 1 | SC-005 crispness: 4× nearest-neighbour crop of each hero from Q1's screenshots; one extra 390×844 screenshot with `deviceScaleFactor: 3` (evidence only, research R7) | hard pixel steps, no halo at DPR 1 |
 | Q4 | 1, 3 | SC-005 frame rate: spec 012's measure (Chromium 390×844 touch, 4× CPU throttling, `/?debug=1&seed=12345&invulnerable=1&build=swath:8,emberstep:8,tagalong:8,stamper:8,skimmer:8,spareParts:2`, Dash, 100 enemies, joystick in a circle 10 s) | median ≤ 18 ms, none > 50 ms; every character entry on texture `characters` |

@@ -58,6 +58,11 @@ The Code Reviewer's non-blocking notes on [PR #87](https://github.com/dudusotero
 8. **Hero `tint` during the fade**: `'hurt'` through all 24 ticks, null after (R4, contract).
 9. **Animation rates advance with run time**: frames advance per run tick (R2, R4), so they hold while the run does not advance.
 
+### Spec wording fixes in this branch (from `/speckit-analyze`)
+
+- FR-003: "gems, bolts and weapon shapes keep their places relative to the characters as today" contradicted the code once heroes and enemies share one y-sorted order (`GameScene.ts:416-466` draws weapon shapes between enemies and heroes); it now says floor effects go under every character and weapon shapes over every character (R6, review note 1).
+- Clarification 3: Chip walks at 13.2 fps, not 12, since #45 raised `CHIP_SPEED` to 3.3 (`src/core/balance.ts`).
+
 ### Recent change on main
 
 Feature #45 raised `CHIP_SPEED` from 3 to 3.3 and re-picked `BAND_SEEDS`. Chip's walk rate becomes `clamp(3.3 × 4, 6, 14) = 13.2` fps (the spec's 12 was from the old speed); SC-002's "Chips faster than Slabs" holds. This feature changes no core number, so balance and band seeds are untouched (no `pnpm balance` table needed in the PRs).
