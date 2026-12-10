@@ -375,6 +375,10 @@ export const EFFECT_STYLE = {
   // Charge is warned, and the burst, flash and shake of an impact.
   attackWarn: { core: 0xffd0d0, halo: DANGER_RED, size: 3, haloSize: 9 },
   attackImpact: { core: 0xffffff, halo: DANGER_RED, size: 8, haloSize: 260 },
+  // Pulse's growth moment (specs/020-pulse-growth research.md R5): a bright copy of the area's edge,
+  // in Pulse's edge orange, or in Plateshock's plated blue.
+  pulseGrowth: { core: 0xffe0c0, halo: 0xff8a3d, size: 4, haloSize: 14 },
+  plateshockGrowth: { core: 0xe6f2ff, halo: 0x9cc4f0, size: 4, haloSize: 14 },
 } as const satisfies Record<string, EffectStyle>;
 
 /**

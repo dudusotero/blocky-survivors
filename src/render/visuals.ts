@@ -234,7 +234,7 @@ export function addOutline(
 /** Ticks Plateshock's area stays brighter after a heavy pulse (specs/018-fusions FR-005). */
 export const PLATESHOCK_FLASH_TICKS = 6;
 /** Gap between the two plates of Plateshock's edge, in world units. */
-const PLATE_GAP = 6;
+export const PLATE_GAP = 6;
 
 /**
  * Draws Plateshock around `player` drawn at (x, y) (specs/018-fusions data-model.md "Visual keys"):

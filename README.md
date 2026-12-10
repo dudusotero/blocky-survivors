@@ -61,7 +61,7 @@ Each weapon fuses with one partner passive (Fast Learner is the only passive wit
 | Emberstep + Quick Step | Cinderpath | blue-white tiles that burn more often and last longer; an enemy they defeat leaves a new tile |
 | Tagalong + Spare Parts | Entourage | three gold drones, more with Spare Parts, whose shots also splash the enemies touching their target |
 
-The heroes, the enemies and the item icons on the level-up cards and the build slots are original pixel art; weapons, bolts and gems are blocky shapes that give off light. The build lights up the arena: the field is a little darker, each hero carries a soft light of its colour, and every weapon glows while it acts, so the bigger the build, the brighter the fight. Bolts spark where they hit, Pulse sends a square shockwave over the lit floor, Satellites glow gold with short afterimages, Hopwire leaps as a jagged electric arc, Stamper's blocks land with a flash, a ring of dust and a small shake, Skimmer's tiles spin with a trail, Swath sweeps a bright band, Emberstep's tiles flicker with rising embers and Tagalong's drones fire glowing tracers. Defeated enemies shatter into block fragments in their own colours, gems glow and leave a streak as they fly to you, a level-up raises a beam of light around your hero, and a hit enemy flashes bright. Effects stay square to match the pixel art, and Reduce effects in Options calms them down. Each entity refers to a key in the asset manifest (`src/assets/manifest.ts`), so art can replace the remaining shapes without changing game code.
+The heroes, the enemies and the item icons on the level-up cards and the build slots are original pixel art; weapons, bolts and gems are blocky shapes that give off light. The build lights up the arena: the field is a little darker, each hero carries a soft light of its colour, and every weapon glows while it acts, so the bigger the build, the brighter the fight. Bolts spark where they hit, Pulse sends a square shockwave over the lit floor, and when its area grows (a Wide Grid pick, or Pulse reaching level 3, 5 or 7) a bright copy of its edge sweeps out from the old size to the new one and the edge glows brighter for a moment, Satellites glow gold with short afterimages, Hopwire leaps as a jagged electric arc, Stamper's blocks land with a flash, a ring of dust and a small shake, Skimmer's tiles spin with a trail, Swath sweeps a bright band, Emberstep's tiles flicker with rising embers and Tagalong's drones fire glowing tracers. Defeated enemies shatter into block fragments in their own colours, gems glow and leave a streak as they fly to you, a level-up raises a beam of light around your hero, and a hit enemy flashes bright. Effects stay square to match the pixel art, and Reduce effects in Options calms them down (Pulse's growth then shows only its brighter edge). Each entity refers to a key in the asset manifest (`src/assets/manifest.ts`), so art can replace the remaining shapes without changing game code.
 
 ## Roadmap
 
@@ -84,13 +84,13 @@ Done:
 - Light and glow: the build lights up the arena, with an option to reduce effects.
 - Fusions: each weapon evolves into a fused form with its partner passive.
 - Bosses whose attacks are marked on the ground before they land, so you can dodge them, starting with Anvil.
+- Pulse's area visibly grows when it gets bigger, so a Wide Grid pick shows.
 
 Next, in the order the team builds them:
 
-1. Pulse's area visibly grows when it gets bigger, so a Wide Grid pick shows ([#128](https://github.com/dudusotero/blocky-survivors/issues/128)).
-2. Two more bosses, Streak and Glyph, and stronger returns of all three ([#83](https://github.com/dudusotero/blocky-survivors/issues/83)).
-3. An animated opening on the title screen, with the cast in a cartoon-style intro cut to our own theme ([#132](https://github.com/dudusotero/blocky-survivors/issues/132)).
-4. Online co-op with a friend ([#5](https://github.com/dudusotero/blocky-survivors/issues/5)), then reviving a downed friend and up to four players ([#6](https://github.com/dudusotero/blocky-survivors/issues/6)).
+1. Two more bosses, Streak and Glyph, and stronger returns of all three ([#83](https://github.com/dudusotero/blocky-survivors/issues/83)).
+2. An animated opening on the title screen, with the cast in a cartoon-style intro cut to our own theme ([#132](https://github.com/dudusotero/blocky-survivors/issues/132)).
+3. Online co-op with a friend ([#5](https://github.com/dudusotero/blocky-survivors/issues/5)), then reviving a downed friend and up to four players ([#6](https://github.com/dudusotero/blocky-survivors/issues/6)).
 
 ## Development
 
