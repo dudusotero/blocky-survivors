@@ -33,7 +33,7 @@ Light rule: a hero light is always granted; a flash light is granted while fewer
 
 | Field | Type | Notes |
 |---|---|---|
-| `kind` | `EffectKind` | one of the `started` keys of the contract except `flash` and `shake`, plus `boltMuzzle`, `emberFlare`, `pulseGrid` |
+| `kind` | `EffectKind` | one of the `started` keys of the contract except `flash` and `shake`, plus `boltMuzzle`, `emberFlare`, `pulseGrid` and `sparks` (hit sparks no `started` key counts: Hopwire's later hits, Swath's hits) |
 | `player` | number | player whose weapon or hero it belongs to |
 | `x`, `y` | number | world position at start (or the start and end points for arcs, tracers and sweeps) |
 | `startTick` | number | run tick it starts at; a level-up beam held by an offer starts at the next advanced tick |
@@ -49,7 +49,7 @@ Fields `Particle.active`, `Particle.startTick`, `Particle.life` (ticks, > 0), `P
 
 ## Trail
 
-`Trail.points`: the last N positions of a moving source (Bolt, Satellite, Skimmer tile, flying gem), sampled once per run tick; N ≤ 6. Counted while its source is drawn.
+`Trail.points`: the last N positions of a moving source (Bolt, Satellite, Skimmer tile, flying gem), sampled once per run tick; N ≤ 6. Counted while its source is drawn. Slice 2 draws the trails of Bolts, Satellites and Skimmer tiles from their direction of travel (no stored points) and counts each one drawn in the frame, at most `TRAIL_CAP` together with the engine's own trails.
 
 ## Engine memory (reset by `reset()` on every `startRun()`)
 
@@ -61,6 +61,7 @@ Fields `Particle.active`, `Particle.startTick`, `Particle.life` (ticks, > 0), `P
 | `levels: number[]` | previous level per player, for the beam |
 | `pendingBeams` | beams waiting under an offer |
 | `lastTicks` | last seen Hopwire strike, Swath swipe, Tagalong volley and Stamper landing per player |
+| `landing` | Stamper blocks of the previous tick one tick from landing (`landsIn` 1), by player |
 | `shakeStart` | tick of the newest shake, or null |
 | `effects` | live effects |
 

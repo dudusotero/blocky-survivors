@@ -1,8 +1,16 @@
 import Phaser from 'phaser';
 import { EFFECT_STYLE, GLOW_TEXTURE, LIGHTING } from '../assets/manifest';
-import { LIGHT_CAP } from '../render/effects/budget';
+import type { RunState } from '../core/types';
+import {
+  assignSteadyLights,
+  LIGHT_CAP,
+  type SteadyKind,
+  type SteadySource,
+  TRAIL_CAP,
+} from '../render/effects/budget';
 import type { EffectsEngine, EffectsFrame } from '../render/effects/engine';
 import { particleLook } from '../render/effects/particles';
+import { type HeroAt, paintWeaponEffects } from '../render/effects/weapons';
 
 /** A light of the field as one frame places it. */
 export interface PlacedLight {
@@ -72,6 +80,17 @@ class FieldLightPool implements LightPool {
   }
 }
 
+/** A steady light source of this frame: a Satellite, a Tagalong drone or Emberstep's newest tile. */
+interface SteadyLight extends SteadySource, PlacedLight {
+  kind: SteadyKind;
+  distance: number;
+  x: number;
+  y: number;
+  radius: number;
+  color: number;
+  intensity: number;
+}
+
 /** Effect kinds whose flash light takes its colour and reach from their manifest style. */
 const FLASH_STYLE: Partial<Record<string, { readonly halo: number; readonly haloSize: number }>> =
   EFFECT_STYLE;
@@ -90,6 +109,11 @@ export class EffectsLayer {
   readonly floorGlows: readonly Phaser.GameObjects.Image[];
   private readonly lights: LightPool;
   private readonly placed: PlacedLight[] = [];
+  /** The steady sources of this frame; records are reused from frame to frame. */
+  private readonly steady: SteadyLight[] = [];
+  private steadyCount = 0;
+  /** Trails of moving sources drawn this frame. */
+  private trails = 0;
 
   constructor(scene: Phaser.Scene) {
     EffectsLayer.createGlowTexture(scene);
@@ -100,20 +124,68 @@ export class EffectsLayer {
     this.lights = lights;
   }
 
+  /** Starts a frame: clears both Graphics and forgets the last frame's steady sources and trails. */
+  begin(): void {
+    this.floorFx.clear();
+    this.airFx.clear();
+    this.steadyCount = 0;
+    this.trails = 0;
+  }
+
+  /** Adds a steady light source of this frame (research.md R7); it gets a light by priority. */
+  addSteady(
+    kind: SteadyKind,
+    x: number,
+    y: number,
+    distance: number,
+    light: { readonly color: number; readonly radius: number; readonly intensity: number },
+  ): void {
+    const record = this.steady[this.steadyCount] ?? ({} as SteadyLight);
+    record.kind = kind;
+    record.x = x;
+    record.y = y;
+    record.distance = distance;
+    record.color = light.color;
+    record.radius = light.radius;
+    record.intensity = light.intensity;
+    this.steady[this.steadyCount++] = record;
+  }
+
   /**
-   * Draws one frame: the heroes' lights (always kept), then the flash lights of live effects, and
-   * every live particle as an additive square; tells the engine how many heroes' and steady lights
-   * it drew, for the live counts.
+   * Whether a moving source (Bolt, Satellite, Skimmer tile) may draw its trail this frame: while
+   * trails, with the effects' own, stay under `TRAIL_CAP` (FR-006).
    */
-  draw(engine: EffectsEngine, frame: EffectsFrame, heroes: readonly PlacedLight[]): void {
+  takeTrail(engine: EffectsEngine): boolean {
+    if (this.trails + engine.ownTrails() >= TRAIL_CAP) return false;
+    this.trails++;
+    return true;
+  }
+
+  /**
+   * Draws one frame: the heroes' lights (always kept), the steady lights by priority, then the flash
+   * lights of live effects, the started weapon effects' shapes and every live particle as an
+   * additive square; tells the engine how many heroes' and steady lights and trails it drew, for the
+   * live counts. Call `begin()` first, before the weapons paint their glows.
+   */
+  draw(
+    engine: EffectsEngine,
+    frame: EffectsFrame,
+    heroes: readonly PlacedLight[],
+    state: RunState,
+    heroAt: HeroAt,
+  ): void {
     const placed = this.placed;
     placed.length = 0;
     for (const hero of heroes) if (placed.length < LIGHT_CAP) placed.push(hero);
+    const sources = this.steady.slice(0, this.steadyCount);
+    for (const light of assignSteadyLights(sources, heroes.length)) placed.push(light);
     const steady = placed.length;
     const at = frame.tick + frame.alpha;
     for (const effect of frame.effects) {
       if (effect.light !== 'flash' || placed.length >= LIGHT_CAP) continue;
-      const style = FLASH_STYLE[effect.kind];
+      // Pulse's warm flash rides on its grid light-up (research.md R9).
+      const style =
+        effect.kind === 'pulseGrid' ? EFFECT_STYLE.pulseFlash : FLASH_STYLE[effect.kind];
       const fade =
         1 - Math.min(1, (at - effect.startTick) / Math.min(FLASH_TICKS, effect.duration));
       placed.push({
@@ -126,9 +198,10 @@ export class EffectsLayer {
     }
     this.lights.show(placed);
     engine.setFrameLights(steady);
+    engine.setFrameTrails(this.trails);
 
-    this.floorFx.clear();
-    const air = this.airFx.clear();
+    paintWeaponEffects(this.floorFx, this.airFx, frame, state, heroAt);
+    const air = this.airFx;
     for (const p of frame.particles) {
       if (!p.active) continue;
       const look = particleLook(p, at - p.startTick);

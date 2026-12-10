@@ -6,7 +6,12 @@ import { type Effects, STARTED_KEYS, type StartedKey } from './service';
 
 /** Kinds of effects: every `started` key but `flash` and `shake`, plus the parts counted elsewhere. */
 export type EffectKind =
-  Exclude<StartedKey, 'flash' | 'shake'> | 'boltMuzzle' | 'emberFlare' | 'pulseGrid';
+  | Exclude<StartedKey, 'flash' | 'shake'>
+  | 'boltMuzzle'
+  | 'emberFlare'
+  | 'pulseGrid'
+  /** Sparks on a hit that no `started` key counts (Hopwire's later hits, Swath's hits). */
+  | 'sparks';
 
 /** A live effect (specs/017-power-glow data-model.md Effect). */
 export interface Effect {
@@ -47,6 +52,8 @@ export interface EffectStart {
   readonly flash?: boolean;
   /** Asks for a camera shake (none starts while Reduce effects is on). */
   readonly shake?: boolean;
+  /** Starts only while Reduce effects is off (Pulse's grid light-up, research.md R9). */
+  readonly reducible?: boolean;
 }
 
 /**
@@ -57,7 +64,7 @@ export interface EngineMemory {
   /** Enemies of the previous tick: a gone id is a defeat, where it stood. */
   readonly enemies: Map<number, { x: number; y: number; kind: EnemyKind }>;
   /** Bolts of the previous tick: new ids are shots, gone ids may be hits. */
-  readonly bolts: Map<number, { x: number; y: number; owner: number }>;
+  readonly bolts: Map<number, { x: number; y: number; owner: number; travelled: number }>;
   /** Gem targets of the previous tick: −1 → a player id is a streak. */
   readonly gemTargets: Map<number, number>;
   /** Level per player of the previous tick. */
@@ -66,6 +73,8 @@ export interface EngineMemory {
   readonly pendingBeams: number[];
   /** Last weapon ticks a detector has seen, by its own key (for example `hopwire:0`). */
   readonly lastTicks: Map<string, number>;
+  /** Stamper blocks of the previous tick that land on the next one (`landsIn` 1), by player. */
+  readonly landing: { player: number; x: number; y: number }[];
   /** Tick of the newest camera shake, or null. */
   shakeStart: number | null;
 }
@@ -96,6 +105,7 @@ function emptyMemory(): EngineMemory {
     levels: [],
     pendingBeams: [],
     lastTicks: new Map(),
+    landing: [],
     shakeStart: null,
   };
 }
@@ -113,6 +123,8 @@ export class EffectsEngine {
   private readonly trailPool = new TrailPool();
   /** Heroes' and steady lights the layer drew in the last frame. */
   private frameLights = 0;
+  /** Trails of moving sources (Bolts, Satellites, Skimmer tiles) the layer drew in the last frame. */
+  private frameTrails = 0;
   private readonly service: Effects;
 
   constructor(service: Effects, random: ViewRandom) {
@@ -149,6 +161,7 @@ export class EffectsEngine {
 
   private begin(start: EffectStart, tick: number): void {
     const reduce = this.service.reduce();
+    if (start.reducible === true && reduce) return;
     const wantsFlash = start.flash === true && !reduce;
     const given = grant(
       {
@@ -202,7 +215,9 @@ export class EffectsEngine {
     m.enemies.clear();
     for (const e of state.enemies) m.enemies.set(e.id, { x: e.x, y: e.y, kind: e.kind });
     m.bolts.clear();
-    for (const b of state.bolts) m.bolts.set(b.id, { x: b.x, y: b.y, owner: b.owner });
+    for (const b of state.bolts) {
+      m.bolts.set(b.id, { x: b.x, y: b.y, owner: b.owner, travelled: b.travelled });
+    }
     m.gemTargets.clear();
     for (const g of state.gems) m.gemTargets.set(g.id, g.target);
     m.levels.length = 0;
@@ -222,10 +237,12 @@ export class EffectsEngine {
     m.levels.length = 0;
     m.pendingBeams.length = 0;
     m.lastTicks.clear();
+    m.landing.length = 0;
     m.shakeStart = null;
     this.live.length = 0;
     this.particlePool.clear();
     this.trailPool.clear();
+    this.frameTrails = 0;
     if (state !== undefined) this.remember(state);
     this.publish();
   }
@@ -234,6 +251,18 @@ export class EffectsEngine {
   setFrameLights(lights: number): void {
     this.frameLights = lights;
     this.publish();
+  }
+
+  /** Records the trails of moving sources drawn this frame, for the live and peak counts. */
+  setFrameTrails(trails: number): void {
+    if (trails === this.frameTrails) return;
+    this.frameTrails = trails;
+    this.publish();
+  }
+
+  /** Trails live now besides the moving sources' ones (effects' own trails). */
+  ownTrails(): number {
+    return this.trailPool.live;
   }
 
   /** What to draw at run tick `tick`, `alpha` of the way to the next. */
@@ -251,7 +280,7 @@ export class EffectsEngine {
   private counts(): Counts {
     return {
       particles: this.particlePool.live,
-      trails: this.trailPool.live,
+      trails: this.trailPool.live + this.frameTrails,
       lights: this.frameLights + this.flashes(),
     };
   }
