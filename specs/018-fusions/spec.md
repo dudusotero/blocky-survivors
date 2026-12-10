@@ -1,6 +1,6 @@
 # Feature Specification: Weapon fusions
 
-**Feature Branch**: `dudusotero/wrasse`
+**Feature Branch**: `dudusotero/spec-issue-spec-2`
 
 **Created**: 2026-12-10
 
