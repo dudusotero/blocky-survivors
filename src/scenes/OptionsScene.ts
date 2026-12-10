@@ -71,7 +71,8 @@ export function openOptions(scene: Phaser.Scene, from: OptionsFrom): void {
  * select or pause screen. Keys: Up/Down or W/S move the highlight, Left/Right or A/D change the
  * volume from any row, Enter or Space toggle mute or Reduce effects or pick Back, Escape goes back;
  * every handled key stops there. A tap acts when lifted over the button it
- * went down on. The settings are drawn every frame, since M changes them from outside.
+ * went down on. The sound and effects settings are drawn every frame, since M changes mute from
+ * outside.
  */
 export class OptionsScene extends Phaser.Scene {
   static readonly KEY = 'options';
