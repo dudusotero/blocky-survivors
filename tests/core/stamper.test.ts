@@ -6,7 +6,7 @@ import {
   TARGET_HALF,
 } from '../../src/core/balance';
 import { ENEMY_STATS } from '../../src/core/enemies';
-import { WEAPON_LEVELS, WEAPON_TOP_LEVEL } from '../../src/core/items';
+import { FUSED_STATS, WEAPON_LEVELS, WEAPON_TOP_LEVEL } from '../../src/core/items';
 import { giveItem } from '../../src/core/offers';
 import { nextInt } from '../../src/core/rng';
 import { createRun } from '../../src/core/run';
@@ -312,5 +312,50 @@ describe('Stamper summary (specs/011-new-weapons-1 contracts/debug-api.md)', () 
     expect(summary.falling).toEqual([{ x: 100, y: 0, landsIn: STAMPER_FALL_TICKS - 1 }]);
     expect(Object.isFrozen(summary.falling)).toBe(true);
     expect(Object.isFrozen(summary.falling[0])).toBe(true);
+  });
+});
+
+describe('Quakeblock (specs/018-fusions research.md R10, SC-002)', () => {
+  /** A run of Dash holding Quakeblock alone, with one block about to land on (0, 100). */
+  function quakeRun(): RunState {
+    const state = createRun({ seed: 3, heroes: ['dash'], invulnerable: true });
+    const player = state.players[0]!;
+    player.build.weapons = [];
+    giveItem(player, 'quakeblock', 1);
+    const slot = player.build.weapons[0]!;
+    slot.timer = 1000;
+    slot.blocks = [{ x: 0, y: 100, landsIn: 1 }];
+    return state;
+  }
+  const quakeSlot = (state: RunState) => state.players[0]!.build.weapons[0]!;
+
+  it('hits an enemy in the impact square for full damage, one only in the wide square for half, each once', () => {
+    const state = quakeRun();
+    const row = FUSED_STATS.quakeblock;
+    const impact = addCube(state, 0, 100);
+    const edge = addCube(state, row.half + CUBE_HALF - 1, 100); // touches the impact square
+    const wide = addCube(state, row.half + CUBE_HALF + 10, 100); // only in the wide square
+    const out = addCube(state, row.wideHalf + CUBE_HALF + 1, 100); // past the wide square
+    fireStamper(state, state.players[0]!, quakeSlot(state));
+    expect(quakeSlot(state).blocks).toEqual([]);
+    expect(healthOf(state, impact)).toBe(HEALTH - row.damage);
+    expect(healthOf(state, edge)).toBe(HEALTH - row.damage);
+    expect(healthOf(state, wide)).toBe(HEALTH - row.damage * row.shock);
+    expect(healthOf(state, out)).toBe(HEALTH);
+    expect(eventKinds(state)).toEqual([['hit', 3]]);
+  });
+
+  it('Wide Grid grows the wide square; the summary reports it and the shock, Stamper neither', () => {
+    const state = quakeRun();
+    const player = state.players[0]!;
+    const row = FUSED_STATS.quakeblock;
+    expect(stamperSummary(player, quakeSlot(state))).toMatchObject({
+      wideHalf: row.wideHalf,
+      shock: row.shock,
+    });
+    giveItem(player, 'wideGrid', 1);
+    expect(stamperSummary(player, quakeSlot(state)).wideHalf).toBeGreaterThan(row.wideHalf);
+    const plain = stamperRun(WEAPON_TOP_LEVEL);
+    expect(stamperSummary(plain.players[0]!, slotOf(plain))).not.toHaveProperty('wideHalf');
   });
 });

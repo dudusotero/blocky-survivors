@@ -18,6 +18,7 @@ import { type WeaponSummary, weaponSummary } from '../core/weapons';
 import type { Counts } from '../render/effects/budget';
 import { createEffects, type Effects, type StartedKey } from '../render/effects/service';
 import type { GameSession } from '../scenes/GameScene';
+import type { PauseRow } from '../ui/pauseLayout';
 
 /** The current run as automated checks see it (contracts/debug-api.md). */
 export interface RunSnapshot {
@@ -159,6 +160,12 @@ export interface PauseSnapshot {
   readonly hero: Rect;
   /** Highlighted button on the confirmation; null on the pause screen. */
   readonly highlight: 'giveUp' | 'back' | null;
+  /**
+   * One entry per build list row drawn, in order (weapons then passives; a "+n more" row has none),
+   * with the item's fusion partner and whether it is held; empty on the confirmation
+   * (specs/018-fusions/contracts/debug-api.md).
+   */
+  readonly rows: readonly PauseRow[];
 }
 
 /**
@@ -501,6 +508,7 @@ function freezePause(pause: PauseSnapshot): PauseSnapshot {
     ),
     list: pause.list === null ? null : Object.freeze({ ...pause.list }),
     hero: Object.freeze({ ...pause.hero }),
+    rows: Object.freeze(pause.rows.map((row) => Object.freeze({ ...row }))),
   });
 }
 

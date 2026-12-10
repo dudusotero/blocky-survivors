@@ -1,6 +1,13 @@
 import { defeatEnemy, findTargets } from './combat';
 import { recordEvent } from './events';
-import { hopwireDamage, hopwireHits, hopwireJump, hopwireTicks, type Holder } from './stats';
+import {
+  forkwireForks,
+  hopwireDamage,
+  hopwireHits,
+  hopwireJump,
+  hopwireTicks,
+  type Holder,
+} from './stats';
 import type { Enemy, HopwireStrike, Player, Point, RunState, WeaponSlot } from './types';
 
 /**
@@ -30,7 +37,8 @@ function nextLink(state: RunState, hit: ReadonlySet<number>, x: number, y: numbe
  * strike within `hopwireJump` of the last hit enemy's centre (also when that enemy was defeated), up
  * to `hopwireHits` hits. Each hit takes `hopwireDamage` once; a defeated enemy is removed, counted
  * and drops a gem (`defeat`), a survivor records `hit`. One `fire` per strike; the strike's tick and
- * points (the holder's centre, then each hit enemy's centre) are kept on the slot until the next one.
+ * points (the holder's centre, then each hit enemy's centre) are kept on the slot until the next one,
+ * with `from`, the point each hit's spark came from. Forkwire forks instead of chaining (below).
  */
 export function fireHopwire(state: RunState, player: Player, slot: WeaponSlot): void {
   if (slot.timer > 0) slot.timer -= 1;
@@ -41,19 +49,42 @@ export function fireHopwire(state: RunState, player: Player, slot: WeaponSlot): 
   const hits = hopwireHits(player, slot);
   const damage = hopwireDamage(player, slot);
   const jump = hopwireJump(player, slot);
+  const forks = forkwireForks(slot);
   const points: Point[] = [{ x: player.x, y: player.y }];
+  const from: number[] = [];
   const hit = new Set<number>();
-  let index = state.enemies.indexOf(first);
-  while (index !== -1 && points.length <= hits) {
+  /** Hits `state.enemies[index]` with the spark passed from `points[source]`. */
+  const strike = (index: number, source: number): void => {
     const enemy = state.enemies[index]!;
     hit.add(enemy.id);
     points.push({ x: enemy.x, y: enemy.y });
+    from.push(source);
     enemy.health -= damage;
     if (enemy.health <= 0) defeatEnemy(state, index, player.id);
     else recordEvent(state, 'hit', player.id, enemy.kind);
-    index = nextLink(state, hit, enemy.x, enemy.y, jump);
+  };
+  strike(state.enemies.indexOf(first), 0);
+  if (forks === null) {
+    // Hopwire: a chain, each next hit from the last hit enemy's centre.
+    while (points.length <= hits) {
+      const last = points[points.length - 1]!;
+      const index = nextLink(state, hit, last.x, last.y, jump);
+      if (index === -1) break;
+      strike(index, points.length - 1);
+    }
+  } else {
+    // Forkwire (specs/018-fusions research.md R9): breadth-first, each hit enemy in hit order
+    // passes the spark to up to `forks` nearest enemies not yet hit within `jump` of its centre.
+    for (let source = 1; source < points.length && points.length <= hits; source += 1) {
+      const at = points[source]!;
+      for (let k = 0; k < forks && points.length <= hits; k += 1) {
+        const index = nextLink(state, hit, at.x, at.y, jump);
+        if (index === -1) break;
+        strike(index, source);
+      }
+    }
   }
-  slot.strike = { tick: state.tick, points, from: points.slice(1).map((_, i) => i) };
+  slot.strike = { tick: state.tick, points, from };
   slot.timer = hopwireTicks(player, slot);
 }
 
@@ -65,11 +96,14 @@ export interface HopwireSummary {
   readonly jump: number;
   readonly damage: number;
   readonly lastStrike: HopwireStrike | null;
+  /** Forkwire only (specs/018-fusions contracts/debug-api.md): enemies each hit passes the spark to. */
+  readonly forks?: number;
 }
 
 export function hopwireSummary(p: Holder, slot: WeaponSlot): HopwireSummary {
   const strike = slot.strike;
-  return {
+  const forks = forkwireForks(slot);
+  const summary: HopwireSummary = {
     kind: 'hopwire',
     cooldown: slot.timer,
     hits: hopwireHits(p, slot),
@@ -84,4 +118,5 @@ export function hopwireSummary(p: Holder, slot: WeaponSlot): HopwireSummary {
             from: Object.freeze([...strike.from]),
           }),
   };
+  return forks === null ? summary : { ...summary, forks };
 }

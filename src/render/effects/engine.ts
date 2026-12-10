@@ -68,8 +68,14 @@ export interface EffectStart {
 export interface EngineMemory {
   /** Enemies of the previous tick: a gone id is a defeat, where it stood. */
   readonly enemies: Map<number, { x: number; y: number; kind: EnemyKind }>;
-  /** Bolts of the previous tick: new ids are shots, gone ids may be hits. */
-  readonly bolts: Map<number, { x: number; y: number; owner: number; travelled: number }>;
+  /**
+   * Bolts of the previous tick: new ids are shots, gone ids may be hits; `hits` is how many enemies
+   * each had hit (a Rivetstorm rivet flies on after a hit, specs/018-fusions).
+   */
+  readonly bolts: Map<
+    number,
+    { x: number; y: number; owner: number; travelled: number; hits: number }
+  >;
   /** Gem targets of the previous tick: −1 → a player id is a streak. */
   readonly gemTargets: Map<number, number>;
   /** Level per player of the previous tick. */
@@ -224,7 +230,13 @@ export class EffectsEngine {
     for (const e of state.enemies) m.enemies.set(e.id, { x: e.x, y: e.y, kind: e.kind });
     m.bolts.clear();
     for (const b of state.bolts) {
-      m.bolts.set(b.id, { x: b.x, y: b.y, owner: b.owner, travelled: b.travelled });
+      m.bolts.set(b.id, {
+        x: b.x,
+        y: b.y,
+        owner: b.owner,
+        travelled: b.travelled,
+        hits: b.hit.length,
+      });
     }
     m.gemTargets.clear();
     for (const g of state.gems) m.gemTargets.set(g.id, g.target);

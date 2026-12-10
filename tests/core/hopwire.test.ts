@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_HOPWIRE_HITS, ORBIT_TIMER_PERCENT, TARGET_HALF } from '../../src/core/balance';
 import { fireHopwire, hopwireSummary } from '../../src/core/hopwire';
-import { WEAPON_LEVELS, WEAPON_TOP_LEVEL } from '../../src/core/items';
+import { FUSED_STATS, WEAPON_LEVELS, WEAPON_TOP_LEVEL } from '../../src/core/items';
 import { giveItem } from '../../src/core/offers';
 import { createRun } from '../../src/core/run';
 import { hopwireDamage, hopwireHits, hopwireJump, hopwireTicks } from '../../src/core/stats';
@@ -228,5 +228,79 @@ describe('Hopwire summary (specs/011-new-weapons-1 contracts/debug-api.md)', () 
     });
     expect(Object.isFrozen(summary.lastStrike)).toBe(true);
     expect(Object.isFrozen(summary.lastStrike!.points)).toBe(true);
+  });
+});
+
+describe('Forkwire (specs/018-fusions research.md R9, SC-002)', () => {
+  /** A run of Dash holding Forkwire alone. */
+  function forkwireRun(): RunState {
+    const state = createRun({ seed: 3, heroes: ['dash'], invulnerable: true });
+    const player = state.players[0]!;
+    player.build.weapons = [];
+    giveItem(player, 'forkwire', 1);
+    return state;
+  }
+  const forkwireSlot = (state: RunState) => state.players[0]!.build.weapons[0]!;
+  function forkStrike(state: RunState): void {
+    forkwireSlot(state).timer = 1;
+    fireHopwire(state, state.players[0]!, forkwireSlot(state));
+  }
+
+  it('from one hit passes the spark to the two nearest enemies within jump, breadth-first, each once', () => {
+    const state = forkwireRun();
+    expect(forkwireSlot(state).item).toBe('forkwire');
+    const a = addCube(state, 100, 0);
+    const b = addCube(state, 100, 50); // 50 from A
+    const c = addCube(state, 160, 0); // 60 from A
+    const d = addCube(state, 100, -80); // 80 from A: A's third nearest, too far from every other hit
+    const f = addCube(state, 100, 120); // 70 from B
+    const g = addCube(state, 240, 0); // 80 from C
+    forkStrike(state);
+    const damage = FUSED_STATS.forkwire.damage;
+    for (const id of [a, b, c, f, g]) expect(healthOf(state, id), `${id}`).toBe(HEALTH - damage);
+    expect(healthOf(state, d)).toBe(HEALTH);
+    expect(forkwireSlot(state).strike).toEqual({
+      tick: 0,
+      points: [
+        { x: 0, y: 0 },
+        { x: 100, y: 0 },
+        { x: 100, y: 50 },
+        { x: 160, y: 0 },
+        { x: 100, y: 120 },
+        { x: 240, y: 0 },
+      ],
+      from: [0, 1, 1, 2, 3],
+    });
+  });
+
+  it('never hits an enemy twice and stops at the hit limit', () => {
+    const state = forkwireRun();
+    const ids: number[] = [];
+    for (let row = 0; row < 6; row++) {
+      for (let col = 0; col < 6; col++) ids.push(addCube(state, 60 + col * 30, -75 + row * 30));
+    }
+    forkStrike(state);
+    const strike = forkwireSlot(state).strike!;
+    const limit = hopwireHits(state.players[0]!, forkwireSlot(state));
+    expect(limit).toBe(FUSED_STATS.forkwire.hits);
+    expect(strike.points).toHaveLength(1 + limit);
+    const hurt = ids.filter((id) => healthOf(state, id) !== HEALTH);
+    expect(hurt).toHaveLength(limit);
+    for (const id of hurt) expect(healthOf(state, id)).toBe(HEALTH - FUSED_STATS.forkwire.damage);
+    // Every hit came from an earlier point, at most `forks` hits from each.
+    strike.from.forEach((source, i) => expect(source).toBeLessThanOrEqual(i));
+    for (let p = 1; p < strike.points.length; p++) {
+      expect(strike.from.filter((source) => source === p).length).toBeLessThanOrEqual(
+        FUSED_STATS.forkwire.forks,
+      );
+    }
+  });
+
+  it('reports forks in its summary, and Hopwire none', () => {
+    const state = forkwireRun();
+    const player = state.players[0]!;
+    expect(hopwireSummary(player, forkwireSlot(state)).forks).toBe(FUSED_STATS.forkwire.forks);
+    const plain = hopwireRun(WEAPON_TOP_LEVEL);
+    expect(hopwireSummary(plain.players[0]!, slotOf(plain))).not.toHaveProperty('forks');
   });
 });

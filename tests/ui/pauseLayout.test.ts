@@ -9,17 +9,28 @@ import {
   headingHeight,
   PAUSE_LABEL_SIZE,
   pauseLayout,
+  pauseRows,
   type GiveUpMeasure,
 } from '../../src/ui/pauseLayout';
+import { buildRow } from '../../src/ui/text';
+import type { PassiveKind, SlotWeapon } from '../../src/core/types';
 
+/** Sizes that hold a full build without a "+n more" row. */
 const SIZES = [
   [1280, 720, 'oneColumn'],
   [390, 844, 'oneColumn'],
   [844, 390, 'twoColumns'],
-  [640, 280, 'sideBySide'],
-  [375, 548, 'twoColumns'],
-  [600, 300, 'sideBySide'],
   [568, 320, 'sideBySide'],
+] as const;
+
+/**
+ * Sizes where a full build, with the partner on each weapon row (specs/018-fusions R15), ends in a
+ * "+n more" row in the smallest list size (spec 009's rule, FR-006).
+ */
+const CUT_SIZES = [
+  [640, 280, 'sideBySide'],
+  [375, 548, 'oneColumn'],
+  [600, 300, 'sideBySide'],
 ] as const;
 
 /** Small phones the side-by-side fallback used to push off screen (PR #61 review). */
@@ -106,8 +117,22 @@ describe('pause layout with a full build of 6 weapons and 6 passives', () => {
   }
 });
 
+describe('pause layout where a full build does not fit whole', () => {
+  for (const [width, height, arrangement] of CUT_SIZES) {
+    it(`uses the ${arrangement} arrangement at ${width}×${height} with a "+n more" row`, () => {
+      const layout = pauseLayout(width, height, hintHeight, 6, 6, brick(width, height));
+      expect(layout.arrangement).toBe(arrangement);
+      expect(layout.fontSize).toBe(12);
+      expect(layout.more.length).toBeGreaterThan(0);
+    });
+  }
+});
+
 describe('pause layout on every checked size with a full build', () => {
-  const sizes = [...SIZES.map(([width, height]) => [width, height] as const), ...SMALL_SIZES];
+  const sizes = [
+    ...[...SIZES, ...CUT_SIZES].map(([width, height]) => [width, height] as const),
+    ...SMALL_SIZES,
+  ];
   for (const [width, height] of sizes) {
     describe(`at ${width}×${height}`, () => {
       const layout = pauseLayout(width, height, hintHeight, 6, 6, brick(width, height));
@@ -285,7 +310,7 @@ describe('pause screen and confirmation at the Web QA sizes (spec 010 FR-006, re
     expect(layout.buttons.giveUp).toEqual({ x: 392, y: 16, width: 160, height: 56 });
     // The lone weapon row is centred in the right half, at the largest size.
     expect(layout.fontSize).toBe(16);
-    expect(layout.rows[0]).toEqual({ x: 387, y: 112, width: 170, height: 20 });
+    expect(layout.rows[0]).toEqual({ x: 344, y: 112, width: 256, height: 20 });
   });
 
   it('uses the left half for the confirmation at 640×280 and the centred frame elsewhere', () => {
@@ -355,5 +380,52 @@ describe('pause screen around the hero art (specs/013-pixel-art FR-005)', () => 
   it('leaves the layout as spec 010 sets it when no art is given', () => {
     const layout = pauseLayout(1280, 720, hintHeight, 6, 6, brick(1280, 720));
     expect(layout).toEqual(pauseLayout(1280, 720, hintHeight, 6, 6, brick(1280, 720), null));
+  });
+});
+
+describe("pause rows name each weapon's partner (specs/018-fusions US2, SC-005)", () => {
+  const build = (
+    weapons: { item: SlotWeapon; level: number }[],
+    passives: { item: PassiveKind; level: number }[],
+  ) => ({ weapons, passives });
+
+  it("highlights Bolt's Tight Spring when held and not Pulse's Thick Plating", () => {
+    const rows = pauseRows(
+      build(
+        [
+          { item: 'bolt', level: 6 },
+          { item: 'pulse', level: 2 },
+        ],
+        [{ item: 'tightSpring', level: 1 }],
+      ),
+    );
+    expect(rows).toEqual([
+      { item: 'bolt', partner: 'tightSpring', partnerHeld: true },
+      { item: 'pulse', partner: 'thickPlating', partnerHeld: false },
+      { item: 'tightSpring', partner: null, partnerHeld: false },
+    ]);
+  });
+
+  it("gives a fused form its base weapon's partner and shows MAX on its row", () => {
+    const rows = pauseRows(
+      build([{ item: 'rivetstorm', level: 1 }], [{ item: 'tightSpring', level: 5 }]),
+    );
+    expect(rows[0]).toEqual({ item: 'rivetstorm', partner: 'tightSpring', partnerHeld: true });
+    expect(buildRow(rows[0]!.item, 1, rows[0]!.partner)).toEqual({
+      item: 'Rivetstorm  MAX',
+      partner: ' · Tight Spring',
+    });
+  });
+
+  it('fits a build of 6 weapons and 6 passives at the Web QA sizes, "+n more" allowed', () => {
+    for (const [width, height] of QA_SIZES) {
+      const layout = pauseLayout(width, height, hintHeight, 6, 6, brick(width, height));
+      const shown = layout.rows.filter((row): row is ButtonRect => row !== null);
+      const boxes = [...shown, ...layout.more.map((row) => row.rect)];
+      expect(shown.length + layout.more.reduce((sum, row) => sum + row.count, 0)).toBe(12);
+      expect(layout.fontSize).toBeGreaterThanOrEqual(12);
+      for (const box of boxes) expect(inside(box, width, height)).toBe(true);
+      expectApart(boxes);
+    }
   });
 });

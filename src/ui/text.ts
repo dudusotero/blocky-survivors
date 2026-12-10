@@ -324,11 +324,19 @@ export function slotLevel(item: ItemKind, level: number): string {
 }
 
 /**
- * One row of the paused screen's build list: "Name  Lv n", or "Name  MAX" at the top level (always
- * for a fused form).
+ * One row of the paused screen's build list (specs/018-fusions research.md R15): the item part,
+ * "Name  Lv n" or "Name  MAX" at the top level (always for a fused form), and the partner part,
+ * " · Partner" for a weapon or fused form, empty when `partner` is null (a passive).
  */
-export function buildRow(item: ItemKind, level: number): string {
-  return `${itemName(item)}  ${level >= topLevel(item) ? TEXT.max : levelShort(level)}`;
+export function buildRow(
+  item: ItemKind,
+  level: number,
+  partner: PassiveKind | null,
+): { item: string; partner: string } {
+  return {
+    item: `${itemName(item)}  ${level >= topLevel(item) ? TEXT.max : levelShort(level)}`,
+    partner: partner === null ? '' : ` · ${PASSIVE_TEXT[partner].name}`,
+  };
 }
 
 /** Last row of a paused-screen list column that does not fit: "+n more". */

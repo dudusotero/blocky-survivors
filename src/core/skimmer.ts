@@ -3,6 +3,7 @@ import { defeatEnemy, overlaps } from './combat';
 import { ENEMY_STATS } from './enemies';
 import { recordEvent } from './events';
 import {
+  scatterShards,
   skimmerDamage,
   skimmerHalf,
   skimmerSpeed,
@@ -42,8 +43,9 @@ function strike(state: RunState, player: Player, tile: Tile, half: number, damag
 /**
  * Moves one tile a tick and hits with it; false when it is gone. Out: `speed` along its direction,
  * hitting, then turning back (its hit list cleared) once it has flown `SKIMMER_REACH`. Back: `speed`
- * toward the holder's current centre, gone on reaching it (within `speed`), hitting otherwise. Gone
- * at `SKIMMER_LIFE_TICKS` ticks of age whatever its way.
+ * toward the holder's current centre, gone on reaching it (within `speed`), hitting otherwise. A
+ * Scatterskim shard only flies out, never turns back and is gone once it has flown `SKIMMER_REACH`.
+ * Gone at `SKIMMER_LIFE_TICKS` ticks of age whatever its way.
  */
 function flyTile(
   state: RunState,
@@ -68,11 +70,36 @@ function flyTile(
     tile.travelled += speed;
     strike(state, player, tile, half, damage);
     if (tile.travelled >= SKIMMER_REACH) {
+      if (tile.shard) return false;
       tile.back = true;
       tile.hit = [];
     }
   }
   return tile.age < SKIMMER_LIFE_TICKS;
+}
+
+/** A new tile at (x, y) flying out along the unit (dx, dy). */
+function newTile(x: number, y: number, dx: number, dy: number, shard: boolean): Tile {
+  return { x, y, dx, dy, travelled: 0, back: false, age: 0, hit: [], shard };
+}
+
+/**
+ * Scatterskim's split (specs/018-fusions research.md R10): the `shards` shards `tile` becomes at its
+ * reach, at its position, flying back along its reversed direction turned by `spread` turn units
+ * between neighbours, centred on it (3 shards: −spread, 0, +spread).
+ */
+function splitTile(tile: Tile, split: { shards: number; spread: number }): Tile[] {
+  const shards: Tile[] = [];
+  for (let k = 0; k < split.shards; k += 1) {
+    const { cos, sin } = turnCosSin(
+      k * split.spread - Math.floor(((split.shards - 1) * split.spread) / 2),
+    );
+    const ux = -tile.dx;
+    const uy = -tile.dy;
+    // `+ 0` turns a negative zero into 0.
+    shards.push(newTile(tile.x, tile.y, ux * cos - uy * sin + 0, ux * sin + uy * cos + 0, true));
+  }
+  return shards;
 }
 
 /** Unit direction of `facing` (integer axes, never 0, 0), turned by `units` of `TURN`. */
@@ -89,14 +116,24 @@ function throwDirection(facing: Point, units: number): Point {
  * moved and hitting as `flyTile` says. Then the timer counts down like Pulse's; at 0 it throws
  * `skimmerTiles` tiles from the holder's centre, tile `i` of `n` along the holder's `facing` turned
  * by `i × TURN / n` (2 tiles: ahead and behind; 4: a cross), records one `fire` and resets. A tile
- * thrown this tick first moves on the next one.
+ * thrown this tick first moves on the next one. Scatterskim's tiles split into shards at their reach
+ * (`splitTile`); the shards first move on the next tick.
  */
 export function fireSkimmer(state: RunState, player: Player, slot: WeaponSlot): void {
   if (slot.tiles.length > 0) {
     const speed = skimmerSpeed(slot);
     const half = skimmerHalf(player);
     const damage = skimmerDamage(player, slot);
-    slot.tiles = slot.tiles.filter((tile) => flyTile(state, player, tile, speed, half, damage));
+    const split = scatterShards(slot);
+    const flying: Tile[] = [];
+    for (const tile of slot.tiles) {
+      const wasBack = tile.back;
+      if (!flyTile(state, player, tile, speed, half, damage)) continue;
+      // Scatterskim: a tile that just reached its reach splits instead of coming back.
+      if (split !== null && tile.back && !wasBack) flying.push(...splitTile(tile, split));
+      else flying.push(tile);
+    }
+    slot.tiles = flying;
   }
   slot.timer -= 1;
   if (slot.timer > 0) return;
@@ -104,17 +141,7 @@ export function fireSkimmer(state: RunState, player: Player, slot: WeaponSlot): 
   const count = skimmerTiles(player, slot);
   for (let i = 0; i < count; i += 1) {
     const direction = throwDirection(player.facing, (i * TURN) / count);
-    slot.tiles.push({
-      x: player.x,
-      y: player.y,
-      dx: direction.x,
-      dy: direction.y,
-      travelled: 0,
-      back: false,
-      age: 0,
-      hit: [],
-      shard: false,
-    });
+    slot.tiles.push(newTile(player.x, player.y, direction.x, direction.y, false));
   }
   recordEvent(state, 'fire', player.id);
 }
@@ -127,14 +154,23 @@ export interface SkimmerSummary {
   readonly speed: number;
   readonly damage: number;
   readonly facing: Point;
-  readonly active: readonly { readonly x: number; readonly y: number; readonly back: boolean }[];
+  readonly active: readonly {
+    readonly x: number;
+    readonly y: number;
+    readonly back: boolean;
+    /** A Scatterskim shard (specs/018-fusions contracts/debug-api.md); always false for Skimmer. */
+    readonly shard: boolean;
+  }[];
+  /** Scatterskim only: shards each tile splits into at its reach. */
+  readonly shards?: number;
 }
 
 export function skimmerSummary(
   p: Holder & { readonly facing: Point },
   slot: WeaponSlot,
 ): SkimmerSummary {
-  return {
+  const split = scatterShards(slot);
+  const summary: SkimmerSummary = {
     kind: 'skimmer',
     cooldown: slot.timer,
     tiles: skimmerTiles(p, slot),
@@ -142,7 +178,10 @@ export function skimmerSummary(
     damage: skimmerDamage(p, slot),
     facing: Object.freeze({ x: p.facing.x, y: p.facing.y }),
     active: Object.freeze(
-      slot.tiles.map((tile) => Object.freeze({ x: tile.x, y: tile.y, back: tile.back })),
+      slot.tiles.map((tile) =>
+        Object.freeze({ x: tile.x, y: tile.y, back: tile.back, shard: tile.shard }),
+      ),
     ),
   };
+  return split === null ? summary : { ...summary, shards: split.shards };
 }

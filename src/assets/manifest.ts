@@ -133,6 +133,16 @@ export const VISUALS = {
   // Lodestar: magenta magnet blocks on two rings, each with its tether.
   'weapon.lodestar': { kind: 'rect', color: 0xff3dd0, size: 24 },
   'weapon.lodestarTether': { kind: 'rect', color: 0xff3dd0, size: 2, alpha: 0.5 },
+  // Forkwire: violet forked arcs (painted by the effects layer in `EFFECT_STYLE.forkwireArc`).
+  'weapon.forkwireLink': { kind: 'rect', color: 0x9b5cff, size: 4 },
+  // Quakeblock: dark stone blocks and their shadows, and a cracked outline of the wide square
+  // around each impact while it lands.
+  'weapon.quakeShadow': { kind: 'rect', color: 0x4a4f5c, size: 24, alpha: 0.35 },
+  'weapon.quakeBlock': { kind: 'rect', color: 0x5b6170, size: 24 },
+  'weapon.quakeCrack': { kind: 'rect', color: 0xc9b48a, size: 3, alpha: 0.8 },
+  // Scatterskim: teal tiles, and the smaller shards they split into.
+  'weapon.scatterTile': { kind: 'rect', color: 0x1fc8b4, size: 20 },
+  'weapon.scatterShard': { kind: 'rect', color: 0x7ff5e6, size: 12 },
   // Item icons of the offer cards and the HUD slots: 32 px pixel art (specs/013-pixel-art FR-005).
   'icon.bolt': icon('bolt'),
   'icon.pulse': icon('pulse'),
@@ -269,8 +279,10 @@ export const EFFECT_STYLE = {
   pulseFlash: { core: 0xffb08a, halo: 0xff6a3a, size: 0, haloSize: 260 },
   satelliteGlow: { core: 0xfff1a8, halo: 0xffc83a, size: 24, haloSize: 40 },
   hopwireArc: { core: 0xffd6f6, halo: 0xff5ce1, size: 3, haloSize: 9 },
+  forkwireArc: { core: 0xe6d6ff, halo: 0x9b5cff, size: 3, haloSize: 9 },
   stamperImpact: { core: 0xb2f5ea, halo: 0x26a69a, size: 5, haloSize: 200 },
   skimmerGlow: { core: 0xeaff8a, halo: 0xd0ff00, size: 20, haloSize: 34 },
+  scatterGlow: { core: 0xb8fff5, halo: 0x1fc8b4, size: 20, haloSize: 34 },
   swathSweep: { core: 0xb8fff0, halo: 0x00ffc8, size: 10, haloSize: 22 },
   emberFlare: { core: 0xffc06a, halo: 0xff5a1f, size: 4, haloSize: 180 },
   tagalongTracer: { core: 0xffc2d6, halo: 0xff3d7f, size: 3, haloSize: 9 },

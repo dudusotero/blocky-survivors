@@ -89,6 +89,22 @@ describe('weapon effect starts (specs/017-power-glow US1 AS1, research.md R6)', 
     expect(service.started.boltSparks).toBe(0);
   });
 
+  it('starts boltSparks on a Rivetstorm rivet that hits and flies on (specs/018-fusions FR-005)', () => {
+    const { service, fx, state } = setup();
+    state.enemies.push(enemy(50, 40, 0));
+    const rivet = { ...bolt(60, 30, 100), pierce: 3, rivet: true };
+    state.bolts.push(rivet);
+    advance(fx, state, 1);
+    expect(service.started.boltSparks).toBe(0);
+    rivet.hit.push(50);
+    rivet.pierce = 2;
+    advance(fx, state, 2);
+    expect(service.started.boltSparks).toBe(1);
+    // No new hit, no new sparks.
+    advance(fx, state, 3);
+    expect(service.started.boltSparks).toBe(1);
+  });
+
   it("starts pulseWave from the Pulse slot's timer, none on an Emberstep-only pulse event", () => {
     const { service, fx, state } = setup('pulse', 'emberstep');
     const player = state.players[0]!;

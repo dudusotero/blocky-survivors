@@ -105,7 +105,10 @@ function enemyAt(
   return memory.enemies.get(id);
 }
 
-/** Bolts: the muzzle flash on new shots, sparks on Bolts gone next to a hit enemy. */
+/**
+ * Bolts: the muzzle flash on new shots, sparks on Bolts gone next to a hit enemy and on rivets that
+ * hit and fly on.
+ */
 function detectBolts(state: RunState, memory: EngineMemory, start: (s: EffectStart) => void): void {
   let fired = 0;
   for (const bolt of state.bolts) {
@@ -124,6 +127,23 @@ function detectBolts(state: RunState, memory: EngineMemory, start: (s: EffectSta
       // The muzzle flash is all flash: none starts under Reduce effects (FR-005).
       reducible: true,
     });
+  }
+  // A Rivetstorm rivet flies on after a hit: sparks where its hit list grew (specs/018-fusions
+  // FR-005, so the rivets keep Bolt's sparks).
+  for (const bolt of state.bolts) {
+    const last = memory.bolts.get(bolt.id);
+    if (last === undefined || bolt.hit.length <= last.hits) continue;
+    start(
+      sparks(
+        'boltSparks',
+        bolt.owner,
+        bolt.x,
+        bolt.y,
+        [style.boltSparks.core, style.boltSparks.halo],
+        6,
+        style.boltSparks.size,
+      ),
+    );
   }
   for (const [id, last] of memory.bolts) {
     if (state.bolts.some((b) => b.id === id)) continue;
@@ -216,7 +236,8 @@ export const detectWeaponEffects: Detector = (state, memory, start) => {
     const hopwire = weaponSlot(player, 'hopwire');
     const strike = hopwire?.strike;
     if (strike != null && strike.tick + 1 === tick && strike.points.length > 1) {
-      const colors = [style.hopwireArc.core, style.hopwireArc.halo];
+      const arc = hopwire!.item === 'forkwire' ? style.forkwireArc : style.hopwireArc;
+      const colors = [arc.core, arc.halo];
       strike.points.slice(1, 1 + MAX_HIT_SPARKS).forEach((point, k) => {
         const last = strike.points[strike.points.length - 1]!;
         start(
@@ -476,17 +497,27 @@ export function paintSatellite(
   glowSquare(air, x, y, 0, s.haloSize, s.core, s.halo, 0.8);
 }
 
-/** Hopwire: the jagged arcs of `strike` at run tick `tick`, flickering as they fade. */
 const arcBuffer: ArcPoint[] = [];
 const arcFrom: ArcPoint = { x: 0, y: 0 };
 const arcTo: ArcPoint = { x: 0, y: 0 };
-export function paintHopwire(air: Painter, strike: HopwireStrike, tick: number): void {
+/**
+ * Hopwire: the jagged arcs of `strike` at run tick `tick`, flickering as they fade; Forkwire's
+ * (`fused`) in its violet, each from the point its spark came from. Returns the links painted (0
+ * outside the links' ticks), for `drawn().weaponKeys`.
+ */
+export function paintHopwire(
+  air: Painter,
+  strike: HopwireStrike,
+  tick: number,
+  fused = false,
+): number {
   const age = tick - strike.tick;
-  if (age < 1 || age > HOPWIRE_LINK_TICKS) return;
-  const s = style.hopwireArc;
+  if (age < 1 || age > HOPWIRE_LINK_TICKS) return 0;
+  // Forkwire's arcs are violet and fork: each link runs from the point its spark came from.
+  const s = fused ? style.forkwireArc : style.hopwireArc;
   const fade = 1 - (age - 1) / HOPWIRE_LINK_TICKS;
   for (let i = 1; i < strike.points.length; i++) {
-    const from = strike.points[i - 1]!;
+    const from = strike.points[strike.from[i - 1] ?? i - 1]!;
     const to = strike.points[i]!;
     arcFrom.x = from.x;
     arcFrom.y = from.y;
@@ -501,6 +532,7 @@ export function paintHopwire(air: Painter, strike: HopwireStrike, tick: number):
     }
     glowSquare(air, to.x, to.y, s.size * 2, s.haloSize * 2, s.core, s.halo, a);
   }
+  return strike.points.length - 1;
 }
 
 /** Stamper's falling shadow: a faint additive halo the size of the shadow. */
@@ -543,7 +575,7 @@ export function paintStamperDust(
 
 /**
  * A Skimmer tile at (x, y) of side `side` moving along the unit (ux, uy): a soft glow and, with
- * `trail`, a short motion trail behind it.
+ * `trail`, a short motion trail behind it; Scatterskim's (`fused`) in its teal.
  */
 export function paintSkimmer(
   air: Painter,
@@ -553,8 +585,10 @@ export function paintSkimmer(
   uy: number,
   side: number,
   trail: boolean,
+  fused = false,
 ): void {
-  const s = style.skimmerGlow;
+  // Scatterskim's tiles and shards glow teal.
+  const s = fused ? style.scatterGlow : style.skimmerGlow;
   if (trail) {
     for (let k = 3; k >= 1; k--) {
       const size = side * (1 - 0.2 * k);

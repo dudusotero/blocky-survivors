@@ -511,12 +511,22 @@ describe('debug API (contracts/debug-api.md)', () => {
       list: null,
       hero: { x: 310.7, y: 130.7, width: 18.7, height: 18.7 },
       highlight: 'back',
+      rows: [],
     };
     session.view = view;
     const pause = api.snapshot().pause;
     expect(pause).toEqual(view);
     expect(Object.isFrozen(pause)).toBe(true);
     expect(Object.isFrozen(pause!.buttons[0]!.rect)).toBe(true);
+    // The pause screen lists its rows with each partner (specs/018-fusions contracts/debug-api.md).
+    const rows = [
+      { item: 'bolt', partner: 'tightSpring', partnerHeld: true },
+      { item: 'tightSpring', partner: null, partnerHeld: false },
+    ] as const;
+    session.view = { ...view, screen: 'pause', highlight: null, rows };
+    const paused = api.snapshot().pause!;
+    expect(paused.rows).toEqual(rows);
+    expect(Object.isFrozen(paused.rows[0])).toBe(true);
     // Options (or any other scene) on top: no pause layout.
     scene = 'options';
     expect(api.snapshot().pause).toBeNull();
@@ -685,7 +695,7 @@ describe('debug API (contracts/debug-api.md)', () => {
     // Thrown on step 90 from the hero's centre: ahead and behind, one tick flown.
     expect(skimmer.cooldown).toBe(89);
     expect(skimmer.active).toHaveLength(2);
-    expect(skimmer.active[0]).toEqual({ x: 7, y: 0, back: false });
+    expect(skimmer.active[0]).toEqual({ x: 7, y: 0, back: false, shard: false });
     expect(skimmer.active[1]!.x).toBeCloseTo(-7, 9);
     expect(Object.isFrozen(skimmer.active)).toBe(true);
   });
@@ -994,5 +1004,50 @@ describe('effects in the snapshot (specs/017-power-glow/contracts/debug-api.md)'
     if (rivetstorm.kind !== 'bolt') throw new Error('slot 1 holds Rivetstorm');
     expect(rivetstorm.rivets).toHaveLength(9);
     expect(rivetstorm.rivets!.every((rivet) => rivet.pierce === 3)).toBe(true);
+  });
+
+  it('reports Forkwire, Quakeblock and Scatterskim given by ?build= with their own fields (specs/018-fusions contracts/debug-api.md)', () => {
+    const session = fakeSession(4, ['dash']);
+    const startItems = readUrlFlags('?debug=1&build=forkwire:1,quakeblock:1,scatterskim:1').build;
+    session.state = createRun({ seed: 4, heroes: ['dash'], invulnerable: true, startItems });
+    session.state.nextSpawnTick = Number.MAX_SAFE_INTEGER;
+    session.state.enemies.push(
+      { id: 98, kind: 'slab', x: 120, y: 0, px: 120, py: 0, health: 1e6 },
+      { id: 99, kind: 'slab', x: 180, y: 0, px: 180, py: 0, health: 1e6 },
+    );
+    const api = createDebugApi(
+      () => 'game',
+      () => session,
+      1,
+      createSound(fakePlayer(), createSoundSettingsStore(null)),
+    );
+    const view = () => api.snapshot().run!.players[0]!;
+    expect(view().build.weapons).toEqual([
+      { item: 'bolt', level: 1 },
+      { item: 'forkwire', level: 1 },
+      { item: 'quakeblock', level: 1 },
+      { item: 'scatterskim', level: 1 },
+    ]);
+    expect(view().weapons[1]).toMatchObject({ item: 'forkwire', kind: 'hopwire', forks: 2 });
+    expect(view().weapons[2]).toMatchObject({
+      item: 'quakeblock',
+      kind: 'stamper',
+      wideHalf: 60,
+      shock: 0.5,
+    });
+    expect(view().weapons[3]).toMatchObject({ item: 'scatterskim', kind: 'skimmer', shards: 3 });
+    const forkwire = view().weapons[1]!;
+    if (forkwire.kind !== 'hopwire') throw new Error('slot 2 holds Forkwire');
+    api.step(forkwire.cooldown);
+    const strike = view().weapons[1]!;
+    if (strike.kind !== 'hopwire') throw new Error('slot 2 holds Forkwire');
+    expect(strike.lastStrike!.from).toEqual([0, 1]);
+    expect(Object.isFrozen(strike.lastStrike!.from)).toBe(true);
+    const scatterskim = view().weapons[3]!;
+    if (scatterskim.kind !== 'skimmer') throw new Error('slot 4 holds Scatterskim');
+    api.step(scatterskim.cooldown + 26);
+    const split = view().weapons[3]!;
+    if (split.kind !== 'skimmer') throw new Error('slot 4 holds Scatterskim');
+    expect(split.active.some((tile) => tile.shard)).toBe(true);
   });
 });

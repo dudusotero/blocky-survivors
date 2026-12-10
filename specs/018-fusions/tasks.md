@@ -10,7 +10,7 @@ description: "Task list for weapon fusions"
 
 **Player-visible tasks** are marked **(visible)**: their slice carries the `ui` label and Web QA.
 
-**Organization**: five slices, one PR each, in dependency order; the plan docs ship on branch `018-fusions-plan` and ride with slice 1's PR. Slice 1 (Phases 1 and 2) builds the whole fusion path with three fused forms; slices 2 and 3 (Phases 3 and 4) add three fused forms each by adding their rows to `FUSIONS` (research.md R3), so no card ever offers a fused form whose behaviour is missing; slice 4 (Phase 5) is the pause rows and may run beside slices 2 and 3; slice 5 (Phase 6) does all balance work (fused tuning, FR-007 pins, spec 008's full-lab band), the frame-rate check and the README (research.md R17). Every slice keeps CI green.
+**Organization**: four slices, one PR each, in dependency order; the plan docs ship on branch `018-fusions-plan` and ride with slice 1's PR. Slice 1 (Phases 1 and 2) builds the whole fusion path with three fused forms; slice 2 (Phases 3 and 5) adds three fused forms and the pause rows; slice 3 (Phase 4) adds the last three fused forms; slices 2 and 3 add their fused forms' rows to `FUSIONS` (research.md R3), so no card ever offers a fused form whose behaviour is missing; slice 4 (Phase 6) does all balance work (fused tuning, FR-007 pins, spec 008's full-lab band), the frame-rate check and the README (research.md R17). Every slice keeps CI green.
 
 ## Format: `[ID] [P?] [Story] Description`
 
@@ -60,14 +60,14 @@ description: "Task list for weapon fusions"
 
 **Independent Test**: the rule tests below; quickstart.md B3.
 
-- [ ] T016 [US1] Add the hopwire, stamper and skimmer rows to `FUSIONS` in src/core/fusions.ts and extend tests/core/fusions.test.ts's eligibility and take-card tests (SC-001, SC-002) to them
-- [ ] T017 [P] [US1] Forkwire per research.md R9 in src/core/hopwire.ts (breadth-first forks, data-model.md HopwireStrike.from); test in tests/core/hopwire.test.ts: from one hit the spark reaches the two nearest enemies within jump, never hits an enemy twice and stops at the hit limit
-- [ ] T018 [P] [US1] Quakeblock per research.md R10 in src/core/stamper.ts; test in tests/core/stamper.test.ts: an enemy in the impact square takes full damage, one only in the wide square half damage, each once
-- [ ] T019 [P] [US1] Scatterskim per research.md R10 in src/core/skimmer.ts (data-model.md Tile.shard); test in tests/core/skimmer.test.ts: a tile at its reach becomes 3 shards flying back in a fan that each hit an enemy placed on their line
-- [ ] T020 [US1] Summaries of the three per contracts/debug-api.md in their modules; tests in tests/debug/api.test.ts for their extra fields
-- [ ] T021 [US1] (visible) Looks per data-model.md "Visual keys" for Forkwire, Quakeblock and Scatterskim in src/assets/manifest.ts and src/scenes/GameScene.ts (fork links from `from`, cracked wide square, shards); `weaponKeys` lists them; run the bench for the three and keep CI's lab tests green as T015 says (research.md R17)
+- [x] T016 [US1] Add the hopwire, stamper and skimmer rows to `FUSIONS` in src/core/fusions.ts and extend tests/core/fusions.test.ts's eligibility and take-card tests (SC-001, SC-002) to them
+- [x] T017 [P] [US1] Forkwire per research.md R9 in src/core/hopwire.ts (breadth-first forks, data-model.md HopwireStrike.from); test in tests/core/hopwire.test.ts: from one hit the spark reaches the two nearest enemies within jump, never hits an enemy twice and stops at the hit limit
+- [x] T018 [P] [US1] Quakeblock per research.md R10 in src/core/stamper.ts; test in tests/core/stamper.test.ts: an enemy in the impact square takes full damage, one only in the wide square half damage, each once
+- [x] T019 [P] [US1] Scatterskim per research.md R10 in src/core/skimmer.ts (data-model.md Tile.shard); test in tests/core/skimmer.test.ts: a tile at its reach becomes 3 shards flying back in a fan that each hit an enemy placed on their line
+- [x] T020 [US1] Summaries of the three per contracts/debug-api.md in their modules; tests in tests/debug/api.test.ts for their extra fields
+- [x] T021 [US1] (visible) Looks per data-model.md "Visual keys" for Forkwire, Quakeblock and Scatterskim in src/assets/manifest.ts and src/scenes/GameScene.ts (fork links from `from`, cracked wide square, shards); `weaponKeys` lists them; run the bench for the three and keep CI's lab tests green as T015 says (research.md R17)
 
-**Checkpoint (slice 2 PR)**: quickstart A1, A3, B3 for the three.
+**Checkpoint**: quickstart A1, A3, B3 for the three; the slice 2 PR also carries Phase 5.
 
 ---
 
@@ -88,21 +88,21 @@ description: "Task list for weapon fusions"
 
 ---
 
-## Phase 5: User Story 2 — plan a fusion from the pause screen (P2; slice 4)
+## Phase 5: User Story 2 — plan a fusion from the pause screen (P2; slice 2)
 
 **Goal**: each weapon row of the pause list names its partner, highlighted when held.
 
 **Independent Test**: tests/ui/pauseLayout.test.ts; quickstart.md B4.
 
-- [ ] T028 [US2] `partnerOf(item)` in src/core/fusions.ts (reads `PARTNERS` through `baseWeapon`, null for a passive); `buildRow(item, level, partner)` in src/ui/text.ts per research.md R15
-- [ ] T029 [US2] (visible) data-model.md "Pause rows" in src/ui/pauseLayout.ts: `rows` with `partner` and `partnerHeld`, column widths re-measured per research.md R15; draw the partner text run highlighted when held in src/scenes/GameScene.ts; `pause.rows` in src/debug/api.ts per contracts/debug-api.md
-- [ ] T030 [US2] Tests in tests/ui/pauseLayout.test.ts (US2 scenario 1, SC-005): Bolt, Pulse and Tight Spring give Bolt's row `partnerHeld` true and Pulse's false; a build of 6 weapons and 6 passives fits at 1280×720, 390×844, 844×390 and 640×280 by spec 010's rules ("+n more" allowed); a fused row shows "MAX"
+- [x] T028 [US2] `partnerOf(item)` in src/core/fusions.ts (reads `PARTNERS` through `baseWeapon`, null for a passive); `buildRow(item, level, partner)` in src/ui/text.ts per research.md R15
+- [x] T029 [US2] (visible) data-model.md "Pause rows" in src/ui/pauseLayout.ts: `rows` with `partner` and `partnerHeld`, column widths re-measured per research.md R15; draw the partner text run highlighted when held in src/scenes/GameScene.ts; `pause.rows` in src/debug/api.ts per contracts/debug-api.md
+- [x] T030 [US2] Tests in tests/ui/pauseLayout.test.ts (US2 scenario 1, SC-005): Bolt, Pulse and Tight Spring give Bolt's row `partnerHeld` true and Pulse's false; a build of 6 weapons and 6 passives fits at 1280×720, 390×844, 844×390 and 640×280 by spec 010's rules ("+n more" allowed); a fused row shows "MAX"
 
-**Checkpoint (slice 4 PR)**: quickstart A1, B4.
+**Checkpoint (slice 2 PR, with Phase 3)**: quickstart A1, A3, B3 for Forkwire, Quakeblock and Scatterskim, and B4.
 
 ---
 
-## Phase 6: User Story 3 — balance, frame rate and docs (P1; slice 5, last)
+## Phase 6: User Story 3 — balance, frame rate and docs (P1; slice 4, last)
 
 **Goal**: every fused form is 40% to 80% above its level 8 weapon in its role, within the band of the nine; spec 008's full-lab band and spec 009 FR-008 still hold; the README tells players about fusions.
 
@@ -116,7 +116,7 @@ description: "Task list for weapon fusions"
 - [ ] T036 [P] (visible) Update README.md: fusions in "How to play", the nine partner pairs and fused forms in the heroes and items section, the Roadmap moving #46 from Next to Done (FR-006)
 - [ ] T037 [P] Update CLAUDE.md: add `specs/018-fusions/contracts/debug-api.md` and `specs/018-fusions/contracts/lab-cli.md` to the contract lists, mention fused forms in `?build=`, `pause.rows` and `drawn().weaponKeys`
 
-**Checkpoint (slice 5 PR)**: quickstart A1, A4, B5; the PR pastes before and after tables.
+**Checkpoint (slice 4 PR)**: quickstart A1, A4, B5; the PR pastes before and after tables.
 
 ---
 
@@ -124,16 +124,17 @@ description: "Task list for weapon fusions"
 
 - Phase 1 → Phase 2 (slice 1) block everything else.
 - Phases 3 and 4 (slices 2 and 3) depend on slice 1; they touch different weapon modules but share src/core/fusions.ts, src/scenes/GameScene.ts and src/assets/manifest.ts, so run them one after the other or rebase the second.
-- Phase 5 (slice 4) depends on slice 1 only and can run in parallel with slices 2 and 3 (it touches pauseLayout, text and the pause drawing).
-- Phase 6 (slice 5) depends on all of them.
+- Phase 5 depends on slice 1 only; it ships in slice 2 with Phase 3 and can be built in parallel with it (it touches pauseLayout, text and the pause drawing).
+- Phase 6 (slice 4) depends on all of them.
 
 ### Parallel examples
 
 - Slice 1: T009, T010 (different test files and functions), then T011, T012 in parallel after T008.
 - Slice 2: T017, T018, T019 in parallel.
 - Slice 3: T023, T024, T025 in parallel.
-- Slice 5: T036, T037 in parallel with T031 to T034.
+- Slice 2: T028 to T030 in parallel with T017 to T019.
+- Slice 4: T036, T037 in parallel with T031 to T034.
 
 ## Implementation Strategy
 
-MVP is slice 1: the fusion path end to end with three fused forms. Slices 2 and 3 add the rest; slice 4 the planning aid; slice 5 tunes and documents. Each slice is a PR with green CI; balance tables and pins come only in slice 5.
+MVP is slice 1: the fusion path end to end with three fused forms. Slices 2 and 3 add the rest, slice 2 also the planning aid; slice 4 tunes and documents. Each slice is a PR with green CI; balance tables and pins come only in slice 4.

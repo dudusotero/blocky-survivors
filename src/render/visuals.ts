@@ -279,14 +279,19 @@ export function drawPlateshock(
 
 /**
  * The weapon shapes visible now for `drawn().weaponKeys` (specs/018-fusions contracts/debug-api.md):
- * each key of `groups` with how many of its objects are visible, keys with none left out, in key
- * order.
+ * each key of `groups` with how many of its objects are visible (or, for shapes painted rather than
+ * kept as objects, such as Hopwire's and Forkwire's links, how many were painted), keys with none
+ * left out, in key order.
  */
 export function countWeaponKeys(
-  groups: readonly (readonly [ShapeKey, readonly { readonly visible: boolean }[]])[],
+  groups: readonly (readonly [ShapeKey, readonly { readonly visible: boolean }[] | number])[],
 ): { key: string; count: number }[] {
   return groups
-    .map(([key, objects]) => ({ key, count: objects.filter((object) => object.visible).length }))
+    .map(([key, objects]) => ({
+      key,
+      count:
+        typeof objects === 'number' ? objects : objects.filter((object) => object.visible).length,
+    }))
     .filter((entry) => entry.count > 0)
     .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }
@@ -551,7 +556,10 @@ export function impactFlashes(landings: readonly Landing[], tick: number): Landi
 /** A Skimmer tile as the view tracks it: an id of its own and its positions at two ticks. */
 export interface TrackedTile {
   readonly id: number;
-  /** Run tick it was thrown and its direction: the same for one tile all its life, never shared. */
+  /**
+   * Whether it is a Scatterskim shard, the run tick it was thrown (or split) and its direction: the
+   * same for one tile all its life, never shared.
+   */
   readonly key: string;
   readonly x: number;
   readonly y: number;
@@ -574,7 +582,7 @@ export function trackTiles(
   nextId: () => number,
 ): TrackedTile[] {
   return tiles.map((tile) => {
-    const key = `${tick - tile.age}:${tile.dx}:${tile.dy}`;
+    const key = `${tile.shard ? 'shard' : 'tile'}:${tick - tile.age}:${tile.dx}:${tile.dy}`;
     const seen = known.find((t) => t.key === key);
     if (seen === undefined) {
       return { id: nextId(), key, x: tile.x, y: tile.y, px: tile.x, py: tile.y, tick };
