@@ -659,6 +659,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.game.events.off(Phaser.Core.Events.HIDDEN, onHidden);
       this.game.events.off(Phaser.Core.Events.VISIBLE, onVisible);
       this.events.off(Phaser.Scenes.Events.RESUME, onResume);
+      // Nothing of the run is on screen any more: the live counts fall to 0 (contracts/debug-api.md).
+      this.effects.reset();
+      this.effects.setFrameLights(0);
       this.session = null;
     });
 
