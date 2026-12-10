@@ -108,8 +108,6 @@ export const VISUALS = {
   'weapon.tagalongDrone': { kind: 'rect', color: 0xc8d0dc, size: 12 },
   'weapon.tagalongTracer': { kind: 'rect', color: 0xff3d7f, size: 3 },
   'effect.pulse': { kind: 'rect', color: 0xe5484d, size: 24, alpha: 0.12 },
-  // Shown over the area for `PULSE_FLASH_TICKS` ticks after each pulse.
-  'effect.pulseFlash': { kind: 'rect', color: 0xe5484d, size: 24, alpha: 0.35 },
   // Item icons of the offer cards and the HUD slots: 32 px pixel art (specs/013-pixel-art FR-005).
   'icon.bolt': icon('bolt'),
   'icon.pulse': icon('pulse'),
@@ -201,6 +199,15 @@ export const LIGHTING = {
   heroIntensity: 0.8,
   /** Height of a light over the floor as a fraction of its radius: higher gives a broader pool. */
   zNormal: 0.5,
+  /**
+   * Small steady lights (research.md R7): each Satellite, each Tagalong drone and Emberstep's newest
+   * tile per player, in its effect's halo colour.
+   */
+  steady: {
+    satellite: { color: 0xffc83a, radius: 56, intensity: 0.5 },
+    drone: { color: 0xff3d7f, radius: 40, intensity: 0.45 },
+    ember: { color: 0xff5a1f, radius: 90, intensity: 0.55 },
+  },
 } as const;
 
 /** The soft round falloff texture, generated once, used only where a light fades out (R2). */

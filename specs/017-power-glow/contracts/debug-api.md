@@ -44,6 +44,7 @@ interface DebugSnapshot {
 
 Notes:
 
+- Pulse's grid light-up and its warm flash are one moment (research.md R9): each pulse adds 1 to `pulseWave` and, while `reduce` is false, 1 to `flash` (the warm flash, carried by the grid light-up); the grid light-up never counts on its own, and under `reduce` neither starts, so `flash` stays unchanged while `pulseWave` keeps rising.
 - An effect counts in `started` when it starts, even when it starts without particles, trail or light at a cap (its shape still shows). `flash` and `shake` count only flashes and shakes that actually start, so they stay unchanged while `reduce` is true.
 - `started` and `peak` are not reset by Restart or Change hero; the view memory that detects starts is (no shatter of the old run's enemies).
 - The camera shake moves only the world camera; `drawn()` positions are computed from the unshaken camera centre (a shake is at most 3 world units for 6 ticks).

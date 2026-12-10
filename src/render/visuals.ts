@@ -9,7 +9,7 @@ import {
   VISUALS,
 } from '../assets/manifest';
 import type { Tint } from './characterView';
-import { pulseHalf, pulseTicks, weaponSlot } from '../core/stats';
+import { pulseHalf, weaponSlot } from '../core/stats';
 import { STAMPER_FALL_TICKS } from '../core/balance';
 import type {
   FallingBlock,
@@ -150,38 +150,14 @@ export class ItemIcon {
 }
 
 /**
- * Ticks the Pulse flash stays on screen after each pulse, less than the shortest interval between
- * pulses (`PULSE_MIN_TICKS`, research.md R8).
+ * Draws the Pulse area around `player` drawn at (x, y): `area` (an `effect.pulse` object) shows
+ * while the hero lives, sized to the core's `2 × pulseHalf`; hidden while the hero holds no Pulse and
+ * once the hero is down. Each pulse is marked by its shockwave (specs/017-power-glow FR-002).
  */
-export const PULSE_FLASH_TICKS = 6;
-
-/**
- * Whether the Pulse flash shows at `tick` for a Pulse of `interval` ticks whose next pulse is
- * `timer` ticks away: for `PULSE_FLASH_TICKS` ticks from each pulse (the timer was just reset to
- * the interval), never before the run's first pulse.
- */
-export function pulseFlashShown(timer: number, interval: number, tick: number): boolean {
-  return tick >= interval && interval - timer < PULSE_FLASH_TICKS;
-}
-
-/**
- * Draws the Pulse around `player` drawn at (x, y): `area` (an `effect.pulse` object) always shows
- * while the hero lives, sized to the core's `2 × pulseHalf`, and `flash` (an `effect.pulseFlash`
- * object) shows over it right after each pulse. Both stay hidden while the hero holds no Pulse and
- * once the hero is down.
- */
-export function drawPulse(
-  area: VisualObject,
-  flash: VisualObject,
-  player: Player,
-  x: number,
-  y: number,
-  tick: number,
-): void {
+export function drawPulse(area: VisualObject, player: Player, x: number, y: number): void {
   const slot = weaponSlot(player, 'pulse');
   if (slot === undefined || player.health <= 0) {
     area.setVisible(false);
-    flash.setVisible(false);
     return;
   }
   const side = 2 * pulseHalf(player, slot);
@@ -189,10 +165,6 @@ export function drawPulse(
     .setPosition(x, y)
     .setScale(side / VISUALS['effect.pulse'].size)
     .setVisible(true);
-  flash
-    .setPosition(x, y)
-    .setScale(side / VISUALS['effect.pulseFlash'].size)
-    .setVisible(pulseFlashShown(slot.timer, pulseTicks(player, slot), tick));
 }
 
 /**
