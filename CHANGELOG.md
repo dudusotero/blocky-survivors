@@ -1,6 +1,31 @@
 # Changelog
 
 All notable changes to Blocky Survivors, newest first.
+## v0.11.0
+
+Three more weapons for every hero's build: a wide swipe, burning footsteps and drones that zap the toughest enemy. Chips are a little faster, so even the fastest hero can no longer outrun them without Quick Step.
+
+**Play it in the browser:** https://blocky-survivors.dudusotero.workers.dev
+
+### What you can do
+
+- Take **Swath** from the level-up cards: a wide swipe ahead of your hero, along the way it faces, hits every enemy in it once. Spare Parts adds up to two more swipes. It levels up to 8 (#45, #88).
+- Take **Emberstep**: your steps leave burning tiles that hurt enemies standing on them for a while. It levels up to 8 (#45, #91).
+- Take **Tagalong**: drones fly beside your hero and zap the toughest enemy in range, up to four drones. It levels up to 8 (#45, #92).
+- Any hero can take all three, and the passive items apply to them: Spare Parts adds swipes and drones and makes embers last longer, and Wide Grid makes areas and ranges bigger.
+
+### What changed
+
+- Chips are a little faster (speed 3.3, up from 3), now faster than every hero at base speed, so runs stay hard with nine weapons in the offer pool (#93).
+- Spare Parts and Wide Grid describe what they do for every weapon: Spare Parts reads "More of every weapon; longer embers." and Wide Grid "Bigger areas and ranges for every weapon." (#88, #91, #92).
+- The pulse sound plays at most once per 0.1 s, so Pulse and Emberstep together do not crowd the sound (#91).
+- Gems lying on Emberstep's burning tiles stay green instead of turning orange, and Tagalong's icon is pink like its tracers, so it is easy to tell apart from Bolt's in the build slots (#93).
+
+### Under the hood
+
+- Weapon foundations for spec 012: weapon slots gain swipe, ember and volley state, and the damage bench checks every single-target weapon (#88).
+- The balance lab covers all nine weapons and the full band is restored with the Chip speed change; `BAND_SEEDS` re-picked (#93). The README lists the new weapons and the Roadmap moves the feature to Done (#93); the Roadmap also adds merging gems (#90).
+
 ## v0.10.0
 
 Three new weapons for every hero's build, and your hero now remembers which way it is facing. Runs are harder: Chips are faster, hit harder and show up more.
