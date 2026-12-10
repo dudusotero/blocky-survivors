@@ -88,10 +88,19 @@ export const BOLT_RANGE = 420;
 /** Tick of the first spawn attempt of a run. */
 export const SPAWN_FIRST_TICK = 30;
 
-/** Experience a gem gives. Every gem is worth the same. */
+/** Experience one dropped gem gives; a merged gem of value v gives it v times. */
 export const GEM_XP = 1;
-/** Most gems on the field at once; a drop beyond it removes the oldest gem. */
+/**
+ * Most gems on the field at once; a drop at the cap first merges two gems into one, so no gem and no
+ * experience is ever removed (specs/015-merging-gems FR-004).
+ */
 export const GEM_CAP = 200;
+/** Ticks a gem waits on the ground (not flying) before it is ripe and may merge (5 s). */
+export const GEM_REST_TICKS = 300;
+/** Ripe gems merge within this centre distance, inclusive, compared on squared distances. */
+export const MERGE_RADIUS = 40;
+/** A merge pass runs after every step whose tick count is a multiple of this (twice a second). */
+export const MERGE_INTERVAL = 30;
 /** Half the manifest size of `pickup.xp`. */
 export const GEM_HALF = 5;
 /**

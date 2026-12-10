@@ -158,8 +158,8 @@ export const WEAPON_LEVELS: WeaponRows = Object.freeze({
   ]),
   pulse: Object.freeze([
     { half: 60, damage: 0.2025, ticks: 15 },
-    { half: 60, damage: 0.21, ticks: 15 },
-    { half: 62, damage: 0.21, ticks: 15 },
+    { half: 60, damage: 0.2075, ticks: 15 },
+    { half: 62, damage: 0.2075, ticks: 15 },
     { half: 62, damage: 0.215, ticks: 15 },
     { half: 64, damage: 0.2275, ticks: 15 },
     { half: 64, damage: 0.24, ticks: 15 },

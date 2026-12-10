@@ -22,15 +22,42 @@ describe('gems (US1 scenarios 1 and 2)', () => {
     state.nextId = 52;
     updateBolts(state);
     expect(state.kills).toBe(1);
-    expect(state.gems).toEqual([{ id: 52, x: 100, y: 20, px: 100, py: 20, target: -1 }]);
+    expect(state.gems).toEqual([
+      { id: 52, x: 100, y: 20, px: 100, py: 20, target: -1, value: 1, waited: 0 },
+    ]);
   });
 
-  it('removes the oldest gem when a drop would exceed the cap', () => {
+  it('merges the oldest waiting gem into its nearest waiting gem at the cap (US2 scenario 1)', () => {
     const state = newRun();
-    for (let i = 0; i <= GEM_CAP; i++) dropGem(state, 1000 + i, 0);
+    const sum = () => state.gems.reduce((total, gem) => total + gem.value, 0);
+    // Gem 0 at x 1000; the next ones every 10 units from 1030, so gem 1 (x 1030) is nearest; then
+    // a gem at x 970 ties with it at distance 30 and loses, since its id is higher.
+    for (let i = 0; i < GEM_CAP - 1; i++) dropGem(state, i === 0 ? 1000 : 1020 + i * 10, 0);
+    dropGem(state, 970, 0);
+    const [oldest, nearest] = [state.gems[0]!, state.gems[1]!];
     expect(state.gems).toHaveLength(GEM_CAP);
-    expect(state.gems[0]!.x).toBe(1001);
-    expect(state.gems.at(-1)!.x).toBe(1000 + GEM_CAP);
+    const before = sum();
+    dropGem(state, -500, 40);
+    expect(state.gems).toHaveLength(GEM_CAP);
+    expect(sum()).toBe(before + 1);
+    expect(state.gems.some((gem) => gem.id === oldest.id)).toBe(false);
+    expect(nearest.value).toBe(2);
+    expect([nearest.x, nearest.y]).toEqual([1030, 0]);
+    expect(state.merges).toEqual([{ id: oldest.id, x: 1000, y: 0, into: nearest.id }]);
+    expect(state.gems.at(-1)).toMatchObject({ x: -500, y: 40, value: 1, waited: 0 });
+  });
+
+  it('merges the second-oldest gem into the oldest when fewer than two gems wait (FR-004)', () => {
+    const state = newRun();
+    for (let i = 0; i < GEM_CAP; i++) dropGem(state, 1000 + i, 0);
+    for (const gem of state.gems.slice(0, -1)) gem.target = 0;
+    const [oldest, second] = [state.gems[0]!, state.gems[1]!];
+    dropGem(state, 0, 0);
+    expect(state.gems).toHaveLength(GEM_CAP);
+    expect(state.gems[0]).toBe(oldest);
+    expect(oldest).toMatchObject({ value: 2, target: 0 });
+    expect(state.merges).toEqual([{ id: second.id, x: second.x, y: 0, into: oldest.id }]);
+    expect(state.gems.reduce((total, gem) => total + gem.value, 0)).toBe(GEM_CAP + 1);
   });
 
   it('leaves a gem outside the pickup radius; one inside flies in and gives 1 experience', () => {

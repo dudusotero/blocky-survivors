@@ -1,4 +1,4 @@
-import { MOVE_AXIS_MAX, SPAWN_FIRST_TICK } from './balance';
+import { MERGE_INTERVAL, MOVE_AXIS_MAX, SPAWN_FIRST_TICK } from './balance';
 import {
   applyContactDamage,
   applyRegeneration,
@@ -7,8 +7,8 @@ import {
   updateBolts,
 } from './combat';
 import { crowdFactor, resolveCollisions } from './collision';
-import { recordEvent } from './events';
-import { updateGems } from './gems';
+import { recordEvent, resetStepData } from './events';
+import { mergeGems, updateGems } from './gems';
 import { HERO_STATS } from './heroes';
 import { applyChoices, drawOffers, giveItem, startBuild } from './offers';
 import { createRng } from './rng';
@@ -70,6 +70,7 @@ export function createRun(config: RunConfig): RunState {
     gems: [],
     kills: 0,
     events: [],
+    merges: [],
   };
 }
 
@@ -126,10 +127,11 @@ function copyPreviousPositions(state: RunState): void {
  *    are applied and nothing else changes, the tick included (specs/002-xp-levels data-model.md); a
  *    choice of Breather from a Breather-alone offer with `autoBreather: true` also turns that
  *    player's auto-pick setting on (specs/014-auto-pick-breather data-model.md, step order).
- * 4. Otherwise an ordinary tick; when every hero's health reaches zero the run ends with
- *    `endReason = 'died'`.
+ * 4. Otherwise an ordinary tick; after the tick count rises, a merge pass joins ripe waiting gems
+ *    when the count is a multiple of `MERGE_INTERVAL` (specs/015-merging-gems data-model.md, step
+ *    order); when every hero's health reaches zero the run ends with `endReason = 'died'`.
  *
- * Returns whether this call replaced `state.events`: true after a tick, a give-up step or a decision
+ * Returns whether this call replaced `state.events` (and `state.merges` with them): true after a tick, a give-up step or a decision
  * step that applied a choice; false when the run is over or a decision step had no valid choice (the
  * state is then unchanged).
  */
@@ -139,7 +141,7 @@ export function stepRun(state: RunState, commands: readonly InputCommand[]): boo
     state.players.length > 0 &&
     state.players.every((player) => commands[player.id]?.giveUp === true);
   if (giveUp) {
-    state.events = [];
+    resetStepData(state);
     for (const player of state.players) player.offer = null;
     state.phase = 'over';
     state.endReason = 'gaveUp';
@@ -149,7 +151,7 @@ export function stepRun(state: RunState, commands: readonly InputCommand[]): boo
   if (state.players.some((player) => player.offer !== null)) {
     return applyChoices(state, commands);
   }
-  state.events = [];
+  resetStepData(state);
   copyPreviousPositions(state);
   movePlayers(state, commands);
   spawnEnemies(state);
@@ -162,6 +164,7 @@ export function stepRun(state: RunState, commands: readonly InputCommand[]): boo
   applyRegeneration(state);
   updateGems(state);
   state.tick += 1;
+  if (state.tick % MERGE_INTERVAL === 0) mergeGems(state);
   if (state.players.every((player) => player.health <= 0)) {
     state.phase = 'over';
     state.endReason = 'died';
