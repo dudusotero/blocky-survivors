@@ -195,17 +195,11 @@ const STAT_TEXT: Readonly<Record<StatKey, (amount: number) => string>> = {
   xpShare: (n) => `${percent(n)} experience per gem`,
 };
 
-/** A card part whose amount rounds to zero at the shown precision, such as "+0 damage". */
-const ZERO_PART = /^[+-]?0%? /;
-
-/**
- * What going to `level` changes, as a card line: "+1 damage, +1 Bolt per shot". A part whose amount
- * rounds to zero is left out, unless every part does.
- */
+/** What going to `level` changes, as a card line: "+1 damage, +1 Bolt per shot". */
 export function levelLine(item: ItemKind, level: number): string {
-  const parts = levelAdditions(item, level).map(({ stat, amount }) => STAT_TEXT[stat](amount));
-  const shown = parts.filter((part) => !ZERO_PART.test(part));
-  return (shown.length > 0 ? shown : parts).join(', ');
+  return levelAdditions(item, level)
+    .map(({ stat, amount }) => STAT_TEXT[stat](amount))
+    .join(', ');
 }
 
 /** Name, label (NEW, "Level n", or none for Breather) and change line of an offer card. */
