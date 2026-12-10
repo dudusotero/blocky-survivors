@@ -111,13 +111,13 @@ description: "Task list for light and glow for the powers"
 
 **Independent Test**: quickstart.md Q5 and Q6.
 
-- [ ] T041 [US4] Run quickstart.md Q5 (spec 012 SC-005 with every effect on, Reduce effects off) and record the result, the peak counts and the final caps in the research.md R10 table (FR-006, SC-005)
-- [ ] T042 [US4] If T041 misses a target: lower `PARTICLE_CAP`, `TRAIL_CAP` or `LIGHT_CAP` (and `render.maxLights`) in src/render/effects/budget.ts and src/main.ts, or the halo count per shape in `EFFECT_STYLE`, then measure once more and record it; otherwise note "no change" in research.md R10
-- [ ] T043 [US4] Run quickstart.md Q6: the hash with Reduce effects off, on, and the `main` value recorded by T014 are equal; `git diff --stat origin/main...HEAD -- src/core` is empty (FR-007, SC-006)
-- [ ] T044 [P] Update README.md: the description of how the game looks names the lighting (the darker field, the hero's light) and the effects of the powers, kills, gems and level-ups; the Options description names Reduce effects (FR-008)
-- [ ] T045 [P] Update the README.md Roadmap: move "Light and glow for the powers" from Next to Done (as "Light and glow: the build lights up the arena, with an option to reduce effects.") and renumber Next from #82 (FR-008, SC-006)
-- [ ] T046 [P] Update CLAUDE.md: the saved-data paragraph names `localStorage['blocky-survivors.effects']` (`{"reduce":false}`, `src/save/effectsSettings.ts`) next to the sound settings and no longer says nothing else is saved beyond those two; the `snapshot()` paragraph gains `effects` (reduce, live, peak, caps, started); the contract list gains `specs/017-power-glow/contracts/debug-api.md`; the Architecture list describes `src/render/effects/` and the new save module (research.md R17)
-- [ ] T047 Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build`, and the whole quickstart.md once as a smoke check (Q1–Q4 screenshots at both sizes) on the final build
+- [x] T041 [US4] Run quickstart.md Q5 (spec 012 SC-005 with every effect on, Reduce effects off) and record the result, the peak counts and the final caps in the research.md R10 table (FR-006, SC-005)
+- [x] T042 [US4] If T041 misses a target: lower `PARTICLE_CAP`, `TRAIL_CAP` or `LIGHT_CAP` (and `render.maxLights`) in src/render/effects/budget.ts and src/main.ts, or the halo count per shape in `EFFECT_STYLE`, then measure once more and record it; otherwise note "no change" in research.md R10
+- [x] T043 [US4] Run quickstart.md Q6: the hash with Reduce effects off, on, and the `main` value recorded by T014 are equal; `git diff --stat origin/main...HEAD -- src/core` is empty (FR-007, SC-006)
+- [x] T044 [P] Update README.md: the description of how the game looks names the lighting (the darker field, the hero's light) and the effects of the powers, kills, gems and level-ups; the Options description names Reduce effects (FR-008)
+- [x] T045 [P] Update the README.md Roadmap: move "Light and glow for the powers" from Next to Done (as "Light and glow: the build lights up the arena, with an option to reduce effects.") and renumber Next from #82 (FR-008, SC-006)
+- [x] T046 [P] Update CLAUDE.md: the saved-data paragraph names `localStorage['blocky-survivors.effects']` (`{"reduce":false}`, `src/save/effectsSettings.ts`) next to the sound settings and no longer says nothing else is saved beyond those two; the `snapshot()` paragraph gains `effects` (reduce, live, peak, caps, started); the contract list gains `specs/017-power-glow/contracts/debug-api.md`; the Architecture list describes `src/render/effects/` and the new save module (research.md R17)
+- [x] T047 Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build`, and the whole quickstart.md once as a smoke check (Q1–Q4 screenshots at both sizes) on the final build
 
 **Checkpoint (slice 5 PR)**: CI green; Web QA Q5 and the smoke check.
 
