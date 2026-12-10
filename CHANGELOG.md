@@ -1,6 +1,24 @@
 # Changelog
 
 All notable changes to Blocky Survivors, newest first.
+
+## v0.17.0
+
+Pulse now shows when it grows: picking Wide Grid or a Pulse level that widens its area plays a short moment where the edge expands to the new size and glows brighter, so you can see the pick pay off.
+
+**Play it in the browser:** https://blocky-survivors.dudusotero.workers.dev
+
+### What you can see
+
+- When your Pulse or Plateshock area grows, a bright copy of its edge expands from the old size to the new one, then the edge glows brighter for half a second and fades back to its faint glow. It plays for a Wide Grid pick or level while Pulse or Plateshock is held and for Pulse's levels 3, 5 and 7, and never when the size stays the same; Plateshock's moment follows its double plated edge (#128, #145).
+- With Reduce effects on, the moment keeps only the brighter edge (#128, #145).
+- This is a view-only effect: weapons, passives, enemies, heroes and bosses are unchanged, and runs play exactly as before (#128, #145).
+
+### Under the hood
+
+- The growth moment lives in the effects engine (`src/render/effects/growth.ts`) with no change under `src/core/`; unit tests cover its start rule and the moment through a real effects engine, under Reduce effects too, and test mode adds `snapshot().effects.started.pulseGrowth` (spec 020, #128, #145).
+- The README describes the growth moment and moves it to Done in the Roadmap (#128, #145).
+
 ## v0.16.0
 
 The first boss is here: every three minutes Anvil, a huge iron block, comes for you. An alarm and an arrow tell you where it comes from, every attack is marked in red on the ground before it lands so you can step out of it, and defeating it drops a gold chest with an extra offer of three cards.
