@@ -1,6 +1,26 @@
 # Changelog
 
 All notable changes to Blocky Survivors, newest first.
+## v0.13.0
+
+Late in a long run, once every item is at its top level, a level-up that offers only Breather no longer has to stop the game each time: tick one box and Breather is taken for you for the rest of the run.
+
+**Play it in the browser:** https://blocky-survivors.dudusotero.workers.dev
+
+### What you can do
+
+- When a level-up offers only Breather, the level-up screen shows an "Auto-pick Breather from now on" checkbox under the card. Tick it (tap or click the box, or press B) and take Breather: every later Breather-only level-up of that run heals your hero at once and play goes on without a screen (#72, #104).
+- You still see and hear each auto-picked level-up: the HUD level goes up, the health bar shows the heal, and the level-up sound plays together with the upgrade-chosen sound, as when you take Breather by hand (#72, #104).
+- Level-ups that offer any item card are unchanged and always wait for your choice (#72, #104).
+- The setting lasts one run: Restart and Change hero start with the box unticked, and nothing new is saved in the browser (#72, #104).
+
+### Under the hood
+
+- Each player in the run state has an `autoBreather` flag, set by an input command and included in the state hash; an auto-picked Breather goes through the same path as choosing it by hand and does not touch the RNG, so a run with the box ticked ends in the same state as one taking Breather by hand each time (spec 014, #104).
+- Test mode shows `autoBreather` on each player and the checkbox's touch rectangle in `offerScreen`, and `step(ticks)` no longer stops at an auto-picked level-up (#104).
+- Spec 015 for merging gems (#89) is written, not built yet (#101).
+- The README Roadmap moves the auto-pick Breather checkbox to Done and adds the touch joystick on either side of the screen (#102) to Next (#103, #104).
+
 ## v0.12.0
 
 Blocky Survivors gets its pixel art: heroes and enemies are now animated pixel-art characters, and every weapon and passive item has its own icon on the level-up cards and in the build slots.
