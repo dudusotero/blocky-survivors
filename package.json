@@ -4,6 +4,13 @@
   "private": true,
   "description": "An original browser game in the survivor genre, drawn with simple blocks.",
   "license": "MIT",
+  "author": "Eduardo Sotero (https://github.com/dudusotero)",
+  "homepage": "https://blocky-survivors.dudusotero.workers.dev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dudusotero/blocky-survivors.git"
+  },
+  "bugs": "https://github.com/dudusotero/blocky-survivors/issues",
   "type": "module",
   "packageManager": "pnpm@12.23.0",
   "engines": {
