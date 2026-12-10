@@ -22,6 +22,19 @@ describe('manifest sprites against the atlases (specs/013-pixel-art data-model.m
     );
   });
 
+  it('draws every item icon and Breather as a 32 px sprite of the icons atlas, one per frame', () => {
+    const iconKeys = sprites.filter(([, v]) => v.texture === 'icons').map(([key]) => key);
+    expect(iconKeys).toEqual(Object.keys(VISUALS).filter((key) => key.startsWith('icon.')));
+    expect(iconKeys.map((key) => `icon/${key.slice('icon.'.length)}`).sort()).toEqual(
+      Object.keys(icons.frames).sort(),
+    );
+    for (const key of iconKeys) {
+      const visual = VISUALS[key as keyof typeof VISUALS] as SpriteVisual;
+      expect(visual.still, key).toBe(`icon/${key.slice('icon.'.length)}`);
+      expect(visual.frameSize, key).toBe(32);
+    }
+  });
+
   it('names only frames that exist, each frameSize square, with the anchor inside', () => {
     for (const [key, visual] of sprites) {
       const atlas = ATLASES[visual.texture];

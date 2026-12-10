@@ -14,11 +14,15 @@ const TIMER_SIZE = { width: 64, height: 24 } as const;
 /** Gap between the pause button and the run timer under it. */
 const TIMER_GAP = 8;
 
-/** Build slots (research.md R11): 24 px icons, the level in 12 px under each, 32 px across (two "MAX" side by side stay apart), 42 px down. */
-export const SLOT_ICON = 24;
+/**
+ * Build slots (specs/009-build-slots research.md R11, specs/013-pixel-art research.md R9): 32 px
+ * pixel-art icons, the level in 12 px under each, 40 px across (a gap of 8 between icons), 52 px
+ * down.
+ */
+export const SLOT_ICON = 32;
 export const SLOT_LABEL_SIZE = 12;
-const SLOT_PITCH_X = 32;
-const SLOT_PITCH_Y = 42;
+const SLOT_PITCH_X = 40;
+const SLOT_PITCH_Y = 52;
 const SLOT_LABEL_GAP = 2;
 const SLOT_LABEL_HEIGHT = 14;
 const SLOTS_GAP = 4;
@@ -68,7 +72,7 @@ export function hudLayout(width: number, height: number): HudLayout {
 /**
  * The 12 build slots, two rows of six starting `SLOTS_GAP` under `top` (the bottom of the level
  * label): weapons on the first row, passives on the second. They take the same place at every
- * screen size, x 16 to 200, far left of the timer.
+ * screen size, x 16 to 256 and y 72 to 172, left of the timer.
  */
 export function buildSlots(_width: number, _height: number, top: number): SlotRect[] {
   const slots: SlotRect[] = [];
@@ -88,4 +92,25 @@ export function buildSlots(_width: number, _height: number, top: number): SlotRe
     }
   }
   return slots;
+}
+
+/** What is on screen over the field, as far as the build slots care. */
+export interface SlotsContext {
+  /** The run is over: the results screen shows. */
+  readonly over: boolean;
+  /** The pause screen shows (it lists the build itself). */
+  readonly pauseScreen: boolean;
+  /** The give-up confirmation shows (it may use the left half). */
+  readonly confirm: boolean;
+  /** A level-up offer shows (its cards name each item's level). */
+  readonly offer: boolean;
+}
+
+/**
+ * Whether the HUD build slots show: only during play, never under the results, the pause screen,
+ * the confirmation or an offer, whose cards would cross them on a short landscape screen
+ * (specs/013-pixel-art research.md R9).
+ */
+export function slotsShown(context: SlotsContext): boolean {
+  return !context.over && !context.pauseScreen && !context.confirm && !context.offer;
 }

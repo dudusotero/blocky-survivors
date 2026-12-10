@@ -25,11 +25,15 @@ describe('Hopwire links (specs/011-new-weapons-1 FR-002)', () => {
     expect(hopwireLinks({ lastStrike: null }, 5)).toEqual([]);
   });
 
-  it('draws links and the icon at least 3 px in a color of their own', () => {
+  it('draws links at least 3 px in a color of their own and the icon as art', () => {
     expect(VISUALS['weapon.hopwireLink'].size).toBeGreaterThanOrEqual(3);
-    expect(VISUALS['icon.hopwire'].size).toBe(24);
+    // Its icon is 32 px pixel art (specs/013-pixel-art FR-005).
+    expect(VISUALS['icon.hopwire']).toMatchObject({
+      texture: 'icons',
+      still: 'icon/hopwire',
+      frameSize: 32,
+    });
     const own = VISUALS['weapon.hopwireLink'].color;
-    expect(VISUALS['icon.hopwire'].color).toBe(own);
     // Heroes and enemies are pixel art (specs/013-pixel-art), so only the shapes are compared.
     for (const key of [
       'projectile.bolt',

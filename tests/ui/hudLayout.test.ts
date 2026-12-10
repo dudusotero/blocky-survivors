@@ -24,10 +24,13 @@ describe('hud layout', () => {
       const hud = hudLayout(width, height);
       const others = [hud.health, hud.xp, hud.level, hud.timer, hud.pause];
 
-      it('has two rows of six build slots', () => {
+      it('has two rows of six 32 px build slots, 40 px across and 52 px down', () => {
         expect(hud.slots).toHaveLength(12);
         const rows = new Set(hud.slots.map((slot) => slot.icon.y));
         expect(rows.size).toBe(2);
+        for (const slot of hud.slots) expect([slot.icon.width, slot.icon.height]).toEqual([32, 32]);
+        expect(hud.slots[1]!.icon.x - hud.slots[0]!.icon.x).toBe(40);
+        expect(hud.slots[6]!.icon.y - hud.slots[0]!.icon.y).toBe(52);
       });
 
       it('keeps every slot, icon and level, on screen and clear of the rest of the HUD', () => {

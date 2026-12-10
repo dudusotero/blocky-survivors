@@ -55,7 +55,7 @@ import { KeyboardInput } from '../input/keyboard';
 import { swathSummary } from '../core/swath';
 import { tagalongSummary } from '../core/tagalong';
 import { satellitePositions } from '../core/weapons';
-import type { DrawnCharacterEntry, DrawnFrame, PauseSnapshot } from '../debug/api';
+import type { DrawnCharacterEntry, DrawnFrame, DrawnIcon, PauseSnapshot } from '../debug/api';
 import {
   applyTick,
   barFlash,
@@ -82,11 +82,11 @@ import {
   drawTether,
   hopwireLinks,
   IdPool,
+  ItemIcon,
   iconVisual,
   impactFlashes,
   interpolate,
   type Landing,
-  setVisual,
   stamperBlockSide,
   drawSwathBar,
   swathBars,
@@ -104,6 +104,7 @@ import {
   HEALTH_BAR_HEIGHT,
   hudLayout,
   SLOT_LABEL_SIZE,
+  slotsShown,
   SLOTS_PER_ROW,
   THUMB,
   XP_BAR_HEIGHT,
@@ -406,7 +407,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private levelLabel!: Phaser.GameObjects.Text;
   private timer!: Phaser.GameObjects.Text;
   /** HUD build slots: weapon slots 1–6, then passive slots 1–6 (research.md R11). */
-  private slotIcons: VisualObject[] = [];
+  private slotIcons: ItemIcon[] = [];
   private slotLabels: Phaser.GameObjects.Text[] = [];
   /** Paused screen's build list rows, weapons first (research.md R12). */
   private buildRows: Phaser.GameObjects.Text[] = [];
@@ -1153,9 +1154,22 @@ export class GameScene extends Phaser.Scene implements GameSession {
       }
     }
     entries.sort((a, b) => a.depth - b.depth);
+    const slots: DrawnIcon[] = this.slotIcons.flatMap((icon) =>
+      icon.iconShown && icon.key !== null
+        ? [
+            {
+              key: icon.key,
+              texture: icon.image.texture.key,
+              frame: icon.image.frame.name,
+              place: 'slot' as const,
+              size: icon.image.displayWidth,
+            },
+          ]
+        : [],
+    );
     return {
       characters: entries.map((e) => e.entry),
-      icons: [],
+      icons: [...this.offerPanel.drawnIcons(), ...slots],
       healthBarFlash: this.healthBarFlash,
     };
   }
@@ -1435,10 +1449,15 @@ export class GameScene extends Phaser.Scene implements GameSession {
     // The offer screen and the confirmation are drawn instead of the paused screen.
     this.pausedOverlay.setVisible(this.paused && !over && !offerShown && !confirmShown);
     // The paused screen lists the build, so the slots give way to it, to the confirmation (which
-    // may use the left half) and to the results.
-    const slotsShown = !over && !this.pausedOverlay.visible && !confirmShown;
-    for (const icon of this.slotIcons) icon.setVisible(slotsShown);
-    for (const label of this.slotLabels) label.setVisible(slotsShown);
+    // may use the left half), to an offer (whose cards name each level) and to the results.
+    const showSlots = slotsShown({
+      over,
+      pauseScreen: this.pausedOverlay.visible,
+      confirm: confirmShown,
+      offer: offerShown,
+    });
+    for (const icon of this.slotIcons) icon.setVisible(showSlots);
+    for (const label of this.slotLabels) label.setVisible(showSlots);
     // M or Options may have changed mute: the quick mute always shows the current setting.
     this.pauseMuteLabel.setText(this.gameSound.settings().muted ? TEXT.soundOff : TEXT.soundOn);
 
@@ -1477,7 +1496,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
         const icon = this.slotIcons[offset + i];
         const label = this.slotLabels[offset + i];
         if (icon === undefined || label === undefined) continue;
-        setVisual(icon, entry === undefined ? 'slot.empty' : iconVisual(entry.item));
+        icon.show(entry === undefined ? null : iconVisual(entry.item));
         label.setText(entry === undefined ? '' : slotLevel(entry.item, entry.level));
       }
     };
@@ -1549,7 +1568,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       .rectangle(0, 0, 1, 1, UI_COLORS.overlay, OVERLAY_ALPHA)
       .setOrigin(0, 0);
     for (let i = 0; i < 2 * SLOTS_PER_ROW; i++) {
-      this.slotIcons.push(addVisual(this, 'slot.empty', 0, 0));
+      this.slotIcons.push(new ItemIcon(this));
       this.slotLabels.push(this.add.text(0, 0, '', style(SLOT_LABEL_SIZE)).setOrigin(0.5, 0));
       this.buildRows.push(this.add.text(0, 0, '', { ...style(16), align: 'left' }).setOrigin(0, 0));
     }
@@ -1640,7 +1659,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.xpFill,
       this.levelLabel,
       this.timer,
-      ...this.slotIcons,
+      ...this.slotIcons.flatMap((icon) => [icon.image, icon.empty]),
       ...this.slotLabels,
       this.offerPanel.container,
       this.pauseButton,

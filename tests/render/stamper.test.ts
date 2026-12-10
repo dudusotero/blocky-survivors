@@ -11,9 +11,13 @@ import {
 
 describe('Stamper looks (specs/011-new-weapons-1 FR-002)', () => {
   it('has its own icon, shadow, block and impact flash, the shadow and flash fainter than the block', () => {
-    expect(VISUALS['icon.stamper'].size).toBe(24);
+    // Its icon is 32 px pixel art (specs/013-pixel-art FR-005).
+    expect(VISUALS['icon.stamper']).toMatchObject({
+      texture: 'icons',
+      still: 'icon/stamper',
+      frameSize: 32,
+    });
     for (const key of [
-      'icon.stamper',
       'weapon.stamperShadow',
       'weapon.stamperBlock',
       'effect.stamperImpact',

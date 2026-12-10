@@ -56,3 +56,46 @@ export function offerCards(width: number, height: number, count: number): CardRe
 export function cardAt(cards: readonly CardRect[], x: number, y: number): number {
   return cards.findIndex((c) => x >= c.x && x <= c.x + c.width && y >= c.y && y <= c.y + c.height);
 }
+
+/** Space between a card's edge and its content. */
+export const CARD_PADDING = 14;
+/** Side of a card's item icon: the 32 px art at one pixel per CSS pixel. */
+export const CARD_ICON = 32;
+/** Room the name and level start right of the icon's left edge (the icon and a gap of 8). */
+const TEXT_LEFT = 40;
+/** The level line's offset under the name's top. */
+const LEVEL_TOP = 26;
+/** The description's offset under the content's top: below the icon, name and level. */
+const DESCRIPTION_TOP = 50;
+const NAME_HEIGHT = 24;
+const LEVEL_HEIGHT = 18;
+
+/** Where a card's parts go: the icon box, the name and level boxes beside it, the description box under them. */
+export interface CardParts {
+  readonly icon: CardRect;
+  readonly name: CardRect;
+  readonly level: CardRect;
+  readonly description: CardRect;
+}
+
+/**
+ * The parts of the offer card `rect` (specs/013-pixel-art research.md R9): the 32 px icon at the
+ * inner top-left corner, the name (20 px) and the level (14 px) right of it, the description under
+ * them to the card's inner bottom edge. Card sizes do not change with the icon.
+ */
+export function offerCardParts(rect: CardRect): CardParts {
+  const x = rect.x + CARD_PADDING;
+  const y = rect.y + CARD_PADDING;
+  const inner = rect.width - 2 * CARD_PADDING;
+  return {
+    icon: { x, y, width: CARD_ICON, height: CARD_ICON },
+    name: { x: x + TEXT_LEFT, y, width: inner - TEXT_LEFT, height: NAME_HEIGHT },
+    level: { x: x + TEXT_LEFT, y: y + LEVEL_TOP, width: inner - TEXT_LEFT, height: LEVEL_HEIGHT },
+    description: {
+      x,
+      y: y + DESCRIPTION_TOP,
+      width: inner,
+      height: rect.y + rect.height - CARD_PADDING - (y + DESCRIPTION_TOP),
+    },
+  };
+}

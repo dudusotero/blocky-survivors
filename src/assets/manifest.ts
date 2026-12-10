@@ -62,6 +62,14 @@ function character(
   };
 }
 
+/** Side of every icon of the `icons` atlas, drawn at that size in CSS pixels. */
+export const ICON_SIZE = 32;
+
+/** An item icon of the `icons` atlas. */
+function icon(item: string): SpriteVisual {
+  return { kind: 'sprite', texture: 'icons', still: `icon/${item}`, frameSize: ICON_SIZE };
+}
+
 export const VISUALS = {
   'hero.brick': character('brick', 56, { x: 28, y: 53 }, 36),
   'hero.dash': character('dash', 32, { x: 17, y: 29 }, 18),
@@ -98,30 +106,29 @@ export const VISUALS = {
   'effect.pulse': { kind: 'rect', color: 0xe5484d, size: 24, alpha: 0.12 },
   // Shown over the area for `PULSE_FLASH_TICKS` ticks after each pulse.
   'effect.pulseFlash': { kind: 'rect', color: 0xe5484d, size: 24, alpha: 0.35 },
-  // Item icons of the offer cards (and later the HUD slots), 24 px; flat placeholders until art.
-  'icon.bolt': { kind: 'rect', color: 0xeef6ff, size: 24 },
-  'icon.pulse': { kind: 'rect', color: 0xff7a7e, size: 24 },
-  'icon.satellites': { kind: 'rect', color: 0xfff1a8, size: 24 },
-  'icon.hopwire': { kind: 'rect', color: 0xff5ce1, size: 24 },
-  'icon.stamper': { kind: 'rect', color: 0x26a69a, size: 24 },
-  'icon.skimmer': { kind: 'rect', color: 0xd0ff00, size: 24 },
-  'icon.swath': { kind: 'rect', color: 0x00ffc8, size: 24 },
-  'icon.emberstep': { kind: 'rect', color: 0xff5a1f, size: 24 },
-  // Tagalong's icon takes its tracer's colour, so the HUD slot is not read as Bolt's near-white.
-  'icon.tagalong': { kind: 'rect', color: 0xff3d7f, size: 24 },
-  'icon.hardEdge': { kind: 'rect', color: 0xff9f43, size: 24 },
-  'icon.tightSpring': { kind: 'rect', color: 0xc792ea, size: 24 },
-  'icon.wideGrid': { kind: 'rect', color: 0x7aa2f7, size: 24 },
-  'icon.spareParts': { kind: 'rect', color: 0xd4b483, size: 24 },
-  'icon.quickStep': { kind: 'rect', color: 0x5ce1e6, size: 24 },
-  'icon.sturdyFrame': { kind: 'rect', color: 0x4ad66d, size: 24 },
-  'icon.gemPull': { kind: 'rect', color: 0xa8f08a, size: 24 },
-  'icon.thickPlating': { kind: 'rect', color: 0x8a94a6, size: 24 },
-  'icon.selfRepair': { kind: 'rect', color: 0xf06a8a, size: 24 },
-  'icon.fastLearner': { kind: 'rect', color: 0xffd166, size: 24 },
-  'icon.breather': { kind: 'rect', color: 0xf5a3c7, size: 24 },
-  // An empty build slot: a faint square.
-  'slot.empty': { kind: 'rect', color: 0x9aa4b2, size: 24, alpha: 0.25 },
+  // Item icons of the offer cards and the HUD slots: 32 px pixel art (specs/013-pixel-art FR-005).
+  'icon.bolt': icon('bolt'),
+  'icon.pulse': icon('pulse'),
+  'icon.satellites': icon('satellites'),
+  'icon.hopwire': icon('hopwire'),
+  'icon.stamper': icon('stamper'),
+  'icon.skimmer': icon('skimmer'),
+  'icon.swath': icon('swath'),
+  'icon.emberstep': icon('emberstep'),
+  'icon.tagalong': icon('tagalong'),
+  'icon.hardEdge': icon('hardEdge'),
+  'icon.tightSpring': icon('tightSpring'),
+  'icon.wideGrid': icon('wideGrid'),
+  'icon.spareParts': icon('spareParts'),
+  'icon.quickStep': icon('quickStep'),
+  'icon.sturdyFrame': icon('sturdyFrame'),
+  'icon.gemPull': icon('gemPull'),
+  'icon.thickPlating': icon('thickPlating'),
+  'icon.selfRepair': icon('selfRepair'),
+  'icon.fastLearner': icon('fastLearner'),
+  'icon.breather': icon('breather'),
+  // An empty build slot: a faint square of an icon's size.
+  'slot.empty': { kind: 'rect', color: 0x9aa4b2, size: 32, alpha: 0.25 },
 } as const satisfies Record<string, Visual>;
 
 export type VisualKey = keyof typeof VISUALS;
@@ -130,6 +137,9 @@ export type VisualKey = keyof typeof VISUALS;
 export type ShapeKey = {
   [K in VisualKey]: (typeof VISUALS)[K] extends ShapeVisual ? K : never;
 }[VisualKey];
+
+/** Keys drawn as icons of the `icons` atlas. */
+export type IconKey = Extract<VisualKey, `icon.${string}`>;
 
 /** Keys drawn as characters of the `characters` atlas: the heroes and the enemies. */
 export type CharacterKey =

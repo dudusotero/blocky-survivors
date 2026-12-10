@@ -3,9 +3,11 @@ import {
   CARD_MIN_HEIGHT,
   cardAt,
   OFFER_MARGIN,
+  offerCardParts,
   offerCards,
   type CardRect,
 } from '../../src/ui/offerLayout';
+import { hudLayout, slotsShown } from '../../src/ui/hudLayout';
 import { WEAPON_TOP_LEVEL } from '../../src/core/items';
 import type { Card } from '../../src/core/types';
 import { cardText } from '../../src/ui/text';
@@ -178,5 +180,51 @@ describe('card text fits a stacked card at 390×844 (specs/011-new-weapons-1 T01
         `${c.item} ${c.level}: ${description}`,
       ).toBeLessThanOrEqual(room);
     }
+  });
+});
+
+function overlaps(a: CardRect, b: CardRect): boolean {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
+describe('offerCardParts (specs/013-pixel-art research.md R9)', () => {
+  for (const [width, height] of [
+    [1280, 720],
+    [390, 844],
+    [844, 390],
+  ] as const) {
+    it(`puts a 32 px icon, name, level and description inside each card, apart, at ${width}×${height}`, () => {
+      for (const card of offerCards(width, height, 3)) {
+        const parts = offerCardParts(card);
+        expect(parts.icon.width).toBe(32);
+        expect(parts.icon.height).toBe(32);
+        const boxes = [parts.icon, parts.name, parts.level, parts.description];
+        for (const box of boxes) {
+          expect(box.width).toBeGreaterThan(0);
+          expect(box.height).toBeGreaterThan(0);
+          expect(box.x).toBeGreaterThanOrEqual(card.x);
+          expect(box.y).toBeGreaterThanOrEqual(card.y);
+          expect(box.x + box.width).toBeLessThanOrEqual(card.x + card.width);
+          expect(box.y + box.height).toBeLessThanOrEqual(card.y + card.height);
+        }
+        for (let i = 0; i < boxes.length; i++) {
+          for (let j = i + 1; j < boxes.length; j++) {
+            expect(overlaps(boxes[i]!, boxes[j]!), `parts ${i} and ${j}`).toBe(false);
+          }
+        }
+      }
+    });
+  }
+
+  it('hides the HUD slots under an offer, which crosses them at 844×390', () => {
+    const slots = hudLayout(844, 390).slots.map((slot) => slot.icon);
+    const cards = offerCards(844, 390, 3);
+    expect(slots.some((slot) => cards.some((card) => overlaps(slot, card)))).toBe(true);
+    const play = { over: false, pauseScreen: false, confirm: false, offer: false };
+    expect(slotsShown(play)).toBe(true);
+    expect(slotsShown({ ...play, offer: true })).toBe(false);
+    expect(slotsShown({ ...play, pauseScreen: true })).toBe(false);
+    expect(slotsShown({ ...play, confirm: true })).toBe(false);
+    expect(slotsShown({ ...play, over: true })).toBe(false);
   });
 });
