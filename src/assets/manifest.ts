@@ -243,6 +243,16 @@ export const EFFECT_STYLE = {
   levelUpBeam: { core: 0xfff6d0, halo: 0x3dd6f5, size: 24, haloSize: 240 },
 } as const satisfies Record<string, EffectStyle>;
 
+/**
+ * Colours of the fragments an enemy shatters into (specs/017-power-glow FR-003): its body and its
+ * accent, picked from its sprite (the Cube's purples, the Chip's oranges, the Slab's stone and crack).
+ */
+export const SHATTER_COLORS = {
+  cube: [0xa66be0, 0x6a35b0],
+  chip: [0xf5973a, 0xffd36a],
+  slab: [0x8ea0b8, 0xff3d9a],
+} as const satisfies Record<'cube' | 'chip' | 'slab', readonly [number, number]>;
+
 /** Font and colors of interface text (CSS values, as Phaser text styles take them). */
 export const TEXT_STYLE = {
   fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
