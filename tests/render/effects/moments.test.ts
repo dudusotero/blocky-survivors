@@ -129,7 +129,7 @@ describe('boss attack effects (specs/019-bosses-anvil research.md R17, FR-004)',
     land,
   });
 
-  /** A warning from tick 10 landing at tick 76, then gone; Reduce effects as given. */
+  /** A warning from tick 10 landing during tick 76 (gone once the tick is 77); Reduce effects as given. */
   function play(reduce: boolean) {
     const { service, fx, state } = setup();
     service.setReduce(reduce);
@@ -137,7 +137,7 @@ describe('boss attack effects (specs/019-bosses-anvil research.md R17, FR-004)',
     at(fx, state, 10);
     at(fx, state, 40);
     state.warnings.length = 0;
-    at(fx, state, 76);
+    at(fx, state, 77);
     return { service, fx };
   }
 
@@ -147,9 +147,9 @@ describe('boss attack effects (specs/019-bosses-anvil research.md R17, FR-004)',
     expect(service.started.attackImpact).toBe(1);
     expect(service.started.flash).toBe(1);
     expect(service.started.shake).toBe(1);
-    const impact = fx.frame(76, 0).effects.find((e) => e.kind === 'attackImpact');
+    const impact = fx.frame(77, 0).effects.find((e) => e.kind === 'attackImpact');
     expect(impact).toMatchObject({ x: 100, y: 200, light: 'flash' });
-    expect(fx.frame(76, 0).shakeStart).toBe(76);
+    expect(fx.frame(77, 0).shakeStart).toBe(77);
   });
 
   it('starts no flash and no shake under Reduce effects, but still counts the impact', () => {
@@ -157,7 +157,7 @@ describe('boss attack effects (specs/019-bosses-anvil research.md R17, FR-004)',
     expect(service.started.attackImpact).toBe(1);
     expect(service.started.flash).toBe(0);
     expect(service.started.shake).toBe(0);
-    expect(fx.frame(76, 0).shakeStart).toBeNull();
+    expect(fx.frame(77, 0).shakeStart).toBeNull();
   });
 
   it('starts no impact for a warning removed before it lands (its boss defeated)', () => {
@@ -165,7 +165,7 @@ describe('boss attack effects (specs/019-bosses-anvil research.md R17, FR-004)',
     state.warnings.push(slam(10, 76));
     at(fx, state, 10);
     state.warnings.length = 0;
-    at(fx, state, 30);
+    at(fx, state, 76);
     expect(service.started.attackImpact).toBe(0);
   });
 });

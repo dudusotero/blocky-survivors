@@ -163,7 +163,7 @@ export const detectBossAttacks: Detector = (state, memory, start) => {
     });
   }
   for (const warning of memory.warnings) {
-    if (warning.land > state.tick || seen(state.warnings, warning)) continue;
+    if (warning.land >= state.tick || seen(state.warnings, warning)) continue;
     const centre = warningCentre(warning);
     const style = EFFECT_STYLE.attackImpact;
     start({
