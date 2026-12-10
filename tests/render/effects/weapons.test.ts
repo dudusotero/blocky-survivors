@@ -191,7 +191,7 @@ describe('weapon effect starts (specs/017-power-glow US1 AS1, research.md R6)', 
     const { service, fx, state } = setup('emberstep');
     const ember = slot(state, 'emberstep');
     ember.embers.push({ x: 5, y: 5, half: 20, left: 50 });
-    ember.timer = emberstepTicks(state.players[0]!);
+    ember.timer = emberstepTicks(state.players[0]!, ember);
     advance(fx, state, 30);
     expect(service.started.flash).toBe(1);
     expect(fx.frame(30, 0).effects.find((e) => e.kind === 'emberFlare')).toMatchObject({

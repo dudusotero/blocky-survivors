@@ -452,9 +452,13 @@ export function swathBars(
   }));
 }
 
-/** Draws `object` (a `weapon.swathBar` object) as `bar` and shows it. */
-export function drawSwathBar(object: VisualObject, bar: SwathBar): void {
-  const size = VISUALS['weapon.swathBar'].size;
+/** Draws `object` (a `weapon.swathBar` or Crosscut's `weapon.crosscutBar` object) as `bar` and shows it. */
+export function drawSwathBar(
+  object: VisualObject,
+  bar: SwathBar,
+  key: 'weapon.swathBar' | 'weapon.crosscutBar' = 'weapon.swathBar',
+): void {
+  const size = VISUALS[key].size;
   object
     .setPosition(bar.x, bar.y)
     .setScale(bar.length / size, bar.width / size)
@@ -476,15 +480,19 @@ export function emberGlow(cooldown: number, ticks: number): boolean {
   return cooldown <= ticks && ticks - cooldown < EMBER_GLOW_TICKS;
 }
 
-/** Draws `object` (a `weapon.emberTile` object) as a tile centred `x, y` of half side `half`. */
+/**
+ * Draws `object` (a `weapon.emberTile` or Cinderpath's `weapon.cinderTile` object) as a tile centred
+ * `x, y` of half side `half`.
+ */
 export function drawEmberTile(
   object: VisualObject,
   x: number,
   y: number,
   half: number,
   glow: boolean,
+  key: 'weapon.emberTile' | 'weapon.cinderTile' = 'weapon.emberTile',
 ): void {
-  const visual = VISUALS['weapon.emberTile'];
+  const visual = VISUALS[key];
   object
     .setPosition(x, y)
     .setScale((2 * half) / visual.size)

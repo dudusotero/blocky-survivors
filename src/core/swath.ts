@@ -41,7 +41,8 @@ export function underBar(
 
 /**
  * Swath (specs/012-new-weapons-2 research.md R3). The timer counts down like Pulse's; at 0 it
- * swipes whether or not an enemy is near: every enemy under any of the `swathSwipes` bars takes the
+ * swipes whether or not an enemy is near: every enemy under any of the `swathSwipes` bars (Crosscut's
+ * 4 to 6, specs/018-fusions research.md R11) takes the
  * damage once, in id order; a defeated enemy is removed, counted and drops a gem (`defeat`), a
  * survivor records `hit`. One `fire` per swipe that hits at least one enemy. The swipe (tick, bar
  * directions, ids hit) is kept on the slot until the next one; then the timer resets.
@@ -50,7 +51,7 @@ export function fireSwath(state: RunState, player: Player, slot: WeaponSlot): vo
   slot.timer -= 1;
   if (slot.timer > 0) return;
   slot.timer = swathTicks(player, slot);
-  const directions = swathDirections(player.facing, swathSwipes(player));
+  const directions = swathDirections(player.facing, swathSwipes(player, slot));
   const reach = swathReach(player);
   const width = swathWidth(player, slot);
   const damage = swathDamage(player, slot);
@@ -97,7 +98,7 @@ export function swathSummary(p: Holder, slot: WeaponSlot): SwathSummary {
   return {
     kind: 'swath',
     cooldown: slot.timer,
-    swipes: swathSwipes(p),
+    swipes: swathSwipes(p, slot),
     reach: swathReach(p),
     width: swathWidth(p, slot),
     damage: swathDamage(p, slot),

@@ -7,7 +7,7 @@ import {
 } from '../../src/core/balance';
 import { emberstepSummary, fireEmberstep } from '../../src/core/emberstep';
 import { ENEMY_STATS } from '../../src/core/enemies';
-import { WEAPON_LEVELS } from '../../src/core/items';
+import { baseWeapon, FUSED_STATS, WEAPON_LEVELS } from '../../src/core/items';
 import { giveItem } from '../../src/core/offers';
 import { createRun, stepRun } from '../../src/core/run';
 import {
@@ -43,8 +43,17 @@ function emberRun(level = 1, passives: readonly [ItemKind, number][] = []): RunS
   return state;
 }
 
+/** A run of Dash holding Cinderpath alone (its own weapon removed); no spawns. */
+function cinderRun(): RunState {
+  const state = emberRun(1);
+  state.players[0]!.build.weapons = [];
+  giveItem(state.players[0]!, 'cinderpath', 1);
+  return state;
+}
+
+/** The Emberstep-family slot: Emberstep or Cinderpath. */
 function slotOf(state: RunState): WeaponSlot {
-  return state.players[0]!.build.weapons.find((slot) => slot.item === 'emberstep')!;
+  return state.players[0]!.build.weapons.find((slot) => baseWeapon(slot.item) === 'emberstep')!;
 }
 
 /** Adds an enemy of `kind` at (x, y) with `health`; returns its id. */
@@ -181,7 +190,7 @@ describe('Emberstep leaves a burning trail (specs/012-new-weapons-2 US3, FR-003)
     expect(eventCount(state, 'pulse')).toBe(1);
     expect(eventCount(state, 'hit')).toBe(0);
     expect(eventCount(state, 'defeat')).toBe(1);
-    expect(slotOf(state).timer).toBe(emberstepTicks(state.players[0]!));
+    expect(slotOf(state).timer).toBe(emberstepTicks(state.players[0]!, slotOf(state)));
   });
 
   it('burns with no enemy on a tile record no pulse', () => {
@@ -209,13 +218,14 @@ describe('Emberstep with passives (specs/012-new-weapons-2 FR-004)', () => {
   it('Tight Spring and Orbit shorten the ticks between burns, floored once', () => {
     const state = emberRun(1, [['tightSpring', 3]]);
     const player = state.players[0]!;
-    expect(emberstepTicks(player)).toBe(weaponTicks(player, EMBERSTEP_BURN_TICKS));
-    expect(emberstepTicks(player)).toBeLessThan(EMBERSTEP_BURN_TICKS);
+    const slot = slotOf(state);
+    expect(emberstepTicks(player, slot)).toBe(weaponTicks(player, EMBERSTEP_BURN_TICKS));
+    expect(emberstepTicks(player, slot)).toBeLessThan(EMBERSTEP_BURN_TICKS);
     burn(state);
-    expect(slotOf(state).timer).toBe(emberstepTicks(player));
+    expect(slotOf(state).timer).toBe(emberstepTicks(player, slot));
     const orbit = { hero: 'orbit' as const, build: player.build };
-    expect(emberstepTicks(orbit)).toBe(weaponTicks(orbit, EMBERSTEP_BURN_TICKS));
-    expect(emberstepTicks(orbit)).toBeLessThan(emberstepTicks(player));
+    expect(emberstepTicks(orbit, slot)).toBe(weaponTicks(orbit, EMBERSTEP_BURN_TICKS));
+    expect(emberstepTicks(orbit, slot)).toBeLessThan(emberstepTicks(player, slot));
   });
 
   it('Wide Grid grows the half side of new tiles', () => {
@@ -253,5 +263,66 @@ describe('Emberstep snapshot summary (specs/012-new-weapons-2 contracts/debug-ap
     expect(emberstepSummary(player, slotOf(state)).tiles).toEqual([
       { x: player.x, y: player.y, left: LEVEL_1.life },
     ]);
+  });
+});
+
+describe('Cinderpath (specs/018-fusions research.md R11, SC-002)', () => {
+  it('burns every 13 ticks', () => {
+    const state = cinderRun();
+    const player = state.players[0]!;
+    expect(slotOf(state).item).toBe('cinderpath');
+    expect(emberstepTicks(player, slotOf(state))).toBe(FUSED_STATS.cinderpath.burnTicks);
+    expect(FUSED_STATS.cinderpath.burnTicks).toBe(13);
+    const id = addEnemy(state, player.x, player.y, 1000);
+    const burns: number[] = [];
+    slotOf(state).timer = 1;
+    for (let t = 0; t < 40; t++) {
+      const before = healthOf(state, id)!;
+      tick(state);
+      if (healthOf(state, id)! < before) burns.push(t);
+    }
+    expect(burns).toEqual([0, 13, 26, 39]);
+  });
+
+  it('lays a tile where a Cube defeated by the burn stood', () => {
+    const state = cinderRun();
+    const player = state.players[0]!;
+    tick(state);
+    expect(slotOf(state).embers).toHaveLength(1);
+    const dying = addEnemy(state, player.x + 30, player.y + 10, 1);
+    const alive = addEnemy(state, player.x - 30, player.y, 1000);
+    burn(state);
+    expect(healthOf(state, dying)).toBeUndefined();
+    expect(healthOf(state, alive)).toBeDefined();
+    const embers = slotOf(state).embers;
+    expect(embers).toHaveLength(2);
+    expect(embers[1]).toEqual({
+      x: player.x + 30,
+      y: player.y + 10,
+      half: emberstepHalf(player, slotOf(state)),
+      left: emberstepLife(player, slotOf(state)),
+    });
+  });
+
+  it('keeps the tile cap, removing the oldest tiles first', () => {
+    const state = cinderRun();
+    const player = state.players[0]!;
+    tick(state);
+    const slot = slotOf(state);
+    // Fill to the cap with old tiles far away; the one under the hero stays first.
+    for (let k = 1; k < MAX_EMBER_TILES; k++) {
+      slot.embers.push({ x: 5000 + k * 100, y: 5000, half: 40, left: 400 });
+    }
+    expect(slot.embers).toHaveLength(MAX_EMBER_TILES);
+    const first = addEnemy(state, player.x + 20, player.y, 1);
+    const second = addEnemy(state, player.x - 20, player.y, 1);
+    burn(state);
+    expect(healthOf(state, first)).toBeUndefined();
+    expect(healthOf(state, second)).toBeUndefined();
+    const embers = slotOf(state).embers;
+    expect(embers).toHaveLength(MAX_EMBER_TILES);
+    // The two oldest (the hero's and the first far one) are gone; the new ones are last, in id order.
+    expect(embers[0]!.x).toBe(5000 + 2 * 100);
+    expect(embers.slice(-2).map((tile) => tile.x)).toEqual([player.x + 20, player.x - 20]);
   });
 });

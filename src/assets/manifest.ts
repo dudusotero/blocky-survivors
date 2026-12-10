@@ -139,10 +139,19 @@ export const VISUALS = {
   // around each impact while it lands.
   'weapon.quakeShadow': { kind: 'rect', color: 0x4a4f5c, size: 24, alpha: 0.35 },
   'weapon.quakeBlock': { kind: 'rect', color: 0x5b6170, size: 24 },
-  'weapon.quakeCrack': { kind: 'rect', color: 0xc9b48a, size: 3, alpha: 0.8 },
-  // Scatterskim: teal tiles, and the smaller shards they split into.
+  // Thick and bright so it reads over the floor and the crowd (slice 2 Web QA).
+  'weapon.quakeCrack': { kind: 'rect', color: 0xffc857, size: 5 },
+  // Scatterskim: teal tiles, and the smaller near-white shards they split into.
   'weapon.scatterTile': { kind: 'rect', color: 0x1fc8b4, size: 20 },
-  'weapon.scatterShard': { kind: 'rect', color: 0x7ff5e6, size: 12 },
+  'weapon.scatterShard': { kind: 'rect', color: 0xd8fff9, size: 12 },
+  // Crosscut: crimson bars, one per bar of a swipe, scaled and turned like Swath's.
+  'weapon.crosscutBar': { kind: 'rect', color: 0xff2a4a, size: 10, alpha: 0.6 },
+  // Cinderpath: blue-white floor tiles, drawn like Emberstep's under the enemies.
+  'weapon.cinderTile': { kind: 'rect', color: 0xbfe4ff, size: 24, alpha: 0.3 },
+  // Entourage: gold drones, their gold tracers, and a gold square ring of each shot's splash.
+  'weapon.entourageDrone': { kind: 'rect', color: 0xffc83d, size: 14 },
+  'weapon.entourageTracer': { kind: 'rect', color: 0xffd86a, size: 3 },
+  'weapon.entourageSplash': { kind: 'rect', color: 0xffc83d, size: 3, alpha: 0.9 },
   // Item icons of the offer cards and the HUD slots: 32 px pixel art (specs/013-pixel-art FR-005).
   'icon.bolt': icon('bolt'),
   'icon.pulse': icon('pulse'),
@@ -279,10 +288,16 @@ export const EFFECT_STYLE = {
   pulseFlash: { core: 0xffb08a, halo: 0xff6a3a, size: 0, haloSize: 260 },
   satelliteGlow: { core: 0xfff1a8, halo: 0xffc83a, size: 24, haloSize: 40 },
   hopwireArc: { core: 0xffd6f6, halo: 0xff5ce1, size: 3, haloSize: 9 },
-  forkwireArc: { core: 0xe6d6ff, halo: 0x9b5cff, size: 3, haloSize: 9 },
+  // Thicker and brighter than Hopwire's so the forks read on a phone (slice 2 Web QA).
+  forkwireArc: { core: 0xffffff, halo: 0xb07cff, size: 5, haloSize: 15 },
   stamperImpact: { core: 0xb2f5ea, halo: 0x26a69a, size: 5, haloSize: 200 },
   skimmerGlow: { core: 0xeaff8a, halo: 0xd0ff00, size: 20, haloSize: 34 },
   scatterGlow: { core: 0xb8fff5, halo: 0x1fc8b4, size: 20, haloSize: 34 },
+  scatterShard: { core: 0xffffff, halo: 0x2ef5dc, size: 12, haloSize: 30 },
+  quakeCrack: { core: 0xffe2a0, halo: 0xffa030, size: 3, haloSize: 9 },
+  crosscutSweep: { core: 0xffc2cc, halo: 0xff2a4a, size: 10, haloSize: 22 },
+  cinderFlare: { core: 0xeaf6ff, halo: 0x7ab8ff, size: 4, haloSize: 180 },
+  entourageTracer: { core: 0xfff0b8, halo: 0xffc83d, size: 3, haloSize: 9 },
   swathSweep: { core: 0xb8fff0, halo: 0x00ffc8, size: 10, haloSize: 22 },
   emberFlare: { core: 0xffc06a, halo: 0xff5a1f, size: 4, haloSize: 180 },
   tagalongTracer: { core: 0xffc2d6, halo: 0xff3d7f, size: 3, haloSize: 9 },

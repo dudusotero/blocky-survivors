@@ -1050,4 +1050,51 @@ describe('effects in the snapshot (specs/017-power-glow/contracts/debug-api.md)'
     if (split.kind !== 'skimmer') throw new Error('slot 4 holds Scatterskim');
     expect(split.active.some((tile) => tile.shard)).toBe(true);
   });
+
+  it('reports Crosscut, Cinderpath and Entourage given by ?build= with their own fields (specs/018-fusions contracts/debug-api.md)', () => {
+    const session = fakeSession(4, ['dash']);
+    const startItems = readUrlFlags('?debug=1&build=crosscut:1,cinderpath:1,entourage:1').build;
+    session.state = createRun({ seed: 4, heroes: ['dash'], invulnerable: true, startItems });
+    session.state.nextSpawnTick = Number.MAX_SAFE_INTEGER;
+    session.state.enemies.push(
+      { id: 98, kind: 'slab', x: 120, y: 0, px: 120, py: 0, health: 1e6 },
+      { id: 99, kind: 'cube', x: 120, y: 30, px: 120, py: 30, health: 1e6 },
+    );
+    const api = createDebugApi(
+      () => 'game',
+      () => session,
+      1,
+      createSound(fakePlayer(), createSoundSettingsStore(null)),
+    );
+    const view = () => api.snapshot().run!.players[0]!;
+    expect(view().build.weapons).toEqual([
+      { item: 'bolt', level: 1 },
+      { item: 'crosscut', level: 1 },
+      { item: 'cinderpath', level: 1 },
+      { item: 'entourage', level: 1 },
+    ]);
+    expect(view().weapons[1]).toMatchObject({ item: 'crosscut', kind: 'swath', swipes: 4 });
+    expect(view().weapons[2]).toMatchObject({
+      item: 'cinderpath',
+      kind: 'emberstep',
+      interval: 13,
+    });
+    expect(view().weapons[3]).toMatchObject({
+      item: 'entourage',
+      kind: 'tagalong',
+      splashHalf: 36,
+      splash: 0.5,
+    });
+    const entourage = view().weapons[3]!;
+    if (entourage.kind !== 'tagalong') throw new Error('slot 4 holds Entourage');
+    expect(entourage.drones).toHaveLength(3);
+    api.step(entourage.cooldown);
+    const volley = view().weapons[3]!;
+    if (volley.kind !== 'tagalong') throw new Error('slot 4 holds Entourage');
+    const shots = volley.lastVolley!.shots;
+    expect(shots).toHaveLength(3);
+    // The Slab's shot splashes the Cube 30 below it, and the Cube's shot the Slab.
+    expect(shots.find((shot) => shot.target.id === 98)!.splash).toEqual([99]);
+    expect(Object.isFrozen(shots[0]!.splash)).toBe(true);
+  });
 });

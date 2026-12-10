@@ -280,7 +280,7 @@ describe('Swath stats (specs/012-new-weapons-2 T007, SC-001)', () => {
         const slot = weaponSlot(p, 'swath')!;
         const row = WEAPON_LEVELS.swath[level - 1]!;
         expect(
-          [swathSwipes(p), swathDamage(p, slot), swathWidth(p, slot), swathReach(p)],
+          [swathSwipes(p, slot), swathDamage(p, slot), swathWidth(p, slot), swathReach(p)],
           `${hero} ${level}`,
         ).toEqual([1, row.damage, row.width, 80]);
         expect(swathTicks(p, slot), `${hero} ${level}`).toBe(weaponTicks(p, row.ticks));
@@ -317,8 +317,8 @@ describe('Emberstep stats (specs/012-new-weapons-2 T017, SC-001)', () => {
           [emberstepDamage(p, slot), emberstepHalf(p, slot), emberstepLife(p, slot)],
           `${hero} ${level}`,
         ).toEqual([row.damage, row.half, row.life]);
-        expect(emberstepTicks(p), `${hero} ${level}`).toBe(weaponTicks(p, 20));
-        if (hero !== 'orbit') expect(emberstepTicks(p)).toBe(20);
+        expect(emberstepTicks(p, slot), `${hero} ${level}`).toBe(weaponTicks(p, 20));
+        if (hero !== 'orbit') expect(emberstepTicks(p, slot)).toBe(20);
       }
     }
   });

@@ -707,7 +707,7 @@ describe('Emberstep in the build (specs/012-new-weapons-2 US1, SC-001)', () => {
         ['emberstep', 1],
       ]);
       const slot = player.build.weapons[1]!;
-      const ticks = emberstepTicks(player);
+      const ticks = emberstepTicks(player, slot);
       expect(slot.timer).toBe(ticks);
       expect(slot.embers).toEqual([]);
       // Its first tick in the build lays a tile under the hero.

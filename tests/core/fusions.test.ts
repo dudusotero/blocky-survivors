@@ -2,11 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { FUSIONS, fuse, PARTNERS, readyFusions } from '../../src/core/fusions';
 import { dropGem } from '../../src/core/gems';
 import { hashState } from '../../src/core/hash';
-import { PASSIVE_KINDS, topLevel, WEAPON_KINDS, WEAPON_TOP_LEVEL } from '../../src/core/items';
+import {
+  PASSIVE_KINDS,
+  topLevel,
+  WEAPON_KINDS,
+  WEAPON_LEVELS,
+  WEAPON_TOP_LEVEL,
+} from '../../src/core/items';
 import { BREATHER, drawCards, eligibleCards, giveItem } from '../../src/core/offers';
 import { createRng } from '../../src/core/rng';
 import { createRun, stepRun } from '../../src/core/run';
-import { xpToNext } from '../../src/core/stats';
+import { tagalongDrones, xpToNext } from '../../src/core/stats';
 import type {
   Build,
   Card,
@@ -18,7 +24,7 @@ import type {
   WeaponKind,
 } from '../../src/core/types';
 
-/** The fusions built so far (research.md R3): slices 1 and 2. */
+/** The fusions built so far (research.md R3): all nine, slices 1 to 3. */
 const BUILT: readonly { weapon: WeaponKind; fused: FusedKind }[] = [
   { weapon: 'bolt', fused: 'rivetstorm' },
   { weapon: 'pulse', fused: 'plateshock' },
@@ -26,6 +32,9 @@ const BUILT: readonly { weapon: WeaponKind; fused: FusedKind }[] = [
   { weapon: 'hopwire', fused: 'forkwire' },
   { weapon: 'stamper', fused: 'quakeblock' },
   { weapon: 'skimmer', fused: 'scatterskim' },
+  { weapon: 'swath', fused: 'crosscut' },
+  { weapon: 'emberstep', fused: 'cinderpath' },
+  { weapon: 'tagalong', fused: 'entourage' },
 ];
 
 /** A run with no spawns (gems are collected, so levels can be gained). */
@@ -211,7 +220,18 @@ describe('taking a fusion card (SC-002, US1 scenario 2)', () => {
       if (fused === 'rivetstorm') expect(state.bolts.filter((b) => b.rivet)).toHaveLength(9);
       if (fused === 'plateshock') expect(slot.timer).toBe(timer - 1);
       if (fused === 'lodestar') expect(slot.angle).toBeGreaterThan(0);
-      if (fused === 'forkwire' || fused === 'quakeblock' || fused === 'scatterskim') {
+      if (fused === 'cinderpath') {
+        // Its first tick lays a tile under the hero and starts counting down to its first burn.
+        expect(slot.embers).toHaveLength(1);
+        expect(slot.timer).toBe(timer - 1);
+      }
+      if (
+        fused === 'forkwire' ||
+        fused === 'quakeblock' ||
+        fused === 'scatterskim' ||
+        fused === 'crosscut' ||
+        fused === 'entourage'
+      ) {
         // These start with their full interval, as a weapon just taken (spec 009 FR-001): counting
         // down from the next tick, they act once it runs out.
         expect(slot.timer).toBe(timer - 1);
@@ -219,6 +239,13 @@ describe('taking a fusion card (SC-002, US1 scenario 2)', () => {
         if (fused === 'forkwire') expect(slot.strike?.points.length).toBeGreaterThan(1);
         if (fused === 'quakeblock') expect(slot.blocks.length).toBeGreaterThan(0);
         if (fused === 'scatterskim') expect(slot.tiles.length).toBeGreaterThan(0);
+        // Crosscut: 4 bars (its partner Hard Edge adds none); Entourage: one shot per drone, 3 plus
+        // Spare Parts.
+        if (fused === 'crosscut') expect(slot.swipe?.directions).toHaveLength(4);
+        if (fused === 'entourage') {
+          expect(slot.volley?.shots).toHaveLength(tagalongDrones(player, slot));
+          expect(tagalongDrones(player, slot)).toBeGreaterThan(WEAPON_LEVELS.tagalong[7]!.drones);
+        }
       }
     }
   });
