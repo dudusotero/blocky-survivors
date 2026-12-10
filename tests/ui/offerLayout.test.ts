@@ -13,7 +13,7 @@ import {
   type CardRect,
 } from '../../src/ui/offerLayout';
 import { hudLayout, slotsShown } from '../../src/ui/hudLayout';
-import { WEAPON_TOP_LEVEL } from '../../src/core/items';
+import { FUSED_KINDS, WEAPON_TOP_LEVEL } from '../../src/core/items';
 import type { Card } from '../../src/core/types';
 import { cardText } from '../../src/ui/text';
 
@@ -185,6 +185,43 @@ describe('card text fits a stacked card at 390×844 (specs/011-new-weapons-1 T01
         `${c.item} ${c.level}: ${description}`,
       ).toBeLessThanOrEqual(room);
     }
+  });
+});
+
+describe('fusion cards fit (specs/018-fusions FR-002, research.md R15)', () => {
+  // OfferPanel: the 15 px description wraps at 20 px per line; the 14 px pair line, one line.
+  const LINE_HEIGHT = 20;
+  for (const [width, height] of [
+    [1280, 720],
+    [390, 844],
+    [844, 390],
+  ] as const) {
+    it(`fits the pair line and the description of every fusion card at ${width}×${height}`, () => {
+      for (const rect of offerCards(width, height, 3)) {
+        const parts = offerCardParts(rect, true);
+        const pair = parts.pair!;
+        expect(pair.y).toBeGreaterThanOrEqual(parts.level.y + parts.level.height);
+        expect(pair.y + pair.height).toBeLessThanOrEqual(parts.description.y);
+        expect(parts.description.y + parts.description.height).toBe(rect.y + rect.height - 14);
+        const room = Math.floor(parts.description.height / LINE_HEIGHT);
+        expect(room).toBeGreaterThanOrEqual(1);
+        for (const fused of FUSED_KINDS) {
+          const text = cardText({ item: fused, card: 'fusion', level: 1 });
+          expect(wrappedLines(text.pair, pair.width), `${fused} pair`).toBe(1);
+          expect(
+            wrappedLines(text.description, parts.description.width),
+            `${fused}: ${text.description}`,
+          ).toBeLessThanOrEqual(room);
+        }
+      }
+    });
+  }
+
+  it('keeps the other cards as they were', () => {
+    const rect = offerCards(390, 844, 3)[0]!;
+    const plain = offerCardParts(rect);
+    expect(plain.pair).toBeNull();
+    expect(offerCardParts(rect, true).description.y).toBe(plain.description.y + 20);
   });
 });
 

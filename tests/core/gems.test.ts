@@ -17,7 +17,17 @@ describe('gems (US1 scenarios 1 and 2)', () => {
     const state = newRun();
     state.enemies.push({ id: 50, kind: 'cube', x: 100, y: 20, px: 100, py: 20, health: 1 });
     state.nextId = 51;
-    const bolt = { owner: 0, x: 100 - BOLT_SPEED, y: 20, dx: 1, dy: 0, travelled: 0 };
+    const bolt = {
+      owner: 0,
+      x: 100 - BOLT_SPEED,
+      y: 20,
+      dx: 1,
+      dy: 0,
+      travelled: 0,
+      pierce: 1,
+      hit: [],
+      rivet: false,
+    };
     state.bolts.push({ id: 51, px: bolt.x, py: bolt.y, ...bolt });
     state.nextId = 52;
     updateBolts(state);

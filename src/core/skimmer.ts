@@ -113,6 +113,7 @@ export function fireSkimmer(state: RunState, player: Player, slot: WeaponSlot): 
       back: false,
       age: 0,
       hit: [],
+      shard: false,
     });
   }
   recordEvent(state, 'fire', player.id);

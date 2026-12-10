@@ -73,12 +73,15 @@ describe('ordinary runs keep their hashes (the bench adds no state)', () => {
   // `volley`; existing weapons simulate as before) and for the player's auto-pick setting
   // (specs/014-auto-pick-breather research.md R10: a new `autoBreather` key on every player; without
   // it the hashes equal the previous pins) and for merging gems (specs/015-merging-gems research.md
-  // R10: every gem gains `value` and `waited` and the run state gains `merges`); an ordinary run must
-  // not change.
+  // R10: every gem gains `value` and `waited` and the run state gains `merges`) and for weapon
+  // fusions (specs/018-fusions research.md R13: every weapon slot gains `beats`, every Bolt `pierce`,
+  // `hit` and `rivet`, every Hopwire strike `from`, every Skimmer tile `shard` and every Tagalong
+  // shot `splash`, all at their defaults; without them the hashes equal the previous pins); an
+  // ordinary run must not change.
   const PINNED: Record<HeroKind, { start: number; after600: number }> = {
-    dash: { start: 1394322539, after600: 1066875387 },
-    brick: { start: 765816515, after600: 2393551540 },
-    orbit: { start: 1022141227, after600: 428599684 },
+    dash: { start: 2847060492, after600: 3370129253 },
+    brick: { start: 839932388, after600: 1434378037 },
+    orbit: { start: 3119618636, after600: 2518791429 },
   };
 
   it('gives the same hash at the start and after 600 still ticks for every hero', () => {

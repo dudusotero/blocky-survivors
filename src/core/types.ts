@@ -55,13 +55,31 @@ export type PassiveKind =
   | 'selfRepair'
   | 'fastLearner';
 
+/**
+ * Fused forms (specs/018-fusions data-model.md): a weapon at level 8 fused with its partner passive.
+ * `FUSED_KINDS` in `items.ts` fixes their order (their base weapons' order).
+ */
+export type FusedKind =
+  | 'rivetstorm'
+  | 'plateshock'
+  | 'lodestar'
+  | 'forkwire'
+  | 'quakeblock'
+  | 'scatterskim'
+  | 'crosscut'
+  | 'cinderpath'
+  | 'entourage';
+
+/** What a weapon slot holds: a base weapon or a fused form. */
+export type SlotWeapon = WeaponKind | FusedKind;
+
 /** Every item a build can hold. */
-export type ItemKind = WeaponKind | PassiveKind;
+export type ItemKind = WeaponKind | FusedKind | PassiveKind;
 
 /** A filled weapon slot: the weapon, its level and its own state (specs/009-build-slots data-model.md). */
 export interface WeaponSlot {
-  readonly item: WeaponKind;
-  /** 1..8. */
+  readonly item: SlotWeapon;
+  /** 1..8 for a base weapon; 1 for a fused form. */
   level: number;
   /**
    * Bolt, Hopwire and Stamper: ticks until it may act (waits at 0 without a target). Pulse and
@@ -84,6 +102,8 @@ export interface WeaponSlot {
   embers: EmberTile[];
   /** Tagalong's last volley, kept until the next one; null for other weapons and before the first. */
   volley: TagalongVolley | null;
+  /** Plateshock's pulses modulo its `heavyEvery` (specs/018-fusions research.md R7); 0 otherwise. */
+  beats: number;
 }
 
 /** A point of the run's plane. */
@@ -98,6 +118,11 @@ export interface HopwireStrike {
   readonly tick: number;
   /** The holder's centre, then each hit enemy's centre in hit order. */
   readonly points: readonly Point[];
+  /**
+   * For each hit (points 1..n), the index in `points` of the point the spark came from: `i − 1` for
+   * Hopwire (each hit from the point before), any earlier hit for Forkwire's forks.
+   */
+  readonly from: readonly number[];
 }
 
 /** One Stamper block falling on its mark. */
@@ -123,6 +148,8 @@ export interface Tile {
   age: number;
   /** Ids of the enemies hit on the current way. */
   hit: number[];
+  /** Scatterskim shard (specs/018-fusions research.md R10): flies straight, never comes back. */
+  readonly shard: boolean;
 }
 
 /** One Swath swipe (specs/012-new-weapons-2 data-model.md). */
@@ -161,6 +188,8 @@ export interface TagalongVolley {
       readonly x: number;
       readonly y: number;
     };
+    /** Entourage: ids of the other enemies its splash hit, in id order; empty for Tagalong. */
+    readonly splash: readonly number[];
   }[];
 }
 
@@ -182,7 +211,12 @@ export interface Build {
  * level it leads to), or the Breather fallback.
  */
 export type Card =
-  | { readonly item: ItemKind; readonly card: 'new' | 'level'; readonly level: number }
+  | {
+      readonly item: WeaponKind | PassiveKind;
+      readonly card: 'new' | 'level';
+      readonly level: number;
+    }
+  | { readonly item: FusedKind; readonly card: 'fusion'; readonly level: 1 }
   | { readonly item: 'breather'; readonly card: 'fallback'; readonly level: null };
 
 export interface Player {
@@ -257,6 +291,12 @@ export interface Bolt {
   readonly dy: number;
   /** Distance flown so far. */
   travelled: number;
+  /** Enemies it may still hit: 1 for a Bolt, Rivetstorm's `pierce` for a rivet (research.md R6). */
+  pierce: number;
+  /** Ids of the enemies it already hit, so a rivet hits each enemy once. */
+  hit: number[];
+  /** Whether it is a Rivetstorm rivet (for the look). */
+  readonly rivet: boolean;
 }
 
 export interface Gem {

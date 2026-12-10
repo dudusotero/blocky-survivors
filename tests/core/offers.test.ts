@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BREATHER_HEAL, DASH_MAX_HEALTH, OFFER_SIZE } from '../../src/core/balance';
 import { dropGem } from '../../src/core/gems';
+import { fuse, readyFusions } from '../../src/core/fusions';
 import { hashState } from '../../src/core/hash';
 import { HERO_KINDS, HERO_STATS } from '../../src/core/heroes';
 import { PASSIVE_KINDS, PASSIVE_STATS, topLevel, WEAPON_KINDS } from '../../src/core/items';
@@ -49,8 +50,10 @@ function aboutToLevel(levels = 1): RunState {
 }
 
 /** Puts every weapon and passive into `player`'s build at its top level. */
+/** Fills every slot at its top level and takes every fusion it makes ready (specs/018-fusions). */
 function maxEverything(player: Player): void {
   for (const item of [...WEAPON_KINDS, ...PASSIVE_KINDS]) giveItem(player, item, topLevel(item));
+  for (const fusion of readyFusions(player.build)) fuse(player, fusion.fused);
 }
 
 const isNew = (card: Card) => card.card === 'new';
@@ -298,10 +301,10 @@ describe('a level gained always owes an offer', () => {
     const state = aboutToLevel(3);
     const player = state.players[0]!;
     maxEverything(player);
-    giveItem(player, 'bolt', 7);
+    giveItem(player, 'pulse', 7);
     stepRun(state, []);
     expect([player.level, player.offersOwed]).toEqual([4, 2]);
-    expect(player.offer).toEqual([{ item: 'bolt', card: 'level', level: 8 }, BREATHER]);
+    expect(player.offer).toEqual([{ item: 'pulse', card: 'level', level: 8 }, BREATHER]);
     stepRun(state, [{ moveX: 0, moveY: 0, choice: 0 }]);
     expect(player.offer).toEqual([BREATHER]);
     stepRun(state, [{ moveX: 0, moveY: 0, choice: 0 }]);

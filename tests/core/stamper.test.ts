@@ -287,7 +287,9 @@ describe('Stamper and the passives (specs/011-new-weapons-1 FR-004)', () => {
       hero: 'dash',
       build: { weapons: [], passives: [{ item: 'spareParts', level: 10 }] },
     };
-    expect(stamperBlocks(deep, { level: WEAPON_TOP_LEVEL })).toBe(MAX_STAMPER_BLOCKS);
+    expect(stamperBlocks(deep, { item: 'stamper', level: WEAPON_TOP_LEVEL })).toBe(
+      MAX_STAMPER_BLOCKS,
+    );
   });
 });
 

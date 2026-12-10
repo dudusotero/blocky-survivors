@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BREATHER_HEAL } from '../../src/core/balance';
 import { dropGem } from '../../src/core/gems';
+import { FUSIONS } from '../../src/core/fusions';
 import { hashState } from '../../src/core/hash';
 import { PASSIVE_KINDS, topLevel, WEAPON_KINDS } from '../../src/core/items';
 import { BREATHER, isBreatherAlone } from '../../src/core/offers';
@@ -9,14 +10,22 @@ import { maxHealth, xpToNext } from '../../src/core/stats';
 import type { InputCommand, ItemKind, RunState, StartItem } from '../../src/core/types';
 import { walkToGems } from './scripts';
 
-/** Six weapons and six passives at their top level: every slot full, nothing left to raise. */
-const FULL_BUILD: readonly StartItem[] = (
-  [
-    ...WEAPON_KINDS.slice(0, 6),
-    ...PASSIVE_KINDS.filter((item) => item !== 'sturdyFrame').slice(0, 5),
-    'sturdyFrame',
-  ] as ItemKind[]
-).map((item) => ({ item, level: topLevel(item) }));
+const FULL_ITEMS = [
+  ...WEAPON_KINDS.slice(0, 6),
+  ...PASSIVE_KINDS.filter((item) => item !== 'sturdyFrame').slice(0, 5),
+  'sturdyFrame',
+] as ItemKind[];
+
+/**
+ * Six weapons and six passives at their top level, every fusion they make taken (specs/018-fusions):
+ * every slot full, nothing left to raise or fuse.
+ */
+const FULL_BUILD: readonly StartItem[] = [
+  ...FULL_ITEMS.map((item) => ({ item, level: topLevel(item) })),
+  ...FUSIONS.filter((f) => FULL_ITEMS.includes(f.weapon) && FULL_ITEMS.includes(f.partner)).map(
+    (f) => ({ item: f.fused, level: 1 }),
+  ),
+];
 
 function fullRun(seed = 5): RunState {
   return createRun({ seed, heroes: ['dash'], invulnerable: false, startItems: FULL_BUILD });

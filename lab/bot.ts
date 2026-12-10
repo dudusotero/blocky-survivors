@@ -3,7 +3,10 @@ import { HERO_STATS } from '../src/core/heroes';
 import { createRng, nextInt } from '../src/core/rng';
 import type { Card, HeroKind, InputCommand, ItemKind, RunState } from '../src/core/types';
 
-/** How the bot answers a level-up offer: its own generator, always card 0, or a named item's card. */
+/**
+ * How the bot answers a level-up offer: its own generator, always card 0, or a named item's card (a
+ * fused form names its fusion card, specs/018-fusions contracts/lab-cli.md).
+ */
 export type PickPolicy = 'random' | 'first' | ItemKind;
 
 /** Edge gap, in units, at which the bot steps away from an enemy (specs/008-balance-lab/research.md R2). */

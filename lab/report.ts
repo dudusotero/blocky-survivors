@@ -1,6 +1,6 @@
 import { TICKS_PER_SECOND } from '../src/core/balance';
 import { WEAPON_KINDS } from '../src/core/items';
-import type { HeroKind, ItemKind, WeaponKind } from '../src/core/types';
+import type { FusedKind, HeroKind, ItemKind, WeaponKind } from '../src/core/types';
 import { BOT_DELAY, BOT_GAP, type PickPolicy } from './bot';
 import type { RunRow } from './play';
 
@@ -53,6 +53,15 @@ export interface BenchRow {
   readonly dps: number;
 }
 
+/** One line of the fused forms' bench (specs/018-fusions contracts/lab-cli.md). */
+export interface FusedRow {
+  readonly fused: FusedKind;
+  readonly base: WeaponKind;
+  readonly dummies: 1 | 5 | 30;
+  /** Health removed per second over 1800 ticks. */
+  readonly dps: number;
+}
+
 const TICKS_PER_MINUTE = 60 * TICKS_PER_SECOND;
 /** FR-004's band: cap share within this many points of Dash, kill ratio in the range, Dash's share. */
 const BAND_POINTS = 20;
@@ -72,6 +81,12 @@ const BOLT_MAX = 1.1;
 /** FR-008 (b): crowd weapons against 1 dummy, damage per second. */
 const CROWD_SINGLE_MIN = 3;
 const CROWD_SINGLE_MAX = 15;
+/** specs/018-fusions FR-007 (a): a fused form against its level 8 weapon in its role. */
+const MARGIN_MIN = 1.4;
+const MARGIN_MAX = 1.8;
+/** specs/018-fusions FR-007 (b): each fused form against 30 dummies, share of their median. */
+const FUSED_MIN = 0.75;
+const FUSED_MAX = 1.25;
 
 /** Median; of an even count, the mean of the two middle values. */
 export function median(values: readonly number[]): number {
@@ -304,6 +319,55 @@ export function targetsLine(rows: readonly BenchRow[]): string {
   );
 }
 
+/** Dummies of a weapon's role: 1 for the single-target role, 30 for the crowd role. */
+export function roleDummies(weapon: WeaponKind): 1 | 30 {
+  return WEAPON_ROLE[weapon] === 'single' ? 1 : 30;
+}
+
+/** A fused form's damage per second against `dummies`, from its rows. */
+function fusedDps(rows: readonly FusedRow[], fused: FusedKind, dummies: number): number {
+  return rows.find((r) => r.fused === fused && r.dummies === dummies)?.dps ?? NaN;
+}
+
+/** The fused forms of `rows`, in row order. */
+function fusedForms(rows: readonly FusedRow[]): FusedKind[] {
+  return [...new Set(rows.map((r) => r.fused))];
+}
+
+/**
+ * Each fused form's margin over its level 8 weapon in its role (FR-007 (a)): its damage per second
+ * against the role's dummies over its base weapon's level 8 row.
+ */
+export function fusedMargins(
+  bench: readonly BenchRow[],
+  fused: readonly FusedRow[],
+): { fused: FusedKind; base: WeaponKind; l8: number; margin: number }[] {
+  return fusedForms(fused).map((form) => {
+    const base = fused.find((r) => r.fused === form)!.base;
+    const dummies = roleDummies(base);
+    const l8 = ownDps(bench, base, 8, dummies) ?? NaN;
+    return { fused: form, base, l8, margin: fusedDps(fused, form, dummies) / l8 };
+  });
+}
+
+/** The Fusion targets line of specs/018-fusions FR-007 (a) and (b) (contracts/lab-cli.md). */
+export function fusionTargetsLine(bench: readonly BenchRow[], fused: readonly FusedRow[]): string {
+  const margins = fusedMargins(bench, fused);
+  const aInside = margins.every((m) => m.margin >= MARGIN_MIN && m.margin <= MARGIN_MAX);
+  const crowd = fusedForms(fused).map((form) => ({ form, dps: fusedDps(fused, form, 30) }));
+  const crowdMedian = median(crowd.map((c) => c.dps));
+  const bParts = crowd.map((c) => ({ form: c.form, share: c.dps / crowdMedian }));
+  const bInside = bParts.every((p) => p.share >= FUSED_MIN && p.share <= FUSED_MAX);
+  const pass = aInside && bInside;
+  return (
+    `Fusion targets: (a) margin in role within ${MARGIN_MIN.toFixed(2)}-${MARGIN_MAX.toFixed(2)}: ` +
+    `${margins.map((m) => `${m.fused} ${m.margin.toFixed(2)}`).join(', ')} (${where(aInside)}); ` +
+    `(b) vs 30 within ${percent(FUSED_MIN)}-${percent(FUSED_MAX)} of median ${crowdMedian.toFixed(2)}: ` +
+    `${bParts.map((p) => `${p.form} ${percent(p.share)}`).join(', ')} (${where(bInside)}). ` +
+    `Result: ${pass ? 'PASS' : 'FAIL'}`
+  );
+}
+
 function seedRange(seeds: readonly number[]): string {
   const first = seeds[0];
   const last = seeds[seeds.length - 1];
@@ -314,11 +378,16 @@ function wholeOrOne(value: number): string {
   return Number.isInteger(value) ? `${value}` : value.toFixed(1);
 }
 
-/** The Markdown report of contracts/lab-cli.md; the same bytes for the same rows and options. */
+/**
+ * The Markdown report of contracts/lab-cli.md; the same bytes for the same rows and options. With
+ * `fused` rows (specs/018-fusions contracts/lab-cli.md) the bench gains the Fused forms section and
+ * the report the Fusion targets line.
+ */
 export function renderReport(
   options: LabOptions,
   rows: readonly RunRow[],
   benchRows: readonly BenchRow[] | null,
+  fused: readonly FusedRow[] | null = null,
 ): string {
   const lines: string[] = [
     '# Blocky Survivors balance lab',
@@ -381,7 +450,23 @@ export function renderReport(
         ...passiveLines,
       );
     }
+    if (fused !== null && fused.length > 0) {
+      lines.push(
+        '',
+        '## Fused forms (damage per second, 30 s; held as the base weapon, no passive items)',
+        '',
+        '| Fused form | Base | vs 1 | vs 5 | vs 30 | L8 in role | Margin |',
+        '|---|---|---|---|---|---|---|',
+      );
+      for (const m of fusedMargins(benchRows, fused)) {
+        const dps = (dummies: number) => fusedDps(fused, m.fused, dummies).toFixed(2);
+        lines.push(
+          `| ${m.fused} | ${m.base} | ${dps(1)} | ${dps(5)} | ${dps(30)} | ${m.l8.toFixed(2)} (${roleDummies(m.base)}) | ${m.margin.toFixed(2)} |`,
+        );
+      }
+    }
     lines.push('', targetsLine(benchRows));
+    if (fused !== null && fused.length > 0) lines.push('', fusionTargetsLine(benchRows, fused));
   }
   return `${lines.join('\n')}\n`;
 }

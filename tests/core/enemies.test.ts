@@ -28,6 +28,9 @@ function hitFirstEnemy(state: RunState): void {
     dx: 1,
     dy: 0,
     travelled: 0,
+    pierce: 1,
+    hit: [],
+    rivet: false,
   });
   state.nextId += 1;
   updateBolts(state);
@@ -95,6 +98,9 @@ describe('enemy kinds (research.md R1)', () => {
         dx: 1,
         dy: 0,
         travelled: 0,
+        pierce: 1,
+        hit: [],
+        rivet: false,
       });
       state.nextId += 1;
       updateBolts(state);

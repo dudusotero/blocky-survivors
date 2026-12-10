@@ -1,7 +1,7 @@
 import { HERO_KINDS } from '../src/core/heroes';
-import { PASSIVE_KINDS, WEAPON_KINDS } from '../src/core/items';
+import { FUSED_KINDS, PASSIVE_KINDS, WEAPON_KINDS } from '../src/core/items';
 import type { HeroKind, ItemKind } from '../src/core/types';
-import { benchRows } from './bench';
+import { benchRows, fusedRows } from './bench';
 import type { PickPolicy } from './bot';
 import type { RunRow } from './play';
 import { renderReport, type LabOptions } from './report';
@@ -81,7 +81,7 @@ export function parseOptions(argv: readonly string[], cores: number): LabOptions
       }
       heroes = list as HeroKind[];
     } else if (arg === '--pick') {
-      const kinds: readonly string[] = [...WEAPON_KINDS, ...PASSIVE_KINDS];
+      const kinds: readonly string[] = [...WEAPON_KINDS, ...FUSED_KINDS, ...PASSIVE_KINDS];
       if (value !== 'random' && value !== 'first' && !kinds.includes(value)) {
         return `Invalid --pick ${value}: expected random, first or an item (${kinds.join(', ')}).`;
       }
@@ -112,5 +112,10 @@ export function jobList(options: LabOptions): Job[] {
 
 /** The report from the rows of `jobList(options)`, in job order, plus the bench if enabled. */
 export function buildReport(options: LabOptions, rows: readonly RunRow[]): string {
-  return renderReport(options, rows, options.bench ? benchRows() : null);
+  return renderReport(
+    options,
+    rows,
+    options.bench ? benchRows() : null,
+    options.bench ? fusedRows() : null,
+  );
 }

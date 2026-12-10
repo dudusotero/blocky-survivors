@@ -92,8 +92,16 @@ describe('Tagalong picks on the toughest (specs/012-new-weapons-2 US4, FR-003)',
     const volley = slotOf(state).volley!;
     expect(volley.tick).toBe(state.tick);
     expect(volley.shots).toEqual([
-      { drone: 0, target: { id: slab, kind: 'slab', health: SLAB_HEALTH, x: 100, y: 0 } },
-      { drone: 1, target: { id: nearCube, kind: 'cube', health: CUBE_HEALTH, x: -50, y: 30 } },
+      {
+        drone: 0,
+        target: { id: slab, kind: 'slab', health: SLAB_HEALTH, x: 100, y: 0 },
+        splash: [],
+      },
+      {
+        drone: 1,
+        target: { id: nearCube, kind: 'cube', health: CUBE_HEALTH, x: -50, y: 30 },
+        splash: [],
+      },
     ]);
     expect(LEVEL_4.damage).toBe(3);
     expect(healthOf(state, slab)).toBe(SLAB_HEALTH - LEVEL_4.damage);
@@ -170,7 +178,7 @@ describe('Tagalong picks on the toughest (specs/012-new-weapons-2 US4, FR-003)',
     const id = addEnemy(state, 0, -230);
     fire(state);
     expect(slotOf(state).volley!.shots).toEqual([
-      { drone: 0, target: { id, kind: 'cube', health: HEALTH, x: 0, y: -230 } },
+      { drone: 0, target: { id, kind: 'cube', health: HEALTH, x: 0, y: -230 }, splash: [] },
     ]);
     expect(healthOf(state, id)).toBe(HEALTH - LEVEL_4.damage);
   });
@@ -285,7 +293,9 @@ describe('Tagalong snapshot summary (specs/012-new-weapons-2 contracts/debug-api
     fire(state);
     expect(tagalongSummary(player, slotOf(state)).lastVolley).toEqual({
       tick: state.tick,
-      shots: [{ drone: 0, target: { id, kind: 'slab', health: SLAB_HEALTH, x: 30, y: -100 } }],
+      shots: [
+        { drone: 0, target: { id, kind: 'slab', health: SLAB_HEALTH, x: 30, y: -100 }, splash: [] },
+      ],
     });
   });
 });

@@ -30,6 +30,11 @@ export interface SpriteVisual {
   readonly idle?: { readonly frames: readonly string[] };
   /** Width of the shadow under the feet, in art pixels (about the body's). */
   readonly shadow?: number;
+  /**
+   * A fused form's icon (specs/018-fusions research.md R14): its base weapon's art drawn inside a
+   * gold frame of `FUSED_FRAME`, within the same 32 px box.
+   */
+  readonly fused?: boolean;
 }
 
 export type Visual = ShapeVisual | SpriteVisual;
@@ -70,6 +75,17 @@ function icon(item: string): SpriteVisual {
   return { kind: 'sprite', texture: 'icons', still: `icon/${item}`, frameSize: ICON_SIZE };
 }
 
+/** A fused form's icon: its base weapon's art in the gold fused frame (no new art). */
+function fusedIcon(base: string): SpriteVisual {
+  return { ...icon(base), fused: true };
+}
+
+/** Gold of fusions: the fused icons' frame and the fusion card's frame and label. */
+export const FUSION_GOLD = 0xffc83d;
+
+/** The gold frame drawn inside a fused icon's 32 px box, in CSS pixels. */
+export const FUSED_FRAME = { color: FUSION_GOLD, width: 2 } as const;
+
 export const VISUALS = {
   'hero.brick': character('brick', 56, { x: 28, y: 53 }, 36),
   'hero.dash': character('dash', 32, { x: 17, y: 29 }, 18),
@@ -108,6 +124,15 @@ export const VISUALS = {
   'weapon.tagalongDrone': { kind: 'rect', color: 0xc8d0dc, size: 12 },
   'weapon.tagalongTracer': { kind: 'rect', color: 0xff3d7f, size: 3 },
   'effect.pulse': { kind: 'rect', color: 0xe5484d, size: 24, alpha: 0.12 },
+  // Fused forms (specs/018-fusions data-model.md "Visual keys"): colors apart from their base's.
+  // Rivetstorm: a long white-hot orange rivet instead of Bolt's dart, turned along its flight.
+  'weapon.rivet': { kind: 'rect', color: 0xffa040, size: 6 },
+  // Plateshock: a steel-blue area with a thick double plated edge, brighter on a heavy pulse.
+  'weapon.plateshockArea': { kind: 'rect', color: 0x5f8fc8, size: 24, alpha: 0.16 },
+  'weapon.plateshockEdge': { kind: 'rect', color: 0x9cc4f0, size: 4, alpha: 0.7 },
+  // Lodestar: magenta magnet blocks on two rings, each with its tether.
+  'weapon.lodestar': { kind: 'rect', color: 0xff3dd0, size: 24 },
+  'weapon.lodestarTether': { kind: 'rect', color: 0xff3dd0, size: 2, alpha: 0.5 },
   // Item icons of the offer cards and the HUD slots: 32 px pixel art (specs/013-pixel-art FR-005).
   'icon.bolt': icon('bolt'),
   'icon.pulse': icon('pulse'),
@@ -129,6 +154,18 @@ export const VISUALS = {
   'icon.selfRepair': icon('selfRepair'),
   'icon.fastLearner': icon('fastLearner'),
   'icon.breather': icon('breather'),
+  // Fused forms: the base weapon's art in a gold frame (specs/018-fusions FR-005).
+  'icon.rivetstorm': fusedIcon('bolt'),
+  'icon.plateshock': fusedIcon('pulse'),
+  'icon.lodestar': fusedIcon('satellites'),
+  'icon.forkwire': fusedIcon('hopwire'),
+  'icon.quakeblock': fusedIcon('stamper'),
+  'icon.scatterskim': fusedIcon('skimmer'),
+  'icon.crosscut': fusedIcon('swath'),
+  'icon.cinderpath': fusedIcon('emberstep'),
+  'icon.entourage': fusedIcon('tagalong'),
+  // The fusion card's gold frame (`OfferPanel`): its color and line width in CSS pixels.
+  'card.fusionFrame': { kind: 'rect', color: FUSION_GOLD, size: 3 },
   // An empty build slot: a faint square of an icon's size.
   'slot.empty': { kind: 'rect', color: 0x9aa4b2, size: 32, alpha: 0.25 },
 } as const satisfies Record<string, Visual>;

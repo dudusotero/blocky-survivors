@@ -18,6 +18,7 @@ import { TURN, turnCosSin } from '../../src/core/trig';
 import type { EnemyKind, HeroKind, RunState, WeaponSlot } from '../../src/core/types';
 import {
   fireSatellites,
+  outerSatellitePositions,
   satelliteGap,
   satellitePositions,
   segmentHitsSquare,
@@ -371,5 +372,63 @@ describe('Satellites with passive items (specs/009-build-slots US3)', () => {
         }
       }
     }
+  });
+});
+
+describe('Lodestar (specs/018-fusions research.md R8, SC-002)', () => {
+  function lodestarRun(): RunState {
+    const state = createRun({
+      seed: 21,
+      heroes: ['orbit'],
+      invulnerable: true,
+      startItems: [{ item: 'lodestar', level: 1 }],
+    });
+    state.nextSpawnTick = Number.MAX_SAFE_INTEGER;
+    return state;
+  }
+
+  it('has an outer ring outerGap farther out that turns the other way', () => {
+    const state = lodestarRun();
+    const player = state.players[0]!;
+    const slot = state.players[0]!.build.weapons[0]!;
+    expect(slot.item).toBe('lodestar');
+    const outerRing = satelliteRing(player) + 48;
+    for (const angle of [0, 92, 1000]) {
+      slot.angle = angle;
+      const inner = satellitePositions(player, slot);
+      const outer = outerSatellitePositions(player, slot);
+      expect(outer).toHaveLength(inner.length);
+      const { cos, sin } = turnCosSin(TURN - angle);
+      expect(outer[0]!.x).toBeCloseTo(outerRing * cos, 9);
+      expect(outer[0]!.y).toBeCloseTo(outerRing * sin, 9);
+      for (const s of outer) expect(Math.hypot(s.x, s.y)).toBeCloseTo(outerRing, 9);
+    }
+    // The inner ring's angle grows (clockwise on screen), the outer ring's shrinks.
+    slot.angle = 0;
+    fireSatellites(state, player, slot);
+    expect(slot.angle).toBe(satelliteSpeed(player, slot));
+    const after = outerSatellitePositions(player, slot)[0]!;
+    expect(after.y).toBeLessThan(0);
+  });
+
+  it('hits an enemy touched by both rings in one tick once, and the outer ring hits on its own', () => {
+    const state = lodestarRun();
+    const player = state.players[0]!;
+    const slot = player.build.weapons[0]!;
+    const ring = satelliteRing(player);
+    const outerRing = ring + 48;
+    // After the next advance satellite 0 of both rings lies on the x axis.
+    slot.angle = TURN - satelliteSpeed(player, slot);
+    state.enemies.push(
+      { id: 500, kind: 'cube', x: ring, y: 0, px: ring, py: 0, health: 1e6 },
+      { id: 501, kind: 'cube', x: outerRing, y: 0, px: outerRing, py: 0, health: 1e6 },
+    );
+    const damage = satelliteDamage(player, slot);
+    fireSatellites(state, player, slot);
+    expect(1e6 - state.enemies[0]!.health).toBe(damage);
+    expect(slot.rehits.filter((entry) => entry.enemy === 500)).toHaveLength(1);
+    // Cube 501's square starts 24 past the inner satellite's, under the outer satellite only.
+    expect(outerRing - 12 - (ring + 12)).toBe(24);
+    expect(1e6 - state.enemies[1]!.health).toBe(damage);
   });
 });

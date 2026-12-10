@@ -1,5 +1,12 @@
 import { WEAPON_SLOTS, PASSIVE_SLOTS } from '../core/balance';
-import { isWeapon, PASSIVE_KINDS, topLevel, WEAPON_KINDS } from '../core/items';
+import {
+  baseWeapon,
+  FUSED_KINDS,
+  isSlotWeapon,
+  PASSIVE_KINDS,
+  topLevel,
+  WEAPON_KINDS,
+} from '../core/items';
 import type { ItemKind, StartItem } from '../core/types';
 
 /** Options read from the page URL. */
@@ -18,12 +25,14 @@ export interface UrlFlags {
 }
 
 const MAX_SEED = 0xffffffff;
-const ITEMS: readonly ItemKind[] = [...WEAPON_KINDS, ...PASSIVE_KINDS];
+const ITEMS: readonly ItemKind[] = [...WEAPON_KINDS, ...FUSED_KINDS, ...PASSIVE_KINDS];
 
 /**
  * Parses `item:level,...`. An entry with an unknown item, a level that is not a whole number from 1
- * to the item's top level, an item already named, or beyond `WEAPON_SLOTS` weapons or
- * `PASSIVE_SLOTS` passives is dropped.
+ * to the item's top level (1 for a fused form), an item already named, or beyond `WEAPON_SLOTS`
+ * weapons or `PASSIVE_SLOTS` passives is dropped. A fused form and its base weapon named together
+ * count as one weapon (specs/018-fusions contracts/debug-api.md): the fused form replaces its base
+ * wherever that is held.
  */
 export function parseBuild(raw: string): StartItem[] {
   const items: StartItem[] = [];
@@ -36,9 +45,15 @@ export function parseBuild(raw: string): StartItem[] {
     const level = Number(match[2]);
     if (item === undefined || level < 1 || level > topLevel(item)) continue;
     if (items.some((given) => given.item === item)) continue;
-    if (isWeapon(item) ? weapons >= WEAPON_SLOTS : passives >= PASSIVE_SLOTS) continue;
-    if (isWeapon(item)) weapons++;
-    else passives++;
+    const weapon = isSlotWeapon(item);
+    const pairNamed =
+      weapon &&
+      items.some(
+        (given) => isSlotWeapon(given.item) && baseWeapon(given.item) === baseWeapon(item),
+      );
+    if (!pairNamed && (weapon ? weapons >= WEAPON_SLOTS : passives >= PASSIVE_SLOTS)) continue;
+    if (!weapon) passives++;
+    else if (!pairNamed) weapons++;
     items.push({ item, level });
   }
   return items;

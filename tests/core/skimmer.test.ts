@@ -311,7 +311,9 @@ describe('Skimmer (specs/011-new-weapons-1 US4, FR-003, SC-002)', () => {
       hero: 'dash',
       build: { weapons: [], passives: [{ item: 'spareParts', level: 10 }] },
     };
-    expect(skimmerTiles(deep, { level: WEAPON_TOP_LEVEL })).toBe(MAX_SKIMMER_TILES);
+    expect(skimmerTiles(deep, { item: 'skimmer', level: WEAPON_TOP_LEVEL })).toBe(
+      MAX_SKIMMER_TILES,
+    );
   });
 });
 

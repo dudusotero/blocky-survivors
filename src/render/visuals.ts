@@ -7,9 +7,11 @@ import {
   type SpriteVisual,
   TINTS,
   VISUALS,
+  FUSED_FRAME,
+  ICON_SIZE,
 } from '../assets/manifest';
 import type { Tint } from './characterView';
-import { pulseHalf, weaponSlot } from '../core/stats';
+import { pulseHalf, pulseTicks, weaponSlot } from '../core/stats';
 import { STAMPER_FALL_TICKS } from '../core/balance';
 import type {
   FallingBlock,
@@ -115,6 +117,28 @@ export function addIcon(
   return scene.add.image(x, y, visual.texture, visual.still);
 }
 
+/** Whether the icon `key` is a fused form's: its base weapon's art in the gold fused frame. */
+export function isFusedIcon(key: IconKey): boolean {
+  const visual: SpriteVisual = VISUALS[key];
+  return visual.fused === true;
+}
+
+/**
+ * Adds the gold fused frame of a fused form's icon centred on (x, y) (specs/018-fusions research.md
+ * R14): a `FUSED_FRAME.width` px square outline inside the icon's 32 px box, drawn over the art.
+ */
+export function addFusedFrame(
+  scene: Phaser.Scene,
+  x: number,
+  y: number,
+): Phaser.GameObjects.Rectangle {
+  const side = ICON_SIZE - FUSED_FRAME.width;
+  return scene.add
+    .rectangle(x, y, side, side)
+    .setFillStyle()
+    .setStrokeStyle(FUSED_FRAME.width, FUSED_FRAME.color);
+}
+
 /**
  * One place that shows an item icon or the faint empty-slot square (research.md R2): an icon image
  * and a `slot.empty` shape created together, one of them visible at a time, so scenes switch a slot
@@ -123,6 +147,8 @@ export function addIcon(
 export class ItemIcon {
   readonly image: Phaser.GameObjects.Image;
   readonly empty: VisualObject;
+  /** The gold fused frame, shown over a fused form's icon. */
+  readonly frame: Phaser.GameObjects.Rectangle;
   /** The icon shown, or null while the slot is empty. */
   key: IconKey | null = null;
   private visible = true;
@@ -130,6 +156,7 @@ export class ItemIcon {
   constructor(scene: Phaser.Scene) {
     this.image = addIcon(scene, 'icon.bolt', 0, 0);
     this.empty = addVisual(scene, 'slot.empty', 0, 0);
+    this.frame = addFusedFrame(scene, 0, 0);
     this.show(null);
   }
 
@@ -144,6 +171,7 @@ export class ItemIcon {
   setPosition(x: number, y: number): this {
     this.image.setPosition(x, y);
     this.empty.setPosition(x, y);
+    this.frame.setPosition(x, y);
     return this;
   }
 
@@ -152,7 +180,13 @@ export class ItemIcon {
     this.visible = visible;
     this.image.setVisible(visible && this.key !== null);
     this.empty.setVisible(visible && this.key === null);
+    this.frame.setVisible(visible && this.key !== null && isFusedIcon(this.key));
     return this;
+  }
+
+  /** Whether the icon shown is a fused form's (drawn in the gold frame). */
+  get fused(): boolean {
+    return this.key !== null && isFusedIcon(this.key);
   }
 
   /** Whether an icon (not the empty square) is drawn. */
@@ -168,7 +202,8 @@ export class ItemIcon {
  */
 export function drawPulse(area: VisualObject, player: Player, x: number, y: number): void {
   const slot = weaponSlot(player, 'pulse');
-  if (slot === undefined || player.health <= 0) {
+  // Plateshock draws its own area (`drawPlateshock`), never Pulse's.
+  if (slot === undefined || slot.item !== 'pulse' || player.health <= 0) {
     area.setVisible(false);
     return;
   }
@@ -177,6 +212,94 @@ export function drawPulse(area: VisualObject, player: Player, x: number, y: numb
     .setPosition(x, y)
     .setScale(side / VISUALS['effect.pulse'].size)
     .setVisible(true);
+}
+
+/**
+ * Adds a square outline of the shape `key` centred on (x, y): no fill, a line of the key's `size` in
+ * its color and opacity. Plateshock's plated edge is drawn this way.
+ */
+export function addOutline(
+  scene: Phaser.Scene,
+  key: ShapeKey,
+  x: number,
+  y: number,
+): Phaser.GameObjects.Rectangle {
+  const visual: ShapeVisual = VISUALS[key];
+  return scene.add
+    .rectangle(x, y, 1, 1)
+    .setFillStyle()
+    .setStrokeStyle(visual.size, visual.color, visual.alpha ?? 1);
+}
+
+/** Ticks Plateshock's area stays brighter after a heavy pulse (specs/018-fusions FR-005). */
+export const PLATESHOCK_FLASH_TICKS = 6;
+/** Gap between the two plates of Plateshock's edge, in world units. */
+const PLATE_GAP = 6;
+
+/**
+ * Draws Plateshock around `player` drawn at (x, y) (specs/018-fusions data-model.md "Visual keys"):
+ * `area` (a `weapon.plateshockArea` object) sized to `2 × pulseHalf`, and its thick double plated
+ * edge (two `weapon.plateshockEdge` outlines, the outer on the area's edge); all brighter for a
+ * moment after each heavy pulse. Hidden while the hero holds no Plateshock and once it is down.
+ */
+export function drawPlateshock(
+  area: VisualObject,
+  edges: readonly Phaser.GameObjects.Rectangle[],
+  player: Player,
+  x: number,
+  y: number,
+  tick: number,
+): void {
+  const slot = weaponSlot(player, 'pulse');
+  if (slot === undefined || slot.item !== 'plateshock' || player.health <= 0) {
+    area.setVisible(false);
+    for (const edge of edges) edge.setVisible(false);
+    return;
+  }
+  const side = 2 * pulseHalf(player, slot);
+  const interval = pulseTicks(player, slot);
+  // A heavy pulse leaves `beats` at 0 and the timer just reset to the interval.
+  const heavy =
+    slot.beats === 0 && tick >= interval && interval - slot.timer < PLATESHOCK_FLASH_TICKS;
+  const areaAlpha = VISUALS['weapon.plateshockArea'].alpha;
+  area
+    .setPosition(x, y)
+    .setScale(side / VISUALS['weapon.plateshockArea'].size)
+    .setAlpha(heavy ? Math.min(1, areaAlpha * 3) : areaAlpha)
+    .setVisible(true);
+  edges.forEach((edge, k) => {
+    const plate = side - 2 * k * PLATE_GAP;
+    edge
+      .setPosition(x, y)
+      .setSize(plate, plate)
+      .setAlpha(heavy ? 1 : (VISUALS['weapon.plateshockEdge'].alpha ?? 1))
+      .setVisible(true);
+  });
+}
+
+/**
+ * The weapon shapes visible now for `drawn().weaponKeys` (specs/018-fusions contracts/debug-api.md):
+ * each key of `groups` with how many of its objects are visible, keys with none left out, in key
+ * order.
+ */
+export function countWeaponKeys(
+  groups: readonly (readonly [ShapeKey, readonly { readonly visible: boolean }[]])[],
+): { key: string; count: number }[] {
+  return groups
+    .map(([key, objects]) => ({ key, count: objects.filter((object) => object.visible).length }))
+    .filter((entry) => entry.count > 0)
+    .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+}
+
+/** Length of a Rivetstorm rivet along its flight, in world units: three times its width. */
+export const RIVET_LENGTH = 3 * VISUALS['weapon.rivet'].size;
+
+/**
+ * Turns a `weapon.rivet` object along its flight (dx, dy) and stretches it to `RIVET_LENGTH`, so a
+ * rivet reads as a long bar rather than Bolt's square dart. View-only math (`Math.atan2`).
+ */
+export function drawRivet(object: VisualObject, dx: number, dy: number): void {
+  object.setScale(RIVET_LENGTH / VISUALS['weapon.rivet'].size, 1).setRotation(Math.atan2(dy, dx));
 }
 
 /**

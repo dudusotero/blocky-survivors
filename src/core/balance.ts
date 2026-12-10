@@ -213,10 +213,23 @@ export const TAGALONG_DRONE_RADIUS = 40;
 /** Most drones one Tagalong can hold, Spare Parts included (specs/012-new-weapons-2 FR-004). */
 export const MAX_TAGALONG_DRONES = 4;
 
+/** Most rivets in one Rivetstorm shot, Spare Parts included (specs/018-fusions research.md R12). */
+export const MAX_RIVETS_PER_SHOT = 11;
+
+/** Most enemies one Forkwire strike can hit, Spare Parts included (specs/018-fusions research.md R12). */
+export const MAX_FORKWIRE_HITS = 20;
+
+/** Most bars one Crosscut swipe can hold, Spare Parts included (specs/018-fusions research.md R12). */
+export const MAX_CROSSCUT_BARS = 6;
+
+/** Most drones one Entourage can hold, Spare Parts included (specs/018-fusions research.md R12). */
+export const MAX_ENTOURAGE_DRONES = 5;
+
 /**
  * Turns of the extra Bolts that find no enemy of their own, aimed around the nearest enemy:
- * +10°, −10°, +20°, −20°, +30°, −30°, +40°, as cosine and sine literals (no trigonometry at run
- * time); enough for `MAX_BOLTS_PER_SHOT`.
+ * +10°, −10°, +20°, −20°, +30°, −30°, +40°, then for Rivetstorm −40°, +50°, −50°
+ * (specs/018-fusions research.md R6), as cosine and sine literals (no trigonometry at run time);
+ * enough for `MAX_RIVETS_PER_SHOT`.
  */
 export const SPREAD_TURNS: readonly { readonly cos: number; readonly sin: number }[] = [
   { cos: 0.984807753012208, sin: 0.17364817766693033 },
@@ -226,6 +239,9 @@ export const SPREAD_TURNS: readonly { readonly cos: number; readonly sin: number
   { cos: 0.8660254037844387, sin: 0.5 },
   { cos: 0.8660254037844387, sin: -0.5 },
   { cos: 0.766044443118978, sin: 0.6427876096865393 },
+  { cos: 0.766044443118978, sin: -0.6427876096865393 },
+  { cos: 0.6427876096865394, sin: 0.766044443118978 },
+  { cos: 0.6427876096865394, sin: -0.766044443118978 },
 ];
 
 /**

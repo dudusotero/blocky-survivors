@@ -10,6 +10,7 @@ describe('Hopwire links (specs/011-new-weapons-1 FR-002)', () => {
       { x: 50, y: 0 },
       { x: 50, y: 40 },
     ],
+    from: [0, 1],
   };
 
   it('links the hero to the first hit and each hit to the next for 12 ticks after the strike', () => {

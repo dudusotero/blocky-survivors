@@ -1,6 +1,16 @@
 import { BREATHER_HEAL, OFFER_SIZE, PASSIVE_SLOTS, WEAPON_SLOTS } from './balance';
 import { recordEvent, resetStepData } from './events';
-import { isWeapon, PASSIVE_KINDS, PASSIVE_STATS, topLevel, WEAPON_KINDS } from './items';
+import { fuse, readyFusions } from './fusions';
+import {
+  baseWeapon,
+  isFused,
+  isSlotWeapon,
+  isWeapon,
+  PASSIVE_KINDS,
+  PASSIVE_STATS,
+  topLevel,
+  WEAPON_KINDS,
+} from './items';
 import { nextInt } from './rng';
 import {
   emberstepTicks,
@@ -21,6 +31,7 @@ import type {
   ItemKind,
   Player,
   RunState,
+  SlotWeapon,
   WeaponKind,
   WeaponSlot,
 } from './types';
@@ -39,10 +50,12 @@ const SLOT_LIMITS: SlotLimits = Object.freeze({ weapons: WEAPON_SLOTS, passives:
 /**
  * Ticks before a weapon just put into the build first acts (specs/009-build-slots research.md R4,
  * specs/011-new-weapons-1 research.md R3): Bolt ready to fire, the first pulse one interval later,
- * satellites at once; a weapon no hero starts with acts one interval after it is taken.
+ * satellites at once; a weapon no hero starts with acts one interval after it is taken. A fused
+ * form starts as its base weapon does (specs/018-fusions research.md R5).
  */
 function startTimer(p: Holder, slot: WeaponSlot): number {
-  switch (slot.item) {
+  const weapon = baseWeapon(slot.item);
+  switch (weapon) {
     case 'bolt':
     case 'satellites':
       return 0;
@@ -61,7 +74,7 @@ function startTimer(p: Holder, slot: WeaponSlot): number {
     case 'tagalong':
       return tagalongTicks(p, slot);
     default: {
-      const unknown: never = slot.item;
+      const unknown: never = weapon;
       return unknown;
     }
   }
@@ -69,10 +82,10 @@ function startTimer(p: Holder, slot: WeaponSlot): number {
 
 /**
  * A weapon as a run starts with it: its starting timer, satellites from angle 0 with no re-hit
- * memory, and no strike, block, tile, swipe, ember or volley. `p` is the holder with this weapon
- * already in its build (intervals depend on the holder).
+ * memory, and no strike, block, tile, swipe, ember, volley or beat. `p` is the holder with this
+ * weapon already in its build (intervals depend on the holder).
  */
-function startWeapon(p: Holder, slot: WeaponSlot): void {
+export function startWeapon(p: Holder, slot: WeaponSlot): void {
   slot.timer = startTimer(p, slot);
   slot.angle = 0;
   slot.rehits = [];
@@ -82,11 +95,32 @@ function startWeapon(p: Holder, slot: WeaponSlot): void {
   slot.swipe = null;
   slot.embers = [];
   slot.volley = null;
+  slot.beats = 0;
+}
+
+/** A weapon slot of `item` at `level` with empty state; `startWeapon` starts it once it is held. */
+export function newWeaponSlot(item: SlotWeapon, level: number): WeaponSlot {
+  return {
+    item,
+    level,
+    timer: 0,
+    angle: 0,
+    rehits: [],
+    strike: null,
+    blocks: [],
+    tiles: [],
+    swipe: null,
+    embers: [],
+    volley: null,
+    beats: 0,
+  };
 }
 
 /**
- * Puts `item` into `p`'s build at `level`: a held item takes that level, a new one the first free
- * slot of its kind (a new weapon starts as at run start). Returns false when no slot is free.
+ * Puts `item` into `p`'s build at `level`: a held item takes that level, a base weapon whose fused
+ * form is held changes nothing, a fused form whose base weapon is held takes that weapon's slot
+ * (`fuse`), a new one the first free slot of its kind (a new weapon starts as at run start).
+ * Returns false when no slot is free.
  */
 export function giveItem(p: Holder, item: ItemKind, level: number): boolean {
   const held = [...p.build.weapons, ...p.build.passives].find((slot) => slot.item === item);
@@ -94,21 +128,11 @@ export function giveItem(p: Holder, item: ItemKind, level: number): boolean {
     held.level = level;
     return true;
   }
-  if (isWeapon(item)) {
+  if (isWeapon(item) && p.build.weapons.some((slot) => baseWeapon(slot.item) === item)) return true;
+  if (isFused(item) && fuse(p, item)) return true;
+  if (isSlotWeapon(item)) {
     if (p.build.weapons.length >= WEAPON_SLOTS) return false;
-    const slot: WeaponSlot = {
-      item,
-      level,
-      timer: 0,
-      angle: 0,
-      rehits: [],
-      strike: null,
-      blocks: [],
-      tiles: [],
-      swipe: null,
-      embers: [],
-      volley: null,
-    };
+    const slot = newWeaponSlot(item, level);
     p.build.weapons.push(slot);
     startWeapon(p, slot);
     return true;
@@ -126,20 +150,28 @@ export function startBuild(hero: Holder['hero'], weapon: WeaponKind): Build {
 }
 
 /**
- * The cards `build` may be offered, in canonical order (research.md R5): a level card for each item
- * below its top level (weapons then passives, slot order), then a NEW card for each weapon not held
- * while a weapon slot is free (`WEAPON_KINDS` order), then for each passive not held while a passive
- * slot is free (`PASSIVE_KINDS` order).
+ * The cards `build` may be offered, in canonical order (research.md R5, specs/018-fusions research.md
+ * R4): a level card for each item below its top level (weapons then passives, slot order), then a
+ * fusion card for each fusion the build is ready for (`readyFusions`, slot order), then a NEW card
+ * for each weapon not held, by itself or as its fused form, while a weapon slot is free
+ * (`WEAPON_KINDS` order), then for each passive not held while a passive slot is free
+ * (`PASSIVE_KINDS` order).
  */
 export function eligibleCards(build: Build, limits: SlotLimits = SLOT_LIMITS): Card[] {
   const cards: Card[] = [];
   for (const slot of [...build.weapons, ...build.passives]) {
+    // A fused form has one level, so it never gets a level card.
+    if (isFused(slot.item)) continue;
     if (slot.level < topLevel(slot.item)) {
       cards.push({ item: slot.item, card: 'level', level: slot.level + 1 });
     }
   }
+  for (const fusion of readyFusions(build)) {
+    cards.push({ item: fusion.fused, card: 'fusion', level: 1 });
+  }
   const held = (item: ItemKind) =>
-    build.weapons.some((s) => s.item === item) || build.passives.some((s) => s.item === item);
+    build.weapons.some((s) => baseWeapon(s.item) === item) ||
+    build.passives.some((s) => s.item === item);
   if (build.weapons.length < limits.weapons) {
     for (const item of WEAPON_KINDS) {
       if (!held(item)) cards.push({ item, card: 'new', level: 1 });
@@ -153,20 +185,48 @@ export function eligibleCards(build: Build, limits: SlotLimits = SLOT_LIMITS): C
   return cards;
 }
 
+/** Options of the offer rule (specs/018-fusions FR-003): level-ups pass none. */
+export interface DrawOptions {
+  /** The fusion place request: draw the first card from the fusion cards when any is eligible. */
+  readonly fusionFirst?: boolean;
+}
+
 /**
- * Draws one offer from `eligible` (canonical order, level cards first) with the run's generator:
- * with fewer than `OFFER_SIZE` cards, all of them plus Breather and no draw; otherwise the first
- * card from the level cards when any is eligible (else from all), and the others one by one from
- * every remaining card, each with equal weight (FR-002).
+ * Draws one offer from `eligible` (canonical order: level cards, then fusion cards, then NEW cards)
+ * with the run's generator: with fewer than `OFFER_SIZE` cards, all of them plus Breather and no
+ * draw (fusion cards moved first under the fusion place request); otherwise the first card from the
+ * fusion cards under the fusion place request when any is eligible, else from the level and fusion
+ * cards when any is eligible, else from all, and the others one by one from every remaining card,
+ * each with equal weight (spec 009 FR-002, specs/018-fusions FR-002 and FR-003). Without a fusion
+ * card every draw is the same as before fusions existed.
  */
-export function drawCards(rng: RunState['rng'], eligible: readonly Card[]): Card[] {
-  if (eligible.length < OFFER_SIZE) return [...eligible, BREATHER];
+export function drawCards(
+  rng: RunState['rng'],
+  eligible: readonly Card[],
+  options: DrawOptions = {},
+): Card[] {
+  const fusionFirst = options.fusionFirst === true;
+  if (eligible.length < OFFER_SIZE) {
+    if (!fusionFirst) return [...eligible, BREATHER];
+    const fusions = eligible.filter((card) => card.card === 'fusion');
+    return [...fusions, ...eligible.filter((card) => card.card !== 'fusion'), BREATHER];
+  }
   const pool = [...eligible];
-  const levelCards = pool.filter((card) => card.card === 'level').length;
+  const levelOnly = pool.filter((card) => card.card === 'level').length;
+  const fusionCards = pool.filter((card) => card.card === 'fusion').length;
+  // Level cards then fusion cards sit together at the front of the canonical order.
+  const levelCards = levelOnly + fusionCards;
   const offer: Card[] = [];
   for (let i = 0; i < OFFER_SIZE; i++) {
-    const range = i === 0 && levelCards > 0 ? levelCards : pool.length;
-    const [card] = pool.splice(nextInt(rng, range), 1);
+    let start = 0;
+    let range = pool.length;
+    if (i === 0 && fusionFirst && fusionCards > 0) {
+      start = levelOnly;
+      range = fusionCards;
+    } else if (i === 0 && levelCards > 0) {
+      range = levelCards;
+    }
+    const [card] = pool.splice(start + nextInt(rng, range), 1);
     if (card !== undefined) offer.push(card);
   }
   return offer;
@@ -222,12 +282,17 @@ function heal(player: Player, amount: number): void {
 
 /**
  * Applies `card` to `player`: NEW puts the item at level 1 in its first free slot, a level card
- * raises the item's level, Sturdy Frame (NEW or level) also heals its health gain, and Breather
- * heals `BREATHER_HEAL` of maximum health.
+ * raises the item's level, a fusion card puts the fused form in its base weapon's slot (`fuse`),
+ * Sturdy Frame (NEW or level) also heals its health gain, and Breather heals `BREATHER_HEAL` of
+ * maximum health.
  */
 export function applyCard(player: Player, card: Card): void {
   if (card.item === 'breather') {
     heal(player, BREATHER_HEAL * maxHealth(player));
+    return;
+  }
+  if (card.card === 'fusion') {
+    fuse(player, card.item);
     return;
   }
   const level = card.card === 'new' ? 1 : itemLevel(player, card.item) + 1;

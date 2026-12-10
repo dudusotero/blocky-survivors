@@ -15,6 +15,7 @@ import {
   MAX_EMBER_TILES,
   GEM_CAP,
   MAX_BOLTS_PER_SHOT,
+  MAX_RIVETS_PER_SHOT,
   MAX_SATELLITES,
   MAX_SKIMMER_TILES,
   MAX_SWATH_SWIPES,
@@ -25,7 +26,7 @@ import {
 import { ENEMY_KINDS, ENEMY_STATS } from '../core/enemies';
 import { HERO_STATS } from '../core/heroes';
 import { PASSIVE_KINDS, topLevel, WEAPON_TOP_LEVEL } from '../core/items';
-import { isBreatherAlone } from '../core/offers';
+import { isBreatherAlone, newWeaponSlot } from '../core/offers';
 import { createRun, stepRun } from '../core/run';
 import {
   boltTicks,
@@ -40,6 +41,7 @@ import {
   xpToNext,
 } from '../core/stats';
 import {
+  type Bolt,
   type Card,
   EMPTY_COMMAND,
   type Enemy,
@@ -58,7 +60,7 @@ import { TouchJoystick } from '../input/joystick';
 import { KeyboardInput } from '../input/keyboard';
 import { swathSummary } from '../core/swath';
 import { tagalongSummary } from '../core/tagalong';
-import { satellitePositions } from '../core/weapons';
+import { outerSatellitePositions, satellitePositions } from '../core/weapons';
 import type {
   DrawnCharacterEntry,
   DrawnFrame,
@@ -108,10 +110,14 @@ import { GEM_KEYS, gemVisual, type GemKey } from '../render/gems';
 import { resolveMerges } from '../render/gemMerges';
 import {
   addCharacter,
+  addOutline,
+  countWeaponKeys,
   addVisual,
   applyTint,
   drawEmberTile,
+  drawPlateshock,
   drawPulse,
+  drawRivet,
   emberGlow,
   drawSquare,
   drawTether,
@@ -211,21 +217,7 @@ const LOCAL_PLAYER = 0;
 const MAXED: Holder = {
   hero: 'orbit',
   build: {
-    weapons: [
-      {
-        item: 'bolt',
-        level: WEAPON_TOP_LEVEL,
-        timer: 0,
-        angle: 0,
-        rehits: [],
-        strike: null,
-        blocks: [],
-        tiles: [],
-        swipe: null,
-        embers: [],
-        volley: null,
-      },
-    ],
+    weapons: [newWeaponSlot('bolt', WEAPON_TOP_LEVEL)],
     passives: PASSIVE_KINDS.map((item) => ({ item, level: topLevel(item) })),
   },
 };
@@ -238,6 +230,14 @@ const BOLTS_PER_PLAYER =
   (Math.ceil(BOLT_RANGE / BOLT_SPEED / boltTicks(MAXED, MAXED.build.weapons[0]!)) + 1) *
   MAX_BOLTS_PER_SHOT;
 const BOLT_POOL = PLAYER_COUNT * BOLTS_PER_PLAYER;
+/**
+ * Rivetstorm's rivets alive at once per player (specs/018-fusions): as many shots in the air as the
+ * fastest Bolt (Rivetstorm keeps Bolt 8's interval), each of `MAX_RIVETS_PER_SHOT` rivets.
+ */
+const RIVETS_PER_PLAYER =
+  (Math.ceil(BOLT_RANGE / BOLT_SPEED / boltTicks(MAXED, newWeaponSlot('rivetstorm', 1))) + 1) *
+  MAX_RIVETS_PER_SHOT;
+const RIVET_POOL = PLAYER_COUNT * RIVETS_PER_PLAYER;
 /** Most Hopwire links a hero shows at once: one per hit of its largest strike. */
 /**
  * Most Stamper blocks a hero has falling, or flashes showing, at once: two drops of the largest size
@@ -251,6 +251,8 @@ const BLOCKS_PER_PLAYER = 2 * MAX_STAMPER_BLOCKS;
 const TILES_PER_PLAYER = 2 * MAX_SKIMMER_TILES;
 /** Most satellites a hero can have: one Satellites weapon at its largest count. */
 const SATELLITES_PER_PLAYER = MAX_SATELLITES;
+/** Most Lodestar blocks a hero can have: two rings at the largest count (specs/018-fusions R12). */
+const LODESTARS_PER_PLAYER = 2 * MAX_SATELLITES;
 const GRID_TEXTURE = 'grid';
 
 /** Game-over buttons, in highlight order. */
@@ -412,7 +414,15 @@ export class GameScene extends Phaser.Scene implements GameSession {
   /** Whether the local hero's health bar flashes now (research.md R4). */
   private healthBarFlash = false;
   private pulses: VisualObject[] = [];
+  /** Each player's Plateshock area and its two plated edge outlines (specs/018-fusions). */
+  private plateshockAreas: VisualObject[] = [];
+  private plateshockEdges: Phaser.GameObjects.Rectangle[][] = [];
   private satellites!: VisualPool;
+  /** Lodestar's magnet blocks of both rings, and one `weapon.lodestarTether` per block. */
+  private lodestars!: VisualPool;
+  private lodestarTethers: VisualObject[] = [];
+  /** Lodestar block positions of the frame being drawn, reused every frame. */
+  private lodestarEntities: Positioned[] = [];
   /** One `weapon.tether` per possible satellite, under the heroes and the satellites. */
   private tethers: VisualObject[] = [];
   /** `BLOCKS_PER_PLAYER` Stamper shadows, blocks and impact flashes per player, over the enemies. */
@@ -441,6 +451,11 @@ export class GameScene extends Phaser.Scene implements GameSession {
   /** Enemies of each kind in the frame being drawn, reused every frame. */
   private readonly enemiesByKind: Record<EnemyKind, Enemy[]> = { cube: [], chip: [], slab: [] };
   private bolts!: VisualPool;
+  /** Rivetstorm's rivets: Bolt entities with `rivet` set, drawn as long bars (specs/018-fusions). */
+  private rivets!: VisualPool;
+  /** The run's Bolts and rivets split for their pools, reused every frame. */
+  private readonly plainBolts: Bolt[] = [];
+  private readonly rivetBolts: Bolt[] = [];
   /** Gems by look (specs/015-merging-gems R8): one pool per gem key. */
   private gemPools!: Record<GemKey, VisualPool>;
   /** The gems of the frame being drawn, by key, reused every frame. */
@@ -547,6 +562,12 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.pulses = this.runHeroes().map(() =>
       addVisual(this, 'effect.pulse', 0, 0).setVisible(false),
     );
+    this.plateshockAreas = this.runHeroes().map(() =>
+      addVisual(this, 'weapon.plateshockArea', 0, 0).setVisible(false),
+    );
+    this.plateshockEdges = this.runHeroes().map(() =>
+      [0, 1].map(() => addOutline(this, 'weapon.plateshockEdge', 0, 0).setVisible(false)),
+    );
     const pools: Partial<Record<EnemyKind, IdPool<CharacterSprite>>> = {};
     for (const kind of ENEMY_KINDS) {
       pools[kind] = new IdPool(
@@ -555,8 +576,12 @@ export class GameScene extends Phaser.Scene implements GameSession {
     }
     this.enemyPools = pools as Record<EnemyKind, IdPool<CharacterSprite>>;
     this.bolts = new VisualPool(this, 'projectile.bolt', BOLT_POOL);
+    this.rivets = new VisualPool(this, 'weapon.rivet', RIVET_POOL);
     this.tethers = Array.from({ length: PLAYER_COUNT * SATELLITES_PER_PLAYER }, () =>
       addVisual(this, 'weapon.tether', 0, 0).setVisible(false),
+    );
+    this.lodestarTethers = Array.from({ length: PLAYER_COUNT * LODESTARS_PER_PLAYER }, () =>
+      addVisual(this, 'weapon.lodestarTether', 0, 0).setVisible(false),
     );
     const blockObjects = (
       key: 'weapon.stamperShadow' | 'weapon.stamperBlock' | 'effect.stamperImpact',
@@ -585,6 +610,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       'weapon.satellite',
       PLAYER_COUNT * SATELLITES_PER_PLAYER,
     );
+    this.lodestars = new VisualPool(this, 'weapon.lodestar', PLAYER_COUNT * LODESTARS_PER_PLAYER);
 
     // The world is drawn in three layers (specs/013-pixel-art research.md R6): the floor under
     // every character, the characters sorted by their feet, and the weapons over every character.
@@ -596,6 +622,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
       ...GEM_KEYS.flatMap((key) => this.gemPools[key].objects),
       ...this.mergeEffects.objects,
       ...this.pulses,
+      ...this.plateshockAreas,
+      ...this.plateshockEdges.flat(),
       ...this.stamperShadows,
       // Floor effects: over the gems and their slides, under the character shadows (R13).
       this.effectsLayer.floorFx,
@@ -608,7 +636,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
     ]);
     const air = this.add.layer([
       ...this.bolts.objects,
+      ...this.rivets.objects,
       ...this.tethers,
+      ...this.lodestarTethers,
       ...this.stamperFlashes,
       ...this.stamperBlocks,
       ...this.tileObjects,
@@ -616,6 +646,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       ...this.tracerObjects,
       ...this.droneObjects,
       ...this.satellites.objects,
+      ...this.lodestars.objects,
       this.effectsLayer.airFx,
     ]);
 
@@ -1357,6 +1388,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
               frame: icon.image.frame.name,
               place: 'slot' as const,
               size: icon.image.displayWidth,
+              fused: icon.fused,
             },
           ]
         : [],
@@ -1365,6 +1397,24 @@ export class GameScene extends Phaser.Scene implements GameSession {
       characters: entries.map((e) => e.entry),
       icons: [...this.offerPanel.drawnIcons(), ...slots],
       healthBarFlash: this.healthBarFlash,
+      weaponKeys: countWeaponKeys([
+        ['projectile.bolt', this.bolts.objects],
+        ['effect.pulse', this.pulses],
+        ['weapon.rivet', this.rivets.objects],
+        ['weapon.plateshockArea', this.plateshockAreas],
+        ['weapon.plateshockEdge', this.plateshockEdges.flat()],
+        ['weapon.satellite', this.satellites.objects],
+        ['weapon.tether', this.tethers],
+        ['weapon.lodestar', this.lodestars.objects],
+        ['weapon.lodestarTether', this.lodestarTethers],
+        ['weapon.stamperShadow', this.stamperShadows],
+        ['weapon.stamperBlock', this.stamperBlocks],
+        ['weapon.skimmerTile', this.tileObjects],
+        ['weapon.swathBar', this.swathBarObjects],
+        ['weapon.emberTile', this.emberTileObjects],
+        ['weapon.tagalongDrone', this.droneObjects],
+        ['weapon.tagalongTracer', this.tracerObjects],
+      ]),
     };
   }
 
@@ -1571,8 +1621,11 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.effectsLayer.begin();
     const satellites = this.satelliteEntities;
     satellites.length = 0;
+    const lodestars = this.lodestarEntities;
+    lodestars.length = 0;
     // Every tether is hidden, then the ones of the satellites drawn this frame are shown again.
     for (const tether of this.tethers) tether.setVisible(false);
+    for (const tether of this.lodestarTethers) tether.setVisible(false);
     // Animation and facing advance once per run tick, so they hold whenever the run does.
     applyTick(this.characterMemory, state);
     // On the pause screen and the give-up confirmation the hero idles on real time (research R4).
@@ -1606,6 +1659,11 @@ export class GameScene extends Phaser.Scene implements GameSession {
       }
       const area = this.pulses[i];
       if (area !== undefined) drawPulse(area, player, x, y);
+      const plates = this.plateshockAreas[i];
+      const edges = this.plateshockEdges[i];
+      if (plates !== undefined && edges !== undefined) {
+        drawPlateshock(plates, edges, player, x, y, state.tick);
+      }
       const pulse = weaponSlot(player, 'pulse');
       if (pulse !== undefined && player.health > 0) {
         paintPulseEdge(this.effectsLayer.floorFx, x, y, pulseHalf(player, pulse));
@@ -1617,25 +1675,31 @@ export class GameScene extends Phaser.Scene implements GameSession {
       const side = VISUALS['weapon.satellite'].size;
       // The angle advanced by one step during the last tick: draw it part of the way, like positions.
       const back = state.tick > 0 && alpha < 1 ? satelliteSpeed(player, slot) * (1 - alpha) : 0;
-      satellitePositions({ ...player, x, y }, { ...slot, angle: slot.angle - back }).forEach(
-        (s, k) => {
-          const id = player.id * SATELLITES_PER_PLAYER + k;
-          satellites.push({ id, x: s.x, y: s.y, px: s.x, py: s.y });
-          const tether = this.tethers[id];
-          if (tether !== undefined) {
-            drawTether(tether, x, y, s.x, s.y);
-            // Tethers shimmer with the run tick (FR-002).
-            tether.setAlpha(0.55 + 0.45 * tickHash(state.tick, id));
-          }
-          if (player.health <= 0) return;
-          const trail = this.effectsLayer.takeTrail(this.effects);
-          paintSatellite(this.effectsLayer.airFx, s.x, s.y, x, y, turn, side, trail);
-          const d = (s.x - x) ** 2 + (s.y - y) ** 2;
-          this.effectsLayer.addSteady('satellite', s.x, s.y, d, LIGHTING.steady.satellite);
-        },
-      );
+      const drawnSlot = { ...slot, angle: slot.angle - back };
+      // Lodestar (specs/018-fusions): magnet blocks on both rings, the outer turning the other way.
+      const lodestar = slot.item === 'lodestar';
+      const holder = { ...player, x, y };
+      const blocks = lodestar
+        ? [...satellitePositions(holder, drawnSlot), ...outerSatellitePositions(holder, drawnSlot)]
+        : satellitePositions(holder, drawnSlot);
+      blocks.forEach((s, k) => {
+        const id = player.id * (lodestar ? LODESTARS_PER_PLAYER : SATELLITES_PER_PLAYER) + k;
+        (lodestar ? lodestars : satellites).push({ id, x: s.x, y: s.y, px: s.x, py: s.y });
+        const tether = (lodestar ? this.lodestarTethers : this.tethers)[id];
+        if (tether !== undefined) {
+          drawTether(tether, x, y, s.x, s.y, lodestar ? 'weapon.lodestarTether' : 'weapon.tether');
+          // Tethers shimmer with the run tick (FR-002).
+          tether.setAlpha(0.55 + 0.45 * tickHash(state.tick, id));
+        }
+        if (player.health <= 0) return;
+        const trail = this.effectsLayer.takeTrail(this.effects);
+        paintSatellite(this.effectsLayer.airFx, s.x, s.y, x, y, turn, side, trail);
+        const d = (s.x - x) ** 2 + (s.y - y) ** 2;
+        this.effectsLayer.addSteady('satellite', s.x, s.y, d, LIGHTING.steady.satellite);
+      });
     });
     this.satellites.sync(satellites, 1);
+    this.lodestars.sync(lodestars, 1);
     this.drawHopwireArcs();
     this.drawStamper(alpha);
     this.drawSkimmer(alpha);
@@ -1652,7 +1716,23 @@ export class GameScene extends Phaser.Scene implements GameSession {
         this.placeCharacter(sprite, enemy.id, x, y, half, drawn);
       });
     }
-    this.bolts.sync(state.bolts, alpha, (object, bolt) => {
+    this.plainBolts.length = 0;
+    this.rivetBolts.length = 0;
+    for (const bolt of state.bolts) (bolt.rivet ? this.rivetBolts : this.plainBolts).push(bolt);
+    this.rivets.sync(this.rivetBolts, alpha, (object, bolt) => {
+      drawRivet(object, bolt.dx, bolt.dy);
+      const trail = this.effectsLayer.takeTrail(this.effects);
+      paintBolt(
+        this.effectsLayer.airFx,
+        object.x,
+        object.y,
+        bolt.dx,
+        bolt.dy,
+        bolt.travelled,
+        trail,
+      );
+    });
+    this.bolts.sync(this.plainBolts, alpha, (object, bolt) => {
       const trail = this.effectsLayer.takeTrail(this.effects);
       paintBolt(
         this.effectsLayer.airFx,
@@ -1947,7 +2027,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.xpFill,
       this.levelLabel,
       this.timer,
-      ...this.slotIcons.flatMap((icon) => [icon.image, icon.empty]),
+      ...this.slotIcons.flatMap((icon) => [icon.image, icon.empty, icon.frame]),
       ...this.slotLabels,
       this.offerPanel.container,
       this.pauseButton,

@@ -70,6 +70,7 @@ describe('Hopwire chain (specs/011-new-weapons-1 US2, research.md R4)', () => {
         { x: 100, y: 50 },
         { x: 100, y: 110 },
       ],
+      from: [0, 1, 2],
     });
     expect(eventKinds(state)).toEqual([
       ['fire', 1],
@@ -223,6 +224,7 @@ describe('Hopwire summary (specs/011-new-weapons-1 contracts/debug-api.md)', () 
         { x: 0, y: 0 },
         { x: 100, y: 0 },
       ],
+      from: [0],
     });
     expect(Object.isFrozen(summary.lastStrike)).toBe(true);
     expect(Object.isFrozen(summary.lastStrike!.points)).toBe(true);

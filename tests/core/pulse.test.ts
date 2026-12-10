@@ -59,6 +59,7 @@ describe('Pulse: a constant area (US1, SC-002)', () => {
     }
     expect(pulses).toEqual([15, 30, 45, 60]);
     expect(weaponSummary(state.players[0]!, pulseSlot(state))).toEqual({
+      item: 'pulse',
       kind: 'pulse',
       half: 60,
       interval: 15,
@@ -207,5 +208,28 @@ describe('Pulse: a constant area (US1, SC-002)', () => {
       expect(state.bolts).toHaveLength(0);
     }
     expect(state.kills).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('Plateshock (specs/018-fusions research.md R7, SC-002)', () => {
+  it('deals 3 times the damage on the 3rd and 6th pulses, the others normal', () => {
+    const state = createRun({
+      seed: 11,
+      heroes: ['brick'],
+      invulnerable: true,
+      startItems: [{ item: 'plateshock', level: 1 }],
+    });
+    const slot = pulseSlot(state);
+    expect(slot.item).toBe('plateshock');
+    addCube(state, 20, 0, 1e6);
+    const cube = state.enemies[0]!;
+    const damage = pulseDamage(state.players[0]!, slot);
+    const dealt: number[] = [];
+    for (let pulse = 0; pulse < 6; pulse++) {
+      const before = cube.health;
+      untilPulse(state);
+      dealt.push(Math.round(((before - cube.health) / damage) * 1000) / 1000);
+    }
+    expect(dealt).toEqual([1, 1, 3, 1, 1, 3]);
   });
 });
