@@ -45,6 +45,7 @@ const gameScene = new GameScene(
     seed: flags.seed,
     invulnerable: flags.invulnerable,
     build: flags.build,
+    firstBossDue: flags.firstBossDue,
   },
   sound,
   effects,

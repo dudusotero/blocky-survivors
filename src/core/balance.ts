@@ -273,3 +273,52 @@ export const PULSE_PUSH_STEPS = 1;
  */
 export const BENCH_DUMMY_HEALTH = 1e9;
 export const BENCH_RADIUS = 100;
+
+/**
+ * Bosses (specs/019-bosses-anvil data-model.md "Constants"). The n-th boss is due at
+ * n × `BOSS_INTERVAL_TICKS`; its alarm starts `BOSS_ALARM_TICKS` before it arrives, and while it
+ * lives regular enemies spawn `BOSS_SPAWN_INTERVAL_FACTOR` times as far apart.
+ */
+export const BOSS_INTERVAL_TICKS = 10800;
+export const BOSS_ALARM_TICKS = 300;
+export const BOSS_SPAWN_INTERVAL_FACTOR = 2;
+
+/** Anvil (FR-002): body half side, walking speed and contact damage per tick. */
+export const ANVIL_HALF = 30;
+export const ANVIL_SPEED = 1;
+export const ANVIL_CONTACT_DAMAGE = 3;
+/**
+ * Anvil's health at arrival is `ANVIL_BASE_HEALTH × (1 + ANVIL_HEALTH_GROWTH × (n − 1)) × living
+ * heroes` for cycle n (research.md R4); these two are the only numbers FR-007's tuning may change.
+ */
+export const ANVIL_BASE_HEALTH = 600;
+export const ANVIL_HEALTH_GROWTH = 0.5;
+
+/** Walking pause before each attack: 120 ticks at cycle 1, 20 fewer per later cycle, at least 60. */
+export const ATTACK_PAUSE_TICKS = 120;
+export const ATTACK_PAUSE_STEP = 20;
+export const ATTACK_PAUSE_MIN = 60;
+
+/** Charge's lane: as wide as Anvil's body, twice the distance to the target and at least 240 long. */
+export const CHARGE_HALF_WIDTH = 30;
+export const CHARGE_MIN_LENGTH = 240;
+/** Slam's circle, centred on Anvil. */
+export const SLAM_RADIUS = 64;
+/** Every warning lasts `WARN_TICKS`; a strike (Charge's rush, Slam's stand) `STRIKE_TICKS`. */
+export const WARN_TICKS = 66;
+export const STRIKE_TICKS = 20;
+
+/** An attack's hit: health a hero loses (times its contact factor) and health a regular enemy loses. */
+export const ATTACK_DAMAGE = 120;
+export const ATTACK_ENEMY_DAMAGE = 20;
+
+/**
+ * Fairness (FR-004): a warning lasts at least ⌈(w + FAIR_HALF_DIAGONAL) / BRICK_SPEED⌉ +
+ * FAIR_REACTION_TICKS ticks and never under WARN_MIN_TICKS, for an area of half width w.
+ */
+export const FAIR_REACTION_TICKS = 18;
+export const FAIR_HALF_DIAGONAL = 29;
+export const WARN_MIN_TICKS = 42;
+
+/** Half side of a boss chest. */
+export const CHEST_HALF = 12;

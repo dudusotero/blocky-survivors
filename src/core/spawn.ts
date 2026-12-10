@@ -1,4 +1,4 @@
-import { ENEMY_CAP, RECYCLE_DISTANCE, SPAWN_HALF } from './balance';
+import { BOSS_SPAWN_INTERVAL_FACTOR, ENEMY_CAP, RECYCLE_DISTANCE, SPAWN_HALF } from './balance';
 import { ENEMY_STATS } from './enemies';
 import { nextFloat, nextInt } from './rng';
 import type { Player, RunState } from './types';
@@ -45,16 +45,18 @@ function spawnPoint(
  * `group` enemies of the wave in force (`waveAt(tick)`), stopping at `ENEMY_CAP`. For each enemy
  * the RNG draws, in this fixed order, its kind (`drawKind`) and then its own spawn point on the
  * perimeter of the spawn square around a random living player. Then schedules the next spawn
- * `interval` ticks later. At the cap the spawn waits and is retried every tick; with no living
- * player nothing is drawn.
+ * `interval` ticks later (`interval × BOSS_SPAWN_INTERVAL_FACTOR` while a boss lives). At the cap the
+ * spawn waits and is retried every tick; with no living player nothing is drawn. Bosses never count
+ * toward the cap (specs/019-bosses-anvil research.md R3).
  */
 export function spawnEnemies(state: RunState): void {
-  if (state.tick < state.nextSpawnTick || state.enemies.length >= ENEMY_CAP) return;
+  const bosses = state.bosses.length;
+  if (state.tick < state.nextSpawnTick || state.enemies.length - bosses >= ENEMY_CAP) return;
   const living = state.players.filter((p) => p.health > 0);
   if (living.length === 0) return;
 
   const wave = waveAt(state.tick);
-  for (let i = 0; i < wave.group && state.enemies.length < ENEMY_CAP; i += 1) {
+  for (let i = 0; i < wave.group && state.enemies.length - bosses < ENEMY_CAP; i += 1) {
     const kind = drawKind(state.rng, wave.weights);
     const point = spawnPoint(state, living);
     if (point === undefined) return;
@@ -70,14 +72,15 @@ export function spawnEnemies(state: RunState): void {
     });
     state.nextId += 1;
   }
-  state.nextSpawnTick = state.tick + wave.interval;
+  state.nextSpawnTick =
+    state.tick + (bosses > 0 ? wave.interval * BOSS_SPAWN_INTERVAL_FACTOR : wave.interval);
 }
 
 /**
  * Recycle step of a tick: an enemy farther than `RECYCLE_DISTANCE` from every living player (heroes
  * outrun slow enemies) is moved to a fresh spawn point, keeping its id, kind and health, so a hero
  * who keeps running still meets enemies. Enemies are checked in list order (ascending id) and each
- * recycled enemy draws its spawn point as a new spawn does. Its previous position is set to the new
+ * recycled enemy draws its spawn point as a new spawn does; a boss is recycled as any enemy. Its previous position is set to the new
  * one so the view does not draw it sliding across the field. One pass over at most `ENEMY_CAP`.
  */
 export function recycleEnemies(state: RunState): void {

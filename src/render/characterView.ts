@@ -203,7 +203,7 @@ export function heroKey(hero: HeroKind): CharacterKey {
 }
 
 export function enemyKey(kind: EnemyKind): CharacterKey {
-  return `enemy.${kind}`;
+  return kind === 'anvil' ? 'boss.anvil' : `enemy.${kind}`;
 }
 
 /** Ticks an enemy shows the `hit` tint after a health drop. */

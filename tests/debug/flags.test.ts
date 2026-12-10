@@ -8,6 +8,7 @@ describe('url flags', () => {
       seed: undefined,
       invulnerable: false,
       build: [],
+      firstBossDue: undefined,
     });
   });
 
@@ -17,6 +18,7 @@ describe('url flags', () => {
       seed: 42,
       invulnerable: false,
       build: [],
+      firstBossDue: undefined,
     });
   });
 
@@ -26,6 +28,7 @@ describe('url flags', () => {
       seed: 4294967295,
       invulnerable: false,
       build: [],
+      firstBossDue: undefined,
     });
   });
 
@@ -99,5 +102,12 @@ describe('url flags', () => {
       'quickStep',
       'sturdyFrame',
     ]);
+  });
+
+  it('read ?boss=anvil only together with debug mode, ignoring other values (specs/019-bosses-anvil)', () => {
+    expect(readUrlFlags('?debug=1&boss=anvil').firstBossDue).toBe(600);
+    expect(readUrlFlags('?boss=anvil').firstBossDue).toBeUndefined();
+    expect(readUrlFlags('?debug=1&boss=streak').firstBossDue).toBeUndefined();
+    expect(readUrlFlags('?debug=1&boss=Anvil').firstBossDue).toBeUndefined();
   });
 });

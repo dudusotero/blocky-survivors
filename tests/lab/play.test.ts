@@ -134,3 +134,45 @@ describe('damageDealt (data-model.md Lab, damage dealt)', () => {
     expect(damageDealt(before, state.enemies)).toBeCloseTo(3 * 0.2025 + 0.2, 9);
   });
 });
+
+describe('the bot leaves boss warnings first (specs/019-bosses-anvil research.md R14)', () => {
+  const base = {
+    boss: 1,
+    radius: null,
+    angle: null,
+    length: null,
+    halfWidth: null,
+    start: 0,
+    land: 66,
+  } as const;
+
+  it('walks away from a Slam centre over its hero, even with a gem behind it', () => {
+    const state = createRun({ seed: 1, heroes: ['brick'], invulnerable: false });
+    state.players[0]!.x = 10;
+    state.players[0]!.y = 0;
+    state.gems.push({ id: 50, x: -40, y: 0, px: -40, py: 0, target: -1, value: 1, waited: 0 });
+    state.warnings.push({ ...base, attack: 'slam', shape: 'circle', x: 0, y: 0, radius: 64 });
+    const command = createBot('brick', 1, 'first').next(state);
+    expect(command.moveX).toBe(127);
+    expect(command.moveY).toBe(0);
+  });
+
+  it('steps sideways out of a Charge lane', () => {
+    const state = createRun({ seed: 1, heroes: ['brick'], invulnerable: false });
+    state.players[0]!.x = 100;
+    state.players[0]!.y = -5;
+    state.warnings.push({
+      ...base,
+      attack: 'charge',
+      shape: 'lane',
+      x: 0,
+      y: 0,
+      angle: 0,
+      length: 240,
+      halfWidth: 30,
+    });
+    const command = createBot('brick', 1, 'first').next(state);
+    expect(command.moveX).toBe(0);
+    expect(command.moveY).toBe(-127);
+  });
+});

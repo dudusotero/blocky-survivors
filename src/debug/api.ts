@@ -7,11 +7,17 @@ import { hashState } from '../core/hash';
 import { PASSIVE_SLOTS, WEAPON_SLOTS } from '../core/balance';
 import { xpToNext } from '../core/stats';
 import type {
+  BossAttack,
+  BossKind,
+  BossPhase,
+  BossSide,
   Card,
   EnemyKind,
   GameEventKind,
   HeroKind,
+  OfferSource,
   PassiveKind,
+  RegularKind,
   SlotWeapon,
 } from '../core/types';
 import { type WeaponSummary, weaponSummary } from '../core/weapons';
@@ -49,6 +55,8 @@ export interface RunSnapshot {
     };
     /** The pending offer's cards in order (`level` = the level a card leads to), or null. */
     readonly offer: readonly Card[] | null;
+    /** Source of the pending offer: a level-up or a boss chest; null without one. */
+    readonly offerSource: OfferSource | null;
     /** Auto-pick Breather setting: false at the start of every run (specs/014-auto-pick-breather). */
     readonly autoBreather: boolean;
     /** Crowd speed factor of the player's last move (`Player.crowd`); 1 while standing still. */
@@ -64,10 +72,53 @@ export interface RunSnapshot {
   }[];
   /** Enemy pairs overlapping beyond the tolerance (specs/006-collisions/contracts/debug-api.md). */
   readonly overlapPairs: number;
-  /** Enemies alive, all kinds together. */
+  /** Enemies alive, all kinds together, a living boss included. */
   readonly enemies: number;
-  /** Enemies alive of each kind; the three counts add up to `enemies`. */
-  readonly enemiesByKind: Readonly<Record<EnemyKind, number>>;
+  /**
+   * Regular enemies alive of each kind; the three counts add up to `enemies` minus the living bosses
+   * (specs/019-bosses-anvil contracts/debug-api.md).
+   */
+  readonly enemiesByKind: Readonly<Record<RegularKind, number>>;
+  /** Living bosses in id order (specs/019-bosses-anvil contracts/debug-api.md). */
+  readonly bosses: readonly {
+    readonly id: number;
+    readonly kind: BossKind;
+    readonly cycle: number;
+    readonly x: number;
+    readonly y: number;
+    readonly health: number;
+    readonly maxHealth: number;
+    readonly target: number;
+    readonly attack: BossAttack;
+    readonly phase: BossPhase;
+    readonly phaseEnd: number;
+  }[];
+  /** Locked warning areas in start order; the fields of the other shape are null. */
+  readonly warnings: readonly {
+    readonly boss: number;
+    readonly attack: BossAttack;
+    readonly shape: 'circle' | 'lane';
+    readonly x: number;
+    readonly y: number;
+    readonly radius: number | null;
+    readonly angle: number | null;
+    readonly length: number | null;
+    readonly halfWidth: number | null;
+    readonly start: number;
+    readonly land: number;
+  }[];
+  /** The next boss of the schedule; the alarm fields are null until its alarm starts. */
+  readonly bossNext: {
+    readonly kind: BossKind;
+    readonly cycle: number;
+    readonly due: number;
+    readonly alarm: number | null;
+    readonly arrive: number | null;
+    readonly side: BossSide | null;
+  };
+  /** Boss chests on the ground in id order. */
+  readonly chests: readonly { readonly id: number; readonly x: number; readonly y: number }[];
+  readonly bossesDefeated: number;
   readonly kills: number;
   /** Gems on the field, at most 200. */
   readonly gems: number;
@@ -368,6 +419,7 @@ function runSnapshot(session: GameSession): RunSnapshot {
             p.offer === null
               ? null
               : Object.freeze(p.offer.map((card) => Object.freeze({ ...card }))),
+          offerSource: p.offerSource,
           autoBreather: p.autoBreather,
           crowdFactor: p.crowd,
           facing: Object.freeze({ x: p.facing.x, y: p.facing.y }),
@@ -385,6 +437,35 @@ function runSnapshot(session: GameSession): RunSnapshot {
       chip: state.enemies.filter((e) => e.kind === 'chip').length,
       slab: state.enemies.filter((e) => e.kind === 'slab').length,
     }),
+    bosses: Object.freeze(
+      state.bosses.map((boss) => {
+        const body = state.enemies.find((enemy) => enemy.id === boss.id);
+        return Object.freeze({
+          id: boss.id,
+          kind: boss.kind,
+          cycle: boss.cycle,
+          x: body?.x ?? 0,
+          y: body?.y ?? 0,
+          health: body?.health ?? 0,
+          maxHealth: boss.maxHealth,
+          target: boss.target,
+          attack: boss.attack,
+          phase: boss.phase,
+          phaseEnd: boss.phaseEnd,
+        });
+      }),
+    ),
+    warnings: Object.freeze(state.warnings.map((warning) => Object.freeze({ ...warning }))),
+    bossNext: Object.freeze({
+      kind: state.bossNext.kind,
+      cycle: state.bossNext.cycle,
+      due: state.bossNext.due,
+      alarm: state.bossNext.alarm,
+      arrive: state.bossNext.arrive,
+      side: state.bossNext.side,
+    }),
+    chests: Object.freeze(state.chests.map((chest) => Object.freeze({ ...chest }))),
+    bossesDefeated: state.bossesDefeated,
     kills: state.kills,
     gems: state.gems.length,
     gemList: Object.freeze(

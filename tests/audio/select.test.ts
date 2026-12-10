@@ -77,7 +77,9 @@ describe('sound keys (specs/008-balance-lab, US5)', () => {
     expect(SOUND_KEYS).toHaveLength(11);
     expect(SOUND_KEYS).toContain('sound.pulse');
     expect(EVENT_SOUNDS.pulse).toBe('sound.pulse');
-    for (const key of Object.values(EVENT_SOUNDS)) expect(SOUND_KEYS).toContain(key);
+    for (const key of Object.values(EVENT_SOUNDS)) {
+      if (key !== null) expect(SOUND_KEYS).toContain(key);
+    }
     expect(SOUNDS['sound.pulse'].duration).toBeCloseTo(0.08);
   });
 });

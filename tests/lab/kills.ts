@@ -8,9 +8,10 @@ import type { HeroKind } from '../../src/core/types';
  * Re-picked in specs/011-new-weapons-1 slice 4 after the enemy and wave tuning: the first six seeds
  * on which Dash, Brick and Orbit all reach minute 5. Re-picked by the same rule in
  * specs/012-new-weapons-2 slice 2 (research.md R13), once Emberstep's cards entered the offers, and
- * again in its slice 4 after the faster Chips.
+ * again in its slice 4 after the faster Chips. Re-picked by the same rule in specs/019-bosses-anvil
+ * slice 1, once Anvil arrives at 3:00 (Dash fell after its arrival on seed 22).
  */
-export const BAND_SEEDS = [12, 16, 20, 22, 25, 28] as const;
+export const BAND_SEEDS = [10, 12, 36, 37, 40, 50] as const;
 /** Ticks of the CI runs: minute 5. */
 export const BAND_TICKS = 5 * 60 * 60;
 

@@ -1,6 +1,7 @@
 import { BOLT_RANGE, BOLT_SPEED, SPREAD_TURNS, TARGET_HALF } from './balance';
 import { touches } from './collision';
-import { ENEMY_STATS } from './enemies';
+import { defeatBoss } from './bosses';
+import { ENEMY_STATS, isBoss } from './enemies';
 import { recordEvent } from './events';
 import { fireEmberstep } from './emberstep';
 import { dropGem } from './gems';
@@ -79,11 +80,13 @@ export function findTargets(state: RunState, player: Player, count: number): Ene
 }
 
 /**
- * Every enemy walks its kind's speed toward the nearest living player, at most up to its centre;
- * collisions later in the tick stop it against the hero's body (specs/006-collisions R2).
+ * Every regular enemy walks its kind's speed toward the nearest living player, at most up to its
+ * centre; collisions later in the tick stop it against the hero's body (specs/006-collisions R2).
+ * Bosses move in `stepBosses` (specs/019-bosses-anvil research.md R7).
  */
 export function moveEnemies(state: RunState): void {
   for (const enemy of state.enemies) {
+    if (isBoss(enemy)) continue;
     const target = nearestLivingPlayer(state.players, enemy.x, enemy.y);
     if (target === undefined) return;
     const speed = ENEMY_STATS[enemy.kind].speed;
@@ -114,14 +117,27 @@ export function overlaps(
 
 /**
  * Removes the enemy at `index` in `state.enemies`, counts the kill, records `defeat` for `player`
- * and drops a gem where it stood.
+ * and drops a gem where it stood; a boss drops no gem and is handed to `defeatBoss`
+ * (specs/019-bosses-anvil research.md R8).
  */
 export function defeatEnemy(state: RunState, index: number, player: number): void {
   const [enemy] = state.enemies.splice(index, 1);
   if (enemy === undefined) return;
   state.kills += 1;
   recordEvent(state, 'defeat', player, enemy.kind);
-  dropGem(state, enemy.x, enemy.y);
+  if (isBoss(enemy)) defeatBoss(state, enemy);
+  else dropGem(state, enemy.x, enemy.y);
+}
+
+/**
+ * A fallen holder's Skimmer tiles in flight (specs/011-new-weapons-1 FR-003) and Emberstep tiles
+ * (specs/012-new-weapons-2 research.md R4) are gone; shared by contact damage and boss attacks.
+ */
+export function dropFallenTiles(player: Player): void {
+  for (const slot of player.build.weapons) {
+    slot.tiles = [];
+    slot.embers = [];
+  }
 }
 
 /**
@@ -285,14 +301,7 @@ export function applyContactDamage(state: RunState): void {
     const health = Math.max(0, player.health - damage);
     if (health < player.health) recordEvent(state, 'hurt', player.id);
     player.health = health;
-    // A fallen holder's Skimmer tiles in flight (specs/011-new-weapons-1 FR-003) and Emberstep
-    // tiles (specs/012-new-weapons-2 research.md R4) are gone.
-    if (health <= 0) {
-      for (const slot of player.build.weapons) {
-        slot.tiles = [];
-        slot.embers = [];
-      }
-    }
+    if (health <= 0) dropFallenTiles(player);
   }
 }
 

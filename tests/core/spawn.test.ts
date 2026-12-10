@@ -93,8 +93,10 @@ describe('spawning', () => {
     let reached = false;
     while (state.tick < 20 * WAVE_TICKS) {
       stepRun(state, [{ moveX: 0, moveY: 0, choice: 0 }]);
-      expect(state.enemies.length).toBeLessThanOrEqual(ENEMY_CAP);
-      if (state.enemies.length === ENEMY_CAP) reached = true;
+      // A living boss never counts toward the cap (specs/019-bosses-anvil research.md R3).
+      const regular = state.enemies.length - state.bosses.length;
+      expect(regular).toBeLessThanOrEqual(ENEMY_CAP);
+      if (regular === ENEMY_CAP) reached = true;
     }
     expect(reached).toBe(true);
   }, 120_000);

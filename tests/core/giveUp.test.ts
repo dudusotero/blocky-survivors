@@ -31,7 +31,11 @@ function unchangedPart(state: RunState): string {
   delete copy.phase;
   delete copy.endReason;
   delete copy.events;
-  for (const player of copy.players) delete player.offer;
+  for (const player of copy.players) {
+    // The offer's source goes with the offer (specs/019-bosses-anvil data-model.md).
+    delete player.offer;
+    delete player.offerSource;
+  }
   return JSON.stringify(copy);
 }
 

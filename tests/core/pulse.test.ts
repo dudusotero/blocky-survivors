@@ -233,3 +233,31 @@ describe('Plateshock (specs/018-fusions research.md R7, SC-002)', () => {
     expect(dealt).toEqual([1, 1, 3, 1, 1, 3]);
   });
 });
+
+describe('Pulse and a boss (specs/019-bosses-anvil research.md R7)', () => {
+  it('hits Anvil but never pushes it', () => {
+    const state = brickRun();
+    const id = state.nextId;
+    state.nextId += 1;
+    state.enemies.push({ id, kind: 'anvil', x: 20, y: 5, px: 20, py: 5, health: 600 });
+    state.bosses.push({
+      id,
+      kind: 'anvil',
+      cycle: 1,
+      maxHealth: 600,
+      target: 0,
+      attack: 'charge',
+      phase: 'walk',
+      phaseEnd: Number.MAX_SAFE_INTEGER,
+      rushTo: null,
+    });
+    // Brick stands still while Anvil overlaps it, so only the Pulse could move it on x.
+    state.players[0]!.x = -100;
+    const anvil = state.enemies[0]!;
+    anvil.x = -100 + 20 + 30 + 10;
+    pulseSlot(state).timer = 1;
+    fireWeapons(state);
+    expect(anvil.health).toBe(600 - PULSE_DAMAGE);
+    expect([anvil.x, anvil.y]).toEqual([-40, 5]);
+  });
+});
