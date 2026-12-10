@@ -19,7 +19,7 @@ Three kinds of enemies come at you: purple Cubes, small orange Chips that are fa
 Defeated enemies drop green gems; walk near them and they fly to your hero. Gems left on the ground for about five seconds join nearby gems into bigger, lighter ones: a medium gem holds 2 to 9 gems and a large one 10 or more, worth all the experience of the gems they joined, so nothing is lost even when the field is crowded. Gems fill the experience bar under the health bar, and each full bar raises your hero's level. At each level-up the run stops and three cards are offered: a new weapon or passive item for your build (up to six of each), or the next level of one you already hold; when nothing is left to offer, a Breather card heals you a little. Choose one with 1, 2 or 3, with the arrows and Enter, or by tapping or clicking its card. The run goes on once you choose. When Breather is the only card, a checkbox under it, "Auto-pick Breather from now on" (B, a click or a tap), lets you take Breather with the box ticked so that every later Breather-only level-up of the run heals you at once without stopping; the level still goes up and the level-up sound still plays.
 
 - Desktop: move with WASD or the arrow keys.
-- Phone or tablet: touch the left half of the screen and drag; a virtual joystick appears under your thumb and hides when you let go.
+- Phone or tablet: touch anywhere on the screen and drag; a virtual joystick appears under your thumb and hides when you let go.
 - Pause: P or Escape, or the pause button at the top right on touch screens. Switching to another tab or app pauses too; while cards are offered the offer screen stays instead and accepts a choice again shortly after you return. Resume with P, Escape, Enter, Space or a tap. To end a run early, press Q or Give up on the pause screen and confirm with Y or the Give up button (N or Escape goes back); the results screen then reads "You gave up", and the time still counts for your best time.
 - Sound: short synthesized sound effects play during a run. M mutes and unmutes at any time on desktop, and the pause screen has a quick Sound button. Options, opened with O or its button on the character select and on the pause screen, sets the effects volume (Left/Right or A/D, or the − and + buttons) and mute; Escape or Back returns. The volume and mute are kept for your next visit.
 - Portrait and landscape both work, and rotating the phone does not interrupt the run.
@@ -62,15 +62,15 @@ Done:
 - Pixel art for the heroes, the enemies and the item icons.
 - An option to take Breather automatically when it is the only card.
 - Gems that merge into bigger ones when left on the ground, so no experience is lost.
+- Steering with a touch anywhere on the screen, with either thumb.
 
 Next, in the order the team builds them:
 
-1. Steering with a touch on either side of the screen, so right-handed players can use their right thumb ([#102](https://github.com/dudusotero/blocky-survivors/issues/102)).
-2. Light and glow for the powers: the build lights up the arena ([#77](https://github.com/dudusotero/blocky-survivors/issues/77)).
-3. Bosses whose attacks are marked on the ground before they land, so you can dodge them, starting with Anvil ([#82](https://github.com/dudusotero/blocky-survivors/issues/82)).
-4. Two more bosses, Streak and Glyph, and stronger returns of all three ([#83](https://github.com/dudusotero/blocky-survivors/issues/83)).
-5. Fusions: each weapon evolves with its partner passive ([#46](https://github.com/dudusotero/blocky-survivors/issues/46)).
-6. Online co-op with a friend ([#5](https://github.com/dudusotero/blocky-survivors/issues/5)), then reviving a downed friend and up to four players ([#6](https://github.com/dudusotero/blocky-survivors/issues/6)).
+1. Light and glow for the powers: the build lights up the arena ([#77](https://github.com/dudusotero/blocky-survivors/issues/77)).
+2. Bosses whose attacks are marked on the ground before they land, so you can dodge them, starting with Anvil ([#82](https://github.com/dudusotero/blocky-survivors/issues/82)).
+3. Two more bosses, Streak and Glyph, and stronger returns of all three ([#83](https://github.com/dudusotero/blocky-survivors/issues/83)).
+4. Fusions: each weapon evolves with its partner passive ([#46](https://github.com/dudusotero/blocky-survivors/issues/46)).
+5. Online co-op with a friend ([#5](https://github.com/dudusotero/blocky-survivors/issues/5)), then reviving a downed friend and up to four players ([#6](https://github.com/dudusotero/blocky-survivors/issues/6)).
 
 ## Development
 

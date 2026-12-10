@@ -62,6 +62,7 @@ import type {
   DrawnCharacterEntry,
   DrawnFrame,
   DrawnIcon,
+  JoystickSnapshot,
   OfferScreenSnapshot,
   PauseSnapshot,
 } from '../debug/api';
@@ -173,6 +174,8 @@ export interface GameSession {
   pauseView(): PauseSnapshot | null;
   /** The level-up offer screen as drawn, or null when no offer of the local player is shown. */
   offerScreen(): OfferScreenSnapshot | null;
+  /** The touch joystick as drawn, or null while it is hidden. */
+  joystickView(): JoystickSnapshot | null;
 }
 
 /** Game registry key set once a touch has been seen in the page (the Play tap counts). */
@@ -1082,7 +1085,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.pause();
       return;
     }
-    this.joystick.press(pointer, this.scale.width);
+    this.joystick.press(pointer);
   }
 
   private onPointerMove(pointer: Phaser.Input.Pointer): void {
@@ -1187,6 +1190,25 @@ export class GameScene extends Phaser.Scene implements GameSession {
       cards: this.offerPanel.cards.map((card) => ({ ...card })),
       checkbox: checkbox === null ? null : { ...checkbox, ticked: this.autoTicked },
     };
+  }
+
+  joystickView(): JoystickSnapshot | null {
+    if (!this.joystickShown()) return null;
+    const { originX, originY, knobX, knobY } = this.joystick;
+    return { baseX: originX, baseY: originY, knobX, knobY };
+  }
+
+  /**
+   * The joystick is drawn while a touch steers a running run with no pause screen, give-up
+   * confirmation, offer or results shown; the drawing and `joystickView` share this rule.
+   */
+  private joystickShown(): boolean {
+    return (
+      this.joystick.active &&
+      !this.paused &&
+      this.state.phase !== 'over' &&
+      this.shownOffer === null
+    );
   }
 
   pauseView(): PauseSnapshot | null {
@@ -1611,7 +1633,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     // M or Options may have changed mute: the quick mute always shows the current setting.
     this.pauseMuteLabel.setText(this.gameSound.settings().muted ? TEXT.soundOff : TEXT.soundOn);
 
-    const steering = this.joystick.active && !this.paused && !over && !offerShown;
+    const steering = this.joystickShown();
     this.joystickBase
       .setVisible(steering)
       .setPosition(this.joystick.originX, this.joystick.originY);
@@ -1831,8 +1853,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
       (Math.ceil(side / camera.zoom / GRID_CELL_SIZE) + 2) * GRID_CELL_SIZE;
     this.grid.setSize(cells(width), cells(height));
 
-    // Health bar, experience bar, level and build slots top left; pause button top right, out of
-    // the joystick's half, with the run timer under it (research.md R4, R11).
+    // Health bar, experience bar, level and build slots top left; pause button top right, the only
+    // touch control of a running screen (a touch anywhere else steers), with the run timer under it
+    // (research.md R4, R11).
     const hud = hudLayout(width, height);
     const bar = (back: Phaser.GameObjects.Rectangle, rect: ButtonRect) =>
       back.setPosition(rect.x, rect.y).setSize(rect.width, rect.height);

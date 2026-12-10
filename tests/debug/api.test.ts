@@ -16,6 +16,7 @@ import {
   createDebugApi,
   type DrawnCharacterEntry,
   type DrawnFrame,
+  type JoystickSnapshot,
   type OfferScreenSnapshot,
   type PauseSnapshot,
   type SelectSnapshot,
@@ -41,12 +42,15 @@ function fakeSession(
   paused: boolean;
   view: PauseSnapshot | null;
   offerView: OfferScreenSnapshot | null;
+  stick: JoystickSnapshot | null;
 } {
   const session = {
     state: createRun({ seed, heroes, invulnerable: false }),
     paused: true,
     view: null as PauseSnapshot | null,
     offerView: null as OfferScreenSnapshot | null,
+    stick: null as JoystickSnapshot | null,
+    joystickView: () => session.stick,
     pauseView: () => session.view,
     offerScreen: () => session.offerView,
     pause() {
@@ -543,6 +547,26 @@ describe('debug API (contracts/debug-api.md)', () => {
     expect(Object.isFrozen(shown!.checkbox)).toBe(true);
     scene = 'options';
     expect(api.snapshot().offerScreen).toBeNull();
+  });
+
+  it('reports the touch joystick as drawn only while scene game is on top (spec 016 FR-006)', () => {
+    const session = fakeSession(12345);
+    let scene = 'game';
+    const api = createDebugApi(
+      () => scene,
+      () => session,
+      1,
+      createSound(fakePlayer(), createSoundSettingsStore(null)),
+    );
+    expect(api.snapshot().joystick).toBeNull();
+    const stick: JoystickSnapshot = { baseX: 300, baseY: 600, knobX: 364, knobY: 600 };
+    session.stick = stick;
+    const shown = api.snapshot().joystick;
+    expect(shown).toEqual(stick);
+    expect(shown).not.toBe(stick);
+    expect(Object.isFrozen(shown)).toBe(true);
+    scene = 'title';
+    expect(api.snapshot().joystick).toBeNull();
   });
 
   it('reports a Hopwire given by ?build=hopwire:3 and its last strike (specs/011-new-weapons-1 FR-008)', () => {
