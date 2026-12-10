@@ -67,12 +67,12 @@ description: "Task list for pixel art for the heroes, enemies and item icons"
 
 **Independent Test**: tests/render/characterView.test.ts tint cases; quickstart.md Q5.
 
-- [ ] T014 [US2] In src/render/characterView.ts track `DrawnCharacter.lastHealth` and `DrawnCharacter.lastDrop` in `applyTick` (a drop only when health is lower than at the previous applied tick) and add `tintOf(drawn, tick, isHero)` returning null, `hit` (enemy, age < 6) or `hurt` with its strength (hero, full for ages 0–11, fading 12–23) and `barFlash(drawn, tick)` (age < 12) (research.md R4)
-- [ ] T015 [P] [US2] Add tint tests to tests/render/characterView.test.ts: enemy `hit` for exactly 6 ticks after its last drop and renewed by a new drop; hero `hurt` without a gap while health drops every tick, full for 12 ticks then fading, null at age 24; bar flash for 12 ticks; regeneration (health rising) never flashes; nothing changes while the tick stands still (spec US2 scenarios 1 and 2, edge cases)
-- [ ] T016 [US2] Add `applyTint(image, tint)` to src/render/visuals.ts: FILL with `TINTS.hit`; FILL with `TINTS.hurt` while full; MULTIPLY with the colour interpolated from `TINTS.hurt` to white while fading; `clearTint()` and MULTIPLY for null (research.md R5)
-- [ ] T017 [US2] In src/scenes/GameScene.ts apply the tint to every character image each frame from `tintOf`, and draw the health bar fill in `UI_COLORS.healthBarFlash` while `barFlash` holds for the local hero
-- [ ] T018 [US2] Report `tint` per character and `healthBarFlash` in GameScene's `drawnFrame()` (src/scenes/GameScene.ts) per contracts/debug-api.md; extend tests/debug/api.test.ts if the shape helper changed
-- [ ] T019 [US2] Run quickstart.md Q5 and the smoke check on the slice-2 build
+- [x] T014 [US2] In src/render/characterView.ts track `DrawnCharacter.lastHealth` and `DrawnCharacter.lastDrop` in `applyTick` (a drop only when health is lower than at the previous applied tick) and add `tintOf(drawn, tick, isHero)` returning null, `hit` (enemy, age < 6) or `hurt` with its strength (hero, full for ages 0–11, fading 12–23) and `barFlash(drawn, tick)` (age < 12) (research.md R4)
+- [x] T015 [P] [US2] Add tint tests to tests/render/characterView.test.ts: enemy `hit` for exactly 6 ticks after its last drop and renewed by a new drop; hero `hurt` without a gap while health drops every tick, full for 12 ticks then fading, null at age 24; bar flash for 12 ticks; regeneration (health rising) never flashes; nothing changes while the tick stands still (spec US2 scenarios 1 and 2, edge cases)
+- [x] T016 [US2] Add `applyTint(image, tint)` to src/render/visuals.ts: FILL with `TINTS.hit`; FILL with `TINTS.hurt` while full; MULTIPLY with the colour interpolated from `TINTS.hurt` to white while fading; `clearTint()` and MULTIPLY for null (research.md R5)
+- [x] T017 [US2] In src/scenes/GameScene.ts apply the tint to every character image each frame from `tintOf`, and draw the health bar fill in `UI_COLORS.healthBarFlash` while `barFlash` holds for the local hero
+- [x] T018 [US2] Report `tint` per character and `healthBarFlash` in GameScene's `drawnFrame()` (src/scenes/GameScene.ts) per contracts/debug-api.md; extend tests/debug/api.test.ts if the shape helper changed
+- [x] T019 [US2] Run quickstart.md Q5 and the smoke check on the slice-2 build
 
 **Checkpoint (slice 2 PR)**: CI green, `src/core` untouched, Web QA Q5.
 
