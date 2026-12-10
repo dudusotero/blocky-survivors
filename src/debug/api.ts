@@ -46,6 +46,8 @@ export interface RunSnapshot {
     };
     /** The pending offer's cards in order (`level` = the level a card leads to), or null. */
     readonly offer: readonly Card[] | null;
+    /** Auto-pick Breather setting: false at the start of every run (specs/014-auto-pick-breather). */
+    readonly autoBreather: boolean;
     /** Crowd speed factor of the player's last move (`Player.crowd`); 1 while standing still. */
     readonly crowdFactor: number;
     /** Integer axes of the player's last command with a non-zero move; `{ x: 1, y: 0 }` at the start. */
@@ -134,6 +136,19 @@ export interface PauseSnapshot {
   readonly highlight: 'giveUp' | 'back' | null;
 }
 
+/**
+ * The level-up offer screen as drawn, in CSS px (specs/014-auto-pick-breather/contracts/debug-api.md).
+ */
+export interface OfferScreenSnapshot {
+  /** Screen (game canvas) size. */
+  readonly width: number;
+  readonly height: number;
+  /** Card rectangles in offer order. */
+  readonly cards: readonly Rect[];
+  /** The auto-pick checkbox's touch rectangle and state; null when the offer holds an item card. */
+  readonly checkbox: (Rect & { readonly ticked: boolean }) | null;
+}
+
 /** Read-only view of the game for automated checks and developers. */
 export interface DebugSnapshot {
   /** Key of the scene drawn on top, for example `title` or `game`. */
@@ -151,6 +166,12 @@ export interface DebugSnapshot {
    * shown; null on every other screen (specs/010-give-up/contracts/debug-api.md).
    */
   readonly pause: PauseSnapshot | null;
+  /**
+   * The level-up offer screen while scene `game` is on top and the local player's offer is shown;
+   * null on every other screen, including while an auto-picked level-up passes
+   * (specs/014-auto-pick-breather/contracts/debug-api.md).
+   */
+  readonly offerScreen: OfferScreenSnapshot | null;
 }
 
 /** Sound settings, output level and sounds started (specs/005-sound/contracts/debug-api.md). */
@@ -221,8 +242,9 @@ export interface DebugApi {
   resume(): void;
   /**
    * Only while the run is paused: runs up to `ticks` core ticks (integer ≥ 1) with no input for
-   * every player, stopping early at game over or at a level-up, whose offer holds the run until a
-   * choice is made through the normal input after `resume()`; the run stays paused. Returns the
+   * every player, stopping early at game over or at a level-up whose offer holds the run until a
+   * choice is made through the normal input after `resume()` (an auto-picked Breather-alone level-up
+   * does not hold it, specs/014-auto-pick-breather); the run stays paused. Returns the
    * new snapshot.
    */
   step(ticks: number): DebugSnapshot;
@@ -268,6 +290,7 @@ function runSnapshot(session: GameSession): RunSnapshot {
             p.offer === null
               ? null
               : Object.freeze(p.offer.map((card) => Object.freeze({ ...card }))),
+          autoBreather: p.autoBreather,
           crowdFactor: p.crowd,
           facing: Object.freeze({ x: p.facing.x, y: p.facing.y }),
           touching: collisions.players[index]!.touching,
@@ -320,6 +343,7 @@ export function createDebugApi(
     const scene = getScene();
     const select = scene === 'title' ? getSelect() : null;
     const pause = scene === 'game' ? (session?.pauseView() ?? null) : null;
+    const offerScreen = scene === 'game' ? (session?.offerScreen() ?? null) : null;
     return Object.freeze({
       scene,
       seed: session?.state.seed ?? pageSeed,
@@ -327,6 +351,7 @@ export function createDebugApi(
       sound: soundSnapshot(sound),
       select: select === null ? null : Object.freeze(select),
       pause: pause === null ? null : freezePause(pause),
+      offerScreen: offerScreen === null ? null : freezeOfferScreen(offerScreen),
     });
   };
   return Object.freeze({
@@ -356,6 +381,14 @@ export function freezeDrawn(drawn: DrawnFrame): DrawnFrame {
     characters: Object.freeze(drawn.characters.map((c) => Object.freeze({ ...c }))),
     icons: Object.freeze(drawn.icons.map((i) => Object.freeze({ ...i }))),
     healthBarFlash: drawn.healthBarFlash,
+  });
+}
+
+function freezeOfferScreen(screen: OfferScreenSnapshot): OfferScreenSnapshot {
+  return Object.freeze({
+    ...screen,
+    cards: Object.freeze(screen.cards.map((card) => Object.freeze({ ...card }))),
+    checkbox: screen.checkbox === null ? null : Object.freeze({ ...screen.checkbox }),
   });
 }
 

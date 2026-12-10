@@ -16,6 +16,7 @@ import {
   createDebugApi,
   type DrawnCharacterEntry,
   type DrawnFrame,
+  type OfferScreenSnapshot,
   type PauseSnapshot,
   type SelectSnapshot,
 } from '../../src/debug/api';
@@ -35,12 +36,19 @@ const MAX_TICKS_TO_RUN_END = 100_000;
 function fakeSession(
   seed: number,
   heroes: readonly HeroKind[] = ['dash'],
-): GameSession & { state: RunState; paused: boolean; view: PauseSnapshot | null } {
+): GameSession & {
+  state: RunState;
+  paused: boolean;
+  view: PauseSnapshot | null;
+  offerView: OfferScreenSnapshot | null;
+} {
   const session = {
     state: createRun({ seed, heroes, invulnerable: false }),
     paused: true,
     view: null as PauseSnapshot | null,
+    offerView: null as OfferScreenSnapshot | null,
     pauseView: () => session.view,
+    offerScreen: () => session.offerView,
     pause() {
       if (session.state.phase !== 'over') session.paused = true;
     },
@@ -212,6 +220,7 @@ describe('debug API (contracts/debug-api.md)', () => {
             passiveSlots: 6,
           },
           offer: null,
+          autoBreather: false,
         },
       ],
     });
@@ -476,6 +485,34 @@ describe('debug API (contracts/debug-api.md)', () => {
     expect(over.run!.endReason).toBe('gaveUp');
     expect(over.pause).toBeNull();
     expect(api.step(10).run!.tick).toBe(over.run!.tick);
+  });
+
+  it('reports the auto-pick setting and the offer screen while scene game is on top (spec 014)', () => {
+    const session = fakeSession(12345);
+    let scene = 'game';
+    const api = createDebugApi(
+      () => scene,
+      () => session,
+      1,
+      createSound(fakePlayer(), createSoundSettingsStore(null)),
+    );
+    expect(api.snapshot().run!.players[0]!.autoBreather).toBe(false);
+    expect(api.snapshot().offerScreen).toBeNull();
+    session.state.players[0]!.autoBreather = true;
+    expect(api.snapshot().run!.players[0]!.autoBreather).toBe(true);
+    const view: OfferScreenSnapshot = {
+      width: 640,
+      height: 280,
+      cards: [{ x: 80, y: 62, width: 480, height: 120 }],
+      checkbox: { x: 80, y: 190, width: 480, height: 44, ticked: true },
+    };
+    session.offerView = view;
+    const shown = api.snapshot().offerScreen;
+    expect(shown).toEqual(view);
+    expect(Object.isFrozen(shown) && Object.isFrozen(shown!.cards[0])).toBe(true);
+    expect(Object.isFrozen(shown!.checkbox)).toBe(true);
+    scene = 'options';
+    expect(api.snapshot().offerScreen).toBeNull();
   });
 
   it('reports a Hopwire given by ?build=hopwire:3 and its last strike (specs/011-new-weapons-1 FR-008)', () => {

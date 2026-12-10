@@ -52,6 +52,105 @@ export function offerCards(width: number, height: number, count: number): CardRe
   return cards;
 }
 
+/** Touch target of the auto-pick checkbox row: its height, at least a thumb (spec 007's floor). */
+export const CHECKBOX_TARGET = 44;
+/** Side of the drawn checkbox square. */
+export const CHECKBOX_BOX = 24;
+/** Side of the key chip ("B") at the row's right end. */
+export const CHECKBOX_KEY = 28;
+/** Font size of the checkbox label and key, in CSS px (at least spec 007's 12). */
+export const CHECKBOX_LABEL_FONT = 16;
+/** Least height of the Breather card: padding, icon, name and level, one description line, padding. */
+export const BREATHER_CARD_MIN = 96;
+/** Gap between title, card, checkbox row and hint on the Breather screen. */
+export const BREATHER_GAP = 8;
+/** Room reserved for the 32 px title. */
+const TITLE_HEIGHT = 38;
+/** Room reserved for one line of the 16 px hint. */
+export const HINT_LINE = 20;
+/** Below this screen width the hint wraps to two lines. */
+const HINT_ONE_LINE_WIDTH = 640;
+/** Room between the row's left edge and the box, and between the box and the label. */
+const BOX_INSET = 10;
+const LABEL_GAP = 12;
+
+/** The Breather-alone offer screen (specs/014-auto-pick-breather research.md R5), CSS px. */
+export interface BreatherScreen {
+  /** y of the title's bottom edge. */
+  readonly titleBottom: number;
+  readonly card: CardRect;
+  /** Touch rectangle of the checkbox row: the card's x and width, `CHECKBOX_TARGET` tall. */
+  readonly checkbox: CardRect;
+  /** The drawn box, vertically centred at the row's left. */
+  readonly box: CardRect;
+  /** The label's box, right of the box. */
+  readonly label: CardRect;
+  /** The key chip at the row's right end. */
+  readonly key: CardRect;
+  /** y of the hint's top edge. */
+  readonly hintTop: number;
+  /** Lines reserved for the hint. */
+  readonly hintLines: number;
+}
+
+/**
+ * Places the Breather-alone offer screen on a `width` × `height` screen: title, card, checkbox row
+ * and hint stacked and centred as one block, `BREATHER_GAP` apart; the card as wide as a stacked
+ * card and between `BREATHER_CARD_MIN` and a stacked card's top height, so it fits down to 640×280.
+ */
+export function breatherScreen(width: number, height: number): BreatherScreen {
+  const hintLines = width < HINT_ONE_LINE_WIDTH ? 2 : 1;
+  const hintHeight = hintLines * HINT_LINE;
+  const fixed = TITLE_HEIGHT + 3 * BREATHER_GAP + CHECKBOX_TARGET + hintHeight;
+  const free = height - 2 * OFFER_MARGIN - fixed;
+  const cardHeight = Math.max(BREATHER_CARD_MIN, Math.min(STACKED_MAX_HEIGHT, free));
+  const cardWidth = Math.min(STACKED_MAX_WIDTH, width - 2 * OFFER_MARGIN);
+  const x = Math.round((width - cardWidth) / 2);
+  const top = Math.max(OFFER_MARGIN, Math.round((height - (fixed + cardHeight)) / 2));
+  const titleBottom = top + TITLE_HEIGHT;
+  const card = { x, y: titleBottom + BREATHER_GAP, width: cardWidth, height: cardHeight };
+  const checkbox = {
+    x,
+    y: card.y + cardHeight + BREATHER_GAP,
+    width: cardWidth,
+    height: CHECKBOX_TARGET,
+  };
+  const box = {
+    x: x + BOX_INSET,
+    y: checkbox.y + (CHECKBOX_TARGET - CHECKBOX_BOX) / 2,
+    width: CHECKBOX_BOX,
+    height: CHECKBOX_BOX,
+  };
+  const key = {
+    x: x + cardWidth - BOX_INSET - CHECKBOX_KEY,
+    y: checkbox.y + (CHECKBOX_TARGET - CHECKBOX_KEY) / 2,
+    width: CHECKBOX_KEY,
+    height: CHECKBOX_KEY,
+  };
+  const labelX = box.x + CHECKBOX_BOX + LABEL_GAP;
+  const label = {
+    x: labelX,
+    y: checkbox.y,
+    width: key.x - LABEL_GAP - labelX,
+    height: CHECKBOX_TARGET,
+  };
+  return {
+    titleBottom,
+    card,
+    checkbox,
+    box,
+    label,
+    key,
+    hintTop: checkbox.y + CHECKBOX_TARGET + BREATHER_GAP,
+    hintLines,
+  };
+}
+
+/** Whether (x, y) lies inside `rect`. */
+export function inside(rect: CardRect, x: number, y: number): boolean {
+  return x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height;
+}
+
 /** Index of the card under (x, y), or -1. */
 export function cardAt(cards: readonly CardRect[], x: number, y: number): number {
   return cards.findIndex((c) => x >= c.x && x <= c.x + c.width && y >= c.y && y <= c.y + c.height);
