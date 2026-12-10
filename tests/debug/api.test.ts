@@ -22,6 +22,7 @@ import {
   type SelectSnapshot,
 } from '../../src/debug/api';
 import { readUrlFlags } from '../../src/debug/flags';
+import { createEffects } from '../../src/render/effects/service';
 import { createSoundSettingsStore } from '../../src/save/soundSettings';
 import type { GameSession } from '../../src/scenes/GameScene';
 
@@ -870,5 +871,47 @@ describe('drawn() (specs/013-pixel-art/contracts/debug-api.md)', () => {
         sound,
       ).snapshot().run!.hash,
     ).toBe(hashState(session.state));
+  });
+});
+
+describe('effects in the snapshot (specs/017-power-glow/contracts/debug-api.md)', () => {
+  it('reports the effects on the title scene, before any run, as frozen copies', () => {
+    const effects = createEffects();
+    const api = createDebugApi(
+      () => 'title',
+      () => null,
+      7,
+      createSound(fakePlayer(), createSoundSettingsStore(null)),
+      () => null,
+      undefined,
+      effects,
+    );
+    const snapshot = api.snapshot().effects;
+    expect(snapshot).toEqual({
+      reduce: false,
+      live: { particles: 0, trails: 0, lights: 0 },
+      peak: { particles: 0, trails: 0, lights: 0 },
+      caps: { particles: 256, trails: 64, lights: 12 },
+      started: {
+        boltSparks: 0,
+        pulseWave: 0,
+        hopwireArc: 0,
+        stamperImpact: 0,
+        swathSweep: 0,
+        tagalongTracer: 0,
+        shatter: 0,
+        gemStreak: 0,
+        levelUpBeam: 0,
+        flash: 0,
+        shake: 0,
+      },
+    });
+    expect(Object.isFrozen(snapshot.started) && Object.isFrozen(snapshot.live)).toBe(true);
+    effects.count('shatter');
+    effects.setLive({ particles: 5, trails: 1, lights: 2 });
+    const later = api.snapshot().effects;
+    expect(later.started.shatter).toBe(1);
+    expect(later.peak).toEqual({ particles: 5, trails: 1, lights: 2 });
+    expect(snapshot.started.shatter).toBe(0);
   });
 });

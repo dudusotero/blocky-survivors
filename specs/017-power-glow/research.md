@@ -9,6 +9,7 @@ All decisions verified against `main` at 80d19b6. No NEEDS CLARIFICATION remaine
 - **Hero lights**: one steady light per player at the hero's centre, colour per hero (Dash cyan `0x4fe3ff`, Brick red-orange `0xff6a3a`, Orbit gold `0xffc83a`), intensity about 0.6 (steady lights near 0.6 so overlaps do not blow sprites to white), radius about 220 world units.
 - **Rationale**: the prototype shown to the owner used exactly this and looked right; lights brighten what is under them (FR-004 "adding light"), reach the floor and the enemies near the hero (FR-001), and need no new dependency or art. A fixed light pool keeps per-frame work bounded (FR-006).
 - **Alternatives considered**: additive "fake light" sprites (a soft round texture blended `ADD` over a darkened floor). Cheaper per pixel, but a sprite under the characters cannot light the enemies and one over them washes the HUD-free field evenly. Kept as the **measured fallback** (R10): if the throttled check of T013 misses spec 012's SC-005 targets with per-pixel lights, slice 1 switches the light pool to fake-light sprites behind the same `LightPool` interface and records the numbers in this file.
+- **Measured outcome (T013, slice 1)**: per-pixel lighting of the floor missed the targets even with only the hero's light (median 33.3 ms, max 50.1 ms, R10), while lighting only the characters met them. Slice 1 therefore uses a **hybrid** behind the same `LightPool` interface (`src/scenes/EffectsLayer.ts`): each of the `LIGHT_CAP` lights is a Phaser point light that lights only the heroes and enemies (small areas, so enemies near the hero are still lit, FR-001) plus an additive soft glow (`effect.glowSoft`, tinted to the light's colour, sized to its reach) laid on the floor over the grid. The floor grid is no longer lit: it is drawn directly a little darker than before (`LIGHTING.floorFill` `0x111218`, `floorLine` `0x1e2130`), and the ambient on the characters is `0xbcc0d0` (about 0.75 of white), so enemies away from the hero stay easy to read. Hero lights: radius 240, intensity 0.8, floor glow opacity 0.35 per unit of intensity (tuned on T015's screenshots).
 
 ## R2. No bloom, no vignette; glow from additive shapes
 
@@ -80,9 +81,15 @@ Emberstep's flare starts when the Emberstep slot's timer restarts (a burn, the s
 
 | Measurement (filled in by T013 and T041) | Median ms | Max ms | Peak particles / trails / lights |
 |---|---|---|---|
-| `main` before the feature | | | – |
-| Lighting only, 12 lights on | | | – / – / 12 |
-| Fake-light fallback, 12 lights | | | – / – / 12 |
+| `main` before the feature | 16.7 | 16.8 | – |
+| Lighting only, 12 lights on | 33.4 | 50.1 | – / – / 12 |
+| Lighting only, hero's light alone | 33.3 | 50.1 | – / – / 1 |
+| Fake-light fallback, 12 lights | 16.7 | 33.3 | – / – / 12 |
+| Point lights on the characters only, 12 lights | 16.7 | 33.4 | – / – / 12 |
+| Chosen hybrid (character lights + floor glows), 12 lights | 16.7 | 33.5 | – / – / 12 |
+| Chosen hybrid, hero's light alone (the slice-1 game) | 16.7 | 33.4 | – / – / 1 |
+
+T013 setup notes: headless Chromium (software WebGL) through Playwright, 390×844 touch, CDP 4× CPU throttling, Q0's URL as Dash; `step(6000)` then `step(600)` up to 100 times stopped at 89 enemies on this seed (the crowd never reached 100 within those ticks, on `main` too), then a 10 s joystick circle recording `requestAnimationFrame` intervals. The 12-light rows switched every light of the pool on at fixed spots around the hero through a temporary build-only hook that is not committed. The per-pixel rows also ran at about 26 to 28 frames per second against 60 on `main`.
 | Every effect on, final caps | | | |
 
 ## R11. Camera shake on run ticks, field only
