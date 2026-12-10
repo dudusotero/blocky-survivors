@@ -1,7 +1,18 @@
+import { overlapsWarning } from '../src/core/areas';
 import { ENEMY_STATS } from '../src/core/enemies';
 import { HERO_STATS } from '../src/core/heroes';
 import { createRng, nextInt } from '../src/core/rng';
-import type { Card, HeroKind, InputCommand, ItemKind, RunState } from '../src/core/types';
+import { turnCosSin } from '../src/core/trig';
+import type {
+  Card,
+  HeroKind,
+  InputCommand,
+  ItemKind,
+  Player,
+  Point,
+  RunState,
+  Warning,
+} from '../src/core/types';
 
 /**
  * How the bot answers a level-up offer: its own generator, always card 0, or a named item's card (a
@@ -25,8 +36,29 @@ export interface Bot {
 }
 
 /**
- * The standard bot of the balance lab (research.md R2), the same for every hero: flee from the
- * enemies within `BOT_GAP` of the hero's body, otherwise walk to the nearest gem, otherwise stand;
+ * The shortest way out of `warning` for `player`'s body (specs/019-bosses-anvil research.md R14):
+ * away from a circle's centre (along the facing when exactly on it), or sideways out of a lane,
+ * along ±v by the sign of the offset across it (+v on the centre line). Unscaled.
+ */
+export function escapeDirection(
+  warning: Warning,
+  player: Pick<Player, 'x' | 'y' | 'facing'>,
+): Point {
+  const dx = player.x - warning.x;
+  const dy = player.y - warning.y;
+  if (warning.shape === 'circle') {
+    return dx === 0 && dy === 0 ? player.facing : { x: dx, y: dy };
+  }
+  const { cos, sin } = turnCosSin(warning.angle ?? 0);
+  const across = dy * cos - dx * sin;
+  const sign = across < 0 ? -1 : 1;
+  return { x: -sin * sign, y: cos * sign };
+}
+
+/**
+ * The standard bot of the balance lab (research.md R2), the same for every hero: first step out of
+ * any boss warning area its body overlaps by the shortest way (specs/019-bosses-anvil research.md
+ * R14), else flee from the enemies within `BOT_GAP` of the hero's body, otherwise walk to the nearest gem, otherwise stand;
  * the move is recomputed on even ticks and scaled to the full axis range. Offers are answered in the
  * same step by `pick`.
  */
@@ -62,7 +94,12 @@ export function createBot(hero: HeroKind, seed: number, pick: PickPolicy): Bot {
     }
     let toX = 0;
     let toY = 0;
-    if (near) {
+    const warning = state.warnings.find((w) => overlapsWarning(w, player.x, player.y, heroHalf));
+    if (warning !== undefined) {
+      const out = escapeDirection(warning, player);
+      toX = out.x;
+      toY = out.y;
+    } else if (near) {
       toX = -sumX;
       toY = -sumY;
     } else {

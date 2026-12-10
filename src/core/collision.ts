@@ -5,7 +5,7 @@ import {
   CROWD_MIN_PERCENT,
   CROWD_STEP_PERCENT,
 } from './balance';
-import { ENEMY_STATS } from './enemies';
+import { ENEMY_STATS, isBoss } from './enemies';
 import type { Enemy, Player, RunState } from './types';
 import { heroHalf } from './stats';
 
@@ -46,7 +46,8 @@ function offsetSign(offset: number, parity: number): number {
 
 /**
  * Separates one enemy pair along the axis of least penetration (x on a tie), split by weight: the
- * lighter enemy moves the larger share (research.md R1). No-op when they do not overlap.
+ * lighter enemy moves the larger share (research.md R1); against a boss only the regular enemy
+ * moves. No-op when they do not overlap.
  */
 export function separatePair(a: Enemy, b: Enemy): void {
   const halfA = ENEMY_STATS[a.kind].half;
@@ -57,6 +58,17 @@ export function separatePair(a: Enemy, b: Enemy): void {
   const px = reach - Math.abs(dx);
   const py = reach - Math.abs(dy);
   if (px <= 0 || py <= 0) return;
+  // A boss is never moved by an enemy: the other body moves by the whole penetration
+  // (specs/019-bosses-anvil research.md R7). Two bosses never meet (one lives at a time).
+  const bossA = isBoss(a);
+  const bossB = isBoss(b);
+  if (bossA !== bossB) {
+    const mover = bossA ? b : a;
+    const away = bossA ? 1 : -1;
+    if (px <= py) mover.x += away * offsetSign(dx, a.id + b.id) * px;
+    else mover.y += away * offsetSign(dy, a.id + b.id) * py;
+    return;
+  }
   const weightA = halfA * halfA;
   const weightB = halfB * halfB;
   const total = weightA + weightB;
@@ -132,6 +144,10 @@ function forEachNearPair(grid: Grid, visit: (i: number, j: number) => void): voi
  * hero's path instead of being pushed ahead of it (an exact diagonal keeps the least penetration).
  */
 function pushOutOfHeroes(state: RunState): void {
+  // A boss rushing along its Charge passes through heroes (specs/019-bosses-anvil research.md R7).
+  const rushing = state.bosses
+    .filter((boss) => boss.phase === 'strike' && boss.attack === 'charge')
+    .map((boss) => boss.id);
   for (const player of state.players) {
     if (player.health <= 0) continue;
     const half = heroHalf(player);
@@ -141,6 +157,7 @@ function pushOutOfHeroes(state: RunState): void {
     let sideways = Math.abs(moveX) - Math.abs(moveY);
     if (Math.abs(sideways) <= DIAGONAL_TOLERANCE) sideways = 0;
     for (const enemy of state.enemies) {
+      if (rushing.length > 0 && rushing.includes(enemy.id)) continue;
       const reach = half + ENEMY_STATS[enemy.kind].half;
       const dx = enemy.x - player.x;
       const dy = enemy.y - player.y;
@@ -158,13 +175,30 @@ function pushOutOfHeroes(state: RunState): void {
 /**
  * Runs `passes` collision passes (default COLLISION_PASSES): enemy pairs through the spatial
  * grid in index order, then every enemy out of every living hero (heroes never move); an enemy
- * ahead of a moving hero's move is moved aside, across the move (research.md R2).
+ * ahead of a moving hero's move is moved aside, across the move (research.md R2). A living boss
+ * first pushes every regular enemy out of its body.
  */
 export function resolveCollisions(state: RunState, passes: number = COLLISION_PASSES): void {
   const { enemies } = state;
+  if (state.bosses.length === 0) {
+    for (let pass = 0; pass < passes; pass++) {
+      if (enemies.length > 1) {
+        forEachNearPair(buildGrid(enemies), (i, j) => separatePair(enemies[i]!, enemies[j]!));
+      }
+      pushOutOfHeroes(state);
+    }
+    return;
+  }
+  // A boss reaches farther than the grid's cell, so it is checked against every regular enemy, in
+  // id order, before the grid pairs of the regular enemies (specs/019-bosses-anvil research.md R7).
+  const bosses = enemies.filter((enemy) => isBoss(enemy));
+  const regular = enemies.filter((enemy) => !isBoss(enemy));
   for (let pass = 0; pass < passes; pass++) {
-    if (enemies.length > 1) {
-      forEachNearPair(buildGrid(enemies), (i, j) => separatePair(enemies[i]!, enemies[j]!));
+    for (const boss of bosses) {
+      for (const enemy of regular) separatePair(boss, enemy);
+    }
+    if (regular.length > 1) {
+      forEachNearPair(buildGrid(regular), (i, j) => separatePair(regular[i]!, regular[j]!));
     }
     pushOutOfHeroes(state);
   }
@@ -179,7 +213,8 @@ export function crowdFactor(state: RunState, player: Player, moveX: number, move
   if (moveX === 0 && moveY === 0) return 1;
   let inTheWay = 0;
   for (const enemy of state.enemies) {
-    if (!touches(player, enemy)) continue;
+    // A boss never slows a hero (specs/019-bosses-anvil research.md R12).
+    if (isBoss(enemy) || !touches(player, enemy)) continue;
     if ((enemy.x - player.x) * moveX + (enemy.y - player.y) * moveY > 0) inTheWay++;
   }
   return Math.max(CROWD_MIN_PERCENT, 100 - CROWD_STEP_PERCENT * inTheWay) / 100;

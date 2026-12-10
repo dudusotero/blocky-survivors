@@ -848,6 +848,77 @@ describe('debug API (contracts/debug-api.md)', () => {
   });
 });
 
+describe('bosses in the snapshot (specs/019-bosses-anvil/contracts/debug-api.md)', () => {
+  it('reports the schedule, the boss, its warnings, chests, the count and each offer source', () => {
+    const session = fakeSession(4);
+    session.state = createRun({ seed: 4, heroes: ['dash'], invulnerable: true, firstBossDue: 600 });
+    const api = createDebugApi(
+      () => 'game',
+      () => session,
+      4,
+      createSound(fakePlayer(), createSoundSettingsStore(null)),
+    );
+    const start = api.snapshot().run!;
+    expect(start.bossNext).toEqual({
+      kind: 'anvil',
+      cycle: 1,
+      due: 600,
+      alarm: null,
+      arrive: null,
+      side: null,
+    });
+    expect([start.bosses, start.warnings, start.chests, start.bossesDefeated]).toEqual([
+      [],
+      [],
+      [],
+      0,
+    ]);
+    expect(start.players[0]!.offerSource).toBeNull();
+
+    api.step(301);
+    const alarm = api.snapshot().run!.bossNext;
+    expect(alarm).toMatchObject({ alarm: 300, arrive: 600 });
+    expect(['top', 'right', 'bottom', 'left']).toContain(alarm.side);
+
+    // Invulnerable heroes collect no gems, so no offer holds the run.
+    const run = api.step(300).run!;
+    const boss = run.bosses[0]!;
+    expect(boss).toMatchObject({ kind: 'anvil', cycle: 1, phase: 'walk', attack: 'charge' });
+    expect(Object.keys(boss)).toEqual([
+      'id',
+      'kind',
+      'cycle',
+      'x',
+      'y',
+      'health',
+      'maxHealth',
+      'target',
+      'attack',
+      'phase',
+      'phaseEnd',
+    ]);
+    expect(run.enemies).toBe(
+      run.enemiesByKind.cube + run.enemiesByKind.chip + run.enemiesByKind.slab + 1,
+    );
+    const body = session.state.enemies.find((e) => e.kind === 'anvil')!;
+    body.x = session.state.players[0]!.x + 100;
+    body.y = session.state.players[0]!.y;
+    session.state.bosses[0]!.phaseEnd = session.state.tick;
+    api.step(1);
+    const [warning] = api.snapshot().run!.warnings;
+    expect(warning).toMatchObject({
+      boss: boss.id,
+      attack: 'charge',
+      shape: 'lane',
+      radius: null,
+      halfWidth: 30,
+      length: 240,
+    });
+    expect(warning!.land - warning!.start).toBe(66);
+    expect(Object.isFrozen(warning)).toBe(true);
+  });
+});
+
 describe('drawn() (specs/013-pixel-art/contracts/debug-api.md)', () => {
   it('returns a frozen copy of what the scene on top draws, empty without one', () => {
     const session = fakeSession(1);

@@ -182,7 +182,8 @@ describe('no experience is lost (SC-004)', () => {
     while (state.tick < 21600 && state.phase === 'running') {
       stepRun(state, walkToGems(state, notFastLearner(state)));
       merges += state.merges.length;
-      if (sumValues(state) + collected(state) !== state.kills) broken += 1;
+      // A defeated boss counts as a kill but drops a chest, not a gem (specs/019-bosses-anvil R8).
+      if (sumValues(state) + collected(state) !== state.kills - state.bossesDefeated) broken += 1;
     }
     expect(broken).toBe(0);
     expect(merges).toBeGreaterThan(0);
@@ -196,7 +197,7 @@ describe('no experience is lost (SC-004)', () => {
     while (state.tick < 21600) {
       stepRun(state, []);
       merges += state.merges.length;
-      if (sumValues(state) !== state.kills) broken += 1;
+      if (sumValues(state) !== state.kills - state.bossesDefeated) broken += 1;
     }
     expect(broken).toBe(0);
     expect(merges).toBeGreaterThan(0);

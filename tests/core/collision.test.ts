@@ -391,3 +391,73 @@ describe('a crowd slows a moving hero but never traps it (US3)', () => {
     expect(start - player.health).toBeLessThanOrEqual(30);
   });
 });
+
+describe('a boss among bodies (specs/019-bosses-anvil research.md R7, R12)', () => {
+  /** A run with a hand-placed Anvil body and its record; the hero stands far away. */
+  function withAnvil(x: number, y: number): { state: RunState; anvil: Enemy } {
+    const state = newRun('dash');
+    state.players[0]!.x = 1000;
+    const anvil = addEnemy(state, 'anvil', x, y);
+    state.bosses.push({
+      id: anvil.id,
+      kind: 'anvil',
+      cycle: 1,
+      maxHealth: 600,
+      target: 0,
+      attack: 'charge',
+      phase: 'walk',
+      phaseEnd: 0,
+      rushTo: null,
+    });
+    return { state, anvil };
+  }
+
+  it('is never moved by a Slab and pushes it out of its body', () => {
+    const { state, anvil } = withAnvil(0, 0);
+    // The Slab overlaps Anvil by 12 on x, beyond a grid cell from its centre (30 + 22 = 52 > 48).
+    const slab = addEnemy(state, 'slab', 40, 3);
+    resolveCollisions(state);
+    expect([anvil.x, anvil.y]).toEqual([0, 0]);
+    expect(slab.x).toBe(52);
+  });
+
+  it('pushes a Cube out of its body', () => {
+    const { state, anvil } = withAnvil(0, 0);
+    const cube = addEnemy(state, 'cube', -5, 30);
+    resolveCollisions(state);
+    expect([anvil.x, anvil.y]).toEqual([0, 0]);
+    expect(Math.abs(cube.y) >= 42 || Math.abs(cube.x) >= 42).toBe(true);
+  });
+
+  it('does not lower the crowd factor of a hero walking into it', () => {
+    const state = newRun('dash');
+    const anvil = addEnemy(state, 'anvil', 42, 0);
+    state.bosses.push({
+      id: anvil.id,
+      kind: 'anvil',
+      cycle: 1,
+      maxHealth: 600,
+      target: 0,
+      attack: 'charge',
+      phase: 'walk',
+      phaseEnd: 0,
+      rushTo: null,
+    });
+    expect(crowdFactor(state, state.players[0]!, MOVE_AXIS_MAX, 0)).toBe(1);
+    addEnemy(state, 'cube', 0, 24);
+    expect(crowdFactor(state, state.players[0]!, 0, MOVE_AXIS_MAX)).toBe(0.85);
+  });
+
+  it("stops against a hero's body, except while rushing along a Charge", () => {
+    const { state, anvil } = withAnvil(0, 0);
+    state.players[0]!.x = 10;
+    resolveCollisions(state);
+    expect(Math.abs(anvil.x - 10)).toBe(12 + 30);
+    const rushing = withAnvil(0, 0);
+    rushing.state.players[0]!.x = 10;
+    rushing.state.bosses[0]!.phase = 'strike';
+    rushing.state.bosses[0]!.rushTo = { x: 300, y: 0 };
+    resolveCollisions(rushing.state);
+    expect(rushing.anvil.x).toBe(0);
+  });
+});

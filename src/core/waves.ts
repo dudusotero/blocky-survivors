@@ -1,6 +1,6 @@
 import { ENEMY_KINDS } from './enemies';
 import { nextInt, type Rng } from './rng';
-import type { EnemyKind } from './types';
+import type { RegularKind } from './types';
 
 /** Length of one wave entry in ticks: one minute of run time. */
 export const WAVE_TICKS = 3600;
@@ -11,7 +11,7 @@ export interface Wave {
   /** Enemies added per spawn (fewer when the cap is reached). */
   readonly group: number;
   /** Integer weights of each kind for the kind draw; a kind with weight 0 never spawns. */
-  readonly weights: Readonly<Record<EnemyKind, number>>;
+  readonly weights: Readonly<Record<RegularKind, number>>;
 }
 
 function wave(interval: number, group: number, cube: number, chip: number, slab: number): Wave {
@@ -47,7 +47,7 @@ export function waveAt(tick: number): Wave {
  * Draws an enemy kind: one `nextInt` over the sum of the weights, walked over the kinds in
  * `ENEMY_KINDS` order. Integer weights only, so every browser draws the same kind.
  */
-export function drawKind(rng: Rng, weights: Readonly<Record<EnemyKind, number>>): EnemyKind {
+export function drawKind(rng: Rng, weights: Readonly<Record<RegularKind, number>>): RegularKind {
   let total = 0;
   for (const kind of ENEMY_KINDS) total += weights[kind];
   let roll = nextInt(rng, total);

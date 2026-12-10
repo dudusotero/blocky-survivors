@@ -14,7 +14,7 @@ import type { TrailPool } from './particles';
 /** Ticks a shatter's fragments fly and fade. */
 export const SHATTER_TICKS = 16;
 /** Fragments one defeated enemy breaks into, before the limits; the Slab breaks into more. */
-export const SHATTER_FRAGMENTS = { cube: 6, chip: 6, slab: 12 } as const;
+export const SHATTER_FRAGMENTS = { cube: 6, chip: 6, slab: 12, anvil: 16 } as const;
 /** Ticks a gem streak lives at most; its trail ends earlier when the gem is collected. */
 export const GEM_STREAK_TICKS = 30;
 /** Ticks a level-up beam shows. */
@@ -37,7 +37,7 @@ export const detectShatter: Detector = (state, memory, start) => {
   for (const enemy of state.enemies) enemyIds.add(enemy.id);
   for (const [id, last] of memory.enemies) {
     if (enemyIds.has(id)) continue;
-    const big = last.kind === 'slab';
+    const big = last.kind === 'slab' || last.kind === 'anvil';
     start({
       kind: 'shatter',
       player: -1,

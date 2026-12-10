@@ -14,6 +14,11 @@ export interface RunConfig {
    * weapon (an item already held gets the given level). None when left out.
    */
   readonly startItems?: readonly StartItem[];
+  /**
+   * Test mode only (`?boss=anvil`, specs/019-bosses-anvil research.md R16): the tick the first boss
+   * is due instead of `BOSS_INTERVAL_TICKS`. Later bosses keep the schedule.
+   */
+  readonly firstBossDue?: number;
 }
 
 /** One item of `RunConfig.startItems`. */
@@ -255,6 +260,10 @@ export interface Player {
    * and never off during the run. While on, every Breather-alone offer is applied at once.
    */
   autoBreather: boolean;
+  /** Chest offers owed and not drawn yet (specs/019-bosses-anvil data-model.md); 0 at start. */
+  chestsOwed: number;
+  /** Source of the pending `offer`: a level-up or a boss chest; null without an offer. */
+  offerSource: OfferSource | null;
 }
 
 /** An enemy the Satellites hit, which they cannot hit again before tick `until`. */
@@ -263,8 +272,92 @@ export interface Rehit {
   readonly until: number;
 }
 
-/** Enemy kinds; `ENEMY_KINDS` in `enemies.ts` fixes their order. */
-export type EnemyKind = 'cube' | 'chip' | 'slab';
+/** Regular (spawnable) enemy kinds; `ENEMY_KINDS` in `enemies.ts` fixes their order. */
+export type RegularKind = 'cube' | 'chip' | 'slab';
+
+/** Boss kinds; `BOSS_KINDS` in `enemies.ts` fixes their order (specs/019-bosses-anvil research.md R1). */
+export type BossKind = 'anvil';
+
+/** Every enemy kind: a boss lives in `RunState.enemies` too, with its boss record in `bosses`. */
+export type EnemyKind = RegularKind | BossKind;
+
+/** A boss attack; attacks alternate, starting with `charge`. */
+export type BossAttack = 'charge' | 'slam';
+
+/** A boss's phase: walking, warning an attack, or striking. */
+export type BossPhase = 'walk' | 'warn' | 'strike';
+
+/** The edge of the spawn square a boss arrives from. */
+export type BossSide = 'top' | 'right' | 'bottom' | 'left';
+
+/** Where a pending offer comes from. */
+export type OfferSource = 'level' | 'chest';
+
+/** A living boss's own data (specs/019-bosses-anvil data-model.md); its body is the enemy of the same id. */
+export interface Boss {
+  /** The id of its `Enemy` in `RunState.enemies` (position and health live there). */
+  readonly id: number;
+  readonly kind: BossKind;
+  /** n: the n-th boss of the run. */
+  readonly cycle: number;
+  /** Health at arrival, for the health bar's share. */
+  readonly maxHealth: number;
+  /** Player id it walks toward or aimed at (re-chosen each `walk` tick). */
+  target: number;
+  /** Next attack during `walk`, current one during `warn` and `strike`. */
+  attack: BossAttack;
+  phase: BossPhase;
+  /** `walk`: first tick it may attack; `warn`: the land tick; `strike`: the tick the strike ends. */
+  phaseEnd: number;
+  /** A Charge's far end during its `strike`; null otherwise. */
+  rushTo: Point | null;
+}
+
+/** One locked warning area of a boss attack (specs/019-bosses-anvil data-model.md); never changes. */
+export interface Warning {
+  /** The boss's id. */
+  readonly boss: number;
+  readonly attack: BossAttack;
+  readonly shape: 'circle' | 'lane';
+  /** Circle centre, or the lane's start (the boss's centre at the warning's start). */
+  readonly x: number;
+  readonly y: number;
+  /** Circle only. */
+  readonly radius: number | null;
+  /** Lane only: integer turn units (0..TURN − 1) from `turnAngle`. */
+  readonly angle: number | null;
+  /** Lane only. */
+  readonly length: number | null;
+  /** Lane only. */
+  readonly halfWidth: number | null;
+  /** Ticks: the warning starts at `start` and lands at `land`. */
+  readonly start: number;
+  readonly land: number;
+}
+
+/** The next boss of the run: due tick, and once its alarm started, arrival tick, side and point. */
+export interface BossSchedule {
+  readonly kind: BossKind;
+  /** n of the next boss. */
+  readonly cycle: number;
+  /** Arrival tick by the schedule. */
+  readonly due: number;
+  /** Tick the alarm started; null before. */
+  alarm: number | null;
+  /** `alarm + BOSS_ALARM_TICKS`; null before. */
+  arrive: number | null;
+  /** Drawn at the alarm; null before. */
+  side: BossSide | null;
+  /** The arrival point relative to the anchor hero, drawn at the alarm; null before. */
+  offset: Point | null;
+}
+
+/** A chest a defeated boss dropped (half side `CHEST_HALF`); never moves. */
+export interface Chest {
+  readonly id: number;
+  readonly x: number;
+  readonly y: number;
+}
 
 /** An enemy of any kind; its size, speed and contact damage follow from `ENEMY_STATS[kind]`. */
 export interface Enemy {
@@ -329,12 +422,29 @@ export interface MergeRecord {
 
 /** Moments of a step the view reacts to (sound); `EVENT_SOUNDS` maps each to a sound key. */
 export type GameEventKind =
-  'fire' | 'hit' | 'defeat' | 'hurt' | 'gem' | 'levelUp' | 'upgrade' | 'gameOver' | 'pulse';
+  | 'fire'
+  | 'hit'
+  | 'defeat'
+  | 'hurt'
+  | 'gem'
+  | 'levelUp'
+  | 'upgrade'
+  | 'gameOver'
+  | 'pulse'
+  | 'bossAlarm'
+  | 'attackWarn'
+  | 'attackImpact'
+  | 'bossDefeat'
+  | 'attackHit'
+  | 'chest';
 
 /** One kind of moment in a step: one entry per distinct (kind, player, enemy), with its count. */
 export interface GameEvent {
   readonly kind: GameEventKind;
-  /** Player id the event concerns; -1 for gameOver (the whole run). */
+  /**
+   * Player id the event concerns; -1 for the whole run (gameOver, bossAlarm, attackWarn,
+   * attackImpact, bossDefeat).
+   */
   readonly player: number;
   /** Enemy kind for hit and defeat; null otherwise. */
   readonly enemy: EnemyKind | null;
@@ -356,7 +466,7 @@ export interface RunState {
   nextSpawnTick: number;
   /** Ordered by id. */
   readonly players: Player[];
-  /** Ordered by id; never longer than `ENEMY_CAP` (all kinds together). */
+  /** Ordered by id; at most `ENEMY_CAP` regular enemies plus the living bosses. */
   enemies: Enemy[];
   /** Ordered by id. */
   bolts: Bolt[];
@@ -370,6 +480,16 @@ export interface RunState {
    * replaced together with `events`. No rule reads them.
    */
   merges: MergeRecord[];
+  /** Living bosses' records, ordered by id; at most one in this feature. */
+  bosses: Boss[];
+  /** Locked warning areas, in start order. */
+  warnings: Warning[];
+  /** The next boss of the schedule. */
+  bossNext: BossSchedule;
+  /** Chests on the ground, ordered by id. */
+  chests: Chest[];
+  /** Bosses defeated in this run. */
+  bossesDefeated: number;
 }
 
 /**

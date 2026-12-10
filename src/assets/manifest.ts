@@ -19,7 +19,7 @@ export interface ShapeVisual {
 export interface SpriteVisual {
   readonly kind: 'sprite';
   /** Texture key of the atlas, loaded once by the character select. */
-  readonly texture: 'characters' | 'icons';
+  readonly texture: 'characters' | 'icons' | 'bosses';
   /** Frame shown without an animation. */
   readonly still: string;
   /** Side of every frame of this entry, in art pixels. */
@@ -67,6 +67,19 @@ function character(
   };
 }
 
+/**
+ * A boss of the `bosses` atlas (specs/019-bosses-anvil research.md R17): drawn like a character of
+ * the `characters` atlas, at one art pixel per world unit.
+ */
+function boss(
+  name: string,
+  frameSize: number,
+  anchor: { readonly x: number; readonly y: number },
+  shadow: number,
+): SpriteVisual {
+  return { ...character(name, frameSize, anchor, shadow), texture: 'bosses' };
+}
+
 /** Side of every icon of the `icons` atlas, drawn at that size in CSS pixels. */
 export const ICON_SIZE = 32;
 
@@ -93,6 +106,8 @@ export const VISUALS = {
   'enemy.cube': character('cube', 32, { x: 15.5, y: 26 }, 19),
   'enemy.chip': character('chip', 32, { x: 16, y: 28 }, 18),
   'enemy.slab': character('slab', 64, { x: 33.5, y: 57 }, 48),
+  // Anvil (PR #127's art): anchor and shadow measured on `anvil/idle/0` by spec 013 R3's rule.
+  'boss.anvil': boss('anvil', 88, { x: 43, y: 80 }, 52),
   // A soft oval under each character's feet, scaled to the character's `shadow` width.
   'shadow.character': { kind: 'ellipse', color: 0x000000, size: 16, height: 6, alpha: 0.35 },
   'projectile.bolt': { kind: 'rect', color: 0xeef6ff, size: 8 },
@@ -199,9 +214,26 @@ export type ShapeKey = {
 /** Keys drawn as icons of the `icons` atlas. */
 export type IconKey = Extract<VisualKey, `icon.${string}`>;
 
-/** Keys drawn as characters of the `characters` atlas: the heroes and the enemies. */
+/** Keys drawn as characters: the heroes and enemies of the `characters` atlas, the bosses of `bosses`. */
 export type CharacterKey =
-  `hero.${'dash' | 'brick' | 'orbit'}` | `enemy.${'cube' | 'chip' | 'slab'}`;
+  `hero.${'dash' | 'brick' | 'orbit'}` | `enemy.${'cube' | 'chip' | 'slab'}` | 'boss.anvil';
+
+/**
+ * The danger red of every boss attack warning (specs/019-bosses-anvil research.md R11): hue 0°,
+ * reserved for "this will hit you".
+ */
+export const DANGER_RED = 0xff2020;
+
+/**
+ * How a boss attack warning is drawn in `DANGER_RED` (specs/019-bosses-anvil research.md R17):
+ * contour width and alpha, fill alpha (both pulsing) and the one light at the area's centre.
+ */
+export const WARNING_STYLE = {
+  contourWidth: 3,
+  contourAlpha: 1,
+  fillAlpha: 0.32,
+  light: { radius: 150, intensity: 0.9 },
+} as const;
 
 /** Tint colors of characters (specs/013-pixel-art research.md R5). */
 export const TINTS = {
@@ -315,7 +347,9 @@ export const SHATTER_COLORS = {
   cube: [0xa66be0, 0x6a35b0],
   chip: [0xf5973a, 0xffd36a],
   slab: [0x8ea0b8, 0xff3d9a],
-} as const satisfies Record<'cube' | 'chip' | 'slab', readonly [number, number]>;
+  // Anvil's iron and its glowing seams.
+  anvil: [0x7a8494, 0xffb347],
+} as const satisfies Record<'cube' | 'chip' | 'slab' | 'anvil', readonly [number, number]>;
 
 /** Font and colors of interface text (CSS values, as Phaser text styles take them). */
 export const TEXT_STYLE = {

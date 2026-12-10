@@ -1,4 +1,5 @@
-import { MERGE_INTERVAL, MOVE_AXIS_MAX, SPAWN_FIRST_TICK } from './balance';
+import { BOSS_INTERVAL_TICKS, MERGE_INTERVAL, MOVE_AXIS_MAX, SPAWN_FIRST_TICK } from './balance';
+import { firstBoss, stepBosses, updateBossSchedule } from './bosses';
 import {
   applyContactDamage,
   applyRegeneration,
@@ -53,6 +54,8 @@ export function createRun(config: RunConfig): RunState {
       offersOwed: 0,
       offer: null,
       autoBreather: false,
+      chestsOwed: 0,
+      offerSource: null,
     };
   });
   return {
@@ -71,6 +74,11 @@ export function createRun(config: RunConfig): RunState {
     kills: 0,
     events: [],
     merges: [],
+    bosses: [],
+    warnings: [],
+    bossNext: firstBoss(config.firstBossDue ?? BOSS_INTERVAL_TICKS),
+    chests: [],
+    bossesDefeated: 0,
   };
 }
 
@@ -142,7 +150,10 @@ export function stepRun(state: RunState, commands: readonly InputCommand[]): boo
     state.players.every((player) => commands[player.id]?.giveUp === true);
   if (giveUp) {
     resetStepData(state);
-    for (const player of state.players) player.offer = null;
+    for (const player of state.players) {
+      player.offer = null;
+      player.offerSource = null;
+    }
     state.phase = 'over';
     state.endReason = 'gaveUp';
     recordEvent(state, 'gameOver', -1);
@@ -154,8 +165,10 @@ export function stepRun(state: RunState, commands: readonly InputCommand[]): boo
   resetStepData(state);
   copyPreviousPositions(state);
   movePlayers(state, commands);
+  updateBossSchedule(state);
   spawnEnemies(state);
   moveEnemies(state);
+  stepBosses(state);
   recycleEnemies(state);
   resolveCollisions(state);
   updateBolts(state);

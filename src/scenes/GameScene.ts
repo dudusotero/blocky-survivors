@@ -25,7 +25,7 @@ import {
   MAX_STAMPER_BLOCKS,
   TICKS_PER_SECOND,
 } from '../core/balance';
-import { ENEMY_KINDS, ENEMY_STATS } from '../core/enemies';
+import { BOSS_KINDS, ENEMY_KINDS, ENEMY_STATS, isBossKind } from '../core/enemies';
 import { HERO_STATS } from '../core/heroes';
 import { FUSED_STATS, PASSIVE_KINDS, topLevel, WEAPON_TOP_LEVEL } from '../core/items';
 import { isBreatherAlone, newWeaponSlot } from '../core/offers';
@@ -168,6 +168,7 @@ import {
   slotLevel,
   TEXT,
 } from '../ui/text';
+import { BossLayer } from './BossLayer';
 import { EffectsLayer, type PlacedLight } from './EffectsLayer';
 import { advanceFixedStep } from './fixedStep';
 import { GemMergeEffects } from './GemMergeEffects';
@@ -191,6 +192,8 @@ export interface GameOptions {
   readonly invulnerable: boolean;
   /** Test mode only (`?build=`): items every player gets at the start of every run. */
   readonly build: readonly StartItem[];
+  /** Test mode only (`?boss=anvil`): the tick the first boss of every run is due at. */
+  readonly firstBossDue: number | undefined;
 }
 
 /** The running game as the debug API sees it: the run state and exact pause and step control. */
@@ -244,6 +247,10 @@ const RIVETS_PER_PLAYER =
   (Math.ceil(BOLT_RANGE / BOLT_SPEED / boltTicks(MAXED, newWeaponSlot('rivetstorm', 1))) + 1) *
   MAX_RIVETS_PER_SHOT;
 const RIVET_POOL = PLAYER_COUNT * RIVETS_PER_PLAYER;
+/** Every enemy kind drawn, the regular kinds then the bosses (specs/019-bosses-anvil). */
+const DRAWN_ENEMY_KINDS: readonly EnemyKind[] = [...ENEMY_KINDS, ...BOSS_KINDS];
+/** Images of each boss kind: one boss lives at a time. */
+const BOSS_POOL = 1;
 /** Most Hopwire links a hero shows at once: one per hit of its largest strike. */
 /**
  * Most Stamper blocks a hero has falling, or flashes showing, at once: two drops of the largest size
@@ -473,10 +480,18 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private entourageSplashes: Phaser.GameObjects.Rectangle[] = [];
   /** Satellite positions of the frame being drawn, reused every frame. */
   private satelliteEntities: Positioned[] = [];
-  /** One pool of characters per enemy kind, each sized for the whole cap (research.md R7). */
+  /**
+   * One pool of characters per enemy kind, each sized for the whole cap (research.md R7); a boss
+   * kind's pool holds one (specs/019-bosses-anvil: one boss lives at a time).
+   */
   private enemyPools!: Record<EnemyKind, IdPool<CharacterSprite>>;
   /** Enemies of each kind in the frame being drawn, reused every frame. */
-  private readonly enemiesByKind: Record<EnemyKind, Enemy[]> = { cube: [], chip: [], slab: [] };
+  private readonly enemiesByKind: Record<EnemyKind, Enemy[]> = {
+    cube: [],
+    chip: [],
+    slab: [],
+    anvil: [],
+  };
   private bolts!: VisualPool;
   /** Rivetstorm's rivets: Bolt entities with `rivet` set, drawn as long bars (specs/018-fusions). */
   private rivets!: VisualPool;
@@ -506,6 +521,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
    */
   private readonly effects: EffectsEngine;
   private effectsLayer!: EffectsLayer;
+  /** The bosses' warnings on the floor (specs/019-bosses-anvil). */
+  private bossLayer!: BossLayer;
   /** The heroes' lights of the frame being drawn, reused every frame. */
   private readonly heroLights: PlacedLight[] = [];
   /** Each hero's drawn centre in the frame being drawn, by player id, for effects that follow it. */
@@ -580,6 +597,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.createGridTexture();
     this.grid = this.add.tileSprite(0, 0, 1, 1, GRID_TEXTURE).setOrigin(0, 0);
     this.effectsLayer = new EffectsLayer(this);
+    this.bossLayer = new BossLayer(this);
     // Created before the gems and the enemies, so burning tiles lie under both and a gem on a glowing
     // tile keeps its own colour (specs/012-new-weapons-2 R9).
     this.emberTileObjects = Array.from({ length: PLAYER_COUNT * MAX_EMBER_TILES }, () =>
@@ -604,9 +622,10 @@ export class GameScene extends Phaser.Scene implements GameSession {
       [0, 1].map(() => addOutline(this, 'weapon.plateshockEdge', 0, 0).setVisible(false)),
     );
     const pools: Partial<Record<EnemyKind, IdPool<CharacterSprite>>> = {};
-    for (const kind of ENEMY_KINDS) {
+    for (const kind of DRAWN_ENEMY_KINDS) {
+      const size = isBossKind(kind) ? BOSS_POOL : ENEMY_CAP;
       pools[kind] = new IdPool(
-        Array.from({ length: ENEMY_CAP }, () => this.addCharacterSprite(enemyKey(kind))),
+        Array.from({ length: size }, () => this.addCharacterSprite(enemyKey(kind))),
       );
     }
     this.enemyPools = pools as Record<EnemyKind, IdPool<CharacterSprite>>;
@@ -692,12 +711,14 @@ export class GameScene extends Phaser.Scene implements GameSession {
       ...this.quakeCracks,
       // Floor effects: over the gems and their slides, under the character shadows (R13).
       this.effectsLayer.floorFx,
+      // Boss warnings on the floor, under every character (specs/019-bosses-anvil R17).
+      this.bossLayer.floor,
       ...this.heroes.map((c) => c.shadow),
-      ...ENEMY_KINDS.flatMap((kind) => this.enemyPools[kind].objects.map((c) => c.shadow)),
+      ...DRAWN_ENEMY_KINDS.flatMap((kind) => this.enemyPools[kind].objects.map((c) => c.shadow)),
     ]);
     const characters = this.add.layer([
       ...this.heroes.map((c) => c.image),
-      ...ENEMY_KINDS.flatMap((kind) => this.enemyPools[kind].objects.map((c) => c.image)),
+      ...DRAWN_ENEMY_KINDS.flatMap((kind) => this.enemyPools[kind].objects.map((c) => c.image)),
     ]);
     const air = this.add.layer([
       ...this.bolts.objects,
@@ -848,6 +869,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
       heroes: this.runHeroes(),
       invulnerable: this.options.debug && this.options.invulnerable,
       startItems: this.options.debug ? this.options.build : [],
+      ...(this.options.debug && this.options.firstBossDue !== undefined
+        ? { firstBossDue: this.options.firstBossDue }
+        : {}),
     });
     // Nothing of the previous run may read as started in this one (R15).
     this.effects.reset(this.state);
@@ -858,7 +882,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.setOverHighlight(OVER_RESTART);
     this.paused = this.options.debug;
     this.joystick.reset();
-    for (const kind of ENEMY_KINDS) this.enemyPools[kind].clear();
+    for (const kind of DRAWN_ENEMY_KINDS) this.enemyPools[kind].clear();
     resetCharacterMemory(this.characterMemory);
     this.satellites.clear();
     this.bolts.clear();
@@ -1882,9 +1906,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.drawSwath(alpha);
     this.drawEmberstep();
     this.drawTagalong(alpha);
-    for (const kind of ENEMY_KINDS) this.enemiesByKind[kind].length = 0;
+    for (const kind of DRAWN_ENEMY_KINDS) this.enemiesByKind[kind].length = 0;
     for (const enemy of state.enemies) this.enemiesByKind[enemy.kind].push(enemy);
-    for (const kind of ENEMY_KINDS) {
+    for (const kind of DRAWN_ENEMY_KINDS) {
       const half = ENEMY_STATS[kind].half;
       this.enemyPools[kind].sync(this.enemiesByKind[kind], (sprite, enemy) => {
         const { x, y } = interpolate(enemy, alpha);
@@ -1941,6 +1965,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
     const top = Math.floor((cy - halfH) / GRID_CELL_SIZE) * GRID_CELL_SIZE;
     this.grid.setPosition(left, top);
 
+    // Warnings are drawn at the interpolated run time, so a fill reaches its edge as the last tick
+    // before it lands is drawn; each warning's light is kept like a hero's (one warning at a time).
+    this.bossLayer.draw(state, state.tick - 1 + alpha, heroLights);
     this.effectsLayer.draw(this.effects, frame, heroLights, state, this.heroAt);
     this.drawInterface();
   }

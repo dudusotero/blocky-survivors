@@ -1,7 +1,7 @@
 import { PULSE_PUSH, PULSE_PUSH_STEPS, PUSH_FALLBACK, SATELLITE_HALF } from './balance';
 import { resolveCollisions } from './collision';
 import { defeatEnemy, overlaps } from './combat';
-import { ENEMY_STATS } from './enemies';
+import { ENEMY_STATS, isBoss } from './enemies';
 import { type EmberstepSummary, emberstepSummary } from './emberstep';
 import { HERO_STATS } from './heroes';
 import { type HopwireSummary, hopwireSummary } from './hopwire';
@@ -34,7 +34,7 @@ import type { Bolt, Enemy, Player, Point, RunState, SlotWeapon, WeaponSlot } fro
  * resets it to `pulseTicks`, whether or not an enemy is inside, so Brick's pulses fall on ticks 15,
  * 30, 45 and so on. Every enemy overlapping the square of half `pulseHalf` around the holder (at its
  * kind's half) takes `pulseDamage` once; a defeated enemy is removed, counted and drops a gem. Every
- * survivor of any kind is then pushed `PULSE_PUSH` straight away from Brick, or along
+ * surviving regular enemy is then pushed `PULSE_PUSH` straight away from Brick, or along
  * `PUSH_FALLBACK[id % 8]` when it stands exactly on Brick's centre, in `PULSE_PUSH_STEPS` equal
  * steps with one collision pass after each, so pushed enemies pass it on to the ones behind them
  * and never jump over a neighbour. A pulse that hits at least one enemy records one `pulse` event;
@@ -65,6 +65,11 @@ export function firePulse(state: RunState, player: Player, slot: WeaponSlot): vo
     enemy.health -= damage;
     if (enemy.health <= 0) {
       defeatEnemy(state, index, player.id);
+      continue;
+    }
+    // A boss is hit but never pushed (specs/019-bosses-anvil research.md R7).
+    if (isBoss(enemy)) {
+      index += 1;
       continue;
     }
     const dx = enemy.x - player.x;

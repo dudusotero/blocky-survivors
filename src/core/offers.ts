@@ -234,6 +234,7 @@ export function drawCards(
 
 function drawOffer(state: RunState, player: Player): void {
   player.offer = drawCards(state.rng, eligibleCards(player.build));
+  player.offerSource = 'level';
   player.offersOwed -= 1;
 }
 
@@ -251,6 +252,7 @@ function autoPick(state: RunState, player: Player): void {
   recordEvent(state, 'upgrade', player.id);
   applyCard(player, BREATHER);
   player.offer = null;
+  player.offerSource = null;
 }
 
 /**
@@ -323,6 +325,7 @@ export function applyChoices(state: RunState, commands: readonly InputCommand[])
     if (command?.autoBreather === true && isBreatherAlone(offer)) player.autoBreather = true;
     applyCard(player, card);
     player.offer = null;
+    player.offerSource = null;
     settleOffers(state, player);
   }
   return applied;

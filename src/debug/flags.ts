@@ -22,7 +22,15 @@ export interface UrlFlags {
    * after the hero's own weapon (specs/009-build-slots/contracts/debug-api.md). Empty without it.
    */
   readonly build: readonly StartItem[];
+  /**
+   * `?boss=anvil`, honoured only with `?debug=1`: the first boss of every run is due at this tick
+   * (specs/019-bosses-anvil/contracts/debug-api.md); undefined without it or for another value.
+   */
+  readonly firstBossDue: number | undefined;
 }
+
+/** Tick the first boss is due at with `?boss=anvil`: 0:10, its alarm from 0:05. */
+export const TEST_BOSS_DUE = 600;
 
 const MAX_SEED = 0xffffffff;
 const ITEMS: readonly ItemKind[] = [...WEAPON_KINDS, ...FUSED_KINDS, ...PASSIVE_KINDS];
@@ -73,5 +81,6 @@ export function readUrlFlags(search: string): UrlFlags {
     seed,
     invulnerable: debug && params.get('invulnerable') === '1',
     build: debug && rawBuild !== null ? parseBuild(rawBuild) : [],
+    firstBossDue: debug && params.get('boss') === 'anvil' ? TEST_BOSS_DUE : undefined,
   };
 }

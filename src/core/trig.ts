@@ -59,3 +59,44 @@ export function turnCosSin(units: number): { cos: number; sin: number } {
   if (quadrant === 3) return { cos: s + 0, sin: -c + 0 };
   return { cos: c + 0, sin: s + 0 };
 }
+
+/** Cross product of the unit vector of angle `units` with (rx, ry): ≤ 0 when that angle is on or before (rx, ry). */
+function crossAt(units: number, rx: number, ry: number): number {
+  const { cos, sin } = turnCosSin(units);
+  return sin * rx - cos * ry;
+}
+
+/**
+ * The integer angle in turn units (0..TURN − 1) nearest the direction (dx, dy), so that
+ * `turnCosSin(turnAngle(dx, dy))` points along it (specs/019-bosses-anvil research.md R10); (0, 0)
+ * gives 0. The direction is reduced to the first octant exactly (signs and a swap of the axes), the
+ * octant's units are binary searched with `turnCosSin` and cross products only, and the result is
+ * mapped back, so every engine returns the same integer. Replaces `Math.atan2` in the core.
+ */
+export function turnAngle(dx: number, dy: number): number {
+  if (dx === 0 && dy === 0) return 0;
+  const ax = Math.abs(dx);
+  const ay = Math.abs(dy);
+  const swap = ay > ax;
+  const rx = swap ? ay : ax;
+  const ry = swap ? ax : ay;
+  // Last unit of the first octant whose direction is on or before (rx, ry).
+  let low = 0;
+  let high = OCTANT;
+  while (low < high) {
+    const middle = Math.floor((low + high + 1) / 2);
+    if (crossAt(middle, rx, ry) <= 0) low = middle;
+    else high = middle - 1;
+  }
+  let octant = low;
+  if (low < OCTANT && Math.abs(crossAt(low + 1, rx, ry)) < Math.abs(crossAt(low, rx, ry))) {
+    octant = low + 1;
+  }
+  const quarter = swap ? QUARTER - octant : octant;
+  let angle: number;
+  if (dx >= 0 && dy >= 0) angle = quarter;
+  else if (dx < 0 && dy >= 0) angle = TURN / 2 - quarter;
+  else if (dx < 0) angle = TURN / 2 + quarter;
+  else angle = TURN - quarter;
+  return angle % TURN;
+}

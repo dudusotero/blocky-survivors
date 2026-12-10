@@ -7,13 +7,14 @@ import {
   type SpriteVisual,
   VISUALS,
 } from '../../src/assets/manifest';
+import bosses from '../../src/assets/sprites/bosses.json';
 import characters from '../../src/assets/sprites/characters.json';
 import icons from '../../src/assets/sprites/icons.json';
 import { baseWeapon, FUSED_KINDS, isFused } from '../../src/core/items';
 import type { ItemKind } from '../../src/core/types';
 
 type Atlas = { frames: Record<string, { frame: { w: number; h: number } }> };
-const ATLASES: Record<SpriteVisual['texture'], Atlas> = { characters, icons };
+const ATLASES: Record<SpriteVisual['texture'], Atlas> = { characters, icons, bosses };
 
 const sprites = Object.entries(VISUALS).filter(
   (entry): entry is [string, SpriteVisual] => entry[1].kind === 'sprite',
@@ -80,6 +81,26 @@ describe('manifest sprites against the atlases (specs/013-pixel-art data-model.m
         expect(anchor.y, key).toBeLessThanOrEqual(visual.frameSize);
         expect(visual.shadow, key).toBeGreaterThan(0);
       }
+    }
+  });
+});
+
+describe('boss sprites (specs/019-bosses-anvil research.md R17)', () => {
+  it('draws Anvil from the bosses atlas: 88 px frames, 6 walk and 4 idle, anchor (43, 80), shadow 52', () => {
+    expect(sprites.filter(([, v]) => v.texture === 'bosses').map(([key]) => key)).toEqual([
+      'boss.anvil',
+    ]);
+    const visual = VISUALS['boss.anvil'];
+    expect(visual).toMatchObject({
+      still: 'anvil/south-east',
+      frameSize: 88,
+      anchor: { x: 43, y: 80 },
+      shadow: 52,
+    });
+    expect(visual.walk?.frames).toEqual(Array.from({ length: 6 }, (_, i) => `anvil/walk/${i}`));
+    expect(visual.idle?.frames).toEqual(Array.from({ length: 4 }, (_, i) => `anvil/idle/${i}`));
+    for (const name of [visual.still, ...visual.walk!.frames, ...visual.idle!.frames]) {
+      expect(bosses.frames[name as keyof typeof bosses.frames], name).toBeDefined();
     }
   });
 });

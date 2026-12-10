@@ -3,6 +3,8 @@ import { TEXT_STYLE, UI_COLORS, VISUALS } from '../assets/manifest';
 import { HERO_KINDS } from '../core/heroes';
 import type { HeroKind } from '../core/types';
 import type { SelectSnapshot } from '../debug/api';
+import bossesJson from '../assets/sprites/bosses.json';
+import bossesPng from '../assets/sprites/bosses.png?url';
 import charactersJson from '../assets/sprites/characters.json';
 import charactersPng from '../assets/sprites/characters.png?url';
 import iconsJson from '../assets/sprites/icons.json';
@@ -82,7 +84,8 @@ export class TitleScene extends Phaser.Scene {
   }
 
   /**
-   * Loads both atlases once for the page (specs/013-pixel-art research.md R12): the select is the
+   * Loads the atlases once for the page (specs/013-pixel-art research.md R12; the bosses' atlas of
+   * specs/019-bosses-anvil with the characters): the select is the
    * first scene and shows the heroes; the game and its offers use the same textures. Characters are
    * drawn at non-integer zooms, so their texture smooths only the edges of art pixels; icons are
    * drawn at whole sizes and stay nearest (research.md R7).
@@ -92,8 +95,10 @@ export class TitleScene extends Phaser.Scene {
       this.load.atlas('characters', charactersPng, charactersJson);
     }
     if (!this.textures.exists('icons')) this.load.atlas('icons', iconsPng, iconsJson);
+    if (!this.textures.exists('bosses')) this.load.atlas('bosses', bossesPng, bossesJson);
     this.load.once(Phaser.Loader.Events.COMPLETE, () => {
       this.textures.get('characters').setSmoothPixelArt(true);
+      this.textures.get('bosses').setSmoothPixelArt(true);
       this.textures.get('icons').setFilter(Phaser.Textures.FilterMode.NEAREST);
     });
   }
