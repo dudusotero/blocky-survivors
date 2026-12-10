@@ -1,5 +1,6 @@
 import type { EnemyKind, RunState, Warning } from '../../core/types';
 import { burstSize, type Counts, grant } from './budget';
+import { pulseHalfOf } from './growth';
 import { type Burst, type Particle, ParticlePool, TrailPool } from './particles';
 import type { ViewRandom } from './random';
 import { type Effects, STARTED_KEYS, type StartedKey } from './service';
@@ -33,6 +34,18 @@ export interface Effect {
   /** Its flash light, when one was granted. */
   readonly light: 'flash' | null;
   readonly colors: readonly number[];
+  /** Pulse's growth moment: old and new half side, and whether it is Plateshock's (specs/020). */
+  readonly growth?: Growth;
+  /** Started while Reduce effects was on and given its `reducedDuration` (specs/020 research.md R6). */
+  readonly reduced: boolean;
+}
+
+/** The sizes of a Pulse growth moment (specs/020-pulse-growth data-model.md). */
+export interface Growth {
+  readonly from: number;
+  readonly to: number;
+  /** The slot is Plateshock: the copy follows its double plated edge. */
+  readonly plated: boolean;
 }
 
 /** What a detector asks to start; the engine grants its particles, trail and light. */
@@ -59,6 +72,12 @@ export interface EffectStart {
    * Pulse's grid light-up, Emberstep's flare; research.md R9).
    */
   readonly reducible?: boolean;
+  /** Pulse's growth moment's sizes (specs/020-pulse-growth research.md R7). */
+  readonly growth?: Growth;
+  /** Duration used instead of `duration` while Reduce effects is on; the effect is then `reduced`. */
+  readonly reducedDuration?: number;
+  /** Removes the same player's live effects of the same kind first (specs/020 research.md R4). */
+  readonly replaces?: boolean;
 }
 
 /**
@@ -88,6 +107,13 @@ export interface EngineMemory {
   readonly landing: { player: number; x: number; y: number }[];
   /** Boss attack warnings of the previous tick: a new one is a warning start, a landed one gone an impact. */
   readonly warnings: Warning[];
+  /**
+   * Half side of each player's Pulse or Plateshock on the previous processed step, by player id
+   * (`undefined` without one; specs/020-pulse-growth data-model.md "Remembered Pulse size").
+   */
+  readonly pulseHalves: (number | undefined)[];
+  /** Each player's newest growth moment, for the replacement of specs/020 research.md R4. */
+  readonly growing: Map<number, { from: number; to: number; start: number }>;
   /** Tick of the newest camera shake, or null. */
   shakeStart: number | null;
 }
@@ -121,6 +147,8 @@ function emptyMemory(): EngineMemory {
     lastTicks: new Map(),
     landing: [],
     warnings: [],
+    pulseHalves: [],
+    growing: new Map(),
     shakeStart: null,
   };
 }
@@ -178,6 +206,13 @@ export class EffectsEngine {
   private begin(start: EffectStart, tick: number): void {
     const reduce = this.service.reduce();
     if (start.reducible === true && reduce) return;
+    const reduced = reduce && start.reducedDuration !== undefined;
+    if (start.replaces === true) {
+      for (let i = this.live.length - 1; i >= 0; i--) {
+        const effect = this.live[i]!;
+        if (effect.kind === start.kind && effect.player === start.player) this.live.splice(i, 1);
+      }
+    }
     const wantsFlash = start.flash === true && !reduce;
     const given = grant(
       {
@@ -209,12 +244,14 @@ export class EffectsEngine {
       toX: start.toX ?? start.x,
       toY: start.toY ?? start.y,
       startTick: tick,
-      duration: start.duration,
+      duration: reduced ? start.reducedDuration! : start.duration,
       particles,
       trail:
         given.trail && (start.trailSource === undefined || this.trailPool.start(start.trailSource)),
       light: given.light ? 'flash' : null,
       colors: start.colors,
+      ...(start.growth === undefined ? {} : { growth: start.growth }),
+      reduced,
     });
     if ((STARTED_KEYS as readonly string[]).includes(start.kind)) {
       this.service.count(start.kind as StartedKey);
@@ -247,6 +284,8 @@ export class EffectsEngine {
     for (const p of state.players) m.levels[p.id] = p.level;
     m.warnings.length = 0;
     for (const w of state.warnings) m.warnings.push(w);
+    m.pulseHalves.length = 0;
+    for (const p of state.players) m.pulseHalves[p.id] = pulseHalfOf(p);
   }
 
   /**
@@ -264,6 +303,8 @@ export class EffectsEngine {
     m.lastTicks.clear();
     m.landing.length = 0;
     m.warnings.length = 0;
+    m.pulseHalves.length = 0;
+    m.growing.clear();
     m.shakeStart = null;
     this.live.length = 0;
     this.particlePool.clear();

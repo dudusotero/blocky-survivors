@@ -15,6 +15,8 @@ export const STARTED_KEYS = [
   // Boss attacks (specs/019-bosses-anvil research.md R17).
   'attackWarn',
   'attackImpact',
+  // Pulse's growth moment (specs/020-pulse-growth FR-005).
+  'pulseGrowth',
   'flash',
   'shake',
 ] as const;

@@ -1075,6 +1075,7 @@ describe('effects in the snapshot (specs/017-power-glow/contracts/debug-api.md)'
         levelUpBeam: 0,
         attackWarn: 0,
         attackImpact: 0,
+        pulseGrowth: 0,
         flash: 0,
         shake: 0,
       },

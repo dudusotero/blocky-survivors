@@ -89,6 +89,7 @@ import {
 } from '../render/characterView';
 import { cameraZoom, heroArtRect, heroScreenRect } from '../render/view';
 import { EffectsEngine } from '../render/effects/engine';
+import { detectPulseGrowth } from '../render/effects/growth';
 import { createViewRandom, tickHash } from '../render/effects/random';
 import { shakeOffset } from '../render/effects/shake';
 import {
@@ -598,6 +599,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     // Spark directions and jitter are view-only: their seed never reaches the core.
     this.effects = new EffectsEngine(effects, createViewRandom(randomSeed()));
     this.effects.register(detectWeaponEffects);
+    this.effects.register(detectPulseGrowth);
     registerMoments(this.effects);
   }
 

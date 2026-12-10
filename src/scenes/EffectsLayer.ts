@@ -9,6 +9,7 @@ import {
   TRAIL_CAP,
 } from '../render/effects/budget';
 import type { EffectsEngine, EffectsFrame } from '../render/effects/engine';
+import { paintPulseGrowth } from '../render/effects/growth';
 import { drawMoments } from '../render/effects/moments';
 import { particleLook } from '../render/effects/particles';
 import { type HeroAt, paintWeaponEffects } from '../render/effects/weapons';
@@ -164,7 +165,7 @@ export class EffectsLayer {
 
   /**
    * Draws one frame: the heroes' lights (always kept), the steady lights by priority, then the flash
-   * lights of live effects, the started weapon effects' shapes and every live particle as an
+   * lights of live effects, the started weapon effects' shapes, Pulse's growth moments and every live particle as an
    * additive square, then the shared moments (gem glows and streaks, level-up beams); tells the
    * engine how many heroes' and steady lights and trails it drew, for the
    * live counts. Call `begin()` first, before the weapons paint their glows.
@@ -203,6 +204,7 @@ export class EffectsLayer {
     engine.setFrameTrails(this.trails);
 
     paintWeaponEffects(this.floorFx, this.airFx, frame, state, heroAt);
+    paintPulseGrowth(this.floorFx, frame, state, heroAt);
     const air = this.airFx;
     for (const p of frame.particles) {
       if (!p.active) continue;
