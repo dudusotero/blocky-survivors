@@ -16,7 +16,7 @@ Choose a hero on the character select: move the highlight with the arrows or A/D
 
 Three kinds of enemies come at you: purple Cubes, small orange Chips that are fast but fall to one hit, and Slabs, big stone monoliths with a magenta glare that are slow, hit hard and take several hits. Every character walks and idles, faces the way it goes and stands on its own shadow. The first minute brings only Cubes, Chips join after one minute and Slabs after two, and every minute more enemies arrive, up to 100 at once.
 
-Defeated enemies drop green gems; walk near them and they fly to your hero. Gems fill the experience bar under the health bar, and each full bar raises your hero's level. At each level-up the run stops and three cards are offered: a new weapon or passive item for your build (up to six of each), or the next level of one you already hold; when nothing is left to offer, a Breather card heals you a little. Choose one with 1, 2 or 3, with the arrows and Enter, or by tapping or clicking its card. The run goes on once you choose. When Breather is the only card, a checkbox under it, "Auto-pick Breather from now on" (B, a click or a tap), lets you take Breather with the box ticked so that every later Breather-only level-up of the run heals you at once without stopping; the level still goes up and the level-up sound still plays.
+Defeated enemies drop green gems; walk near them and they fly to your hero. Gems left on the ground for about five seconds join nearby gems into bigger, lighter ones: a medium gem holds 2 to 9 gems and a large one 10 or more, worth all the experience of the gems they joined, so nothing is lost even when the field is crowded. Gems fill the experience bar under the health bar, and each full bar raises your hero's level. At each level-up the run stops and three cards are offered: a new weapon or passive item for your build (up to six of each), or the next level of one you already hold; when nothing is left to offer, a Breather card heals you a little. Choose one with 1, 2 or 3, with the arrows and Enter, or by tapping or clicking its card. The run goes on once you choose. When Breather is the only card, a checkbox under it, "Auto-pick Breather from now on" (B, a click or a tap), lets you take Breather with the box ticked so that every later Breather-only level-up of the run heals you at once without stopping; the level still goes up and the level-up sound still plays.
 
 - Desktop: move with WASD or the arrow keys.
 - Phone or tablet: touch the left half of the screen and drag; a virtual joystick appears under your thumb and hides when you let go.
@@ -61,16 +61,16 @@ Done:
 - Three more weapons: Swath, Emberstep and Tagalong.
 - Pixel art for the heroes, the enemies and the item icons.
 - An option to take Breather automatically when it is the only card.
+- Gems that merge into bigger ones when left on the ground, so no experience is lost.
 
 Next, in the order the team builds them:
 
-1. Gems that merge into bigger ones when left on the ground, so no experience is lost ([#89](https://github.com/dudusotero/blocky-survivors/issues/89)).
-2. Steering with a touch on either side of the screen, so right-handed players can use their right thumb ([#102](https://github.com/dudusotero/blocky-survivors/issues/102)).
-3. Light and glow for the powers: the build lights up the arena ([#77](https://github.com/dudusotero/blocky-survivors/issues/77)).
-4. Bosses whose attacks are marked on the ground before they land, so you can dodge them, starting with Anvil ([#82](https://github.com/dudusotero/blocky-survivors/issues/82)).
-5. Two more bosses, Streak and Glyph, and stronger returns of all three ([#83](https://github.com/dudusotero/blocky-survivors/issues/83)).
-6. Fusions: each weapon evolves with its partner passive ([#46](https://github.com/dudusotero/blocky-survivors/issues/46)).
-7. Online co-op with a friend ([#5](https://github.com/dudusotero/blocky-survivors/issues/5)), then reviving a downed friend and up to four players ([#6](https://github.com/dudusotero/blocky-survivors/issues/6)).
+1. Steering with a touch on either side of the screen, so right-handed players can use their right thumb ([#102](https://github.com/dudusotero/blocky-survivors/issues/102)).
+2. Light and glow for the powers: the build lights up the arena ([#77](https://github.com/dudusotero/blocky-survivors/issues/77)).
+3. Bosses whose attacks are marked on the ground before they land, so you can dodge them, starting with Anvil ([#82](https://github.com/dudusotero/blocky-survivors/issues/82)).
+4. Two more bosses, Streak and Glyph, and stronger returns of all three ([#83](https://github.com/dudusotero/blocky-survivors/issues/83)).
+5. Fusions: each weapon evolves with its partner passive ([#46](https://github.com/dudusotero/blocky-survivors/issues/46)).
+6. Online co-op with a friend ([#5](https://github.com/dudusotero/blocky-survivors/issues/5)), then reviving a downed friend and up to four players ([#6](https://github.com/dudusotero/blocky-survivors/issues/6)).
 
 ## Development
 
@@ -89,7 +89,7 @@ pnpm balance      # balance lab: a bot plays every hero on seeds 1-20 and prints
 
 ### Debug and test mode
 
-Open the game with `?debug=1` to get a debug API as `window.__blocky`, used by automated browser tests: `snapshot()` returns the scene, the seed and the run state (tick, phase, players with their hero, level, experience, build of weapons and passive items and pending offer cards and the auto-pick Breather setting, enemies in total and per kind, gems, kills and a state hash), `drawn()` describes what the screen draws (each character's frame, facing and animation, and the item icons shown), and `pause()`, `resume()` and `step(ticks)` control the run; `step` stops at a level-up whose offer holds the run until a choice (an auto-picked Breather level-up does not). In this mode every run starts paused at tick 0. Add `&seed=<number>` to give every run in the page the same seed, `&invulnerable=1` (only with `debug=1`) so the hero takes no damage and collects no gems, and `&build=<item:level,...>` (only with `debug=1`) to start every run with those items, for example `&build=swath:8,emberstep:8,tagalong:8`. The only data the game saves is one best time per hero and the sound settings (volume and mute), in the browser's local storage under `blocky-survivors.best` and `blocky-survivors.sound`.
+Open the game with `?debug=1` to get a debug API as `window.__blocky`, used by automated browser tests: `snapshot()` returns the scene, the seed and the run state (tick, phase, players with their hero, level, experience, build of weapons and passive items and pending offer cards and the auto-pick Breather setting, enemies in total and per kind, gems with each one's value and the last step's gem merges, kills and a state hash), `drawn()` describes what the screen draws (each character's frame, facing and animation, and the item icons shown), and `pause()`, `resume()` and `step(ticks)` control the run; `step` stops at a level-up whose offer holds the run until a choice (an auto-picked Breather level-up does not). In this mode every run starts paused at tick 0. Add `&seed=<number>` to give every run in the page the same seed, `&invulnerable=1` (only with `debug=1`) so the hero takes no damage and collects no gems (gems still merge), and `&build=<item:level,...>` (only with `debug=1`) to start every run with those items, for example `&build=swath:8,emberstep:8,tagalong:8`. The only data the game saves is one best time per hero and the sound settings (volume and mute), in the browser's local storage under `blocky-survivors.best` and `blocky-survivors.sound`.
 
 ## Architecture
 

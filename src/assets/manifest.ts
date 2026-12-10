@@ -81,6 +81,10 @@ export const VISUALS = {
   'shadow.character': { kind: 'ellipse', color: 0x000000, size: 16, height: 6, alpha: 0.35 },
   'projectile.bolt': { kind: 'rect', color: 0xeef6ff, size: 8 },
   'pickup.xp': { kind: 'rect', color: 0x8cf05a, size: 10 },
+  // Merged gems (specs/015-merging-gems R7): value 2 to 9 and 10 or more, each larger and a lighter
+  // green, so the three sizes read apart on a phone; never Skimmer's lime nor Satellites' yellow.
+  'pickup.xpMedium': { kind: 'rect', color: 0xb0ff8a, size: 16 },
+  'pickup.xpLarge': { kind: 'rect', color: 0xe2ffd2, size: 22 },
   'weapon.satellite': { kind: 'rect', color: 0xfff1a8, size: 24 },
   // One per satellite from Orbit's centre, scaled to the distance and rotated (src/render/visuals.ts).
   'weapon.tether': { kind: 'rect', color: 0xfff1a8, size: 2, alpha: 0.5 },
