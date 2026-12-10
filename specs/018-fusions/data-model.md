@@ -61,19 +61,19 @@ Offer rule options: `drawCards(rng, eligible, { fusionFirst?: boolean })` (resea
 
 ## Fused rows (`FUSED_STATS` in `src/core/items.ts`)
 
-Each row has its base weapon's row fields (starting at level 8's numbers) plus its own fields:
+Each row has its base weapon's row fields (starting at level 8's numbers) plus its own fields. The rows were tuned on the lab's bench in slice 4 (research.md R17, FR-007); every base field stays at or above its level 8 value, so a fused form never falls behind its base in any stat:
 
-| Fused form | Base row (level 8) | Own fields (start) |
+| Fused form | Base row (tuned; level 8 in brackets where it differs) | Own fields (tuned; start in brackets where it differs) |
 |---|---|---|
-| rivetstorm | damage 6, ticks 15, count 9 (was 6) | `pierce: 3` |
-| plateshock | half 66, damage 1.25, ticks 15 | `heavyEvery: 3`, `heavyFactor: 3` |
-| lodestar | count 6, damage 1, speed 92, rehit 14 | `outerGap: 48` |
-| forkwire | hits 16 (per-strike limit), damage 6, ticks 30, jump 96 | `forks: 2` |
-| quakeblock | blocks 5, half 30, damage 4, ticks 54 | `wideHalf: 60`, `shock: 0.5` |
-| scatterskim | tiles 4, damage 4.5, ticks 70, speed 9 | `shards: 3`, `spread: 315` |
+| rivetstorm | damage 6, ticks 15, count 9 [6] | `pierce: 3`, `pierceShare: 0.2` [new in slice 4: damage share of a rivet's hits after its first] |
+| plateshock | half 66, damage 1.3 [1.25], ticks 15 | `heavyEvery: 3`, `heavyFactor: 3` |
+| lodestar | count 6, damage 1.1 [1], speed 92, rehit 10 [14] | `outerGap: 48` |
+| forkwire | hits 16 (per-strike limit) [12], damage 7.5 [6], ticks 30, jump 96 | `forks: 2` |
+| quakeblock | blocks 5, half 30, damage 4, ticks 54 | `wideHalf: 60`, `shock: 0.45` [0.5] |
+| scatterskim | tiles 4, damage 4.5, ticks 70, speed 9 | `shards: 3`, `spread: 336` [315] (TURN / 15) |
 | crosscut | damage 4.5, ticks 30, width 210 | `bars: 4` |
-| cinderpath | damage 3, half 40, life 416 | `burnTicks: 13` |
-| entourage | drones 3, damage 12, ticks 10, range 240 | `splashHalf: 36`, `splash: 0.5` |
+| cinderpath | damage 3.25 [3], half 40, life 416 | `burnTicks: 13` |
+| entourage | drones 3 [2], damage 12, ticks 10, range 240 | `splashHalf: 24` [36], `splash: 0.08` [0.5] |
 
 Caps (`src/core/balance.ts`): `MAX_RIVETS_PER_SHOT = 11`, `MAX_FORKWIRE_HITS = 20`, `MAX_CROSSCUT_BARS = 6`, `MAX_ENTOURAGE_DRONES = 5`; `SPREAD_TURNS` gains 3 entries.
 
@@ -81,7 +81,8 @@ Caps (`src/core/balance.ts`): `MAX_RIVETS_PER_SHOT = 11`, `MAX_FORKWIRE_HITS = 2
 
 - Row accessors take `Pick<WeaponSlot, 'item' | 'level'>` and read `FUSED_STATS[item]` for a fused slot.
 - `weaponSlot(p, weapon)` matches `baseWeapon(slot.item)`.
-- New: `rivetsPerShot`, `rivetPierce`, `plateshockHeavy`, `lodestarOuterRing`, `forkwireForks`, `quakeWideHalf`, `quakeShock`, `scatterShards`, `crosscutBars`, `emberstepTicks(p, slot)` (reads `burnTicks` for Cinderpath), `entourageDrones`, `entourageSplashHalf`, `entourageSplash`.
+- New: `rivetsPerShot`, `rivetPierce`, `rivetPierceShare`, `plateshockHeavy`, `lodestarOuterRing`, `forkwireForks`, `quakeWideHalf`, `quakeShock`, `scatterShards`, `emberstepTicks(p, slot)` (reads `burnTicks` for Cinderpath), `entourageSplash` (the splash square's half side after Wide Grid and its share, null for Tagalong).
+- Changed: `swathSwipes(p, slot)` gives Crosscut's bars (`min(MAX_CROSSCUT_BARS, bars + Spare Parts)`; Swath keeps `min(MAX_SWATH_SWIPES, 1 + Spare Parts)`) and `tagalongDrones(p, slot)` gives Entourage's drones (`min(MAX_ENTOURAGE_DRONES, drones + Spare Parts)`), so Crosscut and Entourage need no helpers of their own.
 
 ## Offer and choice flow
 

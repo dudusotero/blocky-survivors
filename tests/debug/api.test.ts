@@ -5,7 +5,7 @@ import { dropGem } from '../../src/core/gems';
 import { HERO_KINDS, HERO_STATS } from '../../src/core/heroes';
 import { createRun, stepRun } from '../../src/core/run';
 import { EMBERSTEP_BURN_TICKS, SWATH_REACH } from '../../src/core/balance';
-import { WEAPON_LEVELS } from '../../src/core/items';
+import { FUSED_STATS, WEAPON_LEVELS } from '../../src/core/items';
 import { xpToNext } from '../../src/core/stats';
 import type { HeroKind, RunState } from '../../src/core/types';
 import { satelliteGap, satellitePositions } from '../../src/core/weapons';
@@ -1032,8 +1032,8 @@ describe('effects in the snapshot (specs/017-power-glow/contracts/debug-api.md)'
     expect(view().weapons[2]).toMatchObject({
       item: 'quakeblock',
       kind: 'stamper',
-      wideHalf: 60,
-      shock: 0.5,
+      wideHalf: FUSED_STATS.quakeblock.wideHalf,
+      shock: FUSED_STATS.quakeblock.shock,
     });
     expect(view().weapons[3]).toMatchObject({ item: 'scatterskim', kind: 'skimmer', shards: 3 });
     const forkwire = view().weapons[1]!;
@@ -1082,8 +1082,8 @@ describe('effects in the snapshot (specs/017-power-glow/contracts/debug-api.md)'
     expect(view().weapons[3]).toMatchObject({
       item: 'entourage',
       kind: 'tagalong',
-      splashHalf: 36,
-      splash: 0.5,
+      splashHalf: FUSED_STATS.entourage.splashHalf,
+      splash: FUSED_STATS.entourage.splash,
     });
     const entourage = view().weapons[3]!;
     if (entourage.kind !== 'tagalong') throw new Error('slot 4 holds Entourage');

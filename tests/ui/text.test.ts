@@ -331,11 +331,15 @@ describe('fusion text (specs/018-fusions research.md R15)', () => {
     expect(cardText({ item: 'rivetstorm', card: 'fusion', level: 1 })).toEqual({
       name: 'Rivetstorm',
       label: 'FUSION',
-      description: 'Rivets pierce 3 enemies, 9 per shot',
+      description: '9 rivets pierce 3 (20% past the 1st)',
       pair: 'Bolt + Tight Spring',
     });
     expect(cardText({ item: 'plateshock', card: 'fusion', level: 1 }).description).toBe(
       'Every 3rd pulse hits 3× as hard',
+    );
+    // Spare Parts adds drones as for Tagalong (up to MAX_ENTOURAGE_DRONES); the bench holds 3.
+    expect(cardText({ item: 'entourage', card: 'fusion', level: 1 }).description).toBe(
+      '3 drones, +Spare Parts; shots splash',
     );
   });
 

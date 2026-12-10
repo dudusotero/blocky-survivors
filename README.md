@@ -18,6 +18,8 @@ Three kinds of enemies come at you: purple Cubes, small orange Chips that are fa
 
 Defeated enemies drop green gems; walk near them and they fly to your hero. Gems left on the ground for about five seconds join nearby gems into bigger, lighter ones: a medium gem holds 2 to 9 gems and a large one 10 or more, worth all the experience of the gems they joined, so nothing is lost even when the field is crowded. Gems fill the experience bar under the health bar, and each full bar raises your hero's level. At each level-up the run stops and three cards are offered: a new weapon or passive item for your build (up to six of each), or the next level of one you already hold; when nothing is left to offer, a Breather card heals you a little. Choose one with 1, 2 or 3, with the arrows and Enter, or by tapping or clicking its card. The run goes on once you choose. When Breather is the only card, a checkbox under it, "Auto-pick Breather from now on" (B, a click or a tap), lets you take Breather with the box ticked so that every later Breather-only level-up of the run heals you at once without stopping; the level still goes up and the level-up sound still plays.
 
+Every weapon has a partner passive item. Once a weapon reaches level 8 (its top level) while you hold its partner at any level, level-ups can offer a gold FUSION card naming the pair, such as "Bolt + Tight Spring"; taking it turns the weapon into its fused form in the same slot, shown as MAX, with a new look and a new behaviour, and you keep the partner. The pause screen lists each weapon with its partner, highlighted once you hold it, so you can plan a fusion.
+
 - Desktop: move with WASD or the arrow keys.
 - Phone or tablet: touch anywhere on the screen and drag; a virtual joystick appears under your thumb and hides when you let go.
 - Pause: P or Escape, or the pause button at the top right on touch screens. Switching to another tab or app pauses too; while cards are offered the offer screen stays instead and accepts a choice again shortly after you return. Resume with P, Escape, Enter, Space or a tap. To end a run early, press Q or Give up on the pause screen and confirm with Y or the Give up button (N or Escape goes back); the results screen then reads "You gave up", and the time still counts for your best time.
@@ -43,6 +45,20 @@ Every hero can add the other starting weapons and six more from level-up cards:
 
 Passive items fill the other six slots: Hard Edge (more damage), Tight Spring (shorter cooldowns), Wide Grid (larger areas and reach), Spare Parts (more of every weapon, a stronger Pulse and longer-lasting embers), Quick Step (speed), Sturdy Frame (maximum health), Gem Pull (pickup radius), Thick Plating (armor), Self Repair (health regeneration) and Fast Learner (more experience).
 
+Each weapon fuses with one partner passive (Fast Learner is the only passive without a weapon) into a fused form that keeps its weapon's role and level 8 strength, still gains from every passive, and adds a new behaviour:
+
+| Weapon + partner | Fused form | What it adds |
+|---|---|---|
+| Bolt + Tight Spring | Rivetstorm | nine white-hot rivets a shot that pierce up to 3 enemies each, weaker after the first |
+| Pulse + Thick Plating | Plateshock | a steel-blue plated area; every third pulse is heavy and deals three times the damage |
+| Satellites + Gem Pull | Lodestar | magenta magnet blocks on a second, wider ring turning the other way |
+| Hopwire + Self Repair | Forkwire | a violet spark that forks to the two nearest enemies at every hit |
+| Stamper + Sturdy Frame | Quakeblock | dark stone blocks whose landing also shakes a wide cracked square for a bit under half damage |
+| Skimmer + Wide Grid | Scatterskim | teal tiles that split into three shards flying back in a fan |
+| Swath + Hard Edge | Crosscut | a crimson cross of four bars around you at once, more with Spare Parts |
+| Emberstep + Quick Step | Cinderpath | blue-white tiles that burn more often and last longer; an enemy they defeat leaves a new tile |
+| Tagalong + Spare Parts | Entourage | three gold drones, more with Spare Parts, whose shots also splash the enemies touching their target |
+
 The heroes, the enemies and the item icons on the level-up cards and the build slots are original pixel art; weapons, bolts and gems are blocky shapes that give off light. The build lights up the arena: the field is a little darker, each hero carries a soft light of its colour, and every weapon glows while it acts, so the bigger the build, the brighter the fight. Bolts spark where they hit, Pulse sends a square shockwave over the lit floor, Satellites glow gold with short afterimages, Hopwire leaps as a jagged electric arc, Stamper's blocks land with a flash, a ring of dust and a small shake, Skimmer's tiles spin with a trail, Swath sweeps a bright band, Emberstep's tiles flicker with rising embers and Tagalong's drones fire glowing tracers. Defeated enemies shatter into block fragments in their own colours, gems glow and leave a streak as they fly to you, a level-up raises a beam of light around your hero, and a hit enemy flashes bright. Effects stay square to match the pixel art, and Reduce effects in Options calms them down. Each entity refers to a key in the asset manifest (`src/assets/manifest.ts`), so art can replace the remaining shapes without changing game code.
 
 ## Roadmap
@@ -64,15 +80,15 @@ Done:
 - Gems that merge into bigger ones when left on the ground, so no experience is lost.
 - Steering with a touch anywhere on the screen, with either thumb.
 - Light and glow: the build lights up the arena, with an option to reduce effects.
+- Fusions: each weapon evolves into a fused form with its partner passive.
 
 Next, in the order the team builds them:
 
-1. Fusions: each weapon evolves with its partner passive ([#46](https://github.com/dudusotero/blocky-survivors/issues/46)).
-2. Bosses whose attacks are marked on the ground before they land, so you can dodge them, starting with Anvil ([#82](https://github.com/dudusotero/blocky-survivors/issues/82)).
-3. Pulse's area visibly grows when it gets bigger, so a Wide Grid pick shows ([#128](https://github.com/dudusotero/blocky-survivors/issues/128)).
-4. Two more bosses, Streak and Glyph, and stronger returns of all three ([#83](https://github.com/dudusotero/blocky-survivors/issues/83)).
-5. An animated opening on the title screen, with the cast in a cartoon-style intro cut to our own theme ([#132](https://github.com/dudusotero/blocky-survivors/issues/132)).
-6. Online co-op with a friend ([#5](https://github.com/dudusotero/blocky-survivors/issues/5)), then reviving a downed friend and up to four players ([#6](https://github.com/dudusotero/blocky-survivors/issues/6)).
+1. Bosses whose attacks are marked on the ground before they land, so you can dodge them, starting with Anvil ([#82](https://github.com/dudusotero/blocky-survivors/issues/82)).
+2. Pulse's area visibly grows when it gets bigger, so a Wide Grid pick shows ([#128](https://github.com/dudusotero/blocky-survivors/issues/128)).
+3. Two more bosses, Streak and Glyph, and stronger returns of all three ([#83](https://github.com/dudusotero/blocky-survivors/issues/83)).
+4. An animated opening on the title screen, with the cast in a cartoon-style intro cut to our own theme ([#132](https://github.com/dudusotero/blocky-survivors/issues/132)).
+5. Online co-op with a friend ([#5](https://github.com/dudusotero/blocky-survivors/issues/5)), then reviving a downed friend and up to four players ([#6](https://github.com/dudusotero/blocky-survivors/issues/6)).
 
 ## Development
 
@@ -91,7 +107,7 @@ pnpm balance      # balance lab: a bot plays every hero on seeds 1-20 and prints
 
 ### Debug and test mode
 
-Open the game with `?debug=1` to get a debug API as `window.__blocky`, used by automated browser tests: `snapshot()` returns the scene, the seed and the run state (tick, phase, players with their hero, level, experience, build of weapons and passive items and pending offer cards and the auto-pick Breather setting, enemies in total and per kind, gems with each one's value and the last step's gem merges, kills and a state hash), `effects` (the Reduce effects setting, live, peak and limit counts of particles, trails and lights, and how many of each effect have started), `drawn()` describes what the screen draws (each character's frame, facing and animation, and the item icons shown), and `pause()`, `resume()` and `step(ticks)` control the run; `step` stops at a level-up whose offer holds the run until a choice (an auto-picked Breather level-up does not). In this mode every run starts paused at tick 0. Add `&seed=<number>` to give every run in the page the same seed, `&invulnerable=1` (only with `debug=1`) so the hero takes no damage and collects no gems (gems still merge), and `&build=<item:level,...>` (only with `debug=1`) to start every run with those items, for example `&build=swath:8,emberstep:8,tagalong:8`. The only data the game saves is one best time per hero, the sound settings (volume and mute) and the Reduce effects setting, in the browser's local storage under `blocky-survivors.best`, `blocky-survivors.sound` and `blocky-survivors.effects`.
+Open the game with `?debug=1` to get a debug API as `window.__blocky`, used by automated browser tests: `snapshot()` returns the scene, the seed and the run state (tick, phase, players with their hero, level, experience, build of weapons and passive items and pending offer cards and the auto-pick Breather setting, enemies in total and per kind, gems with each one's value and the last step's gem merges, kills and a state hash), `effects` (the Reduce effects setting, live, peak and limit counts of particles, trails and lights, and how many of each effect have started), `drawn()` describes what the screen draws (each character's frame, facing and animation, the item icons shown and the weapon shapes on screen), and `pause()`, `resume()` and `step(ticks)` control the run; `step` stops at a level-up whose offer holds the run until a choice (an auto-picked Breather level-up does not). In this mode every run starts paused at tick 0. Add `&seed=<number>` to give every run in the page the same seed, `&invulnerable=1` (only with `debug=1`) so the hero takes no damage and collects no gems (gems still merge), and `&build=<item:level,...>` (only with `debug=1`) to start every run with those items, for example `&build=swath:8,emberstep:8,tagalong:8`; a fused form is given at level 1, as in `&build=rivetstorm:1,cinderpath:1`. The only data the game saves is one best time per hero, the sound settings (volume and mute) and the Reduce effects setting, in the browser's local storage under `blocky-survivors.best`, `blocky-survivors.sound` and `blocky-survivors.effects`.
 
 ## Architecture
 

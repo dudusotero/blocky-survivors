@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CHIP_HEALTH,
   CUBE_HEALTH,
+  MAX_ENTOURAGE_DRONES,
   MAX_TAGALONG_DRONES,
   SLAB_HEALTH,
   TAGALONG_DRONE_RADIUS,
@@ -317,15 +318,48 @@ describe('Entourage (specs/018-fusions research.md R11, SC-002)', () => {
     expect(tagalongSpots(state.players[0]!, slotOf(state))).toHaveLength(3);
   });
 
-  it('splashes an enemy next to the target for half damage, and not one farther away', () => {
+  it('flies one more drone per Spare Parts level, as Tagalong, up to its cap (card text)', () => {
+    for (const [spare, drones] of [
+      [1, 4],
+      [2, 5],
+    ] as const) {
+      const state = entourageRun();
+      giveItem(state.players[0]!, 'spareParts', spare);
+      expect(tagalongDrones(state.players[0]!, slotOf(state))).toBe(drones);
+    }
+    expect(MAX_ENTOURAGE_DRONES).toBe(5);
+  });
+
+  it('removes an enemy its splash defeats before the next drone picks a target', () => {
+    const state = entourageRun();
+    const damage = tagalongDamage(state.players[0]!, slotOf(state));
+    // The Slab is the toughest and draws the first shot; a Cube touching it has only the splash's
+    // health left, so the splash defeats it and the later drones shoot the Slab and the far Chip.
+    const slab = addEnemy(state, 100, 0, 1000, 'slab');
+    const dying = addEnemy(state, 100, 34, damage * FUSED_STATS.entourage.splash);
+    const chip = addEnemy(state, 100, -120, CHIP_HEALTH, 'chip');
+    const kills = state.kills;
+    fire(state);
+    const shots = slotOf(state).volley!.shots;
+    expect(shots[0]!.target.id).toBe(slab);
+    expect(shots[0]!.splash).toEqual([dying]);
+    expect(healthOf(state, dying)).toBeUndefined();
+    expect(state.kills).toBeGreaterThan(kills);
+    expect(targets(state)).not.toContain(dying);
+    expect(targets(state)).toContain(chip);
+  });
+
+  it('splashes an enemy next to the target for the splash share, and not one farther away', () => {
     const state = entourageRun();
     const damage = tagalongDamage(state.players[0]!, slotOf(state));
     const splash = FUSED_STATS.entourage.splash;
-    expect(splash).toBe(0.5);
-    // The Slab is the toughest; the near Cube is 40 below it (inside the splash square grown by its
-    // half), the far Cube 90 above it (outside); the Cubes are 130 apart.
+    expect(splash).toBeGreaterThan(0);
+    expect(splash).toBeLessThan(1);
+    // The Slab is the toughest; the near Cube touches it 34 below (inside the splash square grown by
+    // its half), the far Cube 90 above it (outside); the Cubes are 124 apart.
+    expect(FUSED_STATS.entourage.splashHalf + 12).toBeGreaterThan(34);
     const slab = addEnemy(state, 100, 0, 1000, 'slab');
-    const near = addEnemy(state, 100, 40);
+    const near = addEnemy(state, 100, 34);
     const far = addEnemy(state, 100, -90);
     fire(state);
     const shots = slotOf(state).volley!.shots;

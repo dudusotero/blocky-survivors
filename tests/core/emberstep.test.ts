@@ -284,6 +284,17 @@ describe('Cinderpath (specs/018-fusions research.md R11, SC-002)', () => {
     expect(burns).toEqual([0, 13, 26, 39]);
   });
 
+  it('lays no tile where a Cube defeated by a plain Emberstep burn stood', () => {
+    const state = emberRun(8);
+    const player = state.players[0]!;
+    tick(state);
+    const before = slotOf(state).embers.length;
+    const dying = addEnemy(state, player.x + 30, player.y + 10, 1);
+    burn(state);
+    expect(healthOf(state, dying)).toBeUndefined();
+    expect(slotOf(state).embers).toHaveLength(before);
+  });
+
   it('lays a tile where a Cube defeated by the burn stood', () => {
     const state = cinderRun();
     const player = state.players[0]!;

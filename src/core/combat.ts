@@ -13,6 +13,7 @@ import { fireSwath } from './swath';
 import {
   boltDamage,
   boltHalf,
+  rivetPierceShare,
   boltsPerShot,
   boltTicks,
   rivetPierce,
@@ -152,10 +153,12 @@ export function updateBolts(state: RunState): void {
       remaining.push(bolt);
       continue;
     }
+    // A rivet's hits after its first deal Rivetstorm's pierce share (research.md R6).
+    const share = bolt.hit.length > 0 ? rivetPierceShare() : 1;
     bolt.hit.push(hit.id);
     bolt.pierce -= 1;
     if (bolt.pierce > 0) remaining.push(bolt);
-    hit.health -= boltDamage(owner);
+    hit.health -= boltDamage(owner) * share;
     if (hit.health <= 0) defeatEnemy(state, hitIndex, owner.id);
     else recordEvent(state, 'hit', owner.id, hit.kind);
   }
