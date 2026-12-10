@@ -1,6 +1,40 @@
 # Changelog
 
 All notable changes to Blocky Survivors, newest first.
+## v0.15.0
+
+Weapons can now fuse: take a weapon to level 8 while its partner passive is in your build, and a gold FUSION card turns it into a stronger fused form with its own look and a new trick. All nine weapons have one, and the pause screen shows which passive each weapon needs.
+
+**Play it in the browser:** https://blocky-survivors.dudusotero.workers.dev
+
+### What you can do
+
+- Each weapon has a partner passive. When a weapon is at level 8 and its partner is in your build at any level, a level-up can offer a gold **FUSION** card naming the pair; taking it (key, click or tap, like any card) replaces the weapon with its fused form in the same slot, and the passive stays (#46, #122).
+- The nine fused forms, each with its own colours and shapes (#46, #122, #123, #125):
+  - **Rivetstorm** (Bolt + Tight Spring): 9 rivets that pierce up to 3 enemies, 20% damage past the first.
+  - **Plateshock** (Pulse + Thick Plating): a steel-blue plated area where every third pulse hits three times as hard.
+  - **Lodestar** (Satellites + Gem Pull): a second, outer ring of magnet blocks turning the other way.
+  - **Forkwire** (Hopwire + Self Repair): the spark forks to the two nearest enemies at each jump.
+  - **Quakeblock** (Stamper + Sturdy Frame): full damage where the block lands and a wider cracked square of half damage around it.
+  - **Scatterskim** (Skimmer + Wide Grid): a tile at the end of its reach splits into 3 shards flying back in a fan.
+  - **Crosscut** (Swath + Hard Edge): 4 crimson bars around you, plus one per Spare Parts level, up to 6.
+  - **Cinderpath** (Emberstep + Quick Step): blue-white tiles that burn more often, and a Cube burnt to defeat leaves a new tile where it stood.
+  - **Entourage** (Tagalong + Spare Parts): 3 gold drones, plus one per Spare Parts level up to 5, whose shots splash enemies next to the target.
+- The pause screen lists each weapon's partner passive next to it, highlighted when you hold it, and a full build of 6 weapons and 6 passives fits on every phone size, landscape or portrait (#46, #123, #125, #130).
+
+### Balance
+
+- Each fused form deals about 1.5 to 1.75 times the damage per second of its level 8 weapon in its role, and the nine stay close to each other in a crowd. Base weapons, passives, enemies and heroes are unchanged, and the per-hero balance report is identical to v0.14.0 (#46, #130).
+
+### Under the hood
+
+- Fusion is deterministic core logic (`src/core/fusions.ts`); a fusion card is an ordinary card choice through the existing input commands, and runs with no ready fusion draw offers exactly as before. The balance lab reports a "Fused forms" bench and checks the fusion targets (spec 018, #116, #122, #123, #125, #130).
+- Test mode lists the weapon keys on screen in `drawn().weaponKeys`, each weapon's partner in `snapshot().pause.rows`, and `?build=` accepts fused forms (#122, #123).
+- The license and package.json name Eduardo Sotero as copyright holder and package author (#124).
+- Pixel art sprites for the first boss, Anvil, are in the repo, ready for the bosses feature; Anvil is not playable yet (#81, #127).
+- The README Roadmap adds Pulse's growing area (#128) and the opening (#132) to Next (#129, #133), and moves fusions to Done (#130).
+- Specs written: weapon fusions (spec 018, #116) and bosses part 1, the boss system and Anvil (spec 019, #82, #134).
+
 ## v0.14.0
 
 The powers now shine: the arena is a little darker, each hero walks in a pool of its own coloured light, every weapon lights up the floor with its own glow and sparks, defeated enemies shatter, gems glow, and a beam of light marks every level-up; a new Reduce effects switch in Options tones it down. Experience gems no longer vanish: gems left on the ground join into bigger gems worth more, so a crowded floor turns into a few medium and large gems instead of losing experience at the cap. On touch screens the joystick now starts under your thumb wherever it lands, on either side of the screen.
