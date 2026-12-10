@@ -68,7 +68,7 @@ description: "Task list for touch joystick on either side"
 - [x] T008 [P] In README.md replace the Controls line "touch the left half of the screen and drag" with "touch anywhere on the screen and drag; a virtual joystick appears under your thumb and hides when you let go" (FR-007, SC-006)
 - [x] T009 [P] In CLAUDE.md's `?debug=1` paragraph add `joystick` (the touch joystick as drawn: base and knob centres in CSS px as `baseX`, `baseY`, `knobX`, `knobY`, only while it is drawn and scene `game` is on top) and append `specs/016-joystick-either-side/contracts/debug-api.md` to the contract list (research.md R6)
 - [x] T010 [P] In README.md's Roadmap move "Steering with a touch on either side of the screen…" ([#102]) from Next to the end of Done as "Steering with a touch anywhere on the screen, with either thumb." and renumber Next starting with #77 (research.md R7)
-- [ ] T011 Run `pnpm lint`, `pnpm typecheck`, `pnpm test` (the determinism, hash and bench tests pass unchanged and no file in src/core/ changed, FR-008, SC-006), `pnpm build`, then quickstart.md checks 1 to 6 against `pnpm preview` once as a smoke check before handing the PR to Web QA, with the evidence quickstart.md lists
+- [x] T011 Run `pnpm lint`, `pnpm typecheck`, `pnpm test` (the determinism, hash and bench tests pass unchanged and no file in src/core/ changed, FR-008, SC-006), `pnpm build`, then quickstart.md checks 1 to 6 against `pnpm preview` once as a smoke check before handing the PR to Web QA, with the evidence quickstart.md lists
 
 ---
 

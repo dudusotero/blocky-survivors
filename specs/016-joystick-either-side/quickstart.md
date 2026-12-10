@@ -29,8 +29,8 @@ const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', touchPoints: { x: 
   cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
 // Thumb down, drag, hold: touchStart [{x:290,y:600,id:1}], touchMove [{x:330,y:600,id:1}], [{x:370,y:600,id:1}], then wait.
 // Second finger while the thumb holds: touchStart [{x:370,y:600,id:1},{x:346,y:44,id:2}] (every event lists all fingers still down).
-// Lift only the second finger: touchMove [{x:370,y:600,id:1}] (CDP releases the point that is no longer listed).
-// Lift everything: touchEnd [] (touchEnd carries no touch points).
+// Lift only the second finger: touchEnd [{x:346,y:44,id:2}] (touchEnd lists the points that lift; a touchMove that leaves a point out does not lift it in Chromium).
+// Lift the thumb: touchEnd [{x:370,y:600,id:1}].
 ```
 
 Pick the hero with a tap on its card (this also marks the device as touch, which shows the pause button), then call `window.__blocky.resume()`: test-mode runs start paused at tick 0.
