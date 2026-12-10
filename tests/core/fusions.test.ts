@@ -18,11 +18,14 @@ import type {
   WeaponKind,
 } from '../../src/core/types';
 
-/** The fusions built in this slice (research.md R3). */
+/** The fusions built so far (research.md R3): slices 1 and 2. */
 const BUILT: readonly { weapon: WeaponKind; fused: FusedKind }[] = [
   { weapon: 'bolt', fused: 'rivetstorm' },
   { weapon: 'pulse', fused: 'plateshock' },
   { weapon: 'satellites', fused: 'lodestar' },
+  { weapon: 'hopwire', fused: 'forkwire' },
+  { weapon: 'stamper', fused: 'quakeblock' },
+  { weapon: 'skimmer', fused: 'scatterskim' },
 ];
 
 /** A run with no spawns (gems are collected, so levels can be gained). */
@@ -172,11 +175,15 @@ describe('taking a fusion card (SC-002, US1 scenario 2)', () => {
   it('puts each fused form in its weapon slot at level 1, leaving every other slot as it was', () => {
     for (const { weapon, fused } of BUILT) {
       const partner = PARTNERS[weapon];
+      // Two other weapons around it, never the weapon itself.
+      const [first, third] = (['swath', 'tagalong', 'emberstep'] as const).filter(
+        (other) => other !== weapon,
+      );
       const state = run(
         [
-          { item: 'hopwire', level: 3 },
+          { item: first!, level: 3 },
           { item: weapon, level: WEAPON_TOP_LEVEL },
-          { item: 'stamper', level: 2 },
+          { item: third!, level: 2 },
           { item: partner, level: 3 },
           { item: 'fastLearner', level: 2 },
         ],
@@ -204,6 +211,15 @@ describe('taking a fusion card (SC-002, US1 scenario 2)', () => {
       if (fused === 'rivetstorm') expect(state.bolts.filter((b) => b.rivet)).toHaveLength(9);
       if (fused === 'plateshock') expect(slot.timer).toBe(timer - 1);
       if (fused === 'lodestar') expect(slot.angle).toBeGreaterThan(0);
+      if (fused === 'forkwire' || fused === 'quakeblock' || fused === 'scatterskim') {
+        // These start with their full interval, as a weapon just taken (spec 009 FR-001): counting
+        // down from the next tick, they act once it runs out.
+        expect(slot.timer).toBe(timer - 1);
+        for (let i = 1; i < timer; i++) stepRun(state, [{ moveX: 0, moveY: 0 }]);
+        if (fused === 'forkwire') expect(slot.strike?.points.length).toBeGreaterThan(1);
+        if (fused === 'quakeblock') expect(slot.blocks.length).toBeGreaterThan(0);
+        if (fused === 'scatterskim') expect(slot.tiles.length).toBeGreaterThan(0);
+      }
     }
   });
 

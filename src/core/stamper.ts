@@ -3,22 +3,50 @@ import { defeatEnemy, inTargetSquare, overlaps } from './combat';
 import { ENEMY_STATS } from './enemies';
 import { recordEvent } from './events';
 import { nextInt } from './rng';
-import { stamperBlocks, stamperDamage, stamperHalf, stamperTicks, type Holder } from './stats';
+import {
+  quakeShock,
+  quakeWideHalf,
+  stamperBlocks,
+  stamperDamage,
+  stamperHalf,
+  stamperTicks,
+  type Holder,
+} from './stats';
 import type { FallingBlock, Player, RunState, WeaponSlot } from './types';
+
+/** Quakeblock's wide square (specs/018-fusions research.md R10): its half side and damage share. */
+interface Wide {
+  readonly half: number;
+  readonly shock: number;
+}
 
 /**
  * Lands one block on its mark: every enemy overlapping its impact square (in id order) takes the
- * damage once; a defeated enemy is removed, counted and drops a gem (`defeat`), a survivor records
- * `hit`.
+ * damage once; with `wide` (Quakeblock), every other enemy overlapping the wide square takes `shock`
+ * times the damage once. A defeated enemy is removed, counted and drops a gem (`defeat`), a survivor
+ * records `hit`.
  */
-function land(state: RunState, player: Player, block: FallingBlock, half: number, damage: number) {
+function land(
+  state: RunState,
+  player: Player,
+  block: FallingBlock,
+  half: number,
+  damage: number,
+  wide: Wide | null,
+) {
   for (let index = 0; index < state.enemies.length;) {
     const enemy = state.enemies[index]!;
-    if (!overlaps(block.x, block.y, half, enemy.x, enemy.y, ENEMY_STATS[enemy.kind].half)) {
+    const enemyHalf = ENEMY_STATS[enemy.kind].half;
+    let dealt = 0;
+    if (overlaps(block.x, block.y, half, enemy.x, enemy.y, enemyHalf)) dealt = damage;
+    else if (wide !== null && overlaps(block.x, block.y, wide.half, enemy.x, enemy.y, enemyHalf)) {
+      dealt = damage * wide.shock;
+    }
+    if (dealt === 0) {
       index += 1;
       continue;
     }
-    enemy.health -= damage;
+    enemy.health -= dealt;
     if (enemy.health <= 0) {
       defeatEnemy(state, index, player.id);
       continue;
@@ -41,11 +69,14 @@ export function fireStamper(state: RunState, player: Player, slot: WeaponSlot): 
   if (slot.blocks.length > 0) {
     const half = stamperHalf(player, slot);
     const damage = stamperDamage(player, slot);
+    const wideHalf = quakeWideHalf(player, slot);
+    const shock = quakeShock(slot);
+    const wide = wideHalf === null || shock === null ? null : { half: wideHalf, shock };
     const falling: FallingBlock[] = [];
     for (const block of slot.blocks) {
       block.landsIn -= 1;
       if (block.landsIn > 0) falling.push(block);
-      else land(state, player, block, half, damage);
+      else land(state, player, block, half, damage, wide);
     }
     slot.blocks = falling;
   }
@@ -73,10 +104,14 @@ export interface StamperSummary {
   readonly half: number;
   readonly damage: number;
   readonly falling: readonly FallingBlock[];
+  /** Quakeblock only (specs/018-fusions contracts/debug-api.md): half side of the wide square. */
+  readonly wideHalf?: number;
+  /** Quakeblock only: damage share of a hit in the wide square only. */
+  readonly shock?: number;
 }
 
 export function stamperSummary(p: Holder, slot: WeaponSlot): StamperSummary {
-  return {
+  const summary: StamperSummary = {
     kind: 'stamper',
     cooldown: slot.timer,
     blocks: stamperBlocks(p, slot),
@@ -84,4 +119,7 @@ export function stamperSummary(p: Holder, slot: WeaponSlot): StamperSummary {
     damage: stamperDamage(p, slot),
     falling: Object.freeze(slot.blocks.map((block) => Object.freeze({ ...block }))),
   };
+  const wideHalf = quakeWideHalf(p, slot);
+  const shock = quakeShock(slot);
+  return wideHalf === null || shock === null ? summary : { ...summary, wideHalf, shock };
 }

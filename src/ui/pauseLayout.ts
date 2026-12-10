@@ -1,3 +1,5 @@
+import { partnerOf } from '../core/fusions';
+import type { Build, ItemKind, PassiveKind } from '../core/types';
 import { HUD_MARGIN, THUMB } from './hudLayout';
 import {
   MENU_BUTTON_HEIGHT,
@@ -20,12 +22,18 @@ const LEVEL_BOTTOM = 68;
 
 /**
  * List text sizes, largest first: font size, row pitch and the column width that holds the longest
- * row, "Thick Plating  MAX", in the game's bold system font.
+ * weapon row with its partner (specs/018-fusions research.md R15). Measured with canvas
+ * `measureText` in Chromium on Windows in the game's bold system font (Segoe UI): the longest of
+ * every weapon at "Lv 7" with its partner, "Stamper  Lv 7 · Sturdy Frame", is 216, 189 and 162 px
+ * at 16, 14 and 12 px; the widths keep the same headroom over it (about 15%, for wider phone
+ * fonts) as spec 009's widths kept over "Thick Plating  MAX" (144, 126 and 108 px), and also hold
+ * the longest fused row, "Quakeblock  MAX · Sturdy Frame" (249, 218 and 187 px). A row drawn wider
+ * than its column shrinks to fit it (GameScene).
  */
 const LIST_SIZES = [
-  { fontSize: 16, rowHeight: 20, columnWidth: 170 },
-  { fontSize: 14, rowHeight: 18, columnWidth: 144 },
-  { fontSize: 12, rowHeight: 15, columnWidth: 124 },
+  { fontSize: 16, rowHeight: 20, columnWidth: 256 },
+  { fontSize: 14, rowHeight: 18, columnWidth: 220 },
+  { fontSize: 12, rowHeight: 15, columnWidth: 188 },
 ] as const;
 /** Narrowest Options or Mute button that still holds "Sound: Off" in 20 px bold (side by side). */
 const SIDE_BUTTON_MIN_WIDTH = 112;
@@ -33,6 +41,28 @@ const SIDE_BUTTON_MIN_WIDTH = 112;
 const GIVE_UP_BUTTON_WIDTH = 160;
 /** The confirmation's heading: 32 px bold, or 24 px when 32 px is wider than its frame. */
 const HEADING_SIZES = [32, 24] as const;
+
+/**
+ * One row of the build list (specs/018-fusions data-model.md "Pause rows"): the item, its fusion
+ * partner (null for a passive) and whether that partner is in the build.
+ */
+export interface PauseRow {
+  readonly item: ItemKind;
+  readonly partner: PassiveKind | null;
+  readonly partnerHeld: boolean;
+}
+
+/** The build list's rows in drawing order, weapons then passives, each with its partner. */
+export function pauseRows(build: {
+  readonly weapons: readonly Pick<Build['weapons'][number], 'item'>[];
+  readonly passives: readonly Pick<Build['passives'][number], 'item'>[];
+}): PauseRow[] {
+  return [...build.weapons, ...build.passives].map(({ item }) => {
+    const partner = partnerOf(item);
+    const partnerHeld = partner !== null && build.passives.some((entry) => entry.item === partner);
+    return { item, partner, partnerHeld };
+  });
+}
 
 /** Whether two rectangles share any area. */
 export function rectsOverlap(a: ButtonRect, b: ButtonRect): boolean {

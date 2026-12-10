@@ -341,6 +341,21 @@ describe('fusion text (specs/018-fusions research.md R15)', () => {
 
   it('shows MAX for a fused form in the HUD slot and the pause list', () => {
     expect(slotLevel('rivetstorm', 1)).toBe('MAX');
-    expect(buildRow('lodestar', 1)).toBe('Lodestar  MAX');
+    expect(buildRow('lodestar', 1, 'gemPull')).toEqual({
+      item: 'Lodestar  MAX',
+      partner: ' · Gem Pull',
+    });
+  });
+
+  it('names the partner after a weapon row and nothing after a passive (research.md R15)', () => {
+    expect(buildRow('bolt', 6, 'tightSpring')).toEqual({
+      item: 'Bolt  Lv 6',
+      partner: ' · Tight Spring',
+    });
+    expect(buildRow('pulse', 8, 'thickPlating')).toEqual({
+      item: 'Pulse  MAX',
+      partner: ' · Thick Plating',
+    });
+    expect(buildRow('tightSpring', 2, null)).toEqual({ item: 'Tight Spring  Lv 2', partner: '' });
   });
 });

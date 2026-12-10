@@ -1,7 +1,7 @@
-import { baseWeapon, WEAPON_TOP_LEVEL } from './items';
+import { baseWeapon, isSlotWeapon, WEAPON_TOP_LEVEL } from './items';
 import { newWeaponSlot, startWeapon } from './offers';
 import type { Holder } from './stats';
-import type { Build, FusedKind, PassiveKind, WeaponKind } from './types';
+import type { Build, FusedKind, ItemKind, PassiveKind, WeaponKind } from './types';
 
 /**
  * Weapon fusions (specs/018-fusions research.md R3, R5): every weapon has a partner passive; a
@@ -28,6 +28,11 @@ export const PARTNERS: Readonly<Record<WeaponKind, PassiveKind>> = Object.freeze
   tagalong: 'spareParts',
 });
 
+/** The fusion partner of a weapon or fused form (through its base weapon); null for a passive. */
+export function partnerOf(item: ItemKind): PassiveKind | null {
+  return isSlotWeapon(item) ? PARTNERS[baseWeapon(item)] : null;
+}
+
 /**
  * The fusions a card may offer, in `WEAPON_KINDS` order. It grows as each fused form's behaviour is
  * built (research.md R3), so no card ever offers a fused form whose behaviour is missing.
@@ -36,6 +41,9 @@ export const FUSIONS: readonly Fusion[] = Object.freeze([
   Object.freeze({ weapon: 'bolt', partner: 'tightSpring', fused: 'rivetstorm' }),
   Object.freeze({ weapon: 'pulse', partner: 'thickPlating', fused: 'plateshock' }),
   Object.freeze({ weapon: 'satellites', partner: 'gemPull', fused: 'lodestar' }),
+  Object.freeze({ weapon: 'hopwire', partner: 'selfRepair', fused: 'forkwire' }),
+  Object.freeze({ weapon: 'stamper', partner: 'sturdyFrame', fused: 'quakeblock' }),
+  Object.freeze({ weapon: 'skimmer', partner: 'wideGrid', fused: 'scatterskim' }),
 ] satisfies Fusion[]);
 
 /**

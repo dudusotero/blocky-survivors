@@ -36,7 +36,7 @@ All decisions were taken by the planning agent in autonomous mode (CLAUDE.md "Au
 
 - **Decision**: row `{ damage: 6, ticks: 15, count: 9, pierce: 3 }`. Rivets are Bolt entities: `Bolt` gains `pierce` (enemies it may still hit; 1 for a Bolt) and `hit` (ids it already hit) and `rivet` (readonly, for the look). In `updateBolts`, a bolt hits the first enemy by id that overlaps it and is not in `hit`, pushes the id, takes 1 off `pierce` and is removed at 0; at most one hit per bolt per tick, so a plain Bolt behaves exactly as today. Rivets per shot = `min(MAX_RIVETS_PER_SHOT = 11, count + Spare Parts)`; `SPREAD_TURNS` gets 3 more entries appended (Bolt's first 7 unchanged).
 - **Rationale**: Bolt entities already fly, are owned and are bounded by the target square; piercing is a counter and a short id list.
-- **Note**: against 1 dummy, extra rivets spread and mostly miss, so FR-007 (a)'s single margin will come from `damage` and `ticks` in slice 5's tuning.
+- **Note**: against 1 dummy, extra rivets spread and mostly miss, so FR-007 (a)'s single margin will come from `damage` and `ticks` in slice 4's tuning.
 
 ## R7. Plateshock (Pulse + Thick Plating)
 
@@ -86,7 +86,7 @@ All new fields (`Bolt.pierce`, `Bolt.hit`, `Bolt.rivet`, `WeaponSlot.beats`, `Ho
 
 ## R17. Balance order
 
-- **Decision**: fusion slices 1 to 3 only keep the existing CI green (spec 009 FR-008 pins do not involve fused forms; spec 008's kill band stops at minute 5, before lab runs reach level 8 with a partner, and the idle test never reaches level 8). Every slice keeps CI green (constitution V): if a fusion slice still breaks a CI band test, that slice re-picks `BAND_SEEDS` in `tests/lab/kills.ts` by spec 008 research R11's rule (as spec 012's slices did) and, if that cannot work, escalates to the Coordinator; it never tunes numbers, which stays in slice 5. Slice 5 runs the full lab before and after, tunes only the fused rows to FR-007 (a) and (b), restores spec 008's full-lab band and spec 009 FR-008 (d)'s spread, and pins them. Every fused row keeps the same kind of stats as its base (spec 009 FR-003: there are no level steps, so only the fused row's numbers move); card text never hides a number.
+- **Decision**: fusion slices 1 to 3 only keep the existing CI green (spec 009 FR-008 pins do not involve fused forms; spec 008's kill band stops at minute 5, before lab runs reach level 8 with a partner, and the idle test never reaches level 8). Every slice keeps CI green (constitution V): if a fusion slice still breaks a CI band test, that slice re-picks `BAND_SEEDS` in `tests/lab/kills.ts` by spec 008 research R11's rule (as spec 012's slices did) and, if that cannot work, escalates to the Coordinator; it never tunes numbers, which stays in slice 4. Slice 4 runs the full lab before and after, tunes only the fused rows to FR-007 (a) and (b), restores spec 008's full-lab band and spec 009 FR-008 (d)'s spread, and pins them. Every fused row keeps the same kind of stats as its base (spec 009 FR-003: there are no level steps, so only the fused row's numbers move); card text never hides a number.
 - **Escalation**: if the targets cannot all be met by the fused rows, the implementer escalates to the Coordinator with the lab report (FR-007).
 
 ## R18. Web QA hooks

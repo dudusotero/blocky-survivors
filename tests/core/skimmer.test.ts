@@ -7,7 +7,7 @@ import {
   SKIMMER_REACH,
 } from '../../src/core/balance';
 import { ENEMY_STATS } from '../../src/core/enemies';
-import { WEAPON_LEVELS, WEAPON_TOP_LEVEL } from '../../src/core/items';
+import { FUSED_STATS, WEAPON_LEVELS, WEAPON_TOP_LEVEL } from '../../src/core/items';
 import { giveItem } from '../../src/core/offers';
 import { createRun, stepRun } from '../../src/core/run';
 import { fireSkimmer, skimmerSummary } from '../../src/core/skimmer';
@@ -335,9 +335,85 @@ describe('Skimmer summary (specs/011-new-weapons-1 contracts/debug-api.md)', () 
     tick(state);
     const summary = skimmerSummary(player, slotOf(state));
     expect(summary.active).toHaveLength(row.tiles);
-    expect(summary.active[0]).toEqual({ x: row.speed, y: 0, back: false });
+    expect(summary.active[0]).toEqual({ x: row.speed, y: 0, back: false, shard: false });
     expect(Object.isFrozen(summary.active)).toBe(true);
     expect(Object.isFrozen(summary.active[0])).toBe(true);
     expect(Object.isFrozen(summary.facing)).toBe(true);
+  });
+});
+
+describe('Scatterskim (specs/018-fusions research.md R10, SC-002)', () => {
+  /** A run of Dash (facing right) holding Scatterskim alone; no spawns. */
+  function scatterRun(): RunState {
+    const state = createRun({ seed: 3, heroes: ['dash'], invulnerable: true });
+    state.nextSpawnTick = Number.MAX_SAFE_INTEGER;
+    const player = state.players[0]!;
+    player.build.weapons = [];
+    giveItem(player, 'scatterskim', 1);
+    return state;
+  }
+  const scatterSlot = (state: RunState) => state.players[0]!.build.weapons[0]!;
+  const step = (state: RunState) => fireSkimmer(state, state.players[0]!, scatterSlot(state));
+
+  it('splits a tile at its reach into 3 shards flying back in a fan, each hitting an enemy on its line once', () => {
+    const state = scatterRun();
+    const row = FUSED_STATS.scatterskim;
+    scatterSlot(state).timer = 1;
+    step(state);
+    expect(scatterSlot(state).tiles).toHaveLength(row.tiles);
+    // Fly until the tiles reach their reach and split.
+    let steps = 0;
+    while (scatterSlot(state).tiles.every((tile) => !tile.shard)) {
+      step(state);
+      steps += 1;
+    }
+    expect(steps).toBe(Math.ceil(SKIMMER_REACH / row.speed));
+    const tiles = scatterSlot(state).tiles;
+    expect(tiles).toHaveLength(row.tiles * row.shards);
+    expect(tiles.every((tile) => tile.shard && !tile.back && tile.travelled === 0)).toBe(true);
+    // The right tile's three shards, at its reach, fly back left: 1/16 turn up, straight, down.
+    const right = tiles.filter((tile) => tile.x === SKIMMER_REACH && tile.y === 0);
+    expect(right).toHaveLength(3);
+    expect(right[1]).toMatchObject({ dx: -1, dy: 0 });
+    for (const shard of [right[0]!, right[2]!]) {
+      expect(shard.dx).toBeCloseTo(-Math.cos(Math.PI / 8), 9);
+      expect(Math.abs(shard.dy)).toBeCloseTo(Math.sin(Math.PI / 8), 9);
+    }
+    expect(Math.sign(right[0]!.dy)).toBe(-Math.sign(right[2]!.dy));
+    // One enemy on each shard's line, 75 units along it (clear of the other shards' paths).
+    const ids = right.map((shard) =>
+      addCube(state, shard.x + 75 * shard.dx, shard.y + 75 * shard.dy),
+    );
+    for (let i = 0; i <= SKIMMER_LIFE_TICKS && scatterSlot(state).tiles.length > 0; i++)
+      step(state);
+    for (const id of ids) expect(healthOf(state, id), `${id}`).toBe(HEALTH - row.damage);
+    expect(scatterSlot(state).tiles).toEqual([]);
+  });
+
+  it('a shard flies straight and is gone once it has flown its reach', () => {
+    const state = scatterRun();
+    const row = FUSED_STATS.scatterskim;
+    scatterSlot(state).timer = 1;
+    step(state);
+    scatterSlot(state).timer = 1000;
+    while (scatterSlot(state).tiles.every((tile) => !tile.shard)) step(state);
+    const shard = scatterSlot(state).tiles[0]!;
+    const { x, y } = shard;
+    const flights = Math.ceil(SKIMMER_REACH / row.speed);
+    for (let i = 0; i < flights - 1; i++) step(state);
+    expect(shard.x).toBeCloseTo(x + shard.dx * row.speed * (flights - 1), 9);
+    expect(shard.y).toBeCloseTo(y + shard.dy * row.speed * (flights - 1), 9);
+    expect(scatterSlot(state).tiles).toContain(shard);
+    step(state);
+    expect(scatterSlot(state).tiles).toEqual([]);
+  });
+
+  it('reports shards in its summary and marks shards in flight; Skimmer has none', () => {
+    const state = scatterRun();
+    const player = state.players[0]!;
+    const summary = skimmerSummary(player, scatterSlot(state));
+    expect(summary.shards).toBe(FUSED_STATS.scatterskim.shards);
+    const plain = skimmerRun(WEAPON_TOP_LEVEL);
+    expect(skimmerSummary(plain.players[0]!, slotOf(plain))).not.toHaveProperty('shards');
   });
 });

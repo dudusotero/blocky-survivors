@@ -102,21 +102,20 @@ README.md, CLAUDE.md       # last slice
 
 ## Slices
 
-Suggested split; tasks.md gives the task IDs and dependencies. Slice 1 builds the whole fusion path with three fusions so it is playable end to end; slices 2 and 3 each add three fusions; slice 4 (pause rows) can run beside 2 and 3; slice 5 does the balance, frame-rate check and docs.
+Four slices; tasks.md gives the task IDs and dependencies. Slice 1 builds the whole fusion path with three fusions so it is playable end to end; slices 2 and 3 each add three fusions, slice 2 also the pause partner rows; slice 4 does the balance, frame-rate check and docs.
 
 | Slice | Content | Visible to the player | Web QA |
 |---|---|---|---|
 | 1. Fusion path + Rivetstorm, Plateshock, Lodestar | Shared state, `readyFusions`, offer rule and request, card, taking it, icon frame, snapshot, `?build=`, three behaviours | Yes (`ui`) | B1, B2, B3 (first three) |
-| 2. Forkwire, Quakeblock, Scatterskim | Three behaviours and looks | Yes (`ui`) | B3 |
+| 2. Forkwire, Quakeblock, Scatterskim + pause partner rows | Three behaviours and looks; US2 | Yes (`ui`) | B3, B4 |
 | 3. Crosscut, Cinderpath, Entourage | Three behaviours and looks | Yes (`ui`) | B3 |
-| 4. Pause partner rows | US2 | Yes (`ui`) | B4 |
-| 5. Balance, frame rate and docs | US3 pins, tuning, spec 008 band, README, CLAUDE.md | Yes (`ui`): tuned numbers | B5, A4 |
+| 4. Balance, frame rate and docs | US3 pins, tuning, spec 008 band, README, CLAUDE.md | Yes (`ui`): tuned numbers | B5, A4 |
 
 ## Verification
 
 - Unit: `readyFusions` and the offer (SC-001), each fused behaviour and taking the card (SC-002), determinism (SC-001).
 - CI balance: FR-007 (a) and (b) pins for the nine fused forms; spec 009 FR-008 pins and spec 008's kill band unchanged.
-- Lab: before and after per-hero table and the fused bench rows in slice 5.
+- Lab: before and after per-hero table and the fused bench rows in slice 4.
 - Web QA: [quickstart.md](./quickstart.md) B1 to B5.
 
 ## Complexity Tracking

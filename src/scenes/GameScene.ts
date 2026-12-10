@@ -25,7 +25,7 @@ import {
 } from '../core/balance';
 import { ENEMY_KINDS, ENEMY_STATS } from '../core/enemies';
 import { HERO_STATS } from '../core/heroes';
-import { PASSIVE_KINDS, topLevel, WEAPON_TOP_LEVEL } from '../core/items';
+import { FUSED_STATS, PASSIVE_KINDS, topLevel, WEAPON_TOP_LEVEL } from '../core/items';
 import { isBreatherAlone, newWeaponSlot } from '../core/offers';
 import { createRun, stepRun } from '../core/run';
 import {
@@ -34,6 +34,7 @@ import {
   type Holder,
   maxHealth,
   pulseHalf,
+  quakeWideHalf,
   satelliteSpeed,
   skimmerHalf,
   stamperHalf,
@@ -151,7 +152,7 @@ import {
 } from '../ui/hudLayout';
 import { giveUpKey, type GiveUpKeyName } from '../ui/giveUpInput';
 import { rectContains, type ButtonRect, type PauseButtons } from '../ui/optionsLayout';
-import { pauseLayout } from '../ui/pauseLayout';
+import { pauseLayout, pauseRows, type PauseRow } from '../ui/pauseLayout';
 import { RESULT_ROWS, resultsLayout } from '../ui/resultsLayout';
 import {
   buildMore,
@@ -249,6 +250,10 @@ const BLOCKS_PER_PLAYER = 2 * MAX_STAMPER_BLOCKS;
  * about as long as the shortest interval between throws).
  */
 const TILES_PER_PLAYER = 2 * MAX_SKIMMER_TILES;
+/** Most Scatterskim shards a hero has in flight at once: each of those tiles split (specs/018-fusions R12). */
+const SHARDS_PER_PLAYER = FUSED_STATS.scatterskim.shards * TILES_PER_PLAYER;
+/** Scatterskim's shards are drawn this share of their hit square, so they read as pieces of a tile. */
+const SHARD_SCALE = 0.6;
 /** Most satellites a hero can have: one Satellites weapon at its largest count. */
 const SATELLITES_PER_PLAYER = MAX_SATELLITES;
 /** Most Lodestar blocks a hero can have: two rings at the largest count (specs/018-fusions R12). */
@@ -293,6 +298,8 @@ const JOYSTICK_KNOB_RADIUS = 24;
 const OVERLAY_ALPHA = 0.75;
 /** Room around the paused screen's build list inside its panel. */
 const LIST_PADDING = 4;
+/** A pause row's partner name: in the highlight colour when held, muted otherwise (specs/018-fusions FR-006). */
+const PARTNER_HELD_COLOR = `#${UI_COLORS.cardHighlight.toString(16).padStart(6, '0')}`;
 
 /** One slot of the build as the HUD and the paused list draw it. */
 interface BuildEntry {
@@ -433,6 +440,15 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private landings: Landing[][] = [];
   /** `TILES_PER_PLAYER` `weapon.skimmerTile` objects per player, over the enemies. */
   private tileObjects: VisualObject[] = [];
+  /** Quakeblock's shadows, blocks and cracked wide squares: Stamper's counts (specs/018-fusions). */
+  private quakeShadows: VisualObject[] = [];
+  private quakeBlocks: VisualObject[] = [];
+  private quakeCracks: Phaser.GameObjects.Rectangle[] = [];
+  /** Scatterskim's tiles (Skimmer's count) and shards per player (specs/018-fusions). */
+  private scatterTiles: VisualObject[] = [];
+  private scatterShards: VisualObject[] = [];
+  /** Hopwire and Forkwire links painted in the frame drawn, for `drawn().weaponKeys`. */
+  private paintedLinks = { hopwire: 0, forkwire: 0 };
   /** Each player's Skimmer tiles as the view tracks them for drawing between ticks, by player id. */
   private tileTracks: TrackedTile[][] = [];
   private nextTileId = 0;
@@ -497,6 +513,11 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private slotLabels: Phaser.GameObjects.Text[] = [];
   /** Paused screen's build list rows, weapons first (research.md R12). */
   private buildRows: Phaser.GameObjects.Text[] = [];
+  /** Each row's partner name, a second text right after the row's item text (specs/018-fusions R15). */
+  private buildPartners: Phaser.GameObjects.Text[] = [];
+  /** The list's rows with their partners, in build order, and the ones drawn by the last layout. */
+  private pauseRowInfo: PauseRow[] = [];
+  private pauseRowsDrawn: PauseRow[] = [];
   /** "+n more" rows ending the list's columns when the whole build does not fit (small screens). */
   private moreRows: Phaser.GameObjects.Text[] = [];
   /** Dark panel behind the list, so it reads over the hero and the world. */
@@ -595,6 +616,21 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.tileObjects = Array.from({ length: PLAYER_COUNT * TILES_PER_PLAYER }, () =>
       addVisual(this, 'weapon.skimmerTile', 0, 0).setVisible(false),
     );
+    this.quakeShadows = Array.from({ length: PLAYER_COUNT * BLOCKS_PER_PLAYER }, () =>
+      addVisual(this, 'weapon.quakeShadow', 0, 0).setVisible(false),
+    );
+    this.quakeBlocks = Array.from({ length: PLAYER_COUNT * BLOCKS_PER_PLAYER }, () =>
+      addVisual(this, 'weapon.quakeBlock', 0, 0).setVisible(false),
+    );
+    this.quakeCracks = Array.from({ length: PLAYER_COUNT * BLOCKS_PER_PLAYER }, () =>
+      addOutline(this, 'weapon.quakeCrack', 0, 0).setVisible(false),
+    );
+    this.scatterTiles = Array.from({ length: PLAYER_COUNT * TILES_PER_PLAYER }, () =>
+      addVisual(this, 'weapon.scatterTile', 0, 0).setVisible(false),
+    );
+    this.scatterShards = Array.from({ length: PLAYER_COUNT * SHARDS_PER_PLAYER }, () =>
+      addVisual(this, 'weapon.scatterShard', 0, 0).setVisible(false),
+    );
     this.swathBarObjects = Array.from({ length: PLAYER_COUNT * MAX_SWATH_SWIPES }, () =>
       addVisual(this, 'weapon.swathBar', 0, 0).setVisible(false),
     );
@@ -625,6 +661,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
       ...this.plateshockAreas,
       ...this.plateshockEdges.flat(),
       ...this.stamperShadows,
+      ...this.quakeShadows,
+      ...this.quakeCracks,
       // Floor effects: over the gems and their slides, under the character shadows (R13).
       this.effectsLayer.floorFx,
       ...this.heroes.map((c) => c.shadow),
@@ -641,7 +679,10 @@ export class GameScene extends Phaser.Scene implements GameSession {
       ...this.lodestarTethers,
       ...this.stamperFlashes,
       ...this.stamperBlocks,
+      ...this.quakeBlocks,
       ...this.tileObjects,
+      ...this.scatterTiles,
+      ...this.scatterShards,
       ...this.swathBarObjects,
       ...this.tracerObjects,
       ...this.droneObjects,
@@ -1305,6 +1346,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
         list: null,
         hero,
         highlight: this.giveUpPanel.highlight,
+        rows: [],
       };
     }
     const rects = this.pauseRects;
@@ -1327,6 +1369,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
         : null,
       hero,
       highlight: null,
+      rows: this.pauseRowsDrawn.map((row) => ({ ...row })),
     };
   }
 
@@ -1410,6 +1453,13 @@ export class GameScene extends Phaser.Scene implements GameSession {
         ['weapon.stamperShadow', this.stamperShadows],
         ['weapon.stamperBlock', this.stamperBlocks],
         ['weapon.skimmerTile', this.tileObjects],
+        ['weapon.hopwireLink', this.paintedLinks.hopwire],
+        ['weapon.forkwireLink', this.paintedLinks.forkwire],
+        ['weapon.quakeShadow', this.quakeShadows],
+        ['weapon.quakeBlock', this.quakeBlocks],
+        ['weapon.quakeCrack', this.quakeCracks],
+        ['weapon.scatterTile', this.scatterTiles],
+        ['weapon.scatterShard', this.scatterShards],
         ['weapon.swathBar', this.swathBarObjects],
         ['weapon.emberTile', this.emberTileObjects],
         ['weapon.tagalongDrone', this.droneObjects],
@@ -1454,45 +1504,63 @@ export class GameScene extends Phaser.Scene implements GameSession {
     return this.state.players.map((p) => (p.id === LOCAL_PLAYER ? local : EMPTY_COMMAND));
   }
 
-  /** Draws each living player's Hopwire strike as flickering jagged arcs for a moment (FR-002). */
+  /**
+   * Draws each living player's Hopwire strike as flickering jagged arcs for a moment (FR-002);
+   * Forkwire's fork in violet (specs/018-fusions). Counts the links painted for `weaponKeys`.
+   */
   private drawHopwireArcs(): void {
     const state = this.state;
+    const links = this.paintedLinks;
+    links.hopwire = 0;
+    links.forkwire = 0;
     for (const player of state.players) {
       const slot = weaponSlot(player, 'hopwire');
       if (slot === undefined || slot.strike === null || player.health <= 0) continue;
-      paintHopwire(this.effectsLayer.airFx, slot.strike, state.tick);
+      const fused = slot.item === 'forkwire';
+      const painted = paintHopwire(this.effectsLayer.airFx, slot.strike, state.tick, fused);
+      if (fused) links.forkwire += painted;
+      else links.hopwire += painted;
     }
   }
 
   /**
    * Shows each living player's falling Stamper blocks (a shadow of the impact square on the mark and
    * the block over it, shrinking to that size as it falls) and the flash of each block that just
-   * landed; hides the rest.
+   * landed; hides the rest. Quakeblock draws its own dark stone blocks and shadows, and the cracked
+   * outline of its wide square with each flash (specs/018-fusions).
    */
   private drawStamper(alpha: number): void {
     const state = this.state;
     for (const object of this.stamperShadows) object.setVisible(false);
     for (const object of this.stamperBlocks) object.setVisible(false);
     for (const object of this.stamperFlashes) object.setVisible(false);
+    for (const object of this.quakeShadows) object.setVisible(false);
+    for (const object of this.quakeBlocks) object.setVisible(false);
+    for (const object of this.quakeCracks) object.setVisible(false);
     for (const player of state.players) {
       const slot = weaponSlot(player, 'stamper');
       if (slot === undefined || player.health <= 0) continue;
+      const wideHalf = quakeWideHalf(player, slot);
+      const shadows = wideHalf === null ? this.stamperShadows : this.quakeShadows;
+      const blocks = wideHalf === null ? this.stamperBlocks : this.quakeBlocks;
+      const shadowKey = wideHalf === null ? 'weapon.stamperShadow' : 'weapon.quakeShadow';
+      const blockKey = wideHalf === null ? 'weapon.stamperBlock' : 'weapon.quakeBlock';
       const side = 2 * stamperHalf(player, slot);
       const base = player.id * BLOCKS_PER_PLAYER;
       const landings = trackLandings(this.landings[player.id] ?? [], slot.blocks, state.tick);
       this.landings[player.id] = landings;
       slot.blocks.slice(0, BLOCKS_PER_PLAYER).forEach((block, k) => {
-        const shadow = this.stamperShadows[base + k];
-        const object = this.stamperBlocks[base + k];
+        const shadow = shadows[base + k];
+        const object = blocks[base + k];
         if (shadow === undefined || object === undefined) return;
         // Between two ticks the block and its shadow are drawn part of the way from the previous
         // tick's sizes; the shadow grows to the impact square as the block falls (FR-002).
         const landsIn = block.landsIn + (1 - alpha);
         const shadowSide = stamperShadowSide(landsIn, side);
-        drawSquare(shadow, 'weapon.stamperShadow', block.x, block.y, shadowSide);
+        drawSquare(shadow, shadowKey, block.x, block.y, shadowSide);
         paintStamperShadow(this.effectsLayer.floorFx, block.x, block.y, shadowSide);
         const blockSide = stamperBlockSide(landsIn, side);
-        drawSquare(object, 'weapon.stamperBlock', block.x, block.y, blockSide);
+        drawSquare(object, blockKey, block.x, block.y, blockSide);
       });
       impactFlashes(landings, state.tick)
         .slice(0, BLOCKS_PER_PLAYER)
@@ -1500,17 +1568,27 @@ export class GameScene extends Phaser.Scene implements GameSession {
           const flash = this.stamperFlashes[base + k];
           if (flash !== undefined)
             drawSquare(flash, 'effect.stamperImpact', landing.x, landing.y, side);
+          const crack = this.quakeCracks[base + k];
+          if (wideHalf !== null && crack !== undefined) {
+            crack
+              .setPosition(landing.x, landing.y)
+              .setSize(2 * wideHalf, 2 * wideHalf)
+              .setVisible(true);
+          }
         });
     }
   }
 
   /**
    * Shows each living player's Skimmer tiles in flight, sized to their hit square and drawn between
-   * ticks like Bolts; hides the rest.
+   * ticks like Bolts; hides the rest. Scatterskim draws its own teal tiles and the smaller shards
+   * they split into (specs/018-fusions).
    */
   private drawSkimmer(alpha: number): void {
     const state = this.state;
     for (const object of this.tileObjects) object.setVisible(false);
+    for (const object of this.scatterTiles) object.setVisible(false);
+    for (const object of this.scatterShards) object.setVisible(false);
     for (const player of state.players) {
       const slot = weaponSlot(player, 'skimmer');
       if (slot === undefined || player.health <= 0) continue;
@@ -1521,15 +1599,32 @@ export class GameScene extends Phaser.Scene implements GameSession {
         () => this.nextTileId++,
       );
       this.tileTracks[player.id] = tracks;
-      const side = 2 * skimmerHalf(player);
-      const base = player.id * TILES_PER_PLAYER;
-      tracks.slice(0, TILES_PER_PLAYER).forEach((track, k) => {
-        const object = this.tileObjects[base + k];
+      const hitSide = 2 * skimmerHalf(player);
+      const fused = slot.item === 'scatterskim';
+      const tiles = fused ? this.scatterTiles : this.tileObjects;
+      let tileCount = 0;
+      let shardCount = 0;
+      tracks.forEach((track, k) => {
+        const tile = slot.tiles[k];
+        const shard = tile?.shard === true;
+        const object = shard
+          ? shardCount < SHARDS_PER_PLAYER
+            ? this.scatterShards[player.id * SHARDS_PER_PLAYER + shardCount++]
+            : undefined
+          : tileCount < TILES_PER_PLAYER
+            ? tiles[player.id * TILES_PER_PLAYER + tileCount++]
+            : undefined;
         if (object === undefined) return;
         const { x, y } = interpolate(track, alpha);
         // The tile spins with its age in run ticks (FR-002).
-        const age = (slot.tiles[k]?.age ?? 0) + alpha;
-        drawSquare(object, 'weapon.skimmerTile', x, y, side);
+        const age = (tile?.age ?? 0) + alpha;
+        const side = shard ? hitSide * SHARD_SCALE : hitSide;
+        const key = shard
+          ? 'weapon.scatterShard'
+          : fused
+            ? 'weapon.scatterTile'
+            : 'weapon.skimmerTile';
+        drawSquare(object, key, x, y, side);
         object.setRotation(age * SKIMMER_SPIN);
         const dx = track.x - track.px;
         const dy = track.y - track.py;
@@ -1537,7 +1632,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
         const trail = length > 0 && this.effectsLayer.takeTrail(this.effects);
         const ux = length > 0 ? dx / length : 0;
         const uy = length > 0 ? dy / length : 0;
-        paintSkimmer(this.effectsLayer.airFx, x, y, ux, uy, side, trail);
+        paintSkimmer(this.effectsLayer.airFx, x, y, ux, uy, side, trail, fused);
       });
     }
   }
@@ -1871,9 +1966,16 @@ export class GameScene extends Phaser.Scene implements GameSession {
     slot(weapons, 0);
     slot(passives, SLOTS_PER_ROW);
     this.listed = { weapons: weapons.length, passives: passives.length };
+    this.pauseRowInfo = pauseRows(player.build);
     this.buildRows.forEach((row, i) => {
       const entry = items[i];
-      row.setText(entry === undefined ? '' : buildRow(entry.item, entry.level));
+      const info = this.pauseRowInfo[i];
+      const text =
+        entry === undefined ? null : buildRow(entry.item, entry.level, info?.partner ?? null);
+      row.setText(text?.item ?? '');
+      this.buildPartners[i]
+        ?.setText(text?.partner ?? '')
+        .setColor(info?.partnerHeld === true ? PARTNER_HELD_COLOR : TEXT_STYLE.mutedColor);
     });
     this.layoutPause(this.scale.width, this.scale.height);
   }
@@ -1930,6 +2032,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.slotIcons = [];
     this.slotLabels = [];
     this.buildRows = [];
+    this.buildPartners = [];
+    this.pauseRowInfo = [];
+    this.pauseRowsDrawn = [];
     this.drawnBuild = null;
     this.listed = { weapons: 0, passives: 0 };
     this.buildPanel = this.add
@@ -1939,6 +2044,11 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.slotIcons.push(new ItemIcon(this));
       this.slotLabels.push(this.add.text(0, 0, '', style(SLOT_LABEL_SIZE)).setOrigin(0.5, 0));
       this.buildRows.push(this.add.text(0, 0, '', { ...style(16), align: 'left' }).setOrigin(0, 0));
+      this.buildPartners.push(
+        this.add
+          .text(0, 0, '', { ...style(16, TEXT_STYLE.mutedColor), align: 'left' })
+          .setOrigin(0, 0),
+      );
     }
     this.moreRows = [0, 1].map(() =>
       this.add.text(0, 0, '', style(16, TEXT_STYLE.mutedColor)).setOrigin(0, 0),
@@ -1977,6 +2087,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.pauseGiveUpLabel,
       this.buildPanel,
       ...this.buildRows,
+      ...this.buildPartners,
       ...this.moreRows,
     ]);
 
@@ -2152,7 +2263,23 @@ export class GameScene extends Phaser.Scene implements GameSession {
       // A font wider than the layout's estimate shrinks the row rather than crossing its column.
       if (row.width > rect.width) row.setScale(rect.width / row.width);
     };
-    this.buildRows.forEach((row, i) => place(row, i < weapons + passives ? pause.rows[i] : null));
+    this.pauseRowsDrawn = [];
+    this.buildRows.forEach((row, i) => {
+      const rect = i < weapons + passives ? pause.rows[i] : null;
+      const partner = this.buildPartners[i];
+      place(row, rect);
+      if (partner === undefined) return;
+      partner.setVisible(row.visible);
+      if (!row.visible || rect === null || rect === undefined) return;
+      const info = this.pauseRowInfo[i];
+      if (info !== undefined) this.pauseRowsDrawn.push(info);
+      // The partner follows the item text; when the two are wider than the column both shrink.
+      partner.setScale(1).setFontSize(pause.fontSize);
+      const total = row.setScale(1).width + partner.width;
+      const scale = total > rect.width ? rect.width / total : 1;
+      row.setScale(scale);
+      partner.setScale(scale).setPosition(rect.x + row.width * scale, rect.y);
+    });
     this.moreRows.forEach((row, i) => {
       const more = pause.more[i];
       if (more !== undefined) row.setText(buildMore(more.count));

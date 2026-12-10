@@ -5,6 +5,7 @@ import {
   GEM_XP,
   MAX_BOLTS_PER_SHOT,
   MAX_RIVETS_PER_SHOT,
+  MAX_FORKWIRE_HITS,
   MAX_HOPWIRE_HITS,
   MAX_SKIMMER_TILES,
   MAX_STAMPER_BLOCKS,
@@ -225,9 +226,21 @@ function hopwireRow(slot: SlotRef): HopwireRow {
   return slot.item === 'forkwire' ? FUSED_STATS.forkwire : WEAPON_LEVELS.hopwire[slot.level - 1]!;
 }
 
-/** Enemies one Hopwire strike hits at most: the row's hits plus Spare Parts, capped. */
+/**
+ * Enemies one Hopwire strike hits at most: the row's hits plus Spare Parts, capped (Forkwire's own
+ * cap, specs/018-fusions research.md R9).
+ */
 export function hopwireHits(p: Holder, slot: SlotRef): number {
-  return Math.min(MAX_HOPWIRE_HITS, hopwireRow(slot).hits + spareParts(p));
+  const cap = slot.item === 'forkwire' ? MAX_FORKWIRE_HITS : MAX_HOPWIRE_HITS;
+  return Math.min(cap, hopwireRow(slot).hits + spareParts(p));
+}
+
+/**
+ * Enemies each Forkwire hit passes the spark on to (specs/018-fusions research.md R9); null for
+ * Hopwire, whose spark jumps from the last hit only.
+ */
+export function forkwireForks(slot: SlotRef): number | null {
+  return slot.item === 'forkwire' ? FUSED_STATS.forkwire.forks : null;
 }
 
 /** Damage per Hopwire hit (Hard Edge). */
@@ -266,6 +279,19 @@ export function stamperDamage(p: Holder, slot: SlotRef): number {
   return stamperRow(slot).damage * damageFactor(p);
 }
 
+/**
+ * Half side of Quakeblock's wide square around each impact (specs/018-fusions research.md R10), grown
+ * by Wide Grid; null for Stamper.
+ */
+export function quakeWideHalf(p: Holder, slot: SlotRef): number | null {
+  return slot.item === 'quakeblock' ? FUSED_STATS.quakeblock.wideHalf * areaFactor(p) : null;
+}
+
+/** Damage share of a Quakeblock hit in the wide square only; null for Stamper. */
+export function quakeShock(slot: SlotRef): number | null {
+  return slot.item === 'quakeblock' ? FUSED_STATS.quakeblock.shock : null;
+}
+
 /** Ticks between Stamper drops (Tight Spring and Orbit, floored once); the fall is never shortened. */
 export function stamperTicks(p: Holder, slot: SlotRef): number {
   return weaponTicks(p, stamperRow(slot).ticks);
@@ -300,6 +326,16 @@ export function skimmerTicks(p: Holder, slot: SlotRef): number {
 /** Units a Skimmer tile flies per tick, out and back. */
 export function skimmerSpeed(slot: SlotRef): number {
   return skimmerRow(slot).speed;
+}
+
+/**
+ * Scatterskim's split (specs/018-fusions research.md R10): shards per tile at its reach and the turn
+ * units between two shards of the fan; null for Skimmer.
+ */
+export function scatterShards(slot: SlotRef): { shards: number; spread: number } | null {
+  if (slot.item !== 'scatterskim') return null;
+  const row = FUSED_STATS.scatterskim;
+  return { shards: row.shards, spread: row.spread };
 }
 
 function swathRow(slot: SlotRef): SwathRow {
