@@ -35,8 +35,6 @@ export const TEXT = {
   timeSurvived: 'Time survived',
   restart: 'Restart',
   levelUp: 'Level up!',
-  /** Heading of a boss chest's offer (specs/019-bosses-anvil research.md R9). */
-  bossChest: 'Boss chest!',
   offerHint: 'Press 1, 2 or 3, or use the arrows and Enter, or tap or click a card',
   /** The checkbox of a Breather-alone offer (specs/014-auto-pick-breather FR-001). */
   autoBreatherLabel: 'Auto-pick Breather from now on',
@@ -47,8 +45,6 @@ export const TEXT = {
   changeHero: 'Change hero',
   hero: 'Hero',
   enemiesDefeated: 'Enemies defeated',
-  /** Results row (specs/019-bosses-anvil FR-005). */
-  bossesDefeated: 'Bosses defeated',
   bestTime: 'Best time',
   newBest: 'New best',
   options: 'Options',
