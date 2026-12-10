@@ -5,9 +5,11 @@ import { HERO_STATS } from '../../src/core/heroes';
 import type { EnemyKind, HeroKind } from '../../src/core/types';
 import {
   applyTick,
+  barFlash,
   createCharacterMemory,
   realTimeIdleFrame,
   shownFrame,
+  tintOf,
   type ViewState,
   walkRate,
 } from '../../src/render/characterView';
@@ -19,8 +21,8 @@ function hero(id: number, x: number, px: number, opts: Partial<Hero> = {}): Hero
   return { id, hero: 'dash' as HeroKind, x, y: 0, px, py: 0, health: 100, ...opts };
 }
 
-function foe(id: number, x: number, px: number, kind: EnemyKind = 'cube', y = 0): Foe {
-  return { id, kind, x, y, px, py: y, health: 10 };
+function foe(id: number, x: number, px: number, kind: EnemyKind = 'cube', y = 0, health = 10): Foe {
+  return { id, kind, x, y, px, py: y, health };
 }
 
 function state(tick: number, players: Hero[], enemies: Foe[] = []): ViewState {
@@ -41,6 +43,23 @@ describe('walk and idle (spec US1 scenario 1, research.md R4)', () => {
     // The hero stops: idle from frame 0 (id 0).
     applyTick(memory, state(2, [hero(0, 3, 3)]));
     expect(memory.heroes.get(0)).toMatchObject({ animation: 'idle', phase: 0, frameRate: 5 });
+  });
+
+  it('starts again from frame id mod count on every animation change', () => {
+    const memory = createCharacterMemory();
+    applyTick(memory, state(1, [hero(0, 0, 0)], [foe(6, 50, 49)]));
+    for (let t = 2; t < 20; t++) applyTick(memory, state(t, [hero(0, 0, 0)], [foe(6, 50, 49)]));
+    const cube = VISUALS['enemy.cube'];
+    const walkStart = 6 % cube.walk!.frames.length;
+    expect(memory.enemies.get(6)!.phase).toBeGreaterThan(walkStart + 1);
+    // walk → idle → walk: each start is id mod count, so a crowd never falls back in step.
+    applyTick(memory, state(20, [hero(0, 0, 0)], [foe(6, 50, 50)]));
+    expect(memory.enemies.get(6)).toMatchObject({
+      animation: 'idle',
+      phase: 6 % cube.idle!.frames.length,
+    });
+    applyTick(memory, state(21, [hero(0, 0, 0)], [foe(6, 51, 50)]));
+    expect(memory.enemies.get(6)).toMatchObject({ animation: 'walk', phase: walkStart });
   });
 
   it('advances phase by rate / 60 per tick, and nothing while the tick stands still', () => {
@@ -111,6 +130,12 @@ describe('facing (spec US1 scenario 2, research.md R4)', () => {
     // Past the dead zone it turns.
     applyTick(memory, state(12, [hero(0, 0, 0)], [foe(3, -5, -3)]));
     expect(memory.enemies.get(3)!.flipX).toBe(false);
+    // Facing right, shoves of under 4 units to the hero's right never turn it back.
+    for (let t = 13; t < 23; t++) {
+      const x = t % 2 === 0 ? 3 : -3;
+      applyTick(memory, state(t, [hero(0, 0, 0)], [foe(3, x, -x)]));
+      expect(memory.enemies.get(3)!.flipX, `tick ${t}`).toBe(false);
+    }
   });
 
   it('faces the nearest living hero, ties to the lower id, and keeps its side with none alive', () => {
@@ -133,5 +158,72 @@ describe('facing (spec US1 scenario 2, research.md R4)', () => {
       ),
     );
     expect(memory.enemies.get(5)!.flipX).toBe(false);
+  });
+
+  it('keeps a mirrored enemy mirrored when no hero lives', () => {
+    const memory = createCharacterMemory();
+    applyTick(memory, state(1, [hero(0, -50, -50)], [foe(5, 0, 0)]));
+    expect(memory.enemies.get(5)!.flipX).toBe(true);
+    applyTick(memory, state(2, [hero(0, 50, 50, { health: 0 })], [foe(5, 0, 0)]));
+    expect(memory.enemies.get(5)!.flipX).toBe(true);
+  });
+});
+
+describe('hit feedback (spec US2 scenarios 1 and 2, research.md R4)', () => {
+  it('tints an enemy hit for exactly 6 ticks after its last drop, renewed by a new drop', () => {
+    const memory = createCharacterMemory();
+    const tintAt = (t: number, health: number) => {
+      applyTick(memory, state(t, [hero(0, 0, 0)], [foe(2, 9, 9, 'cube', 0, health)]));
+      return tintOf(memory.enemies.get(2)!, t, false);
+    };
+    expect(tintAt(1, 10)).toBeNull();
+    expect(tintAt(2, 8)).toEqual({ kind: 'hit' });
+    for (let t = 3; t <= 7; t++) expect(tintAt(t, 8), `tick ${t}`).toEqual({ kind: 'hit' });
+    expect(tintAt(8, 8)).toBeNull();
+    expect(tintAt(9, 6)).toEqual({ kind: 'hit' });
+    expect(tintAt(14, 6)).toEqual({ kind: 'hit' });
+    expect(tintAt(15, 6)).toBeNull();
+  });
+
+  it('tints a hero hurt without a gap while hit every tick, full for 12 ticks then fading', () => {
+    const memory = createCharacterMemory();
+    const at = (t: number, health: number) => {
+      applyTick(memory, state(t, [hero(0, 0, 0, { health })]));
+      const drawn = memory.heroes.get(0)!;
+      return { tint: tintOf(drawn, t, true), flash: barFlash(drawn, t) };
+    };
+    at(1, 100);
+    for (let t = 2; t <= 40; t++) {
+      expect(at(t, 100 - t), `tick ${t}`).toEqual({
+        tint: { kind: 'hurt', strength: 1 },
+        flash: true,
+      });
+    }
+    // The last drop was at tick 40.
+    for (let t = 41; t <= 51; t++) expect(at(t, 60), `tick ${t}`).toMatchObject({ flash: true });
+    const fading: number[] = [];
+    for (let t = 52; t <= 63; t++) {
+      const { tint, flash } = at(t, 60);
+      expect(flash, `tick ${t}`).toBe(false);
+      expect(tint?.kind, `tick ${t}`).toBe('hurt');
+      fading.push(tint!.kind === 'hurt' ? tint!.strength : NaN);
+    }
+    expect(fading[0]).toBeLessThan(1);
+    for (let k = 1; k < fading.length; k++) expect(fading[k]).toBeLessThan(fading[k - 1]!);
+    expect(fading[fading.length - 1]).toBeGreaterThan(0);
+    expect(at(64, 60)).toEqual({ tint: null, flash: false });
+  });
+
+  it('never flashes on regeneration, and holds while the tick stands still', () => {
+    const memory = createCharacterMemory();
+    applyTick(memory, state(1, [hero(0, 0, 0, { health: 50 })]));
+    applyTick(memory, state(2, [hero(0, 0, 0, { health: 51 })]));
+    expect(tintOf(memory.heroes.get(0)!, 2, true)).toBeNull();
+    expect(barFlash(memory.heroes.get(0)!, 2)).toBe(false);
+    applyTick(memory, state(3, [hero(0, 0, 0, { health: 40 })]));
+    // The run stands at tick 3 (paused, an offer): the tint and the flash stay as they are.
+    for (let k = 0; k < 5; k++) applyTick(memory, state(3, [hero(0, 0, 0, { health: 40 })]));
+    expect(memory.heroes.get(0)!.lastDrop).toBe(3);
+    expect(tintOf(memory.heroes.get(0)!, 3, true)).toEqual({ kind: 'hurt', strength: 1 });
   });
 });

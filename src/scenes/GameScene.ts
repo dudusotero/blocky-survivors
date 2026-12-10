@@ -58,6 +58,7 @@ import { satellitePositions } from '../core/weapons';
 import type { DrawnCharacterEntry, DrawnFrame, PauseSnapshot } from '../debug/api';
 import {
   applyTick,
+  barFlash,
   createCharacterMemory,
   type DrawnCharacter,
   enemyKey,
@@ -66,11 +67,14 @@ import {
   realTimeIdleFrame,
   resetCharacterMemory,
   shownFrame,
+  type Tint,
+  tintOf,
 } from '../render/characterView';
 import { cameraZoom, heroScreenRect } from '../render/view';
 import {
   addCharacter,
   addVisual,
+  applyTint,
   drawEmberTile,
   drawPulse,
   emberGlow,
@@ -230,6 +234,8 @@ interface CharacterSprite {
   readonly key: CharacterKey;
   readonly image: Phaser.GameObjects.Image;
   readonly shadow: VisualObject;
+  /** The tint drawn now (research.md R4, R5). */
+  tint: Tint | null;
   setVisible(value: boolean): void;
 }
 const HIGHLIGHT_WIDTH = 4;
@@ -356,6 +362,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private cameraCentre = { x: 0, y: 0 };
   /** Whether the frame drawn shows the heroes idling on real time (the pause screen). */
   private heroesIdleOnRealTime = false;
+  /** Whether the local hero's health bar flashes now (research.md R4). */
+  private healthBarFlash = false;
   private pulses: VisualObject[] = [];
   private pulseFlashes: VisualObject[] = [];
   private satellites!: VisualPool;
@@ -597,6 +605,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       key,
       image,
       shadow,
+      tint: null,
       setVisible(value: boolean) {
         image.setVisible(value);
         shadow.setVisible(value);
@@ -626,6 +635,10 @@ export class GameScene extends Phaser.Scene implements GameSession {
       .setFlipX(drawn?.flipX ?? false)
       .setDepth(feet + id * DEPTH_PER_ID)
       .setVisible(true);
+    // Tints come from run ticks, so they hold whenever the run does.
+    const isHero = sprite.key.startsWith('hero.');
+    sprite.tint = drawn === undefined ? null : tintOf(drawn, this.state.tick, isHero);
+    applyTint(sprite.image, sprite.tint);
     const shadowSize = VISUALS['shadow.character'].size;
     sprite.shadow
       .setPosition(x, feet)
@@ -1114,7 +1127,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
           // The pause screen's hero idles on real time whatever it did last.
           animation: realTime ? 'idle' : (drawn?.animation ?? 'idle'),
           frameRate: realTime ? IDLE_FPS : (drawn?.frameRate ?? IDLE_FPS),
-          tint: null,
+          tint: sprite.tint?.kind ?? null,
           x: camera.x + camera.width / 2 + (image.x - this.cameraCentre.x) * zoom,
           y: camera.y + camera.height / 2 + (image.y - this.cameraCentre.y) * zoom,
           width: visual.frameSize * zoom,
@@ -1135,7 +1148,11 @@ export class GameScene extends Phaser.Scene implements GameSession {
       }
     }
     entries.sort((a, b) => a.depth - b.depth);
-    return { characters: entries.map((e) => e.entry), icons: [], healthBarFlash: false };
+    return {
+      characters: entries.map((e) => e.entry),
+      icons: [],
+      healthBarFlash: this.healthBarFlash,
+    };
   }
 
   /** Opens Options over the pause screen; the run stays paused under it. */
@@ -1392,6 +1409,11 @@ export class GameScene extends Phaser.Scene implements GameSession {
     const fraction = (value: number, max: number) => Math.max(0, Math.min(1, value / max));
     if (player !== undefined) {
       this.healthFill.setScale(fraction(player.health, maxHealth(player)), 1);
+      const drawn = this.characterMemory.heroes.get(player.id);
+      this.healthBarFlash = drawn !== undefined && barFlash(drawn, state.tick);
+      this.healthFill.setFillStyle(
+        this.healthBarFlash ? UI_COLORS.healthBarFlash : UI_COLORS.healthBarFill,
+      );
       this.xpFill.setScale(fraction(player.xp, xpToNext(player.level)), 1);
       this.levelLabel.setText(levelShort(player.level));
       this.syncBuild(player);

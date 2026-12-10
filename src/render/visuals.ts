@@ -4,8 +4,10 @@ import {
   type ShapeKey,
   type ShapeVisual,
   type SpriteVisual,
+  TINTS,
   VISUALS,
 } from '../assets/manifest';
+import type { Tint } from './characterView';
 import { pulseHalf, pulseTicks, weaponSlot } from '../core/stats';
 import { STAMPER_FALL_TICKS } from '../core/balance';
 import type {
@@ -42,6 +44,38 @@ export function addCharacter(scene: Phaser.Scene, key: CharacterKey): Phaser.Gam
   return scene.add
     .image(0, 0, visual.texture, visual.still)
     .setOrigin(anchor.x / visual.frameSize, anchor.y / visual.frameSize);
+}
+
+/** `Phaser.TintModes.MULTIPLY` and `FILL`, as numbers so this module loads without Phaser in tests. */
+const TINT_MODE_MULTIPLY = 0;
+const TINT_MODE_FILL = 1;
+
+/**
+ * The multiply colour of a hurt tint fading at `strength` (1 down to 0): `TINTS.hurt` mixed towards
+ * white, channel by channel.
+ */
+export function hurtFadeColor(strength: number): number {
+  const mix = (shift: number): number => {
+    const c = (TINTS.hurt >> shift) & 0xff;
+    return Math.round(255 + (c - 255) * strength) << shift;
+  };
+  return mix(16) | mix(8) | mix(0);
+}
+
+/**
+ * Tints a character image (research.md R5): a white fill for `hit`, a red fill for `hurt` at full
+ * strength, a multiply fading from red to white while it fades, none for null.
+ */
+export function applyTint(image: Phaser.GameObjects.Image, tint: Tint | null): void {
+  if (tint === null) {
+    image.clearTint().setTintMode(TINT_MODE_MULTIPLY);
+  } else if (tint.kind === 'hit') {
+    image.setTint(TINTS.hit).setTintMode(TINT_MODE_FILL);
+  } else if (tint.strength >= 1) {
+    image.setTint(TINTS.hurt).setTintMode(TINT_MODE_FILL);
+  } else {
+    image.setTint(hurtFadeColor(tint.strength)).setTintMode(TINT_MODE_MULTIPLY);
+  }
 }
 
 /** Visual key of a hero kind. */

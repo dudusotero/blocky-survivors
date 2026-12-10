@@ -205,3 +205,42 @@ export function heroKey(hero: HeroKind): CharacterKey {
 export function enemyKey(kind: EnemyKind): CharacterKey {
   return `enemy.${kind}`;
 }
+
+/** Ticks an enemy shows the `hit` tint after a health drop. */
+export const HIT_TICKS = 6;
+/** Ticks a hero shows the `hurt` tint at full red after a health drop; it then fades as long again. */
+export const HURT_FULL_TICKS = 12;
+/** Ticks a hero shows the `hurt` tint after a health drop, the fade included. */
+export const HURT_TICKS = 24;
+/** Ticks the local hero's health bar flashes after a health drop. */
+export const BAR_FLASH_TICKS = 12;
+
+/**
+ * A character's tint now: `hit` (an enemy just hit) or `hurt` with its strength, 1 at full red and
+ * falling towards 0 over the fade (research.md R4, R5).
+ */
+export type Tint = { readonly kind: 'hit' } | { readonly kind: 'hurt'; readonly strength: number };
+
+/** Run ticks since `drawn`'s last health drop at `tick`, or null with none. */
+function dropAge(drawn: DrawnCharacter, tick: number): number | null {
+  return drawn.lastDrop === null ? null : tick - drawn.lastDrop;
+}
+
+/**
+ * The tint of `drawn` at run tick `tick`: an enemy `hit` for `HIT_TICKS` after its last drop; a hero
+ * `hurt` for `HURT_TICKS`, at full strength for the first `HURT_FULL_TICKS`; otherwise null.
+ */
+export function tintOf(drawn: DrawnCharacter, tick: number, isHero: boolean): Tint | null {
+  const age = dropAge(drawn, tick);
+  if (age === null || age < 0) return null;
+  if (!isHero) return age < HIT_TICKS ? { kind: 'hit' } : null;
+  if (age >= HURT_TICKS) return null;
+  if (age < HURT_FULL_TICKS) return { kind: 'hurt', strength: 1 };
+  return { kind: 'hurt', strength: (HURT_TICKS - age) / (HURT_TICKS - HURT_FULL_TICKS + 1) };
+}
+
+/** Whether the health bar of the hero `drawn` flashes at run tick `tick`. */
+export function barFlash(drawn: DrawnCharacter, tick: number): boolean {
+  const age = dropAge(drawn, tick);
+  return age !== null && age >= 0 && age < BAR_FLASH_TICKS;
+}
