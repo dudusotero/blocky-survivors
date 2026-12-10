@@ -113,7 +113,7 @@ A desktop player moves with WASD or the arrow keys and uses the mouse on menus a
 - A second finger that taps the pause button while a thumb steers pauses, as today: the game already tracks two touch pointers for this, and a right-thumb steerer reaches the pause button with the other hand.
 - `snapshot().joystick` follows what is drawn: it is null on the offer, pause, confirmation and results screens and while hidden, so the same field checks FR-002, FR-004 and FR-005; it is a view field, not part of the run state or its hash.
 - In test mode a run starts paused at tick 0, so Web QA calls `resume()` before the drags; the drag positions in SC-002 to SC-005 are a guide that keeps clear of the pause button and the screen edges, not a rule.
-- Constitution VII's "on the left half of the screen" needs the owner's PATCH amendment (see Changes to earlier specs); the spec follows the owner's issue meanwhile, and the implementing feature does not wait for that amendment unless the owner says so.
+- Constitution VII's "on the left half of the screen" needs the owner's PATCH amendment (see Changes to earlier specs); the requirements follow the owner's issue, and the plan's Constitution Check passes principle VII only once the owner has merged that amendment, or once the owner says on issue #102 that the plan may go ahead before it.
 
 ## Later
 
