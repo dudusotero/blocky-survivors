@@ -38,6 +38,8 @@ The scripts persist it to `.specify/feature.json` for later commands in the same
 
 CI runs lint, typecheck, test and build on every PR; run them locally before opening one. A PR that changes balance numbers (hero, weapon, upgrade, enemy or wave constants) pastes the `pnpm balance` per-hero table and damage bench from before and after the change in its description.
 
+GitHub also runs CodeQL code scanning (default setup: the GitHub Actions workflows and the JavaScript/TypeScript code) on every PR and push to main; its check is advisory, not one of the ruleset's required checks. Dependabot alerts are on, but GitHub's dependency graph cannot read the two-document `pnpm-lock.yaml` that pnpm 12 writes, so they miss the locked npm packages; Dependabot's own pull requests (security and version updates) are off. The Audit workflow (`.github/workflows/audit.yml`) runs `pnpm audit --audit-level high` on the lockfile every Monday and after each push to main that changes it; it never runs on pull requests.
+
 ## Architecture
 
 - `src/core/` — game rules: deterministic TypeScript with no Phaser, DOM, clock, randomness, storage or network (lint-enforced). The seeded RNG is `src/core/rng.ts`. Unit-tested in `tests/`.
