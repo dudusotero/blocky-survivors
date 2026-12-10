@@ -7,6 +7,7 @@ import {
   applyTick,
   barFlash,
   createCharacterMemory,
+  HIT_STRENGTH,
   realTimeIdleFrame,
   shownFrame,
   tintOf,
@@ -177,11 +178,19 @@ describe('hit feedback (spec US2 scenarios 1 and 2, research.md R4)', () => {
       return tintOf(memory.enemies.get(2)!, t, false);
     };
     expect(tintAt(1, 10)).toBeNull();
-    expect(tintAt(2, 8)).toEqual({ kind: 'hit' });
-    for (let t = 3; t <= 7; t++) expect(tintAt(t, 8), `tick ${t}`).toEqual({ kind: 'hit' });
+    expect(tintAt(2, 8)).toEqual({ kind: 'hit', strength: HIT_STRENGTH[0] });
+    let last = 1;
+    for (let t = 3; t <= 7; t++) {
+      const tint = tintAt(t, 8);
+      expect(tint?.kind, `tick ${t}`).toBe('hit');
+      // The additive flash is strongest first and falls every tick (specs/017-power-glow R8).
+      expect(tint!.strength, `tick ${t}`).toBeLessThan(last);
+      expect(tint!.strength, `tick ${t}`).toBeGreaterThan(0);
+      last = tint!.strength;
+    }
     expect(tintAt(8, 8)).toBeNull();
-    expect(tintAt(9, 6)).toEqual({ kind: 'hit' });
-    expect(tintAt(14, 6)).toEqual({ kind: 'hit' });
+    expect(tintAt(9, 6)).toEqual({ kind: 'hit', strength: HIT_STRENGTH[0] });
+    expect(tintAt(14, 6)).toEqual({ kind: 'hit', strength: HIT_STRENGTH[5] });
     expect(tintAt(15, 6)).toBeNull();
   });
 

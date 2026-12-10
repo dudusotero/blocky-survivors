@@ -102,6 +102,7 @@ import {
   stamperShadowSide,
 } from '../render/effects/weapons';
 import { TURN } from '../core/trig';
+import { registerMoments } from '../render/effects/moments';
 import type { Effects } from '../render/effects/service';
 import { GEM_KEYS, gemVisual, type GemKey } from '../render/gems';
 import { resolveMerges } from '../render/gemMerges';
@@ -520,6 +521,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     // Spark directions and jitter are view-only: their seed never reaches the core.
     this.effects = new EffectsEngine(effects, createViewRandom(randomSeed()));
     this.effects.register(detectWeaponEffects);
+    registerMoments(this.effects);
   }
 
   /** Keeps the hero chosen on the character select for this session (Dash without one). */

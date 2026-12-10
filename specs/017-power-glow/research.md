@@ -65,6 +65,7 @@ Emberstep's flare starts when the Emberstep slot's timer restarts (a burn, the s
 
 - **Decision**: `applyTint` (`src/render/visuals.ts:70`) draws `hit` with Phaser 4's `TintModes.ADD` and white at a strength that falls over the 6 ticks (`tintOf` returns `{ kind: 'hit', strength }`, about 0.85, 0.7, 0.55, 0.4, 0.3, 0.2 of white). `drawn()` still reports only the tint kind (`'hit'` for 6 ticks), so spec 013's SC-003 holds unchanged; `TINTS.hit` stays the colour key. The hero's `hurt` tint is unchanged.
 - **Rationale**: the prototype note: under glow, a white fill tint turned the big Slab into a shapeless white cloud, while an additive tint still reads as a flash and keeps the outline (FR-003). It must be checked on a lit sprite (Phaser's lit shader applies tint before lighting), which T032's Web QA screenshot of a Slab does.
+- **Slice 3 result (T031, T032)**: Phaser's lit shader multiplies the tinted colour by the light, so since slice 1 the white hit fill and the red hurt fill reached at most the dim ambient and read dimmer than on `main` (the slice 1 review). A tinted character is now drawn unlit (`applyTint` switches `setLighting` off while any tint shows and back on after), so both flashes are as bright as before the lighting. Unlit, an additive white of 0.85 still washed out the Slab's face, so the strengths are 0.55, 0.46, 0.38, 0.3, 0.22, 0.14 (`HIT_STRENGTH`): the Slab's outline, eyes and mouth stay visible at the strongest tick. The hurt tint keeps its red fill and fade.
 
 ## R9. Reduce effects: setting, service and what it turns off
 

@@ -47,9 +47,17 @@ export function addCharacter(scene: Phaser.Scene, key: CharacterKey): Phaser.Gam
     .setOrigin(anchor.x / visual.frameSize, anchor.y / visual.frameSize);
 }
 
-/** `Phaser.TintModes.MULTIPLY` and `FILL`, as numbers so this module loads without Phaser in tests. */
+/** `Phaser.TintModes.MULTIPLY`, `FILL` and `ADD`, as numbers so this module loads without Phaser in tests. */
 const TINT_MODE_MULTIPLY = 0;
 const TINT_MODE_FILL = 1;
+const TINT_MODE_ADD = 2;
+
+/** `TINTS.hit` scaled channel by channel to `strength` (0..1): the colour an additive hit flash adds. */
+export function hitFlashColor(strength: number): number {
+  const s = Math.min(1, Math.max(0, strength));
+  const scale = (shift: number): number => Math.round(((TINTS.hit >> shift) & 0xff) * s) << shift;
+  return scale(16) | scale(8) | scale(0);
+}
 
 /**
  * The multiply colour of a hurt tint fading at `strength` (1 down to 0): `TINTS.hurt` mixed towards
@@ -64,14 +72,18 @@ export function hurtFadeColor(strength: number): number {
 }
 
 /**
- * Tints a character image (research.md R5): a white fill for `hit`, a red fill for `hurt` at full
- * strength, a multiply fading from red to white while it fades, none for null.
+ * Tints a character image (specs/013-pixel-art research.md R5, specs/017-power-glow R8): an additive
+ * white falling with its strength for `hit`, so the sprite's outline still shows through; a red fill
+ * for `hurt` at full strength, a multiply fading from red to white while it fades; none for null. A
+ * tinted character is drawn unlit, so the field's dim light never dulls the flash; it is lit again
+ * once the tint ends.
  */
 export function applyTint(image: Phaser.GameObjects.Image, tint: Tint | null): void {
+  image.setLighting(tint === null);
   if (tint === null) {
     image.clearTint().setTintMode(TINT_MODE_MULTIPLY);
   } else if (tint.kind === 'hit') {
-    image.setTint(TINTS.hit).setTintMode(TINT_MODE_FILL);
+    image.setTint(hitFlashColor(tint.strength)).setTintMode(TINT_MODE_ADD);
   } else if (tint.strength >= 1) {
     image.setTint(TINTS.hurt).setTintMode(TINT_MODE_FILL);
   } else {

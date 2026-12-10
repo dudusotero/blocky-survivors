@@ -219,7 +219,15 @@ export const BAR_FLASH_TICKS = 12;
  * A character's tint now: `hit` (an enemy just hit) or `hurt` with its strength, 1 at full red and
  * falling towards 0 over the fade (research.md R4, R5).
  */
-export type Tint = { readonly kind: 'hit' } | { readonly kind: 'hurt'; readonly strength: number };
+export type Tint =
+  | { readonly kind: 'hit'; readonly strength: number }
+  | { readonly kind: 'hurt'; readonly strength: number };
+
+/**
+ * Strength of the additive white of an enemy hit flash by run ticks since the hit, strongest first
+ * (specs/017-power-glow research.md R8); `HIT_TICKS` long.
+ */
+export const HIT_STRENGTH = [0.55, 0.46, 0.38, 0.3, 0.22, 0.14] as const;
 
 /** Run ticks since `drawn`'s last health drop at `tick`, or null with none. */
 function dropAge(drawn: DrawnCharacter, tick: number): number | null {
@@ -233,7 +241,7 @@ function dropAge(drawn: DrawnCharacter, tick: number): number | null {
 export function tintOf(drawn: DrawnCharacter, tick: number, isHero: boolean): Tint | null {
   const age = dropAge(drawn, tick);
   if (age === null || age < 0) return null;
-  if (!isHero) return age < HIT_TICKS ? { kind: 'hit' } : null;
+  if (!isHero) return age < HIT_TICKS ? { kind: 'hit', strength: HIT_STRENGTH[age] ?? 0 } : null;
   if (age >= HURT_TICKS) return null;
   if (age < HURT_FULL_TICKS) return { kind: 'hurt', strength: 1 };
   return { kind: 'hurt', strength: (HURT_TICKS - age) / (HURT_TICKS - HURT_FULL_TICKS + 1) };

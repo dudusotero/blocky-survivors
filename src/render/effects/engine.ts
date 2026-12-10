@@ -48,6 +48,8 @@ export interface EffectStart {
   /** Its burst of particles, before the limits. */
   readonly burst?: Omit<Burst, 'x' | 'y' | 'colors'>;
   readonly trail?: boolean;
+  /** The moving source its trail follows; with a granted trail the engine starts it in the pool. */
+  readonly trailSource?: string;
   /** Asks for a light flash (none starts while Reduce effects is on). */
   readonly flash?: boolean;
   /** Asks for a camera shake (none starts while Reduce effects is on). */
@@ -84,6 +86,7 @@ export type Detector = (
   state: RunState,
   memory: EngineMemory,
   start: (s: EffectStart) => void,
+  trails: TrailPool,
 ) => void;
 
 /** What one frame draws. */
@@ -153,7 +156,8 @@ export class EffectsEngine {
     }
     this.particlePool.release(tick);
     const starts: EffectStart[] = [];
-    for (const detect of this.detectors) detect(state, this.memory, (s) => starts.push(s));
+    for (const detect of this.detectors)
+      detect(state, this.memory, (s) => starts.push(s), this.trailPool);
     for (const start of starts) this.begin(start, tick);
     this.remember(state);
     this.publish();
@@ -195,7 +199,8 @@ export class EffectsEngine {
       startTick: tick,
       duration: start.duration,
       particles,
-      trail: given.trail,
+      trail:
+        given.trail && (start.trailSource === undefined || this.trailPool.start(start.trailSource)),
       light: given.light ? 'flash' : null,
       colors: start.colors,
     });
