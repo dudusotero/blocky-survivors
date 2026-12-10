@@ -37,7 +37,7 @@ describe('Swath bars (specs/012-new-weapons-2 FR-002)', () => {
     expect(VISUALS['icon.swath'].size).toBe(24);
     const others = Object.entries(VISUALS)
       .filter(([key]) => !key.includes('swath'))
-      .map(([, visual]) => visual.color);
+      .flatMap(([, visual]) => ('color' in visual ? [visual.color] : []));
     expect(others).not.toContain(VISUALS['weapon.swathBar'].color);
   });
 });

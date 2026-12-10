@@ -46,7 +46,7 @@ describe('Tagalong tracers (specs/012-new-weapons-2 FR-002)', () => {
     expect(VISUALS['icon.tagalong'].size).toBe(24);
     const others = Object.entries(VISUALS)
       .filter(([key]) => !key.includes('tagalong'))
-      .map(([, visual]) => visual.color);
+      .flatMap(([, visual]) => ('color' in visual ? [visual.color] : []));
     expect(others).not.toContain(VISUALS['weapon.tagalongDrone'].color);
     expect(others).not.toContain(VISUALS['weapon.tagalongTracer'].color);
   });

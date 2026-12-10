@@ -1,5 +1,11 @@
 import Phaser from 'phaser';
-import { GRID_CELL_SIZE, TEXT_STYLE, UI_COLORS } from '../assets/manifest';
+import {
+  type CharacterKey,
+  GRID_CELL_SIZE,
+  TEXT_STYLE,
+  UI_COLORS,
+  VISUALS,
+} from '../assets/manifest';
 import type { Sound } from '../audio/sound';
 import {
   BOLT_RANGE,
@@ -16,7 +22,7 @@ import {
   MAX_STAMPER_BLOCKS,
   TICKS_PER_SECOND,
 } from '../core/balance';
-import { ENEMY_KINDS } from '../core/enemies';
+import { ENEMY_KINDS, ENEMY_STATS } from '../core/enemies';
 import { HERO_STATS } from '../core/heroes';
 import { PASSIVE_KINDS, topLevel, WEAPON_TOP_LEVEL } from '../core/items';
 import { createRun, stepRun } from '../core/run';
@@ -49,9 +55,21 @@ import { KeyboardInput } from '../input/keyboard';
 import { swathSummary } from '../core/swath';
 import { tagalongSummary } from '../core/tagalong';
 import { satellitePositions } from '../core/weapons';
-import type { PauseSnapshot } from '../debug/api';
+import type { DrawnCharacterEntry, DrawnFrame, PauseSnapshot } from '../debug/api';
+import {
+  applyTick,
+  createCharacterMemory,
+  type DrawnCharacter,
+  enemyKey,
+  heroKey,
+  IDLE_FPS,
+  realTimeIdleFrame,
+  resetCharacterMemory,
+  shownFrame,
+} from '../render/characterView';
 import { cameraZoom, heroScreenRect } from '../render/view';
 import {
+  addCharacter,
   addVisual,
   drawEmberTile,
   drawPulse,
@@ -59,7 +77,7 @@ import {
   drawSquare,
   drawTether,
   hopwireLinks,
-  heroVisual,
+  IdPool,
   iconVisual,
   impactFlashes,
   interpolate,
@@ -202,10 +220,18 @@ const ROW_BEST = 4;
 /** Gap between the best time and the `New best` tag before it. */
 const NEW_BEST_GAP = 12;
 /**
- * Order the enemy pools are created in, so they are drawn bottom to top: larger kinds under smaller
- * ones, so a Slab never hides a Cube or a Chip. All of them sit under Bolts, heroes and satellites.
+ * Depth step between characters with the same feet row, by id, so the one with the lower id is
+ * behind (specs/013-pixel-art research.md R6); far below one world unit for any id of a run.
  */
-const ENEMY_DRAW_ORDER: readonly EnemyKind[] = ['slab', 'cube', 'chip'];
+const DEPTH_PER_ID = 1e-9;
+
+/** A hero or enemy as drawn: its image in the characters layer and its shadow in the ground layer. */
+interface CharacterSprite {
+  readonly key: CharacterKey;
+  readonly image: Phaser.GameObjects.Image;
+  readonly shadow: VisualObject;
+  setVisible(value: boolean): void;
+}
 const HIGHLIGHT_WIDTH = 4;
 
 /** Real time the game-over screen ignores input, so keys held at the moment of death do not skip it. */
@@ -322,7 +348,14 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private keyboard!: KeyboardInput;
   private readonly joystick = new TouchJoystick();
   private grid!: Phaser.GameObjects.TileSprite;
-  private heroes: VisualObject[] = [];
+  /** One character per player, by player id. */
+  private heroes: CharacterSprite[] = [];
+  /** Animation and facing of every character alive (src/render/characterView.ts). */
+  private readonly characterMemory = createCharacterMemory();
+  /** World point the main camera centres on in the frame drawn (the local hero's centre). */
+  private cameraCentre = { x: 0, y: 0 };
+  /** Whether the frame drawn shows the heroes idling on real time (the pause screen). */
+  private heroesIdleOnRealTime = false;
   private pulses: VisualObject[] = [];
   private pulseFlashes: VisualObject[] = [];
   private satellites!: VisualPool;
@@ -351,8 +384,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private droneObjects: VisualObject[] = [];
   /** Satellite positions of the frame being drawn, reused every frame. */
   private satelliteEntities: Positioned[] = [];
-  /** One pool per enemy kind, each sized for the whole cap (research.md R7). */
-  private enemyPools!: Record<EnemyKind, VisualPool>;
+  /** One pool of characters per enemy kind, each sized for the whole cap (research.md R7). */
+  private enemyPools!: Record<EnemyKind, IdPool<CharacterSprite>>;
   /** Enemies of each kind in the frame being drawn, reused every frame. */
   private readonly enemiesByKind: Record<EnemyKind, Enemy[]> = { cube: [], chip: [], slab: [] };
   private bolts!: VisualPool;
@@ -427,10 +460,13 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.pulseFlashes = this.runHeroes().map(() =>
       addVisual(this, 'effect.pulseFlash', 0, 0).setVisible(false),
     );
-    const pools: Partial<Record<EnemyKind, VisualPool>> = {};
-    for (const kind of ENEMY_DRAW_ORDER)
-      pools[kind] = new VisualPool(this, `enemy.${kind}`, ENEMY_CAP);
-    this.enemyPools = pools as Record<EnemyKind, VisualPool>;
+    const pools: Partial<Record<EnemyKind, IdPool<CharacterSprite>>> = {};
+    for (const kind of ENEMY_KINDS) {
+      pools[kind] = new IdPool(
+        Array.from({ length: ENEMY_CAP }, () => this.addCharacterSprite(enemyKey(kind))),
+      );
+    }
+    this.enemyPools = pools as Record<EnemyKind, IdPool<CharacterSprite>>;
     this.bolts = new VisualPool(this, 'projectile.bolt', BOLT_POOL);
     this.tethers = Array.from({ length: PLAYER_COUNT * SATELLITES_PER_PLAYER }, () =>
       addVisual(this, 'weapon.tether', 0, 0).setVisible(false),
@@ -459,39 +495,47 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.droneObjects = Array.from({ length: PLAYER_COUNT * MAX_TAGALONG_DRONES }, () =>
       addVisual(this, 'weapon.tagalongDrone', 0, 0).setVisible(false),
     );
-    // Created after the enemies, so an enemy walking onto the hero never hides it; satellites on top.
-    this.heroes = this.runHeroes().map((hero) => addVisual(this, heroVisual(hero), 0, 0));
+    this.heroes = this.runHeroes().map((hero) => this.addCharacterSprite(heroKey(hero)));
     this.satellites = new VisualPool(
       this,
       'weapon.satellite',
       PLAYER_COUNT * SATELLITES_PER_PLAYER,
     );
 
-    const uiObjects = this.createInterface();
-
-    // The world is drawn by the zoomed main camera, the interface by an unzoomed one on top.
-    const worldObjects = [
+    // The world is drawn in three layers (specs/013-pixel-art research.md R6): the floor under
+    // every character, the characters sorted by their feet, and the weapons over every character.
+    const ground = this.add.layer([
       this.grid,
       ...this.emberTileObjects,
       ...this.gems.objects,
       ...this.pulses,
       ...this.pulseFlashes,
-      ...ENEMY_KINDS.flatMap((kind) => this.enemyPools[kind].objects),
+      ...this.stamperShadows,
+      ...this.heroes.map((c) => c.shadow),
+      ...ENEMY_KINDS.flatMap((kind) => this.enemyPools[kind].objects.map((c) => c.shadow)),
+    ]);
+    const characters = this.add.layer([
+      ...this.heroes.map((c) => c.image),
+      ...ENEMY_KINDS.flatMap((kind) => this.enemyPools[kind].objects.map((c) => c.image)),
+    ]);
+    const air = this.add.layer([
       ...this.bolts.objects,
       ...this.tethers,
       ...this.linkObjects,
-      ...this.stamperShadows,
       ...this.stamperFlashes,
       ...this.stamperBlocks,
       ...this.tileObjects,
       ...this.swathBarObjects,
       ...this.tracerObjects,
       ...this.droneObjects,
-      ...this.heroes,
       ...this.satellites.objects,
-    ];
+    ]);
+
+    const uiObjects = this.createInterface();
+
+    // The world is drawn by the zoomed main camera, the interface by an unzoomed one on top.
     this.uiCamera = this.cameras.add(0, 0, this.scale.width, this.scale.height);
-    this.uiCamera.ignore(worldObjects);
+    this.uiCamera.ignore([ground, characters, air]);
     this.cameras.main.ignore(uiObjects);
 
     this.keyboard = new KeyboardInput(this);
@@ -545,6 +589,50 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.session = this;
   }
 
+  /** A hidden character of `key`: its image and its shadow, shown and hidden together. */
+  private addCharacterSprite(key: CharacterKey): CharacterSprite {
+    const image = addCharacter(this, key).setVisible(false);
+    const shadow = addVisual(this, 'shadow.character', 0, 0).setVisible(false);
+    return {
+      key,
+      image,
+      shadow,
+      setVisible(value: boolean) {
+        image.setVisible(value);
+        shadow.setVisible(value);
+      },
+    };
+  }
+
+  /**
+   * Draws `sprite` for the character `id` centred at (x, y) with half size `half`: its feet on the
+   * middle of the square's bottom edge, its frame and side from `drawn` (or `frame` when given), in
+   * front of every character whose feet are higher, on its shadow.
+   */
+  private placeCharacter(
+    sprite: CharacterSprite,
+    id: number,
+    x: number,
+    y: number,
+    half: number,
+    drawn: DrawnCharacter | undefined,
+    frame?: string,
+  ): void {
+    const visual = VISUALS[sprite.key];
+    const feet = y + half;
+    sprite.image
+      .setPosition(x, feet)
+      .setFrame(frame ?? (drawn === undefined ? visual.still : shownFrame(visual, drawn)))
+      .setFlipX(drawn?.flipX ?? false)
+      .setDepth(feet + id * DEPTH_PER_ID)
+      .setVisible(true);
+    const shadowSize = VISUALS['shadow.character'].size;
+    sprite.shadow
+      .setPosition(x, feet)
+      .setScale((visual.shadow ?? shadowSize) / shadowSize)
+      .setVisible(true);
+  }
+
   /** The hero of each player: every player of this browser's runs plays the session's hero. */
   private runHeroes(): HeroKind[] {
     return Array.from({ length: PLAYER_COUNT }, () => this.hero);
@@ -568,6 +656,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.paused = this.options.debug;
     this.joystick.reset();
     for (const kind of ENEMY_KINDS) this.enemyPools[kind].clear();
+    resetCharacterMemory(this.characterMemory);
     this.satellites.clear();
     this.bolts.clear();
     this.gems.clear();
@@ -997,6 +1086,58 @@ export class GameScene extends Phaser.Scene implements GameSession {
     };
   }
 
+  /**
+   * What the run draws now, for test mode (specs/013-pixel-art/contracts/debug-api.md): the heroes
+   * and enemies shown, back to front, with their feet point and size in CSS px.
+   */
+  drawnFrame(): DrawnFrame {
+    const camera = this.cameras.main;
+    const zoom = camera.zoom;
+    const entries: { depth: number; entry: DrawnCharacterEntry }[] = [];
+    const add = (
+      sprite: CharacterSprite,
+      id: number,
+      drawn: DrawnCharacter | undefined,
+      realTime: boolean,
+    ): void => {
+      const { image } = sprite;
+      if (!image.visible) return;
+      const visual = VISUALS[sprite.key];
+      entries.push({
+        depth: image.depth,
+        entry: {
+          key: sprite.key,
+          id,
+          texture: image.texture.key,
+          frame: image.frame.name,
+          flipX: image.flipX,
+          // The pause screen's hero idles on real time whatever it did last.
+          animation: realTime ? 'idle' : (drawn?.animation ?? 'idle'),
+          frameRate: realTime ? IDLE_FPS : (drawn?.frameRate ?? IDLE_FPS),
+          tint: null,
+          x: camera.x + camera.width / 2 + (image.x - this.cameraCentre.x) * zoom,
+          y: camera.y + camera.height / 2 + (image.y - this.cameraCentre.y) * zoom,
+          width: visual.frameSize * zoom,
+          height: visual.frameSize * zoom,
+        },
+      });
+    };
+    this.state.players.forEach((player, i) => {
+      const hero = this.heroes[i];
+      if (hero === undefined) return;
+      const drawn = this.characterMemory.heroes.get(player.id);
+      add(hero, player.id, drawn, this.heroesIdleOnRealTime);
+    });
+    for (const enemy of this.state.enemies) {
+      const sprite = this.enemyPools[enemy.kind].objectOf(enemy.id);
+      if (sprite !== undefined) {
+        add(sprite, enemy.id, this.characterMemory.enemies.get(enemy.id), false);
+      }
+    }
+    entries.sort((a, b) => a.depth - b.depth);
+    return { characters: entries.map((e) => e.entry), icons: [], healthBarFlash: false };
+  }
+
   /** Opens Options over the pause screen; the run stays paused under it. */
   private showOptions(): void {
     this.pausePress = null;
@@ -1175,9 +1316,21 @@ export class GameScene extends Phaser.Scene implements GameSession {
     satellites.length = 0;
     // Every tether is hidden, then the ones of the satellites drawn this frame are shown again.
     for (const tether of this.tethers) tether.setVisible(false);
+    // Animation and facing advance once per run tick, so they hold whenever the run does.
+    applyTick(this.characterMemory, state);
+    // On the pause screen and the give-up confirmation the hero idles on real time (research R4).
+    const pauseIdle = this.paused && state.phase !== 'over' && !this.offerPending();
+    this.heroesIdleOnRealTime = pauseIdle;
     state.players.forEach((player, i) => {
       const { x, y } = interpolate(player, alpha);
-      this.heroes[i]?.setPosition(x, y);
+      if (player.id === LOCAL_PLAYER) this.cameraCentre = { x, y };
+      const hero = this.heroes[i];
+      if (hero !== undefined) {
+        const visual = VISUALS[hero.key];
+        const drawn = this.characterMemory.heroes.get(player.id);
+        const frame = pauseIdle ? realTimeIdleFrame(visual, this.time.now) : undefined;
+        this.placeCharacter(hero, player.id, x, y, HERO_STATS[player.hero].half, drawn, frame);
+      }
       const area = this.pulses[i];
       const flash = this.pulseFlashes[i];
       if (area !== undefined && flash !== undefined)
@@ -1204,14 +1357,20 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.drawTagalong(alpha);
     for (const kind of ENEMY_KINDS) this.enemiesByKind[kind].length = 0;
     for (const enemy of state.enemies) this.enemiesByKind[enemy.kind].push(enemy);
-    for (const kind of ENEMY_KINDS) this.enemyPools[kind].sync(this.enemiesByKind[kind], alpha);
+    for (const kind of ENEMY_KINDS) {
+      const half = ENEMY_STATS[kind].half;
+      this.enemyPools[kind].sync(this.enemiesByKind[kind], (sprite, enemy) => {
+        const { x, y } = interpolate(enemy, alpha);
+        const drawn = this.characterMemory.enemies.get(enemy.id);
+        this.placeCharacter(sprite, enemy.id, x, y, half, drawn);
+      });
+    }
     this.bolts.sync(state.bolts, alpha);
     this.gems.sync(state.gems, alpha);
 
     // The main camera follows the local hero exactly (no camera lag, so Dash stays centred).
-    const local = this.heroes[LOCAL_PLAYER];
-    const cx = local?.x ?? 0;
-    const cy = local?.y ?? 0;
+    const cx = this.cameraCentre.x;
+    const cy = this.cameraCentre.y;
     const camera = this.cameras.main;
     camera.centerOn(cx, cy);
 

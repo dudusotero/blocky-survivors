@@ -46,10 +46,13 @@ describe('balance pins without input (SC-001, SC-003)', () => {
 });
 
 describe('enemy sizes', () => {
-  it('draws each kind at twice its collision half', () => {
-    for (const kind of ENEMY_KINDS) {
-      expect(VISUALS[`enemy.${kind}`].size, kind).toBe(2 * ENEMY_STATS[kind].half);
-    }
+  it('keeps the collision halves and draws each kind from its art frame (specs/013-pixel-art)', () => {
+    const halves = Object.fromEntries(ENEMY_KINDS.map((kind) => [kind, ENEMY_STATS[kind].half]));
+    expect(halves).toEqual({ cube: 12, chip: 10, slab: 22 });
+    const frames = Object.fromEntries(
+      ENEMY_KINDS.map((kind) => [kind, VISUALS[`enemy.${kind}`].frameSize]),
+    );
+    expect(frames).toEqual({ cube: 32, chip: 32, slab: 64 });
   });
 });
 

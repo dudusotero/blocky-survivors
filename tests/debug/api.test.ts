@@ -12,7 +12,13 @@ import { satelliteGap, satellitePositions } from '../../src/core/weapons';
 import type { SoundKey } from '../../src/assets/manifest';
 import type { SoundPlayer } from '../../src/audio/player';
 import { createSound } from '../../src/audio/sound';
-import { createDebugApi, type PauseSnapshot, type SelectSnapshot } from '../../src/debug/api';
+import {
+  createDebugApi,
+  type DrawnCharacterEntry,
+  type DrawnFrame,
+  type PauseSnapshot,
+  type SelectSnapshot,
+} from '../../src/debug/api';
 import { readUrlFlags } from '../../src/debug/flags';
 import { createSoundSettingsStore } from '../../src/save/soundSettings';
 import type { GameSession } from '../../src/scenes/GameScene';
@@ -722,5 +728,56 @@ describe('debug API (contracts/debug-api.md)', () => {
     expect(ember.tiles).toEqual([{ x: player.x, y: player.y, left: row.life - 4 }]);
     expect(Object.isFrozen(ember.tiles)).toBe(true);
     expect(api.snapshot().sound.minGap['sound.pulse']).toBe(0.1);
+  });
+});
+
+describe('drawn() (specs/013-pixel-art/contracts/debug-api.md)', () => {
+  it('returns a frozen copy of what the scene on top draws, empty without one', () => {
+    const session = fakeSession(1);
+    const sound = createSound(fakePlayer(), createSoundSettingsStore(null));
+    const empty = createDebugApi(
+      () => 'options',
+      () => session,
+      1,
+      sound,
+    ).drawn();
+    expect(empty).toEqual({ characters: [], icons: [], healthBarFlash: false });
+    const entry: DrawnCharacterEntry = {
+      key: 'enemy.chip',
+      id: 4,
+      texture: 'characters',
+      frame: 'chip/walk/3',
+      flipX: true,
+      animation: 'walk',
+      frameRate: 13.2,
+      tint: null,
+      x: 100,
+      y: 200,
+      width: 32,
+      height: 32,
+    };
+    const frame: DrawnFrame = { characters: [entry], icons: [], healthBarFlash: false };
+    const drawn = createDebugApi(
+      () => 'game',
+      () => session,
+      1,
+      sound,
+      () => null,
+      () => frame,
+    ).drawn();
+    expect(drawn).toEqual(frame);
+    expect(drawn.characters[0]).not.toBe(entry);
+    expect(Object.isFrozen(drawn)).toBe(true);
+    expect(Object.isFrozen(drawn.characters) && Object.isFrozen(drawn.characters[0])).toBe(true);
+    expect(Object.isFrozen(drawn.icons)).toBe(true);
+    // The run state and its hash are not touched.
+    expect(
+      createDebugApi(
+        () => 'game',
+        () => session,
+        1,
+        sound,
+      ).snapshot().run!.hash,
+    ).toBe(hashState(session.state));
   });
 });

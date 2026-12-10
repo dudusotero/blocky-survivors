@@ -1,28 +1,76 @@
 /**
  * Asset manifest. Every entity is drawn from a visual key, never from colors or sizes written in
- * scenes. Today each key maps to a flat shape; when pixel art arrives, an entry becomes a sprite
- * and game code does not change.
+ * scenes. A key maps to a flat shape or to pixel art in one of the atlases of `src/assets/sprites/`
+ * (specs/013-pixel-art); game code names keys only and does not change when an entry does.
  */
 export interface ShapeVisual {
-  readonly kind: 'rect';
+  readonly kind: 'rect' | 'ellipse';
   /** Fill color as 0xRRGGBB. */
   readonly color: number;
-  /** Side of the square in pixels at camera zoom 1. */
+  /** Side of the square (rect) or width (ellipse) in pixels at camera zoom 1. */
   readonly size: number;
+  /** Height of the ellipse; `size` when left out. */
+  readonly height?: number;
   /** Opacity from 0 to 1; 1 when left out. */
   readonly alpha?: number;
 }
 
-/** Later: `ShapeVisual | SpriteVisual`. */
-export type Visual = ShapeVisual;
+/** Pixel art from an atlas of `src/assets/sprites/` (specs/013-pixel-art/data-model.md). */
+export interface SpriteVisual {
+  readonly kind: 'sprite';
+  /** Texture key of the atlas, loaded once by the character select. */
+  readonly texture: 'characters' | 'icons';
+  /** Frame shown without an animation. */
+  readonly still: string;
+  /** Side of every frame of this entry, in art pixels. */
+  readonly frameSize: number;
+  /** Feet point in art pixels (centre and lowest opaque row of `idle/0`), the origin of every frame. */
+  readonly anchor?: { readonly x: number; readonly y: number };
+  readonly walk?: { readonly frames: readonly string[] };
+  readonly idle?: { readonly frames: readonly string[] };
+  /** Width of the shadow under the feet, in art pixels (about the body's). */
+  readonly shadow?: number;
+}
+
+export type Visual = ShapeVisual | SpriteVisual;
+
+/** Walk frames of every character in the `characters` atlas. */
+export const WALK_FRAMES = 6;
+/** Idle frames of every character in the `characters` atlas. */
+export const IDLE_FRAMES = 4;
+
+function frames(name: string, animation: 'walk' | 'idle', count: number): readonly string[] {
+  return Array.from({ length: count }, (_, i) => `${name}/${animation}/${i}`);
+}
+
+/** A character of the `characters` atlas: its still, walk and idle frames, anchor and shadow. */
+function character(
+  name: string,
+  frameSize: number,
+  anchor: { readonly x: number; readonly y: number },
+  shadow: number,
+): SpriteVisual {
+  return {
+    kind: 'sprite',
+    texture: 'characters',
+    still: `${name}/south-east`,
+    frameSize,
+    anchor,
+    walk: { frames: frames(name, 'walk', WALK_FRAMES) },
+    idle: { frames: frames(name, 'idle', IDLE_FRAMES) },
+    shadow,
+  };
+}
 
 export const VISUALS = {
-  'hero.brick': { kind: 'rect', color: 0xe5484d, size: 40 },
-  'hero.dash': { kind: 'rect', color: 0x3dd6f5, size: 24 },
-  'hero.orbit': { kind: 'rect', color: 0xf5d90a, size: 30 },
-  'enemy.cube': { kind: 'rect', color: 0xb04ce6, size: 24 },
-  'enemy.chip': { kind: 'rect', color: 0xf2994a, size: 20 },
-  'enemy.slab': { kind: 'rect', color: 0x3a6fd8, size: 44 },
+  'hero.brick': character('brick', 56, { x: 28, y: 53 }, 36),
+  'hero.dash': character('dash', 32, { x: 17, y: 29 }, 18),
+  'hero.orbit': character('orbit', 40, { x: 21, y: 34 }, 23),
+  'enemy.cube': character('cube', 32, { x: 15.5, y: 26 }, 19),
+  'enemy.chip': character('chip', 32, { x: 16, y: 28 }, 18),
+  'enemy.slab': character('slab', 64, { x: 33.5, y: 57 }, 48),
+  // A soft oval under each character's feet, scaled to the character's `shadow` width.
+  'shadow.character': { kind: 'ellipse', color: 0x000000, size: 16, height: 6, alpha: 0.35 },
   'projectile.bolt': { kind: 'rect', color: 0xeef6ff, size: 8 },
   'pickup.xp': { kind: 'rect', color: 0x8cf05a, size: 10 },
   'weapon.satellite': { kind: 'rect', color: 0xfff1a8, size: 24 },
@@ -78,6 +126,23 @@ export const VISUALS = {
 
 export type VisualKey = keyof typeof VISUALS;
 
+/** Keys drawn as flat shapes. */
+export type ShapeKey = {
+  [K in VisualKey]: (typeof VISUALS)[K] extends ShapeVisual ? K : never;
+}[VisualKey];
+
+/** Keys drawn as characters of the `characters` atlas: the heroes and the enemies. */
+export type CharacterKey =
+  `hero.${'dash' | 'brick' | 'orbit'}` | `enemy.${'cube' | 'chip' | 'slab'}`;
+
+/** Tint colors of characters (specs/013-pixel-art research.md R5). */
+export const TINTS = {
+  /** An enemy just hit: a white fill. */
+  hit: 0xffffff,
+  /** A hero just hurt: a red fill fading back. */
+  hurt: 0xff3030,
+} as const;
+
 /** Page and canvas background (also set in `src/style.css`). */
 export const BACKGROUND_COLOR = '#14161c';
 
@@ -86,6 +151,8 @@ export const UI_COLORS = {
   gridLine: 0x1f2330,
   healthBarFill: 0x4ad66d,
   healthBarBack: 0x2a2e3a,
+  // The health bar's fill for a moment after the hero is hurt.
+  healthBarFlash: 0xffffff,
   xpBarFill: 0x8cf05a,
   xpBarBack: 0x2a2e3a,
   card: 0x23283a,

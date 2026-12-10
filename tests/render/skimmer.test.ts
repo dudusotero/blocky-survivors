@@ -13,7 +13,7 @@ describe('Skimmer looks (specs/011-new-weapons-1 FR-002)', () => {
     expect(VISUALS['icon.skimmer'].size).toBe(24);
     const others = Object.entries(VISUALS)
       .filter(([key]) => !key.includes('skimmer'))
-      .map(([, visual]) => visual.color);
+      .flatMap(([, visual]) => ('color' in visual ? [visual.color] : []));
     for (const key of ['weapon.skimmerTile', 'icon.skimmer'] as const) {
       expect(others, key).not.toContain(VISUALS[key].color);
     }

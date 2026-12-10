@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { VISUALS } from '../../src/assets/manifest';
+import { HERO_KINDS } from '../../src/core/heroes';
 import { MENU_MARGIN, selectTitleSpan } from '../../src/ui/optionsLayout';
 import {
+  HERO_BOX,
   HERO_SWEEP,
   selectFits,
   selectLayout,
@@ -181,6 +184,16 @@ describe('selectLayout on a short portrait screen (feature #14)', () => {
       expect(title.x).toBeGreaterThanOrEqual(span.left);
       expect(title.x + title.width).toBeLessThanOrEqual(span.right);
       expect(title.x + title.width / 2).toBe((span.left + span.right) / 2);
+    }
+  });
+});
+
+describe('hero box (specs/013-pixel-art research.md R8)', () => {
+  it("keeps spec 007's box and sweep, and every hero frame fits in the sweep", () => {
+    expect(HERO_BOX).toBe(40);
+    expect(HERO_SWEEP).toBe(57);
+    for (const hero of HERO_KINDS) {
+      expect(VISUALS[`hero.${hero}`].frameSize, hero).toBeLessThanOrEqual(HERO_SWEEP);
     }
   });
 });

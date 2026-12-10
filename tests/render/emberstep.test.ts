@@ -25,7 +25,7 @@ describe('Emberstep tiles (specs/012-new-weapons-2 FR-002)', () => {
     expect(VISUALS['icon.emberstep'].size).toBe(24);
     const others = Object.entries(VISUALS)
       .filter(([key]) => !key.includes('ember'))
-      .map(([, visual]) => visual.color);
+      .flatMap(([, visual]) => ('color' in visual ? [visual.color] : []));
     expect(others).not.toContain(VISUALS['weapon.emberTile'].color);
   });
 });
