@@ -1,6 +1,42 @@
 # Changelog
 
 All notable changes to Blocky Survivors, newest first.
+## v0.16.0
+
+The first boss is here: every three minutes Anvil, a huge iron block, comes for you. An alarm and an arrow tell you where it comes from, every attack is marked in red on the ground before it lands so you can step out of it, and defeating it drops a gold chest with an extra offer of three cards.
+
+**Play it in the browser:** https://blocky-survivors.dudusotero.workers.dev
+
+### What you meet
+
+- A boss arrives at 3:00, 6:00 and every three minutes after. Five seconds ahead an alarm sounds (two falling tones), a "BOSS · ANVIL" banner shows and the screen edge it comes from pulses; while it is out of view an arrow at the screen edge points to it (#82, #137, #140).
+- **Anvil** walks after the nearest hero and hits hard on contact. While it lives, its magenta health bar shows at the top of the screen and regular enemies arrive half as often (#82, #137, #140).
+- Between walks Anvil attacks, alternating **Charge** (a rush along a lane as wide as its body) and **Slam** (a shockwave in a circle around itself). Before a Charge it shakes and its eyes glow; before a Slam it rises (#82, #137, #140).
+- Every attack is marked first: its exact area appears on the ground as a pulsing red outline that fills up over about a second, with a rising warning sound, and lands with a thud, a red burst and a small camera shake when the fill reaches the edge. Step out of the red in time. Attacks also hurt regular enemies caught in them, and a boss defeated during a warning cancels the attack (#82, #137, #140).
+- Each later Anvil arrives with 50% more of its first health per cycle and pauses less between attacks. Its health also grows with the number of living heroes, ready for co-op (#82, #137, #143).
+
+### What you can do
+
+- Defeat Anvil and it drops a gold chest where it fell. Walk over it for an extra offer of three cards headed "Boss chest!", where a ready fusion comes first; the auto-pick Breather setting applies to it as well (#82, #139).
+- The results screen counts the bosses you defeated in a new "Bosses defeated" row (#82, #139).
+
+### What you can see and hear
+
+- Red is now kept for danger: Pulse's area and wave are warm orange, and Crosscut's bars steel blue (#82, #140).
+- Three new sounds: the boss alarm, the rising attack warning and the attack impact (#82, #140).
+
+### Balance
+
+- Anvil's base health was tuned from 600 to 90 so a fight lasts well under a minute (median 3:00 defeat in the lab: Dash 38 s, Brick 44 s, Orbit 35 s); with 600 it took about three to four minutes, and the halved enemy arrivals during that long fight held back experience and levels. Weapons, passives, regular enemies and heroes are unchanged (#82, #143).
+
+### Under the hood
+
+- The boss system is deterministic core logic (`src/core/bosses.ts`): Anvil is an enemy with a boss record, so weapons, targeting and hit flash work on it unchanged. Test mode adds `?boss=anvil` (first boss at 0:10) and boss, warning, chest and HUD fields in `snapshot()` (spec 019, #82, #137, #139, #140, #143).
+- The balance lab adds a Bosses table and a `Boss targets` line to its report, and the standard bot dodges warnings and picks up chests; CI checks the boss fight length per hero (spec 019, #82, #143).
+- The opening theme music for the coming animated opening (#132) is in the repo; nothing plays it yet (#131, #138).
+- A weekly Audit workflow runs `pnpm audit --audit-level high` on the lockfile every Monday and after lockfile changes on main, and `CLAUDE.md` notes the repository's CodeQL and Dependabot alert settings (#141, #142).
+- The README explains bosses in How to play and moves bosses part 1 to Done in the Roadmap (#82, #143).
+
 ## v0.15.0
 
 Weapons can now fuse: take a weapon to level 8 while its partner passive is in your build, and a gold FUSION card turns it into a stronger fused form with its own look and a new trick. All nine weapons have one, and the pause screen shows which passive each weapon needs.
