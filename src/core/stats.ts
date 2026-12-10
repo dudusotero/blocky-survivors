@@ -6,6 +6,8 @@ import {
   MAX_BOLTS_PER_SHOT,
   MAX_RIVETS_PER_SHOT,
   MAX_FORKWIRE_HITS,
+  MAX_CROSSCUT_BARS,
+  MAX_ENTOURAGE_DRONES,
   MAX_HOPWIRE_HITS,
   MAX_SKIMMER_TILES,
   MAX_STAMPER_BLOCKS,
@@ -342,8 +344,14 @@ function swathRow(slot: SlotRef): SwathRow {
   return slot.item === 'crosscut' ? FUSED_STATS.crosscut : WEAPON_LEVELS.swath[slot.level - 1]!;
 }
 
-/** Bars per Swath swipe: one plus Spare Parts, capped (specs/012-new-weapons-2 FR-004). */
-export function swathSwipes(p: Holder): number {
+/**
+ * Bars per Swath swipe: one plus Spare Parts, capped (specs/012-new-weapons-2 FR-004); Crosscut's
+ * row bars plus Spare Parts under its own cap (specs/018-fusions research.md R11).
+ */
+export function swathSwipes(p: Holder, slot: SlotRef): number {
+  if (slot.item === 'crosscut') {
+    return Math.min(MAX_CROSSCUT_BARS, FUSED_STATS.crosscut.bars + spareParts(p));
+  }
   return Math.min(MAX_SWATH_SWIPES, 1 + spareParts(p));
 }
 
@@ -378,9 +386,14 @@ export function emberstepDamage(p: Holder, slot: SlotRef): number {
   return emberstepRow(slot).damage * damageFactor(p);
 }
 
-/** Ticks between Emberstep burns (Tight Spring and Orbit, floored once). */
-export function emberstepTicks(p: Holder): number {
-  return weaponTicks(p, EMBERSTEP_BURN_TICKS);
+/**
+ * Ticks between Emberstep burns (Tight Spring and Orbit, floored once); Cinderpath burns at its
+ * row's `burnTicks` (specs/018-fusions research.md R11).
+ */
+export function emberstepTicks(p: Holder, slot: SlotRef): number {
+  const ticks =
+    slot.item === 'cinderpath' ? FUSED_STATS.cinderpath.burnTicks : EMBERSTEP_BURN_TICKS;
+  return weaponTicks(p, ticks);
 }
 
 /** Half side of a new Emberstep tile (Wide Grid). */
@@ -402,9 +415,23 @@ function tagalongRow(slot: SlotRef): TagalongRow {
     : WEAPON_LEVELS.tagalong[slot.level - 1]!;
 }
 
-/** Tagalong's drones: the level's drones plus Spare Parts, capped (specs/012-new-weapons-2 FR-004). */
+/**
+ * Tagalong's drones: the level's drones plus Spare Parts, capped (specs/012-new-weapons-2 FR-004;
+ * Entourage's own cap, specs/018-fusions research.md R11).
+ */
 export function tagalongDrones(p: Holder, slot: SlotRef): number {
-  return Math.min(MAX_TAGALONG_DRONES, tagalongRow(slot).drones + spareParts(p));
+  const cap = slot.item === 'entourage' ? MAX_ENTOURAGE_DRONES : MAX_TAGALONG_DRONES;
+  return Math.min(cap, tagalongRow(slot).drones + spareParts(p));
+}
+
+/**
+ * Entourage's splash (specs/018-fusions research.md R11): half side of the square around each shot's
+ * target (Wide Grid) and the damage share of a splash hit; null for Tagalong.
+ */
+export function entourageSplash(p: Holder, slot: SlotRef): { half: number; share: number } | null {
+  if (slot.item !== 'entourage') return null;
+  const row = FUSED_STATS.entourage;
+  return { half: row.splashHalf * areaFactor(p), share: row.splash };
 }
 
 /** Damage per Tagalong shot (Hard Edge). */

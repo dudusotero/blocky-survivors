@@ -154,7 +154,7 @@ describe('Reduce effects (specs/017-power-glow US3 AS2, FR-005, research.md R9)'
     const player = state.players[0]!;
     const ember = weaponSlot(player, 'emberstep')!;
     ember.embers.push({ x: 5, y: 5, half: 20, left: 50 });
-    ember.timer = emberstepTicks(player);
+    ember.timer = emberstepTicks(player, ember);
     state.bolts.push({
       id: 90,
       owner: 0,

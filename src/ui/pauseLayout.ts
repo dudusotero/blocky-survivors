@@ -28,12 +28,14 @@ const LEVEL_BOTTOM = 68;
  * at 16, 14 and 12 px; the widths keep the same headroom over it (about 15%, for wider phone
  * fonts) as spec 009's widths kept over "Thick Plating  MAX" (144, 126 and 108 px), and also hold
  * the longest fused row, "Quakeblock  MAX · Sturdy Frame" (249, 218 and 187 px). A row drawn wider
- * than its column shrinks to fit it (GameScene).
+ * than its column shrinks to fit it (GameScene). Passive rows carry no partner, so the passive
+ * column of the two-column arrangements keeps spec 009's widths (`passiveWidth`), and a 6 + 6 build
+ * still lists every row on common landscape and small portrait phones (slice 2 review).
  */
 const LIST_SIZES = [
-  { fontSize: 16, rowHeight: 20, columnWidth: 256 },
-  { fontSize: 14, rowHeight: 18, columnWidth: 220 },
-  { fontSize: 12, rowHeight: 15, columnWidth: 188 },
+  { fontSize: 16, rowHeight: 20, columnWidth: 256, passiveWidth: 170 },
+  { fontSize: 14, rowHeight: 18, columnWidth: 220, passiveWidth: 144 },
+  { fontSize: 12, rowHeight: 15, columnWidth: 188, passiveWidth: 124 },
 ] as const;
 /** Narrowest Options or Mute button that still holds "Sound: Off" in 20 px bold (side by side). */
 const SIDE_BUTTON_MIN_WIDTH = 112;
@@ -171,7 +173,7 @@ export function pauseLayout(
       }
     }
     const twoColumns = Math.max(weapons, passives) * size.rowHeight;
-    const pairWidth = 2 * size.columnWidth + LIST_GAP;
+    const pairWidth = pairOf(size);
     if (centredClear && pairWidth <= wrapWidth) {
       const x = Math.round((width - pairWidth) / 2);
       const top = clearTop(x, listTop, pairWidth, twoColumns);
@@ -209,7 +211,7 @@ export function pauseLayout(
   // when the centred hint would cover the hero.
   const size = LIST_SIZES[LIST_SIZES.length - 1]!;
   if (!centredClear && side !== null) {
-    const pairWidth = 2 * size.columnWidth + LIST_GAP;
+    const pairWidth = pairOf(size);
     const sideX = side.half + Math.floor((side.rightWidth - pairWidth) / 2);
     const sideTop = clearTop(sideX, side.listTop, pairWidth, bottom - side.listTop);
     const fit = Math.max(0, Math.floor((bottom - sideTop) / size.rowHeight));
@@ -222,7 +224,14 @@ export function pauseLayout(
     };
     if (pairWidth <= side.rightWidth) {
       const left = cut(sideX, sideTop, size, weapons, fit);
-      const right = cut(sideX + size.columnWidth + LIST_GAP, sideTop, size, passives, fit);
+      const right = cut(
+        sideX + size.columnWidth + LIST_GAP,
+        sideTop,
+        size,
+        passives,
+        fit,
+        size.passiveWidth,
+      );
       return { ...frame, rows: [...left.rows, ...right.rows], more: [...left.more, ...right.more] };
     }
     const columnWidth = Math.min(size.columnWidth, side.rightWidth);
@@ -234,14 +243,14 @@ export function pauseLayout(
       more: all.more.map((row) => ({ ...row, rect: { ...row.rect, width: columnWidth } })),
     };
   }
-  const pairWidth = 2 * size.columnWidth + LIST_GAP;
+  const pairWidth = pairOf(size);
   const across = Math.min(pairWidth, wrapWidth);
   const top = clearTop(Math.round((width - across) / 2), listTop, across, bottom - listTop);
   const fit = Math.max(0, Math.floor((bottom - top) / size.rowHeight));
   if (pairWidth <= wrapWidth) {
     const x = Math.round((width - pairWidth) / 2);
     const left = cut(x, top, size, weapons, fit);
-    const right = cut(x + size.columnWidth + LIST_GAP, top, size, passives, fit);
+    const right = cut(x + size.columnWidth + LIST_GAP, top, size, passives, fit, size.passiveWidth);
     return {
       arrangement: 'twoColumns',
       ...centred,
@@ -262,6 +271,11 @@ export function pauseLayout(
 }
 
 type ListSize = (typeof LIST_SIZES)[number];
+
+/** Width of the two columns side by side: weapons left, passives right. */
+function pairOf(size: ListSize): number {
+  return size.columnWidth + LIST_GAP + size.passiveWidth;
+}
 
 /**
  * The side-by-side frame on a landscape screen: label, hint and the Options and Mute buttons next
@@ -321,11 +335,17 @@ function sideBySide(
   };
 }
 
-function column(x: number, top: number, size: ListSize, count: number): ButtonRect[] {
+function column(
+  x: number,
+  top: number,
+  size: ListSize,
+  count: number,
+  width: number = size.columnWidth,
+): ButtonRect[] {
   return Array.from({ length: count }, (_, i) => ({
     x,
     y: top + i * size.rowHeight,
-    width: size.columnWidth,
+    width,
     height: size.rowHeight,
   }));
 }
@@ -339,7 +359,7 @@ function pair(
 ): ButtonRect[] {
   return [
     ...column(x, top, size, weapons),
-    ...column(x + size.columnWidth + LIST_GAP, top, size, passives),
+    ...column(x + size.columnWidth + LIST_GAP, top, size, passives, size.passiveWidth),
   ];
 }
 
@@ -350,8 +370,9 @@ function cut(
   size: ListSize,
   count: number,
   fit: number,
+  width: number = size.columnWidth,
 ): { rows: (ButtonRect | null)[]; more: PauseMoreRow[] } {
-  const slots = column(x, top, size, Math.min(count, fit));
+  const slots = column(x, top, size, Math.min(count, fit), width);
   if (count <= fit) return { rows: slots, more: [] };
   const shown = Math.max(0, fit - 1);
   const rows = Array.from({ length: count }, (_, i) => (i < shown ? slots[i]! : null));

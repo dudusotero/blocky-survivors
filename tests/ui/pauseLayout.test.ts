@@ -15,12 +15,21 @@ import {
 import { buildRow } from '../../src/ui/text';
 import type { PassiveKind, SlotWeapon } from '../../src/core/types';
 
-/** Sizes that hold a full build without a "+n more" row. */
+/**
+ * Sizes that hold a full build without a "+n more" row, common landscape and small portrait phones
+ * among them: the passive column keeps spec 009's width (specs/018-fusions slice 2 review).
+ */
 const SIZES = [
   [1280, 720, 'oneColumn'],
   [390, 844, 'oneColumn'],
   [844, 390, 'twoColumns'],
   [568, 320, 'sideBySide'],
+  [667, 375, 'twoColumns'],
+  [740, 360, 'twoColumns'],
+  [812, 375, 'twoColumns'],
+  [375, 667, 'oneColumn'],
+  [360, 640, 'oneColumn'],
+  [375, 548, 'twoColumns'],
 ] as const;
 
 /**
@@ -29,7 +38,6 @@ const SIZES = [
  */
 const CUT_SIZES = [
   [640, 280, 'sideBySide'],
-  [375, 548, 'oneColumn'],
   [600, 300, 'sideBySide'],
 ] as const;
 

@@ -1,6 +1,14 @@
-import { defeatEnemy, inTargetSquare } from './combat';
+import { defeatEnemy, inTargetSquare, overlaps } from './combat';
+import { ENEMY_STATS } from './enemies';
 import { recordEvent } from './events';
-import { tagalongDamage, tagalongRange, tagalongSpots, tagalongTicks, type Holder } from './stats';
+import {
+  entourageSplash,
+  tagalongDamage,
+  tagalongRange,
+  tagalongSpots,
+  tagalongTicks,
+  type Holder,
+} from './stats';
 import type { Enemy, Player, Point, RunState, TagalongVolley, WeaponSlot } from './types';
 
 /**
@@ -53,6 +61,7 @@ export function fireTagalong(state: RunState, player: Player, slot: WeaponSlot):
   const lists = spots.map((spot) => candidates(state, player, spot, range));
   if (lists.every((list) => list.length === 0)) return;
   const damage = tagalongDamage(player, slot);
+  const splash = entourageSplash(player, slot);
   const chosen = new Set<number>();
   const defeated = new Set<number>();
   const shots: TagalongVolley['shots'][number][] = [];
@@ -66,18 +75,41 @@ export function fireTagalong(state: RunState, player: Player, slot: WeaponSlot):
       ) ?? toughest(alive, spot);
     if (target === undefined) return;
     chosen.add(target.id);
+    const splashed: number[] = [];
     shots.push({
       drone,
       target: { id: target.id, kind: target.kind, health: target.health, x: target.x, y: target.y },
-      splash: [],
+      splash: splashed,
     });
+    const tx = target.x;
+    const ty = target.y;
     target.health -= damage;
     if (target.health <= 0) {
       defeated.add(target.id);
       defeatEnemy(state, state.enemies.indexOf(target), player.id);
-      return;
+    } else {
+      recordEvent(state, 'hit', player.id, target.kind);
     }
-    recordEvent(state, 'hit', player.id, target.kind);
+    if (splash === null) return;
+    // Entourage (specs/018-fusions research.md R11): every other enemy overlapping the splash square
+    // around the target's centre at the shot takes the splash share, in id order.
+    for (let index = 0; index < state.enemies.length;) {
+      const enemy = state.enemies[index]!;
+      const half = ENEMY_STATS[enemy.kind].half;
+      if (enemy.id === target.id || !overlaps(tx, ty, splash.half, enemy.x, enemy.y, half)) {
+        index += 1;
+        continue;
+      }
+      splashed.push(enemy.id);
+      enemy.health -= damage * splash.share;
+      if (enemy.health <= 0) {
+        defeated.add(enemy.id);
+        defeatEnemy(state, index, player.id);
+        continue;
+      }
+      recordEvent(state, 'hit', player.id, enemy.kind);
+      index += 1;
+    }
   });
   slot.volley = { tick: state.tick, shots };
   slot.timer = tagalongTicks(player, slot);
@@ -92,6 +124,9 @@ export interface TagalongSummary {
   readonly damage: number;
   readonly drones: readonly Point[];
   readonly lastVolley: TagalongVolley | null;
+  /** Entourage only (specs/018-fusions contracts/debug-api.md): splash square half side and share. */
+  readonly splashHalf?: number;
+  readonly splash?: number;
 }
 
 export function tagalongSummary(
@@ -99,7 +134,8 @@ export function tagalongSummary(
   slot: WeaponSlot,
 ): TagalongSummary {
   const volley = slot.volley;
-  return {
+  const splash = entourageSplash(p, slot);
+  const summary: TagalongSummary = {
     kind: 'tagalong',
     cooldown: slot.timer,
     range: tagalongRange(p, slot),
@@ -121,4 +157,5 @@ export function tagalongSummary(
             ),
           }),
   };
+  return splash === null ? summary : { ...summary, splashHalf: splash.half, splash: splash.share };
 }

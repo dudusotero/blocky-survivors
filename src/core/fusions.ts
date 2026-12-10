@@ -44,6 +44,9 @@ export const FUSIONS: readonly Fusion[] = Object.freeze([
   Object.freeze({ weapon: 'hopwire', partner: 'selfRepair', fused: 'forkwire' }),
   Object.freeze({ weapon: 'stamper', partner: 'sturdyFrame', fused: 'quakeblock' }),
   Object.freeze({ weapon: 'skimmer', partner: 'wideGrid', fused: 'scatterskim' }),
+  Object.freeze({ weapon: 'swath', partner: 'hardEdge', fused: 'crosscut' }),
+  Object.freeze({ weapon: 'emberstep', partner: 'quickStep', fused: 'cinderpath' }),
+  Object.freeze({ weapon: 'tagalong', partner: 'spareParts', fused: 'entourage' }),
 ] satisfies Fusion[]);
 
 /**

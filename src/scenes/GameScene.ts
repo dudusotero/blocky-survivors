@@ -13,6 +13,8 @@ import {
   BOLT_SPEED,
   ENEMY_CAP,
   MAX_EMBER_TILES,
+  MAX_CROSSCUT_BARS,
+  MAX_ENTOURAGE_DRONES,
   GEM_CAP,
   MAX_BOLTS_PER_SHOT,
   MAX_RIVETS_PER_SHOT,
@@ -96,6 +98,7 @@ import {
   paintEmberTile,
   paintHopwire,
   paintPulseEdge,
+  paintQuakeCrack,
   paintSatellite,
   paintSkimmer,
   paintStamperShadow,
@@ -129,9 +132,11 @@ import {
   interpolate,
   type Landing,
   stamperBlockSide,
+  STAMPER_FLASH_TICKS,
   drawSwathBar,
   swathBars,
   tagalongTracers,
+  TAGALONG_TRACER_TICKS,
   trackLandings,
   trackTiles,
   type TrackedTile,
@@ -253,7 +258,7 @@ const TILES_PER_PLAYER = 2 * MAX_SKIMMER_TILES;
 /** Most Scatterskim shards a hero has in flight at once: each of those tiles split (specs/018-fusions R12). */
 const SHARDS_PER_PLAYER = FUSED_STATS.scatterskim.shards * TILES_PER_PLAYER;
 /** Scatterskim's shards are drawn this share of their hit square, so they read as pieces of a tile. */
-const SHARD_SCALE = 0.6;
+const SHARD_SCALE = 0.8;
 /** Most satellites a hero can have: one Satellites weapon at its largest count. */
 const SATELLITES_PER_PLAYER = MAX_SATELLITES;
 /** Most Lodestar blocks a hero can have: two rings at the largest count (specs/018-fusions R12). */
@@ -460,6 +465,12 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private tracerObjects: VisualObject[] = [];
   /** `MAX_TAGALONG_DRONES` `weapon.tagalongDrone` objects per player, over the tracers. */
   private droneObjects: VisualObject[] = [];
+  /** Crosscut's bars, Cinderpath's tiles and Entourage's drones, tracers and splash rings (specs/018-fusions). */
+  private crosscutBarObjects: VisualObject[] = [];
+  private cinderTileObjects: VisualObject[] = [];
+  private entourageDrones: VisualObject[] = [];
+  private entourageTracers: VisualObject[] = [];
+  private entourageSplashes: Phaser.GameObjects.Rectangle[] = [];
   /** Satellite positions of the frame being drawn, reused every frame. */
   private satelliteEntities: Positioned[] = [];
   /** One pool of characters per enemy kind, each sized for the whole cap (research.md R7). */
@@ -574,6 +585,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.emberTileObjects = Array.from({ length: PLAYER_COUNT * MAX_EMBER_TILES }, () =>
       addVisual(this, 'weapon.emberTile', 0, 0).setVisible(false),
     );
+    this.cinderTileObjects = Array.from({ length: PLAYER_COUNT * MAX_EMBER_TILES }, () =>
+      addVisual(this, 'weapon.cinderTile', 0, 0).setVisible(false),
+    );
     this.gemPools = {
       'pickup.xp': new VisualPool(this, 'pickup.xp', GEM_CAP),
       'pickup.xpMedium': new VisualPool(this, 'pickup.xpMedium', GEM_CAP),
@@ -640,6 +654,18 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.droneObjects = Array.from({ length: PLAYER_COUNT * MAX_TAGALONG_DRONES }, () =>
       addVisual(this, 'weapon.tagalongDrone', 0, 0).setVisible(false),
     );
+    this.crosscutBarObjects = Array.from({ length: PLAYER_COUNT * MAX_CROSSCUT_BARS }, () =>
+      addVisual(this, 'weapon.crosscutBar', 0, 0).setVisible(false),
+    );
+    const entourage = (key: 'weapon.entourageDrone' | 'weapon.entourageTracer') =>
+      Array.from({ length: PLAYER_COUNT * MAX_ENTOURAGE_DRONES }, () =>
+        addVisual(this, key, 0, 0).setVisible(false),
+      );
+    this.entourageTracers = entourage('weapon.entourageTracer');
+    this.entourageDrones = entourage('weapon.entourageDrone');
+    this.entourageSplashes = Array.from({ length: PLAYER_COUNT * MAX_ENTOURAGE_DRONES }, () =>
+      addOutline(this, 'weapon.entourageSplash', 0, 0).setVisible(false),
+    );
     this.heroes = this.runHeroes().map((hero) => this.addCharacterSprite(heroKey(hero)));
     this.satellites = new VisualPool(
       this,
@@ -655,6 +681,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       // The lights' glow on the floor, under everything that lies on it (specs/017-power-glow R1).
       ...this.effectsLayer.floorGlows,
       ...this.emberTileObjects,
+      ...this.cinderTileObjects,
       ...GEM_KEYS.flatMap((key) => this.gemPools[key].objects),
       ...this.mergeEffects.objects,
       ...this.pulses,
@@ -684,8 +711,12 @@ export class GameScene extends Phaser.Scene implements GameSession {
       ...this.scatterTiles,
       ...this.scatterShards,
       ...this.swathBarObjects,
+      ...this.crosscutBarObjects,
       ...this.tracerObjects,
       ...this.droneObjects,
+      ...this.entourageSplashes,
+      ...this.entourageTracers,
+      ...this.entourageDrones,
       ...this.satellites.objects,
       ...this.lodestars.objects,
       this.effectsLayer.airFx,
@@ -1464,6 +1495,11 @@ export class GameScene extends Phaser.Scene implements GameSession {
         ['weapon.emberTile', this.emberTileObjects],
         ['weapon.tagalongDrone', this.droneObjects],
         ['weapon.tagalongTracer', this.tracerObjects],
+        ['weapon.crosscutBar', this.crosscutBarObjects],
+        ['weapon.cinderTile', this.cinderTileObjects],
+        ['weapon.entourageDrone', this.entourageDrones],
+        ['weapon.entourageTracer', this.entourageTracers],
+        ['weapon.entourageSplash', this.entourageSplashes],
       ]),
     };
   }
@@ -1574,6 +1610,15 @@ export class GameScene extends Phaser.Scene implements GameSession {
               .setPosition(landing.x, landing.y)
               .setSize(2 * wideHalf, 2 * wideHalf)
               .setVisible(true);
+            const age = state.tick - landing.tick + 1;
+            paintQuakeCrack(
+              this.effectsLayer.floorFx,
+              landing.x,
+              landing.y,
+              wideHalf,
+              age,
+              STAMPER_FLASH_TICKS,
+            );
           }
         });
     }
@@ -1632,25 +1677,32 @@ export class GameScene extends Phaser.Scene implements GameSession {
         const trail = length > 0 && this.effectsLayer.takeTrail(this.effects);
         const ux = length > 0 ? dx / length : 0;
         const uy = length > 0 ? dy / length : 0;
-        paintSkimmer(this.effectsLayer.airFx, x, y, ux, uy, side, trail, fused);
+        paintSkimmer(this.effectsLayer.airFx, x, y, ux, uy, side, trail, fused, shard);
       });
     }
   }
 
-  /** Shows each living player's live Emberstep tiles, brighter right after a burn; hides the rest. */
+  /**
+   * Shows each living player's live Emberstep tiles, brighter right after a burn; hides the rest.
+   * Cinderpath draws its own blue-white tiles (specs/018-fusions).
+   */
   private drawEmberstep(): void {
     for (const object of this.emberTileObjects) object.setVisible(false);
+    for (const object of this.cinderTileObjects) object.setVisible(false);
     for (const player of this.state.players) {
       const slot = weaponSlot(player, 'emberstep');
       if (slot === undefined || player.health <= 0) continue;
-      const glow = emberGlow(slot.timer, emberstepTicks(player));
+      const glow = emberGlow(slot.timer, emberstepTicks(player, slot));
       const tick = this.state.tick;
+      const fused = slot.item === 'cinderpath';
+      const objects = fused ? this.cinderTileObjects : this.emberTileObjects;
+      const key = fused ? 'weapon.cinderTile' : 'weapon.emberTile';
       slot.embers.forEach((tile, k) => {
-        const object = this.emberTileObjects[player.id * MAX_EMBER_TILES + k];
+        const object = objects[player.id * MAX_EMBER_TILES + k];
         if (object === undefined || k >= MAX_EMBER_TILES) return;
-        drawEmberTile(object, tile.x, tile.y, tile.half, glow);
+        drawEmberTile(object, tile.x, tile.y, tile.half, glow, key);
         object.setAlpha(emberFlicker(tick, k));
-        paintEmberTile(this.effectsLayer.floorFx, tile.x, tile.y, tile.half, tick, k);
+        paintEmberTile(this.effectsLayer.floorFx, tile.x, tile.y, tile.half, tick, k, fused);
       });
       // One warm steady light per player, at the newest tile (research.md R7).
       const newest = slot.embers[slot.embers.length - 1];
@@ -1661,29 +1713,44 @@ export class GameScene extends Phaser.Scene implements GameSession {
     }
   }
 
-  /** Shows each living player's Swath bars of its last swipe for a moment, hides the rest. */
+  /**
+   * Shows each living player's Swath bars of its last swipe for a moment, hides the rest. Crosscut
+   * draws its own crimson bars, up to `MAX_CROSSCUT_BARS` (specs/018-fusions).
+   */
   private drawSwath(alpha: number): void {
     const state = this.state;
     for (const object of this.swathBarObjects) object.setVisible(false);
+    for (const object of this.crosscutBarObjects) object.setVisible(false);
     for (const player of state.players) {
       const slot = weaponSlot(player, 'swath');
       if (slot === undefined || player.health <= 0) continue;
       const holder = interpolate(player, alpha);
+      const fused = slot.item === 'crosscut';
+      const objects = fused ? this.crosscutBarObjects : this.swathBarObjects;
+      const cap = fused ? MAX_CROSSCUT_BARS : MAX_SWATH_SWIPES;
+      const key = fused ? 'weapon.crosscutBar' : 'weapon.swathBar';
       swathBars(swathSummary(player, slot), holder, state.tick).forEach((bar, k) => {
-        const object = this.swathBarObjects[player.id * MAX_SWATH_SWIPES + k];
-        if (object === undefined || k >= MAX_SWATH_SWIPES) return;
-        drawSwathBar(object, bar);
+        const object = objects[player.id * cap + k];
+        if (object === undefined || k >= cap) return;
+        drawSwathBar(object, bar, key);
         const age = state.tick - (slot.swipe?.tick ?? state.tick);
-        paintSwath(this.effectsLayer.airFx, bar, holder, age);
+        paintSwath(this.effectsLayer.airFx, bar, holder, age, fused);
       });
     }
   }
 
-  /** Shows each living player's Tagalong drones and, for a moment after a volley, its tracers. */
+  /**
+   * Shows each living player's Tagalong drones and, for a moment after a volley, its tracers.
+   * Entourage draws its own gold drones and tracers, and a gold ring of each shot's splash square
+   * around the target (specs/018-fusions).
+   */
   private drawTagalong(alpha: number): void {
     const state = this.state;
     for (const object of this.tracerObjects) object.setVisible(false);
     for (const object of this.droneObjects) object.setVisible(false);
+    for (const object of this.entourageTracers) object.setVisible(false);
+    for (const object of this.entourageDrones) object.setVisible(false);
+    for (const object of this.entourageSplashes) object.setVisible(false);
     for (const player of state.players) {
       const slot = weaponSlot(player, 'tagalong');
       if (slot === undefined || player.health <= 0) continue;
@@ -1692,20 +1759,34 @@ export class GameScene extends Phaser.Scene implements GameSession {
         { hero: player.hero, build: player.build, x: holder.x, y: holder.y },
         slot,
       );
+      const fused = slot.item === 'entourage';
+      const cap = fused ? MAX_ENTOURAGE_DRONES : MAX_TAGALONG_DRONES;
+      const drones = fused ? this.entourageDrones : this.droneObjects;
+      const tracers = fused ? this.entourageTracers : this.tracerObjects;
+      const tracerKey = fused ? 'weapon.entourageTracer' : 'weapon.tagalongTracer';
       summary.drones.forEach((spot, k) => {
-        const object = this.droneObjects[player.id * MAX_TAGALONG_DRONES + k];
-        if (object === undefined || k >= MAX_TAGALONG_DRONES) return;
+        const object = drones[player.id * cap + k];
+        if (object === undefined || k >= cap) return;
         object.setPosition(spot.x, spot.y).setVisible(true);
-        paintDrone(this.effectsLayer.airFx, spot.x, spot.y, state.tick, k);
+        paintDrone(this.effectsLayer.airFx, spot.x, spot.y, state.tick, k, fused);
         const d = (spot.x - holder.x) ** 2 + (spot.y - holder.y) ** 2;
         this.effectsLayer.addSteady('drone', spot.x, spot.y, d, LIGHTING.steady.drone);
       });
       const age = state.tick - (slot.volley?.tick ?? state.tick);
       tagalongTracers(summary, state.tick).forEach((link, k) => {
-        const object = this.tracerObjects[player.id * MAX_TAGALONG_DRONES + k];
-        if (object === undefined || k >= MAX_TAGALONG_DRONES) return;
-        drawTether(object, link.fromX, link.fromY, link.toX, link.toY, 'weapon.tagalongTracer');
-        paintTracer(this.effectsLayer.airFx, link, age);
+        const object = tracers[player.id * cap + k];
+        if (object === undefined || k >= cap) return;
+        drawTether(object, link.fromX, link.fromY, link.toX, link.toY, tracerKey);
+        paintTracer(this.effectsLayer.airFx, link, age, fused);
+        // The splash square around the target, fading with the tracer.
+        const ring = this.entourageSplashes[player.id * cap + k];
+        if (!fused || ring === undefined || summary.splashHalf === undefined) return;
+        const side = 2 * summary.splashHalf;
+        ring
+          .setPosition(link.toX, link.toY)
+          .setSize(side, side)
+          .setAlpha(1 - Math.max(0, age - 1) / TAGALONG_TRACER_TICKS)
+          .setVisible(true);
       });
     }
   }

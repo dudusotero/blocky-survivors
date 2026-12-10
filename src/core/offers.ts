@@ -70,7 +70,7 @@ function startTimer(p: Holder, slot: WeaponSlot): number {
     case 'swath':
       return swathTicks(p, slot);
     case 'emberstep':
-      return emberstepTicks(p);
+      return emberstepTicks(p, slot);
     case 'tagalong':
       return tagalongTicks(p, slot);
     default: {

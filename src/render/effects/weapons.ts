@@ -262,15 +262,16 @@ export const detectWeaponEffects: Detector = (state, memory, start) => {
     const swath = weaponSlot(player, 'swath');
     const swipe = swath?.swipe;
     if (swipe != null && swipe.tick + 1 === tick) {
+      const sweep = swath!.item === 'crosscut' ? style.crosscutSweep : style.swathSweep;
+      const colors = [sweep.core, sweep.halo];
       start({
         kind: 'swathSweep',
         player: id,
         x: player.x,
         y: player.y,
         duration: SWATH_BAR_TICKS,
-        colors: [style.swathSweep.core, style.swathSweep.halo],
+        colors,
       });
-      const colors = [style.swathSweep.core, style.swathSweep.halo];
       for (const enemyId of swipe.hits.slice(0, MAX_HIT_SPARKS)) {
         const enemy = enemyAt(state, memory, enemyId);
         if (enemy !== undefined) start(sparks('sparks', id, enemy.x, enemy.y, colors, 3, 4));
@@ -280,15 +281,16 @@ export const detectWeaponEffects: Detector = (state, memory, start) => {
     const emberstep = weaponSlot(player, 'emberstep');
     const newest = emberstep?.embers[emberstep.embers.length - 1];
     if (emberstep !== undefined && newest !== undefined) {
-      if (emberstep.timer === emberstepTicks(player)) {
+      if (emberstep.timer === emberstepTicks(player, emberstep)) {
+        const flare = emberstep.item === 'cinderpath' ? style.cinderFlare : style.emberFlare;
         start({
           kind: 'emberFlare',
           player: id,
           x: newest.x,
           y: newest.y,
           duration: EMBER_FLARE_TICKS,
-          colors: [style.emberFlare.core, style.emberFlare.halo],
-          burst: { count: 4, life: 16, speed: [0.3, 1], size: style.emberFlare.size, spin: 0.2 },
+          colors: [flare.core, flare.halo],
+          burst: { count: 4, life: 16, speed: [0.3, 1], size: flare.size, spin: 0.2 },
           flash: true,
           // The flare is all flash: none starts under Reduce effects (FR-005); the tiles still glow.
           reducible: true,
@@ -299,7 +301,8 @@ export const detectWeaponEffects: Detector = (state, memory, start) => {
     const tagalong = weaponSlot(player, 'tagalong');
     const volley = tagalong?.volley;
     if (volley != null && volley.tick + 1 === tick) {
-      const colors = [style.tagalongTracer.core, style.tagalongTracer.halo];
+      const tracer = tagalong!.item === 'entourage' ? style.entourageTracer : style.tagalongTracer;
+      const colors = [tracer.core, tracer.halo];
       for (const shot of volley.shots) {
         start({
           ...sparks('tagalongTracer', id, shot.target.x, shot.target.y, colors, 4, 3),
@@ -524,7 +527,10 @@ export function paintHopwire(
     arcTo.x = to.x;
     arcTo.y = to.y;
     const points = jaggedArc(arcFrom, arcTo, tick, i, arcBuffer);
-    const a = fade * (0.55 + 0.45 * tickHash(tick, 500 + i));
+    // Forkwire flickers less deep, so its forks stay clearly visible (slice 2 Web QA).
+    const a =
+      fade *
+      (fused ? 0.85 + 0.15 * tickHash(tick, 500 + i) : 0.55 + 0.45 * tickHash(tick, 500 + i));
     for (let k = 1; k < points.length; k++) {
       const p0 = points[k - 1]!;
       const p1 = points[k]!;
@@ -575,7 +581,8 @@ export function paintStamperDust(
 
 /**
  * A Skimmer tile at (x, y) of side `side` moving along the unit (ux, uy): a soft glow and, with
- * `trail`, a short motion trail behind it; Scatterskim's (`fused`) in its teal.
+ * `trail`, a short motion trail behind it; Scatterskim's (`fused`) in its teal, and its shards
+ * (`shard`) with a white core and a brighter, longer trail so they read on a phone.
  */
 export function paintSkimmer(
   air: Painter,
@@ -586,17 +593,60 @@ export function paintSkimmer(
   side: number,
   trail: boolean,
   fused = false,
+  shard = false,
 ): void {
   // Scatterskim's tiles and shards glow teal.
-  const s = fused ? style.scatterGlow : style.skimmerGlow;
+  const s = shard ? style.scatterShard : fused ? style.scatterGlow : style.skimmerGlow;
+  const trailAlpha = shard ? 0.5 : 0.28;
   if (trail) {
     for (let k = 3; k >= 1; k--) {
       const size = side * (1 - 0.2 * k);
-      air.fillStyle(s.halo, 0.28 * (1 - k / 4));
+      air.fillStyle(s.halo, trailAlpha * (1 - k / 4));
       air.fillRect(x - ux * 7 * k - size / 2, y - uy * 7 * k - size / 2, size, size);
     }
   }
-  glowSquare(air, x, y, 0, side + (s.haloSize - s.size), s.core, s.halo, 0.75);
+  glowSquare(
+    air,
+    x,
+    y,
+    shard ? side * 0.5 : 0,
+    side + (s.haloSize - s.size),
+    s.core,
+    s.halo,
+    shard ? 1 : 0.75,
+  );
+}
+
+/**
+ * Quakeblock's wide square around an impact at (x, y) of half side `half`, `age` ticks into its
+ * flash (1 to `ticks`): a faint fill and four glowing cracks from the impact to its corners, so the
+ * wide square reads over the floor and the crowd (slice 2 Web QA).
+ */
+export function paintQuakeCrack(
+  floor: Painter,
+  x: number,
+  y: number,
+  half: number,
+  age: number,
+  ticks: number,
+): void {
+  const a = 1 - Math.max(0, age - 1) / ticks;
+  if (a <= 0) return;
+  const s = style.quakeCrack;
+  floor.fillStyle(s.halo, 0.14 * a);
+  floor.fillRect(x - half, y - half, 2 * half, 2 * half);
+  for (const [cx, cy] of [
+    [-1, -1],
+    [1, -1],
+    [1, 1],
+    [-1, 1],
+  ] as const) {
+    // A crack bends once at its middle, off the diagonal, for a broken look.
+    const mx = x + cx * half * 0.5 + cy * half * 0.12;
+    const my = y + cy * half * 0.5 - cx * half * 0.12;
+    glowLine(floor, x, y, mx, my, s.size, s.core, s.halo, a);
+    glowLine(floor, mx, my, x + cx * half, y + cy * half, s.size, s.core, s.halo, a);
+  }
 }
 
 /**
@@ -608,6 +658,7 @@ export function paintSwath(
   bar: SwathBar,
   holder: { x: number; y: number },
   age: number,
+  fused = false,
 ): void {
   const left = 1 - Math.max(0, age - 1) / SWATH_BAR_TICKS;
   if (left <= 0) return;
@@ -615,7 +666,8 @@ export function paintSwath(
   const uy = Math.sin(bar.rotation);
   const tipX = holder.x + ux * bar.length * left;
   const tipY = holder.y + uy * bar.length * left;
-  const s = style.swathSweep;
+  // Crosscut's sweep in its crimson.
+  const s = fused ? style.crosscutSweep : style.swathSweep;
   air.fillStyle(s.core, 0.55 * left);
   fillBar(air, holder.x, holder.y, tipX, tipY, Math.min(bar.width, s.size));
   glowSquare(air, tipX, tipY, s.size, s.haloSize * 1.5, s.core, s.halo, left);
@@ -647,9 +699,11 @@ export function paintEmberTile(
   half: number,
   tick: number,
   index: number,
+  fused = false,
 ): void {
   if (index % EMBER_EVERY !== 0) return;
-  const s = style.emberFlare;
+  // Cinderpath's embers are blue-white.
+  const s = fused ? style.cinderFlare : style.emberFlare;
   const shifted = tick + index * 5;
   const phase = shifted % EMBER_RISE_TICKS;
   const cycle = Math.floor(shifted / EMBER_RISE_TICKS);
@@ -663,16 +717,26 @@ export function paintEmberTile(
 const DRONE_BLINK_EVERY = 36;
 const DRONE_BLINK_TICKS = 6;
 
-/** A Tagalong drone `index` at (x, y): a small light that blinks with the run tick. */
-export function paintDrone(air: Painter, x: number, y: number, tick: number, index: number): void {
-  const s = style.tagalongTracer;
+/** A Tagalong drone `index` at (x, y): a small light that blinks with the run tick; Entourage's gold. */
+export function paintDrone(
+  air: Painter,
+  x: number,
+  y: number,
+  tick: number,
+  index: number,
+  fused = false,
+): void {
+  const s = fused ? style.entourageTracer : style.tagalongTracer;
   const on = (tick + index * 11) % DRONE_BLINK_EVERY < DRONE_BLINK_TICKS;
   glowSquare(air, x, y, on ? 4 : 0, on ? 22 : 16, s.core, s.halo, on ? 1 : 0.45);
 }
 
-/** Tagalong's tracer `link`, `age` ticks after its volley (1 to `TAGALONG_TRACER_TICKS`). */
-export function paintTracer(air: Painter, link: Link, age: number): void {
-  const s = style.tagalongTracer;
+/**
+ * Tagalong's tracer `link`, `age` ticks after its volley (1 to `TAGALONG_TRACER_TICKS`); Entourage's
+ * in gold.
+ */
+export function paintTracer(air: Painter, link: Link, age: number, fused = false): void {
+  const s = fused ? style.entourageTracer : style.tagalongTracer;
   const a = 1 - Math.max(0, age - 1) / TAGALONG_TRACER_TICKS;
   glowLine(air, link.fromX, link.fromY, link.toX, link.toY, s.size / 2, s.core, s.halo, a);
 }

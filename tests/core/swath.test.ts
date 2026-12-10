@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { CUBE_HEALTH, MOVE_AXIS_MAX, SLAB_HEALTH, SWATH_REACH } from '../../src/core/balance';
+import {
+  CUBE_HEALTH,
+  MAX_CROSSCUT_BARS,
+  MOVE_AXIS_MAX,
+  SLAB_HEALTH,
+  SWATH_REACH,
+} from '../../src/core/balance';
 import { ENEMY_STATS } from '../../src/core/enemies';
-import { WEAPON_LEVELS } from '../../src/core/items';
+import { baseWeapon, FUSED_STATS, WEAPON_LEVELS } from '../../src/core/items';
 import { giveItem } from '../../src/core/offers';
 import { createRun, stepRun } from '../../src/core/run';
 import { fireSwath, swathSummary } from '../../src/core/swath';
@@ -37,8 +43,17 @@ function swathRun(level = 1, passives: readonly [ItemKind, number][] = []): RunS
   return state;
 }
 
+/** A run of Dash holding Crosscut alone (its own weapon removed) and `passives`; no spawns. */
+function crosscutRun(passives: readonly [ItemKind, number][] = []): RunState {
+  const state = swathRun(1, passives);
+  state.players[0]!.build.weapons = [];
+  giveItem(state.players[0]!, 'crosscut', 1);
+  return state;
+}
+
+/** The Swath-family slot: Swath or Crosscut. */
 function slotOf(state: RunState): WeaponSlot {
-  return state.players[0]!.build.weapons.find((slot) => slot.item === 'swath')!;
+  return state.players[0]!.build.weapons.find((slot) => baseWeapon(slot.item) === 'swath')!;
 }
 
 /** Adds an enemy of `kind` at (dx, dy) from the hero with `health`; returns its id. */
@@ -163,10 +178,13 @@ describe('Swath swipes ahead (specs/012-new-weapons-2 US2, FR-003)', () => {
     expect(directions[2]!.y).toBeCloseTo(-Math.sqrt(3) / 2, 12);
     const holder = { hero: 'dash' as const, build: { weapons: [], passives: [] } };
     expect(
-      swathSwipes({
-        ...holder,
-        build: { weapons: [], passives: [{ item: 'spareParts', level: 5 }] },
-      }),
+      swathSwipes(
+        {
+          ...holder,
+          build: { weapons: [], passives: [{ item: 'spareParts', level: 5 }] },
+        },
+        { item: 'swath', level: 1 },
+      ),
     ).toBe(3);
   });
 
@@ -230,5 +248,43 @@ describe('Swath snapshot summary (specs/012-new-weapons-2 contracts/debug-api.md
       directions: [{ x: 1, y: 0 }],
       hits: [id],
     });
+  });
+});
+
+describe('Crosscut (specs/018-fusions research.md R11, SC-002)', () => {
+  it('swipes 4 bars evenly spaced from the facing, 5 and 6 with Spare Parts 1 and 2', () => {
+    for (const [spare, bars] of [
+      [0, 4],
+      [1, 5],
+      [2, 6],
+    ] as const) {
+      const state = crosscutRun(spare === 0 ? [] : [['spareParts', spare]]);
+      expect(slotOf(state).item).toBe('crosscut');
+      swipe(state);
+      const directions = slotOf(state).swipe!.directions;
+      expect(directions, `Spare Parts ${spare}`).toHaveLength(bars);
+      expect(bars).toBeLessThanOrEqual(MAX_CROSSCUT_BARS);
+      // The first bar along the facing (1, 0), bar i turned by i / bars of a turn.
+      directions.forEach((d, i) => {
+        expect(d.x, `bar ${i}`).toBeCloseTo(Math.cos((2 * Math.PI * i) / bars), 9);
+        expect(d.y, `bar ${i}`).toBeCloseTo(Math.sin((2 * Math.PI * i) / bars), 9);
+      });
+    }
+  });
+
+  it('hits an enemy under each bar, and each enemy once even under every bar', () => {
+    const state = crosscutRun();
+    const damage = swathDamage(state.players[0]!, slotOf(state));
+    expect(damage).toBe(FUSED_STATS.crosscut.damage);
+    const ahead = addEnemy(state, 50, 0);
+    const below = addEnemy(state, 0, 50);
+    const behind = addEnemy(state, -50, 0);
+    const above = addEnemy(state, 0, -50);
+    const centre = addEnemy(state, 0, 0);
+    swipe(state);
+    for (const id of [ahead, below, behind, above, centre]) {
+      expect(healthOf(state, id), `enemy ${id}`).toBe(HEALTH - damage);
+    }
+    expect(slotOf(state).swipe!.hits).toEqual([ahead, below, behind, above, centre]);
   });
 });

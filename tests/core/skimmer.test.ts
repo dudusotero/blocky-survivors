@@ -361,9 +361,9 @@ describe('Scatterskim (specs/018-fusions research.md R10, SC-002)', () => {
     scatterSlot(state).timer = 1;
     step(state);
     expect(scatterSlot(state).tiles).toHaveLength(row.tiles);
-    // Fly until the tiles reach their reach and split.
+    // Fly until the tiles reach their reach and split (bounded, so a broken split fails, not hangs).
     let steps = 0;
-    while (scatterSlot(state).tiles.every((tile) => !tile.shard)) {
+    while (steps <= SKIMMER_LIFE_TICKS && scatterSlot(state).tiles.every((tile) => !tile.shard)) {
       step(state);
       steps += 1;
     }
@@ -396,8 +396,12 @@ describe('Scatterskim (specs/018-fusions research.md R10, SC-002)', () => {
     scatterSlot(state).timer = 1;
     step(state);
     scatterSlot(state).timer = 1000;
-    while (scatterSlot(state).tiles.every((tile) => !tile.shard)) step(state);
+    for (let i = 0; i <= SKIMMER_LIFE_TICKS; i++) {
+      if (scatterSlot(state).tiles.some((tile) => tile.shard)) break;
+      step(state);
+    }
     const shard = scatterSlot(state).tiles[0]!;
+    expect(shard.shard).toBe(true);
     const { x, y } = shard;
     const flights = Math.ceil(SKIMMER_REACH / row.speed);
     for (let i = 0; i < flights - 1; i++) step(state);

@@ -77,12 +77,12 @@ description: "Task list for weapon fusions"
 
 **Independent Test**: the rule tests below; quickstart.md B3.
 
-- [ ] T022 [US1] Add the swath, emberstep and tagalong rows to `FUSIONS` in src/core/fusions.ts and extend tests/core/fusions.test.ts's eligibility and take-card tests (SC-001, SC-002) to all nine
-- [ ] T023 [P] [US1] Crosscut per research.md R11 in src/core/swath.ts and src/core/stats.ts; test in tests/core/swath.test.ts: 4 bars evenly spaced from the facing, 5 and 6 with Spare Parts 1 and 2, each enemy hit once
-- [ ] T024 [P] [US1] Cinderpath per research.md R11 in src/core/emberstep.ts and src/core/stats.ts (`emberstepTicks(p, slot)` reads `burnTicks`); test in tests/core/emberstep.test.ts: burns every 13 ticks, a Cube defeated by the burn leaves a tile where it stood, the tile cap holds
-- [ ] T025 [P] [US1] Entourage per research.md R11 in src/core/tagalong.ts and src/core/stats.ts (`TagalongVolley.shots[i].splash` of data-model.md); test in tests/core/tagalong.test.ts: 3 drones, and a shot's splash hits an enemy next to the target for half damage and not one farther away
-- [ ] T026 [US1] Summaries of the three per contracts/debug-api.md; tests in tests/debug/api.test.ts
-- [ ] T027 [US1] (visible) Looks per data-model.md "Visual keys" for Crosscut, Cinderpath and Entourage in src/assets/manifest.ts and src/scenes/GameScene.ts (bar pool of 6, blue-white tiles, splash ring); `weaponKeys` lists them; run the bench for the three and keep CI's lab tests green as T015 says (research.md R17)
+- [x] T022 [US1] Add the swath, emberstep and tagalong rows to `FUSIONS` in src/core/fusions.ts and extend tests/core/fusions.test.ts's eligibility and take-card tests (SC-001, SC-002) to all nine
+- [x] T023 [P] [US1] Crosscut per research.md R11 in src/core/swath.ts and src/core/stats.ts; test in tests/core/swath.test.ts: 4 bars evenly spaced from the facing, 5 and 6 with Spare Parts 1 and 2, each enemy hit once
+- [x] T024 [P] [US1] Cinderpath per research.md R11 in src/core/emberstep.ts and src/core/stats.ts (`emberstepTicks(p, slot)` reads `burnTicks`); test in tests/core/emberstep.test.ts: burns every 13 ticks, a Cube defeated by the burn leaves a tile where it stood, the tile cap holds
+- [x] T025 [P] [US1] Entourage per research.md R11 in src/core/tagalong.ts and src/core/stats.ts (`TagalongVolley.shots[i].splash` of data-model.md); test in tests/core/tagalong.test.ts: 3 drones, and a shot's splash hits an enemy next to the target for half damage and not one farther away
+- [x] T026 [US1] Summaries of the three per contracts/debug-api.md; tests in tests/debug/api.test.ts
+- [x] T027 [US1] (visible) Looks per data-model.md "Visual keys" for Crosscut, Cinderpath and Entourage in src/assets/manifest.ts and src/scenes/GameScene.ts (bar pool of 6, blue-white tiles, splash ring); `weaponKeys` lists them; run the bench for the three and keep CI's lab tests green as T015 says (research.md R17)
 
 **Checkpoint (slice 3 PR)**: quickstart A1, A3, B3 for the three.
 

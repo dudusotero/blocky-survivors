@@ -6,7 +6,7 @@ import {
   SLAB_HEALTH,
   TAGALONG_DRONE_RADIUS,
 } from '../../src/core/balance';
-import { topLevel, WEAPON_LEVELS } from '../../src/core/items';
+import { baseWeapon, FUSED_STATS, topLevel, WEAPON_LEVELS } from '../../src/core/items';
 import { giveItem } from '../../src/core/offers';
 import { createRun } from '../../src/core/run';
 import {
@@ -37,8 +37,17 @@ function tagalongRun(level = 1, passives: readonly [ItemKind, number][] = []): R
   return state;
 }
 
+/** A run of Dash at (0, 0) holding Entourage alone (its own weapon removed); no spawns. */
+function entourageRun(): RunState {
+  const state = tagalongRun(1);
+  state.players[0]!.build.weapons = [];
+  giveItem(state.players[0]!, 'entourage', 1);
+  return state;
+}
+
+/** The Tagalong-family slot: Tagalong or Entourage. */
 function slotOf(state: RunState): WeaponSlot {
-  return state.players[0]!.build.weapons.find((slot) => slot.item === 'tagalong')!;
+  return state.players[0]!.build.weapons.find((slot) => baseWeapon(slot.item) === 'tagalong')!;
 }
 
 /** Adds an enemy of `kind` at (x, y) with `health`; returns its id. */
@@ -297,5 +306,36 @@ describe('Tagalong snapshot summary (specs/012-new-weapons-2 contracts/debug-api
         { drone: 0, target: { id, kind: 'slab', health: SLAB_HEALTH, x: 30, y: -100 }, splash: [] },
       ],
     });
+  });
+});
+
+describe('Entourage (specs/018-fusions research.md R11, SC-002)', () => {
+  it('flies 3 drones', () => {
+    const state = entourageRun();
+    expect(slotOf(state).item).toBe('entourage');
+    expect(tagalongDrones(state.players[0]!, slotOf(state))).toBe(3);
+    expect(tagalongSpots(state.players[0]!, slotOf(state))).toHaveLength(3);
+  });
+
+  it('splashes an enemy next to the target for half damage, and not one farther away', () => {
+    const state = entourageRun();
+    const damage = tagalongDamage(state.players[0]!, slotOf(state));
+    const splash = FUSED_STATS.entourage.splash;
+    expect(splash).toBe(0.5);
+    // The Slab is the toughest; the near Cube is 40 below it (inside the splash square grown by its
+    // half), the far Cube 90 above it (outside); the Cubes are 130 apart.
+    const slab = addEnemy(state, 100, 0, 1000, 'slab');
+    const near = addEnemy(state, 100, 40);
+    const far = addEnemy(state, 100, -90);
+    fire(state);
+    const shots = slotOf(state).volley!.shots;
+    expect(shots).toHaveLength(3);
+    expect(shots[0]!.target.id).toBe(slab);
+    expect(shots[0]!.splash).toEqual([near]);
+    expect(new Set(targets(state))).toEqual(new Set([slab, near, far]));
+    // Each enemy is shot once; the near Cube also takes the Slab shot's splash, the far Cube none.
+    expect(healthOf(state, near)).toBeCloseTo(HEALTH - damage - damage * splash, 12);
+    expect(healthOf(state, far)).toBeCloseTo(HEALTH - damage, 12);
+    expect(shots.flatMap((shot) => shot.splash)).not.toContain(far);
   });
 });

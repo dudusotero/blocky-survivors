@@ -26,7 +26,8 @@ function covered(embers: readonly EmberTile[], x: number, y: number): boolean {
  * enemy overlapping at least one live tile takes the damage once, in id order (a defeated enemy is
  * removed, counted and drops a gem), one `pulse` event is recorded when the burn reached an enemy
  * (no `hit`), and the timer resets. Expire before lay keeps a standing hero on a live tile at every
- * burn, since every lifetime is a multiple of the burn interval.
+ * burn, since every lifetime is a multiple of the burn interval. Cinderpath (specs/018-fusions
+ * research.md R11) burns at its own interval and lays a tile where each enemy its burn defeated stood.
  */
 export function fireEmberstep(state: RunState, player: Player, slot: WeaponSlot): void {
   for (const tile of slot.embers) tile.left -= 1;
@@ -42,8 +43,10 @@ export function fireEmberstep(state: RunState, player: Player, slot: WeaponSlot)
   }
   slot.timer -= 1;
   if (slot.timer > 0) return;
-  slot.timer = emberstepTicks(player);
+  slot.timer = emberstepTicks(player, slot);
   const damage = emberstepDamage(player, slot);
+  const cinder = slot.item === 'cinderpath';
+  const fallen: { x: number; y: number }[] = [];
   let hits = 0;
   for (let index = 0; index < state.enemies.length;) {
     const enemy = state.enemies[index]!;
@@ -55,10 +58,22 @@ export function fireEmberstep(state: RunState, player: Player, slot: WeaponSlot)
     hits += 1;
     enemy.health -= damage;
     if (enemy.health <= 0) {
+      if (cinder) fallen.push({ x: enemy.x, y: enemy.y });
       defeatEnemy(state, index, player.id);
       continue;
     }
     index += 1;
+  }
+  // Cinderpath: each enemy the burn defeated leaves a tile where it stood, in id order, under the
+  // shared cap (specs/018-fusions research.md R11).
+  for (const spot of fallen) {
+    slot.embers.push({
+      x: spot.x,
+      y: spot.y,
+      half: emberstepHalf(player, slot),
+      left: emberstepLife(player, slot),
+    });
+    if (slot.embers.length > MAX_EMBER_TILES) slot.embers.shift();
   }
   if (hits > 0) recordEvent(state, 'pulse', player.id);
 }
@@ -71,10 +86,12 @@ export interface EmberstepSummary {
   readonly life: number;
   readonly damage: number;
   readonly tiles: readonly { readonly x: number; readonly y: number; readonly left: number }[];
+  /** Cinderpath only (specs/018-fusions contracts/debug-api.md): ticks between burns. */
+  readonly interval?: number;
 }
 
 export function emberstepSummary(p: Holder, slot: WeaponSlot): EmberstepSummary {
-  return {
+  const summary: EmberstepSummary = {
     kind: 'emberstep',
     cooldown: slot.timer,
     half: emberstepHalf(p, slot),
@@ -84,4 +101,5 @@ export function emberstepSummary(p: Holder, slot: WeaponSlot): EmberstepSummary 
       slot.embers.map((tile) => Object.freeze({ x: tile.x, y: tile.y, left: tile.left })),
     ),
   };
+  return slot.item === 'cinderpath' ? { ...summary, interval: emberstepTicks(p, slot) } : summary;
 }
