@@ -78,6 +78,15 @@ describe('shared moments (specs/017-power-glow US2, FR-003)', () => {
     expect(service.live.trails).toBe(0);
   });
 
+  it('AS2: starts a gem streak for a gem already flying the tick it drops (inside a pickup radius)', () => {
+    const { service, fx, state } = setup();
+    at(fx, state, 1);
+    state.gems.push(gem(5, 0));
+    at(fx, state, 2);
+    expect(service.started.gemStreak).toBe(1);
+    expect(fx.frame(2, 0).trails.has(gemTrailSource(5))).toBe(true);
+  });
+
   it('AS3: starts one level-up beam, held while an offer is pending and started when the run advances', () => {
     const { service, fx, state } = setup();
     const player = state.players[0]!;

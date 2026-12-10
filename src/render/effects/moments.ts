@@ -57,8 +57,8 @@ export const detectShatter: Detector = (state, memory, start) => {
 };
 
 /**
- * `gemStreak`: a gem whose target went from −1 to a player id; its trail is sampled every tick while
- * it flies and ends when the gem is gone.
+ * `gemStreak`: a gem whose target went from −1 to a player id, or a new gem already flying; its
+ * trail is sampled every tick while it flies and ends when the gem is gone.
  */
 export const detectGemStreaks: Detector = (state, memory, start, trails) => {
   gemIds.clear();
@@ -66,7 +66,8 @@ export const detectGemStreaks: Detector = (state, memory, start, trails) => {
     gemIds.add(gem.id);
     if (gem.target < 0) continue;
     const before = memory.gemTargets.get(gem.id);
-    if (before === -1) {
+    // A gem dropped inside a pickup radius is already flying the tick it first appears.
+    if (before === undefined || before < 0) {
       start({
         kind: 'gemStreak',
         player: gem.target,
