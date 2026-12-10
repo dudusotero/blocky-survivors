@@ -1,0 +1,101 @@
+import { describe, expect, it } from 'vitest';
+import {
+  BOSS_ARROW_HALF,
+  BOSS_NAME_HEIGHT,
+  bossArrow,
+  bossHudLayout,
+  edgeBand,
+  hudParts,
+} from '../../src/ui/bossHudLayout';
+import { hudLayout } from '../../src/ui/hudLayout';
+import type { ButtonRect } from '../../src/ui/optionsLayout';
+
+const SIZES = [
+  [1280, 720],
+  [390, 844],
+  [844, 390],
+  [640, 280],
+] as const;
+
+function overlaps(a: ButtonRect, b: ButtonRect): boolean {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
+function inside(box: ButtonRect, width: number, height: number): boolean {
+  return box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height;
+}
+
+describe('boss HUD layout (specs/019-bosses-anvil research.md R13, SC-005)', () => {
+  for (const [width, height] of SIZES) {
+    describe(`at ${width}×${height}`, () => {
+      const layout = bossHudLayout(width, height);
+      const hud = hudParts(hudLayout(width, height));
+
+      it('keeps the bar and name inside the screen, clear of the whole HUD, the name 12 px or more', () => {
+        for (const box of [layout.bar, layout.name]) {
+          expect(inside(box, width, height)).toBe(true);
+          for (const part of hud) expect(overlaps(box, part), JSON.stringify(part)).toBe(false);
+        }
+        expect(overlaps(layout.bar, layout.name)).toBe(false);
+        expect(BOSS_NAME_HEIGHT).toBeGreaterThanOrEqual(12);
+        expect(layout.bar.width).toBeGreaterThanOrEqual(200);
+        expect(layout.bar.width).toBeLessThanOrEqual(360);
+      });
+
+      it('points an arrow from inside the screen, clear of the pause button and the HUD, at a boss out of view', () => {
+        const pause = hudLayout(width, height).pause;
+        // Bosses all around the screen, including straight past the pause button's corner.
+        const targets = [
+          [width + 400, -400],
+          [width / 2, -300],
+          [-300, -300],
+          [-300, height / 2],
+          [-300, height + 300],
+          [width / 2, height + 300],
+          [width + 300, height + 300],
+          [width + 300, height / 2],
+          [width - 40, -200],
+          [100, -200],
+          [-200, 100],
+        ] as const;
+        for (const [bx, by] of targets) {
+          const arrow = bossArrow(bx, by, width, height, layout.avoid);
+          expect(arrow, `${bx},${by}`).not.toBeNull();
+          const box = {
+            x: arrow!.x - BOSS_ARROW_HALF,
+            y: arrow!.y - BOSS_ARROW_HALF,
+            width: 2 * BOSS_ARROW_HALF,
+            height: 2 * BOSS_ARROW_HALF,
+          };
+          expect(inside(box, width, height), `${bx},${by}`).toBe(true);
+          expect(overlaps(box, pause), `${bx},${by}`).toBe(false);
+          for (const part of layout.avoid) expect(overlaps(box, part), `${bx},${by}`).toBe(false);
+          // It sits on the line from the screen centre toward the boss, and points at it.
+          const cross = (arrow!.x - width / 2) * arrow!.dy - (arrow!.y - height / 2) * arrow!.dx;
+          expect(Math.abs(cross), `${bx},${by}`).toBeLessThan(1e-6);
+          expect(
+            (arrow!.x - width / 2) * arrow!.dx + (arrow!.y - height / 2) * arrow!.dy,
+          ).toBeGreaterThan(0);
+          // It points toward the boss.
+          expect((bx - arrow!.x) * arrow!.dx + (by - arrow!.y) * arrow!.dy).toBeGreaterThan(0);
+        }
+      });
+
+      it('shows no arrow while the boss is in view', () => {
+        expect(bossArrow(width / 2 + 50, height / 2, width, height, layout.avoid)).toBeNull();
+      });
+
+      it('lays the edge band along the warned side', () => {
+        expect(edgeBand('top', width, height)).toEqual({ x: 0, y: 0, width, height: 12 });
+        expect(edgeBand('right', width, height).x).toBe(width - 12);
+        expect(inside(edgeBand('bottom', width, height), width, height)).toBe(true);
+        expect(edgeBand('left', width, height).height).toBe(height);
+      });
+    });
+  }
+
+  it('puts the bar at the top on wide screens and under the slots at 390×844', () => {
+    expect(bossHudLayout(1280, 720).bar.y).toBe(36);
+    expect(bossHudLayout(390, 844).bar.y).toBeGreaterThan(172);
+  });
+});

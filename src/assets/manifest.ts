@@ -138,7 +138,7 @@ export const VISUALS = {
   // it shot, shown for a moment after each volley (specs/012-new-weapons-2 FR-002).
   'weapon.tagalongDrone': { kind: 'rect', color: 0xc8d0dc, size: 12 },
   'weapon.tagalongTracer': { kind: 'rect', color: 0xff3d7f, size: 3 },
-  'effect.pulse': { kind: 'rect', color: 0xe5484d, size: 24, alpha: 0.12 },
+  'effect.pulse': { kind: 'rect', color: 0xff8a3d, size: 24, alpha: 0.12 },
   // Fused forms (specs/018-fusions data-model.md "Visual keys"): colors apart from their base's.
   // Rivetstorm: a long white-hot orange rivet instead of Bolt's dart, turned along its flight.
   'weapon.rivet': { kind: 'rect', color: 0xffa040, size: 6 },
@@ -159,8 +159,8 @@ export const VISUALS = {
   // Scatterskim: teal tiles, and the smaller near-white shards they split into.
   'weapon.scatterTile': { kind: 'rect', color: 0x1fc8b4, size: 20 },
   'weapon.scatterShard': { kind: 'rect', color: 0xd8fff9, size: 12 },
-  // Crosscut: crimson bars, one per bar of a swipe, scaled and turned like Swath's.
-  'weapon.crosscutBar': { kind: 'rect', color: 0xff2a4a, size: 10, alpha: 0.6 },
+  // Crosscut: steel-blue bars (red is reserved for danger), one per bar of a swipe, scaled and turned like Swath's.
+  'weapon.crosscutBar': { kind: 'rect', color: 0x6f8cff, size: 10, alpha: 0.6 },
   // Cinderpath: blue-white floor tiles, drawn like Emberstep's under the enemies.
   'weapon.cinderTile': { kind: 'rect', color: 0xbfe4ff, size: 24, alpha: 0.3 },
   // Entourage: gold drones, their gold tracers, and a gold square ring of each shot's splash.
@@ -233,6 +233,38 @@ export const WARNING_STYLE = {
   contourAlpha: 1,
   fillAlpha: 0.32,
   light: { radius: 150, intensity: 0.9 },
+  /** Each of a boss's eyes while it warns a Charge: a small light of the pool. */
+  eyeLight: { radius: 40, intensity: 1.2 },
+} as const;
+
+/**
+ * The bosses' magenta (specs/019-bosses-anvil research.md R11): the boss health bar's fill, apart
+ * from the danger red.
+ */
+export const BOSS_MAGENTA = 0xc040ff;
+
+/**
+ * The boss HUD (specs/019-bosses-anvil research.md R13): the alarm banner's and the boss's name's
+ * font sizes in CSS pixels, the boss health bar's colours and the edge pulse's alpha, pulsing with
+ * the run tick (the banner, edge band and arrow are in `DANGER_RED`).
+ */
+export const BOSS_HUD_STYLE = {
+  bannerFontPx: 28,
+  nameFontPx: 12,
+  barBack: 0x2a2e3a,
+  barFill: BOSS_MAGENTA,
+  edgeAlpha: { low: 0.25, high: 0.6, periodTicks: 30 },
+} as const;
+
+/**
+ * A boss's eyes in art pixels from its feet point, facing east (mirrored for the west): where its
+ * eyes glow before a Charge (specs/019-bosses-anvil research.md R17), measured on `anvil/idle/0`.
+ */
+export const BOSS_EYES = {
+  anvil: [
+    { x: 3, y: -48 },
+    { x: 14, y: -50 },
+  ],
 } as const;
 
 /** Tint colors of characters (specs/013-pixel-art research.md R5). */
@@ -315,8 +347,8 @@ export interface EffectStyle {
 export const EFFECT_STYLE = {
   boltSparks: { core: 0xffffff, halo: 0x9fd8ff, size: 4, haloSize: 10 },
   boltMuzzle: { core: 0xeef6ff, halo: 0x9fd8ff, size: 10, haloSize: 120 },
-  pulseWave: { core: 0xff7a6e, halo: 0xe5484d, size: 6, haloSize: 18 },
-  pulseGrid: { core: 0xe5484d, halo: 0xe5484d, size: 2, haloSize: 8 },
+  pulseWave: { core: 0xffb27a, halo: 0xff8a3d, size: 6, haloSize: 18 },
+  pulseGrid: { core: 0xff8a3d, halo: 0xff8a3d, size: 2, haloSize: 8 },
   pulseFlash: { core: 0xffb08a, halo: 0xff6a3a, size: 0, haloSize: 260 },
   satelliteGlow: { core: 0xfff1a8, halo: 0xffc83a, size: 24, haloSize: 40 },
   hopwireArc: { core: 0xffd6f6, halo: 0xff5ce1, size: 3, haloSize: 9 },
@@ -327,7 +359,7 @@ export const EFFECT_STYLE = {
   scatterGlow: { core: 0xb8fff5, halo: 0x1fc8b4, size: 20, haloSize: 34 },
   scatterShard: { core: 0xffffff, halo: 0x2ef5dc, size: 12, haloSize: 30 },
   quakeCrack: { core: 0xffe2a0, halo: 0xffa030, size: 3, haloSize: 9 },
-  crosscutSweep: { core: 0xffc2cc, halo: 0xff2a4a, size: 10, haloSize: 22 },
+  crosscutSweep: { core: 0xdce4ff, halo: 0x6f8cff, size: 10, haloSize: 22 },
   cinderFlare: { core: 0xeaf6ff, halo: 0x7ab8ff, size: 4, haloSize: 180 },
   entourageTracer: { core: 0xfff0b8, halo: 0xffc83d, size: 3, haloSize: 9 },
   swathSweep: { core: 0xb8fff0, halo: 0x00ffc8, size: 10, haloSize: 22 },
@@ -337,6 +369,10 @@ export const EFFECT_STYLE = {
   gemGlow: { core: 0x8cf05a, halo: 0x8cf05a, size: 10, haloSize: 28 },
   gemStreak: { core: 0xe2ffd2, halo: 0x8cf05a, size: 4, haloSize: 10 },
   levelUpBeam: { core: 0xfff6d0, halo: 0x3dd6f5, size: 24, haloSize: 240 },
+  // Boss attacks (specs/019-bosses-anvil research.md R17), in the danger red: the eye glow while a
+  // Charge is warned, and the burst, flash and shake of an impact.
+  attackWarn: { core: 0xffd0d0, halo: DANGER_RED, size: 3, haloSize: 9 },
+  attackImpact: { core: 0xffffff, halo: DANGER_RED, size: 8, haloSize: 260 },
 } as const satisfies Record<string, EffectStyle>;
 
 /**
@@ -368,10 +404,12 @@ export interface SynthSound {
   /** Note frequencies in Hz: steps of equal length, or one linear glide through them. */
   readonly notes: readonly number[];
   readonly glide: boolean;
-  /** Seconds, well under 0.5. */
+  /** Seconds, well under 0.5 (the boss alarm and attack warning are longer by design). */
   readonly duration: number;
   /** Peak gain before the master output level, 0..1. */
   readonly gain: number;
+  /** Peak gain of a burst of white noise played with the tone and decaying with it; none when left out. */
+  readonly noise?: number;
 }
 
 /** Later: `SynthSound | RecordedSound`. */
@@ -458,6 +496,33 @@ export const SOUNDS = {
     glide: true,
     duration: 0.08,
     gain: 0.1,
+  },
+  // Boss sounds (specs/019-bosses-anvil research.md R17): the alarm's two falling tones, a tone
+  // rising over the whole 1.1 s warning, and a low thud with noise when an attack lands.
+  'sound.bossAlarm': {
+    kind: 'synth',
+    wave: 'square',
+    notes: [740, 494],
+    glide: false,
+    duration: 0.9,
+    gain: 0.16,
+  },
+  'sound.attackWarn': {
+    kind: 'synth',
+    wave: 'triangle',
+    notes: [220, 660],
+    glide: true,
+    duration: 1.1,
+    gain: 0.14,
+  },
+  'sound.attackImpact': {
+    kind: 'synth',
+    wave: 'sine',
+    notes: [110, 40],
+    glide: true,
+    duration: 0.35,
+    gain: 0.3,
+    noise: 0.18,
   },
   'sound.sample': {
     kind: 'synth',
