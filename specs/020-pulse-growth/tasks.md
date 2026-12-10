@@ -2,7 +2,7 @@
 
 **Input**: Design documents from `specs/020-pulse-growth/` ([plan.md](./plan.md), [spec.md](./spec.md), [research.md](./research.md), [data-model.md](./data-model.md), [contracts/debug-api.md](./contracts/debug-api.md), [quickstart.md](./quickstart.md))
 
-**Tests**: unit tests for the start rule and one test per acceptance scenario (constitution VI, MVP mode); no other tests. Web QA follows quickstart.md.
+**Tests**: unit tests for the start rule and one test per acceptance scenario (constitution VI, MVP mode); no other tests. Web QA follows quickstart.md. Engine tests follow `tests/render/effects/moments.test.ts` (AS3): a choice is simulated by changing the run state's build (adding Wide Grid, raising a level) and calling `fx.tick(state)` again at the same run tick, as the decision step does; no core change is needed.
 
 **Slices**: one slice (plan.md "Slices"): all tasks below, labelled `ui`, risk normal. No file under `src/core/` changes in any task (FR-005).
 

@@ -38,7 +38,8 @@ Existing `Effect` fields plus:
 | Age | Not reduced | Reduced |
 |---|---|---|
 | 0 to 17 | copy at `growthCopyHalf(from, to, age)` | edge at `to`, alpha 0.9 → 0.22 over 30 ticks |
-| 18 to 47 | edge at `to`, alpha 0.9 → 0.22 over 30 ticks | (ages 0 to 29 as above; ended at 30) |
+| 18 to 29 | edge at `to`, alpha 0.9 → 0.22 over 30 ticks | edge continues |
+| 30 to 47 | edge continues | ended |
 | ≥ 48 | ended | ended |
 
 ### Start
