@@ -251,6 +251,11 @@ const RIVET_POOL = PLAYER_COUNT * RIVETS_PER_PLAYER;
 const DRAWN_ENEMY_KINDS: readonly EnemyKind[] = [...ENEMY_KINDS, ...BOSS_KINDS];
 /** Images of each boss kind: one boss lives at a time. */
 const BOSS_POOL = 1;
+/**
+ * Boss chests drawn at once: chests stay on the ground and Anvil returns every 3:00, so a player who
+ * leaves chests behind can have several (specs/019-bosses-anvil).
+ */
+const CHEST_POOL = 4;
 /** Most Hopwire links a hero shows at once: one per hit of its largest strike. */
 /**
  * Most Stamper blocks a hero has falling, or flashes showing, at once: two drops of the largest size
@@ -499,8 +504,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
   /** The run's Bolts and rivets split for their pools, reused every frame. */
   private readonly plainBolts: Bolt[] = [];
   private readonly rivetBolts: Bolt[] = [];
-  /** The boss chest on the ground (specs/019-bosses-anvil): at most one at a time. */
-  private chestObject!: VisualObject;
+  /** The boss chests on the ground (specs/019-bosses-anvil), matched to chests by id. */
+  private chests!: IdPool<VisualObject>;
   /** Gems by look (specs/015-merging-gems R8): one pool per gem key. */
   private gemPools!: Record<GemKey, VisualPool>;
   /** The gems of the frame being drawn, by key, reused every frame. */
@@ -615,7 +620,11 @@ export class GameScene extends Phaser.Scene implements GameSession {
       'pickup.xpLarge': new VisualPool(this, 'pickup.xpLarge', GEM_CAP),
     };
     this.mergeEffects = new GemMergeEffects(this);
-    this.chestObject = addVisual(this, 'pickup.chest', 0, 0).setVisible(false);
+    this.chests = new IdPool(
+      Array.from({ length: CHEST_POOL }, () =>
+        addVisual(this, 'pickup.chest', 0, 0).setVisible(false),
+      ),
+    );
     this.pulses = this.runHeroes().map(() =>
       addVisual(this, 'effect.pulse', 0, 0).setVisible(false),
     );
@@ -706,7 +715,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       ...this.emberTileObjects,
       ...this.cinderTileObjects,
       ...GEM_KEYS.flatMap((key) => this.gemPools[key].objects),
-      this.chestObject,
+      ...this.chests.objects,
       ...this.mergeEffects.objects,
       ...this.pulses,
       ...this.plateshockAreas,
@@ -892,7 +901,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.satellites.clear();
     this.bolts.clear();
     for (const key of GEM_KEYS) this.gemPools[key].clear();
-    this.chestObject.setVisible(false);
+    this.chests.clear();
     this.gemKeys.clear();
     this.gemObjects.clear();
     this.frameMerges.length = 0;
@@ -1502,7 +1511,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       characters: entries.map((e) => e.entry),
       icons: [...this.offerPanel.drawnIcons(), ...slots],
       healthBarFlash: this.healthBarFlash,
-      pickups: { 'pickup.chest': this.chestObject.visible ? 1 : 0 },
+      pickups: { 'pickup.chest': this.chests.objects.filter((o) => o.visible).length },
       weaponKeys: countWeaponKeys([
         ['projectile.bolt', this.bolts.objects],
         ['effect.pulse', this.pulses],
@@ -1954,9 +1963,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
     });
     this.drawGems(alpha);
     // A chest never moves, so it needs no interpolation.
-    const chest = this.state.chests[0];
-    this.chestObject.setVisible(chest !== undefined);
-    if (chest !== undefined) this.chestObject.setPosition(chest.x, chest.y);
+    this.chests.sync(this.state.chests, (object, chest) => {
+      object.setPosition(chest.x, chest.y).setVisible(true);
+    });
 
     // The main camera follows the local hero exactly (no camera lag, so Dash stays centred).
     const cx = this.cameraCentre.x;

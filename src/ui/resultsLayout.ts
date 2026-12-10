@@ -48,8 +48,8 @@ export interface ResultsLayout {
  * buttons `buttonWidth` wide, stacked when the height allows and side by side otherwise (a phone in
  * landscape); everything centred vertically. When even the side-by-side layout is taller than the
  * screen, the rows and gaps tighten (rows `RESULTS_COMPACT_ROW_HEIGHT` apart, no gap under the
- * heading, and below about 276 px less margin) so the buttons keep their full height on screen down
- * to about 260 px.
+ * heading, and the margin shrinks from 16 to `RESULTS_COMPACT_MARGIN` (8 px), less only when even that
+ * does not fit) so the buttons keep their full height on screen down to about 260 px.
  */
 export function resultsLayout(width: number, height: number, buttonWidth: number): ResultsLayout {
   const blockWidth = Math.min(ROWS_MAX_WIDTH, width - 2 * RESULTS_MARGIN);
