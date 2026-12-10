@@ -48,7 +48,8 @@ export interface HudLayout {
 
 /**
  * Health bar, experience bar and level top left with the build slots under them; pause button top
- * right, out of the joystick's half, with the run timer under it (research.md R4, R11).
+ * right, the only touch control of a running screen (a touch anywhere else steers), with the run
+ * timer under it (research.md R4, R11).
  */
 export function hudLayout(width: number, height: number): HudLayout {
   const barWidth = Math.min(HEALTH_BAR_MAX_WIDTH, width - 3 * HUD_MARGIN - THUMB);

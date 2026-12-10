@@ -12,8 +12,8 @@ export interface JoystickPointer {
 }
 
 /**
- * Touch joystick adapter: it appears under the first touch on the left half of the screen, the
- * drag from that point is the local player's movement command, and it hides on release. It only
+ * Touch joystick adapter: it appears under the first touch anywhere on the screen, the drag from
+ * that point is the local player's movement command, and it hides on release. It only
  * ever reacts to touch pointers, so it never appears on desktop.
  */
 export class TouchJoystick {
@@ -33,11 +33,11 @@ export class TouchJoystick {
   }
 
   /**
-   * Takes `pointer` if it is a touch on the left half of a screen `screenWidth` pixels wide and no
-   * other touch is steering. Returns whether it took the pointer.
+   * Takes `pointer` if it is a touch anywhere on the screen and no other touch is steering. Returns
+   * whether it took the pointer.
    */
-  press(pointer: JoystickPointer, screenWidth: number): boolean {
-    if (this.active || !pointer.wasTouch || pointer.x >= screenWidth / 2) return false;
+  press(pointer: JoystickPointer): boolean {
+    if (this.active || !pointer.wasTouch) return false;
     this.pointerId = pointer.id;
     this.originX = pointer.x;
     this.originY = pointer.y;

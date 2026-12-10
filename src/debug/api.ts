@@ -195,6 +195,24 @@ export interface DebugSnapshot {
    * (specs/014-auto-pick-breather/contracts/debug-api.md).
    */
   readonly offerScreen: OfferScreenSnapshot | null;
+  /**
+   * The touch joystick as drawn while scene `game` is on top: present while a touch steers a
+   * running run with no offer, pause screen, give-up confirmation or results shown; null otherwise,
+   * and always null on desktop (specs/016-joystick-either-side/contracts/debug-api.md).
+   */
+  readonly joystick: JoystickSnapshot | null;
+}
+
+/**
+ * The touch joystick as drawn: centres in CSS px, not a `Rect` (no top-left corner here).
+ */
+export interface JoystickSnapshot {
+  /** Base centre, where the thumb landed. */
+  readonly baseX: number;
+  readonly baseY: number;
+  /** Knob centre, at most the joystick radius (64 px) from the base. */
+  readonly knobX: number;
+  readonly knobY: number;
 }
 
 /** Sound settings, output level and sounds started (specs/005-sound/contracts/debug-api.md). */
@@ -380,6 +398,7 @@ export function createDebugApi(
     const select = scene === 'title' ? getSelect() : null;
     const pause = scene === 'game' ? (session?.pauseView() ?? null) : null;
     const offerScreen = scene === 'game' ? (session?.offerScreen() ?? null) : null;
+    const joystick = scene === 'game' ? (session?.joystickView() ?? null) : null;
     return Object.freeze({
       scene,
       seed: session?.state.seed ?? pageSeed,
@@ -388,6 +407,7 @@ export function createDebugApi(
       select: select === null ? null : Object.freeze(select),
       pause: pause === null ? null : freezePause(pause),
       offerScreen: offerScreen === null ? null : freezeOfferScreen(offerScreen),
+      joystick: joystick === null ? null : Object.freeze({ ...joystick }),
     });
   };
   return Object.freeze({

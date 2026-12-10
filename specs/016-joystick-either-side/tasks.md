@@ -21,8 +21,8 @@ description: "Task list for touch joystick on either side"
 
 **Goal**: the touch adapter takes a touch anywhere; the scene's only call site follows.
 
-- [ ] T001 ⚠ high-risk (input) In src/input/joystick.ts change `press(pointer, screenWidth)` to `press(pointer)`, removing the `pointer.x >= screenWidth / 2` check and the parameter; keep the `wasTouch` and one-steering-touch checks; rewrite the class comment (line 15) and the `press` comment (line 36) to say a touch anywhere on the screen (data-model.md `TouchJoystick.press`, research.md R1, FR-001, FR-004)
-- [ ] T002 ⚠ high-risk (input) In src/scenes/GameScene.ts call `this.joystick.press(pointer)` in `onPointerDown` (today `GameScene.ts:1085`), leaving the order of the results, confirmation, pause screen, offer and pause button checks before it unchanged (research.md R2, R3, FR-002, FR-005)
+- [x] T001 ⚠ high-risk (input) In src/input/joystick.ts change `press(pointer, screenWidth)` to `press(pointer)`, removing the `pointer.x >= screenWidth / 2` check and the parameter; keep the `wasTouch` and one-steering-touch checks; rewrite the class comment (line 15) and the `press` comment (line 36) to say a touch anywhere on the screen (data-model.md `TouchJoystick.press`, research.md R1, FR-001, FR-004)
+- [x] T002 ⚠ high-risk (input) In src/scenes/GameScene.ts call `this.joystick.press(pointer)` in `onPointerDown` (today `GameScene.ts:1085`), leaving the order of the results, confirmation, pause screen, offer and pause button checks before it unchanged (research.md R2, R3, FR-002, FR-005)
 
 **Checkpoint**: `pnpm typecheck` passes; `pnpm test` fails only at tests/input/joystick.test.ts:36 (the right-half rejection), fixed in T003.
 
@@ -34,10 +34,10 @@ description: "Task list for touch joystick on either side"
 
 **Independent Test**: tests/input/joystick.test.ts, tests/debug/api.test.ts; quickstart.md checks 1 to 3.
 
-- [ ] T003 [P] [US1] In tests/input/joystick.test.ts drop the `WIDTH` argument from every `press` call; retitle the first test (line 11) to "appears under a touch on either half…" and the test at line 33 to "never reacts to the mouse, anywhere on the screen"; replace the right-half rejection at line 36 with SC-001's cases on a 390 px screen: touches at x = 300 and x = 389 are taken with `originX`, `originY` under them, a touch at x = 100 still is, and a mouse pointer (`wasTouch: false`) at x = 100, 300 and 389 never is (US1 AS1, AS2, US3 AS1)
-- [ ] T004 [P] [US1] In tests/input/joystick.test.ts extend "follows only the touch that opened it" for SC-001 and US1 AS3: with a first touch at x = 300 steering and dragged, a second touch at x = 100 is not taken, and its move and release leave `originX`, `originY`, `knobX`, `knobY` and `command()` exactly as before
-- [ ] T005 ⚠ high-risk (input) [US1] In src/scenes/GameScene.ts add a private `joystickShown()` (`joystick.active && !paused && state.phase !== 'over' && shownOffer === null`), use it in `draw` for the base and knob visibility instead of the inline `steering` (today `GameScene.ts:1614`), and add `joystickView(): JoystickSnapshot | null` to `GameSession` and `GameScene` returning `{ baseX: originX, baseY: originY, knobX, knobY }` while `joystickShown()` and null otherwise (data-model.md `JoystickSnapshot.baseX`, `JoystickSnapshot.baseY`, `JoystickSnapshot.knobX`, `JoystickSnapshot.knobY`; research.md R4, R5; FR-006)
-- [ ] T006 [US1] In src/debug/api.ts add the `JoystickSnapshot` interface (doc: centres in CSS px, not a `Rect`) and `DebugSnapshot.joystick`, filled from `session.joystickView()` only while scene `game` is on top and frozen; in tests/debug/api.test.ts add `joystickView` to the fake session and test that `joystick` is null off scene `game` and when the session reports none, and the session's frozen values otherwise (contracts/debug-api.md, FR-006)
+- [x] T003 [P] [US1] In tests/input/joystick.test.ts drop the `WIDTH` argument from every `press` call; retitle the first test (line 11) to "appears under a touch on either half…" and the test at line 33 to "never reacts to the mouse, anywhere on the screen"; replace the right-half rejection at line 36 with SC-001's cases on a 390 px screen: touches at x = 300 and x = 389 are taken with `originX`, `originY` under them, a touch at x = 100 still is, and a mouse pointer (`wasTouch: false`) at x = 100, 300 and 389 never is (US1 AS1, AS2, US3 AS1)
+- [x] T004 [P] [US1] In tests/input/joystick.test.ts extend "follows only the touch that opened it" for SC-001 and US1 AS3: with a first touch at x = 300 steering and dragged, a second touch at x = 100 is not taken, and its move and release leave `originX`, `originY`, `knobX`, `knobY` and `command()` exactly as before
+- [x] T005 ⚠ high-risk (input) [US1] In src/scenes/GameScene.ts add a private `joystickShown()` (`joystick.active && !paused && state.phase !== 'over' && shownOffer === null`), use it in `draw` for the base and knob visibility instead of the inline `steering` (today `GameScene.ts:1614`), and add `joystickView(): JoystickSnapshot | null` to `GameSession` and `GameScene` returning `{ baseX: originX, baseY: originY, knobX, knobY }` while `joystickShown()` and null otherwise (data-model.md `JoystickSnapshot.baseX`, `JoystickSnapshot.baseY`, `JoystickSnapshot.knobX`, `JoystickSnapshot.knobY`; research.md R4, R5; FR-006)
+- [x] T006 [US1] In src/debug/api.ts add the `JoystickSnapshot` interface (doc: centres in CSS px, not a `Rect`) and `DebugSnapshot.joystick`, filled from `session.joystickView()` only while scene `game` is on top and frozen; in tests/debug/api.test.ts add `joystickView` to the fake session and test that `joystick` is null off scene `game` and when the session reports none, and the session's frozen values otherwise (contracts/debug-api.md, FR-006)
 
 **Checkpoint**: `pnpm lint`, `pnpm typecheck` and `pnpm test` pass; a touch on either half steers in `pnpm dev`.
 
@@ -49,7 +49,7 @@ description: "Task list for touch joystick on either side"
 
 **Independent Test**: quickstart.md check 4 (SC-004).
 
-- [ ] T007 [P] [US2] Rewrite the HUD comments that say the pause button sits "out of the joystick's half" in src/ui/hudLayout.ts (line 51) and src/scenes/GameScene.ts (lines 1834-1835): the pause button is the only touch control of a running screen, and a touch anywhere else steers (research.md R6)
+- [x] T007 [P] [US2] Rewrite the HUD comments that say the pause button sits "out of the joystick's half" in src/ui/hudLayout.ts (line 51) and src/scenes/GameScene.ts (lines 1834-1835): the pause button is the only touch control of a running screen, and a touch anywhere else steers (research.md R6)
 
 **Checkpoint**: grep finds no "joystick's half" in src/ and no joystick comment or test title that says "left half" or "right half" (the "left half" comments at src/ui/hudLayout.ts:103 and src/scenes/GameScene.ts:1602 describe the give-up confirmation's layout and stay).
 
@@ -65,9 +65,9 @@ description: "Task list for touch joystick on either side"
 
 ## Phase 5: Polish
 
-- [ ] T008 [P] In README.md replace the Controls line "touch the left half of the screen and drag" with "touch anywhere on the screen and drag; a virtual joystick appears under your thumb and hides when you let go" (FR-007, SC-006)
-- [ ] T009 [P] In CLAUDE.md's `?debug=1` paragraph add `joystick` (the touch joystick as drawn: base and knob centres in CSS px as `baseX`, `baseY`, `knobX`, `knobY`, only while it is drawn and scene `game` is on top) and append `specs/016-joystick-either-side/contracts/debug-api.md` to the contract list (research.md R6)
-- [ ] T010 [P] In README.md's Roadmap move "Steering with a touch on either side of the screen…" ([#102]) from Next to the end of Done as "Steering with a touch anywhere on the screen, with either thumb." and renumber Next starting with #77 (research.md R7)
+- [x] T008 [P] In README.md replace the Controls line "touch the left half of the screen and drag" with "touch anywhere on the screen and drag; a virtual joystick appears under your thumb and hides when you let go" (FR-007, SC-006)
+- [x] T009 [P] In CLAUDE.md's `?debug=1` paragraph add `joystick` (the touch joystick as drawn: base and knob centres in CSS px as `baseX`, `baseY`, `knobX`, `knobY`, only while it is drawn and scene `game` is on top) and append `specs/016-joystick-either-side/contracts/debug-api.md` to the contract list (research.md R6)
+- [x] T010 [P] In README.md's Roadmap move "Steering with a touch on either side of the screen…" ([#102]) from Next to the end of Done as "Steering with a touch anywhere on the screen, with either thumb." and renumber Next starting with #77 (research.md R7)
 - [ ] T011 Run `pnpm lint`, `pnpm typecheck`, `pnpm test` (the determinism, hash and bench tests pass unchanged and no file in src/core/ changed, FR-008, SC-006), `pnpm build`, then quickstart.md checks 1 to 6 against `pnpm preview` once as a smoke check before handing the PR to Web QA, with the evidence quickstart.md lists
 
 ---
