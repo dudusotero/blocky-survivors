@@ -1,5 +1,11 @@
 import type Phaser from 'phaser';
-import { VISUALS, type Visual, type VisualKey } from '../assets/manifest';
+import {
+  type CharacterKey,
+  type ShapeKey,
+  type ShapeVisual,
+  type SpriteVisual,
+  VISUALS,
+} from '../assets/manifest';
 import { pulseHalf, pulseTicks, weaponSlot } from '../core/stats';
 import { STAMPER_FALL_TICKS } from '../core/balance';
 import type {
@@ -12,29 +18,48 @@ import type {
   Tile,
 } from '../core/types';
 
-/** Game object that draws a visual key: a flat shape today, a sprite once art replaces it. */
-export type VisualObject = Phaser.GameObjects.Rectangle;
+/** Game object that draws a shape key: a rectangle or an ellipse by the manifest's `kind`. */
+export type VisualObject = Phaser.GameObjects.Rectangle | Phaser.GameObjects.Ellipse;
 
-/** Adds the game object for `key` at (x, y). Scenes draw entities only through this helper. */
-export function addVisual(scene: Phaser.Scene, key: VisualKey, x: number, y: number): VisualObject {
-  const visual: Visual = VISUALS[key];
-  return scene.add.rectangle(x, y, visual.size, visual.size, visual.color, visual.alpha ?? 1);
+/** Adds the game object for the shape `key` at (x, y). Scenes draw entities only through these helpers. */
+export function addVisual(scene: Phaser.Scene, key: ShapeKey, x: number, y: number): VisualObject {
+  const visual: ShapeVisual = VISUALS[key];
+  const alpha = visual.alpha ?? 1;
+  if (visual.kind === 'ellipse') {
+    return scene.add.ellipse(x, y, visual.size, visual.height ?? visual.size, visual.color, alpha);
+  }
+  return scene.add.rectangle(x, y, visual.size, visual.size, visual.color, alpha);
+}
+
+/**
+ * Adds the image of the character `key` showing its still frame, with its origin on the feet point
+ * of the manifest's anchor (specs/013-pixel-art research.md R2, R3): placed at the middle of the
+ * entity square's bottom edge, the feet rest on that edge. Frames are set by the caller.
+ */
+export function addCharacter(scene: Phaser.Scene, key: CharacterKey): Phaser.GameObjects.Image {
+  const visual: SpriteVisual = VISUALS[key];
+  const anchor = visual.anchor ?? { x: visual.frameSize / 2, y: visual.frameSize };
+  return scene.add
+    .image(0, 0, visual.texture, visual.still)
+    .setOrigin(anchor.x / visual.frameSize, anchor.y / visual.frameSize);
 }
 
 /** Visual key of a hero kind. */
-export function heroVisual(hero: HeroKind): VisualKey {
+export function heroVisual(hero: HeroKind): CharacterKey {
   return `hero.${hero}`;
 }
 
 /** Visual key of an item's icon, or of Breather's. */
-export function iconVisual(item: ItemKind | 'breather'): VisualKey {
+export function iconVisual(item: ItemKind | 'breather'): ShapeKey {
   return `icon.${item}`;
 }
 
 /** Makes an existing `object` draw `key` instead (size, color and opacity from the manifest). */
-export function setVisual(object: VisualObject, key: VisualKey): VisualObject {
-  const visual: Visual = VISUALS[key];
-  return object.setSize(visual.size, visual.size).setFillStyle(visual.color, visual.alpha ?? 1);
+export function setVisual(object: VisualObject, key: ShapeKey): VisualObject {
+  const visual: ShapeVisual = VISUALS[key];
+  const height = visual.kind === 'ellipse' ? (visual.height ?? visual.size) : visual.size;
+  object.setSize(visual.size, height).setFillStyle(visual.color, visual.alpha ?? 1);
+  return object;
 }
 
 /**
@@ -115,7 +140,7 @@ export function drawTether(
   fromY: number,
   toX: number,
   toY: number,
-  key: VisualKey = 'weapon.tether',
+  key: ShapeKey = 'weapon.tether',
 ): void {
   const t = tetherTransform(fromX, fromY, toX, toY, VISUALS[key].size);
   tether.setPosition(t.x, t.y).setScale(t.scaleX, 1).setRotation(t.rotation).setVisible(true);
@@ -287,7 +312,7 @@ export function stamperBlockSide(landsIn: number, impactSide: number): number {
 /** Shows `object` (drawing the visual `key`) as a square of side `side` world units centred on (x, y). */
 export function drawSquare(
   object: VisualObject,
-  key: VisualKey,
+  key: ShapeKey,
   x: number,
   y: number,
   side: number,
@@ -382,36 +407,43 @@ export function interpolate(entity: Positioned, alpha: number): { x: number; y: 
   };
 }
 
-interface Slot {
-  readonly object: VisualObject;
+interface Slot<T> {
+  readonly object: T;
   /** Id of the entity this object draws, or -1 while free. */
   id: number;
   /** Frame number of the last `sync` that drew this slot. */
   seen: number;
 }
 
+/** What a pool needs of its objects: they can be hidden. */
+export interface Hideable {
+  setVisible(value: boolean): unknown;
+}
+
 /**
- * A fixed number of game objects for one visual key, created once and reused, so drawing never
- * creates or destroys objects. Each frame `sync` matches the objects to entities by id: an entity
- * keeps its object for as long as it lives, unused objects are hidden.
+ * A fixed number of objects, created once and reused, so drawing never creates or destroys game
+ * objects. Each frame `sync` matches the objects to entities by id: an entity keeps its object for
+ * as long as it lives, unused objects are hidden.
  */
-export class VisualPool {
-  readonly objects: readonly VisualObject[];
-  private readonly slots: Slot[];
-  private readonly byId = new Map<number, Slot>();
+export class IdPool<T extends Hideable> {
+  readonly objects: readonly T[];
+  private readonly slots: Slot<T>[];
+  private readonly byId = new Map<number, Slot<T>>();
   private frame = 0;
 
-  constructor(scene: Phaser.Scene, key: VisualKey, capacity: number) {
-    this.slots = [];
-    for (let i = 0; i < capacity; i++) {
-      const object = addVisual(scene, key, 0, 0).setVisible(false);
-      this.slots.push({ object, id: -1, seen: -1 });
-    }
-    this.objects = this.slots.map((slot) => slot.object);
+  constructor(objects: readonly T[]) {
+    this.slots = objects.map((object) => ({ object, id: -1, seen: -1 }));
+    this.objects = objects;
   }
 
-  /** Draws `entities` (at most the pool capacity) at their interpolated positions. */
-  sync(entities: readonly Positioned[], alpha: number): void {
+  /**
+   * Calls `draw` with the object of each entity of `entities` (at most the pool capacity; the
+   * others are not drawn) and hides the objects of entities gone. `draw` shows the object.
+   */
+  sync<E extends { readonly id: number }>(
+    entities: readonly E[],
+    draw: (object: T, entity: E) => void,
+  ): void {
     this.frame += 1;
     const frame = this.frame;
     // Mark the slots whose entity still exists, release the others, then draw.
@@ -437,9 +469,13 @@ export class VisualPool {
         slot.seen = frame;
         this.byId.set(entity.id, slot);
       }
-      const { x, y } = interpolate(entity, alpha);
-      slot.object.setPosition(x, y).setVisible(true);
+      draw(slot.object, entity);
     }
+  }
+
+  /** The object drawing the entity `id` since the last `sync`, if any. */
+  objectOf(id: number): T | undefined {
+    return this.byId.get(id)?.object;
   }
 
   /** Hides every object and forgets all entities. */
@@ -450,5 +486,33 @@ export class VisualPool {
       slot.seen = -1;
       slot.object.setVisible(false);
     }
+  }
+}
+
+/** An `IdPool` of one shape key, drawing each entity at its interpolated position. */
+export class VisualPool {
+  private readonly pool: IdPool<VisualObject>;
+
+  constructor(scene: Phaser.Scene, key: ShapeKey, capacity: number) {
+    this.pool = new IdPool(
+      Array.from({ length: capacity }, () => addVisual(scene, key, 0, 0).setVisible(false)),
+    );
+  }
+
+  get objects(): readonly VisualObject[] {
+    return this.pool.objects;
+  }
+
+  /** Draws `entities` (at most the pool capacity) at their interpolated positions. */
+  sync(entities: readonly Positioned[], alpha: number): void {
+    this.pool.sync(entities, (object, entity) => {
+      const { x, y } = interpolate(entity, alpha);
+      object.setPosition(x, y).setVisible(true);
+    });
+  }
+
+  /** Hides every object and forgets all entities. */
+  clear(): void {
+    this.pool.clear();
   }
 }

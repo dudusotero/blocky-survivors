@@ -3,7 +3,7 @@ import './style.css';
 import { BACKGROUND_COLOR } from './assets/manifest';
 import { createSoundPlayer } from './audio/player';
 import { createSound } from './audio/sound';
-import { installDebugApi, topSceneKey } from './debug/api';
+import { EMPTY_DRAWN, installDebugApi, topSceneKey } from './debug/api';
 import { readUrlFlags } from './debug/flags';
 import { browserStorage } from './save/bestTimes';
 import { createSoundSettingsStore } from './save/soundSettings';
@@ -67,5 +67,11 @@ if (flags.debug) {
     pageSeed,
     sound,
     () => titleScene.selectSnapshot(),
+    () => {
+      const top = topSceneKey(game);
+      if (top === GameScene.KEY) return gameScene.drawnFrame();
+      if (top === TitleScene.KEY) return titleScene.drawnFrame();
+      return EMPTY_DRAWN;
+    },
   );
 }

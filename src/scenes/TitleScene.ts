@@ -3,7 +3,12 @@ import { TEXT_STYLE, UI_COLORS } from '../assets/manifest';
 import { HERO_KINDS } from '../core/heroes';
 import type { HeroKind } from '../core/types';
 import type { SelectSnapshot } from '../debug/api';
-import { addVisual, heroVisual, type VisualObject } from '../render/visuals';
+import charactersJson from '../assets/sprites/characters.json';
+import charactersPng from '../assets/sprites/characters.png?url';
+import iconsJson from '../assets/sprites/icons.json';
+import iconsPng from '../assets/sprites/icons.png?url';
+import type { DrawnFrame } from '../debug/api';
+import { addCharacter, heroVisual } from '../render/visuals';
 import { cardAt, type CardRect } from '../ui/offerLayout';
 import { rectContains, type ButtonRect } from '../ui/optionsLayout';
 import { selectLayout, unionRect, type Measure, type Rect } from '../ui/selectLayout';
@@ -21,7 +26,7 @@ const KEY = Phaser.Input.Keyboard.KeyCodes;
 
 interface HeroCard {
   readonly back: Phaser.GameObjects.Rectangle;
-  readonly hero: VisualObject;
+  readonly hero: Phaser.GameObjects.Image;
   readonly name: Phaser.GameObjects.Text;
   readonly weapon: Phaser.GameObjects.Text;
   readonly passive: Phaser.GameObjects.Text;
@@ -51,7 +56,7 @@ function textStyle(
 }
 
 /**
- * Character select (the title screen): the game's name, one card per hero (its square, name, weapon
+ * Character select (the title screen): the game's name, one card per hero (its art, name, weapon
  * line and passive line), a hint and an Options button. The arrows or A/D move the highlight and
  * Enter or Space starts the run with it; a tap or click on a card starts the run with that hero; O
  * or the Options button opens Options over the select. Only input that starts in this scene counts
@@ -73,6 +78,28 @@ export class TitleScene extends Phaser.Scene {
     this.highlight = Math.max(0, HERO_KINDS.indexOf(data.highlight ?? 'dash'));
   }
 
+  /**
+   * Loads both atlases once for the page (specs/013-pixel-art research.md R12): the select is the
+   * first scene and shows the heroes; the game and its offers use the same textures. Characters are
+   * drawn at non-integer zooms, so their texture smooths only the edges of art pixels; icons are
+   * drawn at whole sizes and stay nearest (research.md R7).
+   */
+  preload(): void {
+    if (!this.textures.exists('characters')) {
+      this.load.atlas('characters', charactersPng, charactersJson);
+    }
+    if (!this.textures.exists('icons')) this.load.atlas('icons', iconsPng, iconsJson);
+    this.load.once(Phaser.Loader.Events.COMPLETE, () => {
+      this.textures.get('characters').setSmoothPixelArt(true);
+      this.textures.get('icons').setFilter(Phaser.Textures.FilterMode.NEAREST);
+    });
+  }
+
+  /** What the select draws, for test mode: its heroes are listed from slice 3 of spec 013. */
+  drawnFrame(): DrawnFrame {
+    return { characters: [], icons: [], healthBarFlash: false };
+  }
+
   /** The select's drawn layout and highlight, read by the debug API in test mode. */
   selectSnapshot(): SelectSnapshot | null {
     return this.snapshot;
@@ -90,10 +117,10 @@ export class TitleScene extends Phaser.Scene {
         align: 'center',
       })
       .setOrigin(0.5, 0);
-    const cards: HeroCard[] = HERO_KINDS.map((kind, i) => {
+    const cards: HeroCard[] = HERO_KINDS.map((kind) => {
       const card: HeroCard = {
         back: this.add.rectangle(0, 0, 1, 1, UI_COLORS.card).setOrigin(0, 0),
-        hero: addVisual(this, heroVisual(kind), 0, 0),
+        hero: addCharacter(this, heroVisual(kind)).setOrigin(0.5),
         name: this.add.text(0, 0, HERO_TEXT[kind].name, textStyle(20, TEXT_STYLE.color, true)),
         weapon: this.add.text(0, 0, HERO_TEXT[kind].weapon, textStyle(14, TEXT_STYLE.color, false)),
         passive: this.add.text(
@@ -104,7 +131,6 @@ export class TitleScene extends Phaser.Scene {
         ),
       };
       card.name.setOrigin(0, 0.5);
-      this.tweens.add({ targets: card.hero, angle: 360, duration: 3200 + i * 400, repeat: -1 });
       return card;
     });
     const optionsBack = this.add.rectangle(0, 0, 1, 1, UI_COLORS.button).setOrigin(0, 0);
@@ -194,7 +220,8 @@ export class TitleScene extends Phaser.Scene {
         if (card === undefined) return;
         const { rect } = place;
         card.back.setPosition(rect.x, rect.y).setSize(rect.width, rect.height);
-        card.hero.setPosition(place.heroX, place.heroY);
+        // Centred in its box on whole pixels, so the art stays crisp.
+        card.hero.setPosition(Math.round(place.heroX), Math.round(place.heroY));
         card.name
           .setFontSize(place.name.size)
           .setPosition(place.name.rect.x, place.name.rect.y + place.name.rect.height / 2);

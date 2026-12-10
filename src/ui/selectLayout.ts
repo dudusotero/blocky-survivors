@@ -1,4 +1,3 @@
-import { VISUALS } from '../assets/manifest';
 import { HERO_KINDS } from '../core/heroes';
 import type { HeroKind } from '../core/types';
 import { offerCards, OFFER_MARGIN } from './offerLayout';
@@ -24,14 +23,17 @@ export type Measure = (
   wrapWidth?: number,
 ) => { readonly width: number; readonly height: number };
 
-/** Side of the largest hero square: room for the hero at the top left of a card. */
-export const HERO_BOX = Math.max(
-  VISUALS['hero.dash'].size,
-  VISUALS['hero.brick'].size,
-  VISUALS['hero.orbit'].size,
-);
-/** Side of the box the largest hero square covers at any angle while it spins (research.md R4). */
-export const HERO_SWEEP = Math.ceil(HERO_BOX * Math.SQRT2);
+/**
+ * Room for the hero at the top left of a card in the regular layout: the side of the largest hero
+ * square spec 007 laid the select out with (Brick's 40), kept so the layout does not move.
+ */
+export const HERO_BOX = 40;
+/**
+ * Side of the box the hero is drawn in, centred on it: spec 007's sweep of the spinning 40 px square
+ * (ceil(40 × √2)), kept as a literal now that the heroes are art; every hero frame fits in it
+ * (specs/013-pixel-art research.md R8).
+ */
+export const HERO_SWEEP = 57;
 /** Smallest the title gets when it must make room for the Options button in the corner. */
 export const TITLE_MIN_SIZE = 16;
 /** Size of the Options label (bold). */

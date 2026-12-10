@@ -30,13 +30,8 @@ describe('Hopwire links (specs/011-new-weapons-1 FR-002)', () => {
     expect(VISUALS['icon.hopwire'].size).toBe(24);
     const own = VISUALS['weapon.hopwireLink'].color;
     expect(VISUALS['icon.hopwire'].color).toBe(own);
+    // Heroes and enemies are pixel art (specs/013-pixel-art), so only the shapes are compared.
     for (const key of [
-      'hero.brick',
-      'hero.dash',
-      'hero.orbit',
-      'enemy.cube',
-      'enemy.chip',
-      'enemy.slab',
       'projectile.bolt',
       'pickup.xp',
       'weapon.satellite',

@@ -1,5 +1,5 @@
 import type Phaser from 'phaser';
-import type { SoundKey } from '../assets/manifest';
+import type { CharacterKey, SoundKey } from '../assets/manifest';
 import { KEY_MIN_GAPS } from '../audio/select';
 import type { Sound } from '../audio/sound';
 import { collisionStats } from '../core/collision';
@@ -166,6 +166,52 @@ export interface SoundSnapshot {
   readonly minGap: Readonly<Partial<Record<SoundKey, number>>>;
 }
 
+/** One hero or enemy as drawn (specs/013-pixel-art/contracts/debug-api.md). */
+export interface DrawnCharacterEntry {
+  readonly key: CharacterKey;
+  /** Entity id; null on the select. */
+  readonly id: number | null;
+  readonly texture: string;
+  /** Atlas frame shown. */
+  readonly frame: string;
+  readonly flipX: boolean;
+  readonly animation: 'walk' | 'idle';
+  /** Frames per second of that animation now. */
+  readonly frameRate: number;
+  readonly tint: null | 'hit' | 'hurt';
+  /** Feet point (middle of the square's bottom edge), CSS px. */
+  readonly x: number;
+  readonly y: number;
+  /** Drawn frame size, CSS px. */
+  readonly width: number;
+  readonly height: number;
+}
+
+/** One item icon as drawn. */
+export interface DrawnIcon {
+  readonly key: string;
+  readonly texture: string;
+  readonly frame: string;
+  readonly place: 'card' | 'slot';
+  readonly size: number;
+}
+
+/** What the scene on top draws in the current frame (specs/013-pixel-art/contracts/debug-api.md). */
+export interface DrawnFrame {
+  /** Back to front. */
+  readonly characters: readonly DrawnCharacterEntry[];
+  readonly icons: readonly DrawnIcon[];
+  /** Whether the local hero's health bar is flashing. */
+  readonly healthBarFlash: boolean;
+}
+
+/** Nothing drawn: any scene other than the select and the run. */
+export const EMPTY_DRAWN: DrawnFrame = Object.freeze({
+  characters: Object.freeze([]),
+  icons: Object.freeze([]),
+  healthBarFlash: false,
+});
+
 /** Debug and test API, installed only with `?debug=1` as `window.__blocky`. */
 export interface DebugApi {
   snapshot(): DebugSnapshot;
@@ -180,6 +226,8 @@ export interface DebugApi {
    * new snapshot.
    */
   step(ticks: number): DebugSnapshot;
+  /** What the scene on top draws now: characters, icons and the health bar flash. */
+  drawn(): DrawnFrame;
 }
 
 declare global {
@@ -265,6 +313,7 @@ export function createDebugApi(
   pageSeed: number,
   sound: Sound,
   getSelect: () => SelectSnapshot | null = () => null,
+  getDrawn: () => DrawnFrame = () => EMPTY_DRAWN,
 ): DebugApi {
   const snapshot = (): DebugSnapshot => {
     const session = getSession();
@@ -297,6 +346,16 @@ export function createDebugApi(
       session.step(ticks);
       return snapshot();
     },
+    drawn: () => freezeDrawn(getDrawn()),
+  });
+}
+
+/** A frozen copy of `drawn`, its lists and entries. */
+export function freezeDrawn(drawn: DrawnFrame): DrawnFrame {
+  return Object.freeze({
+    characters: Object.freeze(drawn.characters.map((c) => Object.freeze({ ...c }))),
+    icons: Object.freeze(drawn.icons.map((i) => Object.freeze({ ...i }))),
+    healthBarFlash: drawn.healthBarFlash,
   });
 }
 
@@ -319,8 +378,9 @@ export function installDebugApi(
   pageSeed: number,
   sound: Sound,
   getSelect: () => SelectSnapshot | null = () => null,
+  getDrawn: () => DrawnFrame = () => EMPTY_DRAWN,
 ): DebugApi {
-  const api = createDebugApi(getScene, getSession, pageSeed, sound, getSelect);
+  const api = createDebugApi(getScene, getSession, pageSeed, sound, getSelect, getDrawn);
   window.__blocky = api;
   return api;
 }
