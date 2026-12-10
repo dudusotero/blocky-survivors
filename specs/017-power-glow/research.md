@@ -89,9 +89,15 @@ Emberstep's flare starts when the Emberstep slot's timer restarts (a burn, the s
 | Point lights on the characters only, 12 lights | 16.7 | 33.4 | – / – / 12 |
 | Chosen hybrid (character lights + floor glows), 12 lights | 16.7 | 33.5 | – / – / 12 |
 | Chosen hybrid, hero's light alone (the slice-1 game) | 16.7 | 33.4 | – / – / 1 |
+| Every effect on, final caps (T041: 256 / 64 / 12, no change) | 16.7 | 50.0 | 166 / 12 / 10 |
+| Every effect on, final caps, second run | 16.7 | 33.4 | 166 / 12 / 10 |
+| Reduce effects on (caps 64 / 64 / 12) | 16.7 | 33.4 | 46 / 12 / 6 |
+| `main` before the feature (e5a0db8), same session as T041 | 16.7 | 33.3 | – |
 
 T013 setup notes: headless Chromium (software WebGL) through Playwright, 390×844 touch, CDP 4× CPU throttling, Q0's URL as Dash; `step(6000)` then `step(600)` up to 100 times stopped at 89 enemies on this seed (the crowd never reached 100 within those ticks, on `main` too), then a 10 s joystick circle recording `requestAnimationFrame` intervals. The 12-light rows switched every light of the pool on at fixed spots around the hero through a temporary build-only hook that is not committed. The per-pixel rows also ran at about 26 to 28 frames per second against 60 on `main`.
-| Every effect on, final caps | | | |
+
+T041 setup notes (slice 5): the same setup on the final build (Reduce effects off) and on a build of `main` before slice 1 (e5a0db8), served side by side in one session; stepping `step(600)` up to 80 times reached 77 enemies on this seed for both builds, and the crowd grew to 96 to 100 during the 10 s circle. Every-effect-on runs: p95 33.3 and 16.8 ms, 5.6 % and 4.5 % of frames over 18 ms (one vsync missed), none above 50 ms; Reduce effects on: p95 33.3 ms, 5.9 %; `main` before the feature: p95 16.7 ms, 0.2 %. Both runs meet spec 012's SC-005 (median ≤ 18 ms, none above 50 ms), and each `effects.peak` stayed under its `effects.caps` value, so the caps stay at their start values (T042: no change). The cost of the effects shows as about 5 % of frames taking two vsyncs instead of one under 4× throttling.
+
 
 ## R11. Camera shake on run ticks, field only
 
