@@ -14,6 +14,12 @@ Original art made for this game in December 2026 with PixelLab (pixellab.ai), an
 
 Original art made for this game in December 2026 with PixelLab, from descriptions written for this project and styled after the character sprites; PixelLab's terms leave ownership of the output with its user.
 
+## Boss sprites
+
+`src/assets/sprites/bosses.png` with its Phaser atlas `bosses.json`: the boss Anvil on 88 px frames, with a still facing south-east (`anvil/south-east`) and two animations facing south-east, walking (`anvil/walk/0` to `5`) and breathing idle (`anvil/idle/0` to `3`).
+
+Original art made for this game in December 2026 with PixelLab, from a description written for this project and styled after the character sprites; PixelLab's terms leave ownership of the output with its user.
+
 ## Shapes and sounds
 
 Until their own art arrives, the game's other visuals (weapons, effects and gems) are flat shapes defined in `src/assets/manifest.ts`, and every sound is synthesized in the browser from the numbers in the same file, with no audio files.
