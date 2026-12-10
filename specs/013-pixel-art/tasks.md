@@ -84,14 +84,14 @@ description: "Task list for pixel art for the heroes, enemies and item icons"
 
 **Independent Test**: tests/ui layout tests; quickstart.md Q6, Q7.
 
-- [ ] T020 [US3] Turn the 20 `icon.*` keys of src/assets/manifest.ts into sprites of `icons` (`still: 'icon/<item>'`, `frameSize: 32`); update the icon pins in tests/render/{hopwire,skimmer,stamper,emberstep,swath}.test.ts to pin the icon frame instead of size 24 and colour (SC-006); extend tests/assets/manifest.test.ts to cover the icon frames (research.md R1)
-- [ ] T021 [US3] Add `addIcon(scene, key)` and the `ItemIcon` helper (an icon image and a `slot.empty` rectangle at one place, `show(key)` showing one of them) to src/render/visuals.ts (research.md R2)
-- [ ] T022 [P] [US3] In src/ui/hudLayout.ts set `SLOT_ICON` 32, `SLOT_PITCH_X` 40, `SLOT_PITCH_Y` 52 (label box as wide as the pitch); update tests/ui/hudLayout.test.ts: slots inside the screen and clear of the timer and pause button at 1280×720, 390×844 and 844×390 (research.md R9)
-- [ ] T023 [P] [US3] Add `offerCardParts(rect)` to src/ui/offerLayout.ts (icon 32 px at the inner top-left, name at x + 40, level at x + 40 and y + 26, description at y + 50) with tests in tests/ui/offerLayout.test.ts: parts inside each card and not overlapping at the three sizes (research.md R9)
-- [ ] T024 [US3] Use `ItemIcon` for the HUD slots and hide the slots while an offer is shown, as under the pause screen, in src/scenes/GameScene.ts; use `addIcon` and `offerCardParts` for the offer card icons in src/scenes/OfferPanel.ts (research.md R9)
-- [ ] T025 [US3] In src/scenes/TitleScene.ts replace each card's spinning square with `addCharacter` centred in the card's 57 px box at scale 1 on whole pixels, playing idle from scene time; remove the spin tween; implement TitleScene's `drawnFrame()` characters (`id: null`) (research.md R8)
-- [ ] T026 [US3] Add the `icons` list (offer `card` icons and shown `slot` icons, size 32) to GameScene's `drawnFrame()` in src/scenes/GameScene.ts per contracts/debug-api.md
-- [ ] T027 [US3] Run quickstart.md Q6 and Q7 (select, offer, HUD and pause at the Web QA sizes) on the slice-3 build
+- [x] T020 [US3] Turn the 20 `icon.*` keys of src/assets/manifest.ts into sprites of `icons` (`still: 'icon/<item>'`, `frameSize: 32`); update the icon pins in tests/render/{hopwire,skimmer,stamper,emberstep,swath}.test.ts to pin the icon frame instead of size 24 and colour (SC-006); extend tests/assets/manifest.test.ts to cover the icon frames (research.md R1)
+- [x] T021 [US3] Add `addIcon(scene, key)` and the `ItemIcon` helper (an icon image and a `slot.empty` rectangle at one place, `show(key)` showing one of them) to src/render/visuals.ts (research.md R2)
+- [x] T022 [P] [US3] In src/ui/hudLayout.ts set `SLOT_ICON` 32, `SLOT_PITCH_X` 40, `SLOT_PITCH_Y` 52 (label box as wide as the pitch); update tests/ui/hudLayout.test.ts: slots inside the screen and clear of the timer and pause button at 1280×720, 390×844 and 844×390 (research.md R9)
+- [x] T023 [P] [US3] Add `offerCardParts(rect)` to src/ui/offerLayout.ts (icon 32 px at the inner top-left, name at x + 40, level at x + 40 and y + 26, description at y + 50) with tests in tests/ui/offerLayout.test.ts: parts inside each card and not overlapping at the three sizes (research.md R9)
+- [x] T024 [US3] Use `ItemIcon` for the HUD slots and hide the slots while an offer is shown, as under the pause screen, in src/scenes/GameScene.ts; use `addIcon` and `offerCardParts` for the offer card icons in src/scenes/OfferPanel.ts (research.md R9)
+- [x] T025 [US3] In src/scenes/TitleScene.ts replace each card's spinning square with `addCharacter` centred in the card's 57 px box at scale 1 on whole pixels, playing idle from scene time; remove the spin tween; implement TitleScene's `drawnFrame()` characters (`id: null`) (research.md R8)
+- [x] T026 [US3] Add the `icons` list (offer `card` icons and shown `slot` icons, size 32) to GameScene's `drawnFrame()` in src/scenes/GameScene.ts per contracts/debug-api.md
+- [x] T027 [US3] Run quickstart.md Q6 and Q7 (select, offer, HUD and pause at the Web QA sizes) on the slice-3 build
 
 **Checkpoint**: select, offer, HUD and pause layouts fit; icons drawn at 32 px.
 
@@ -99,9 +99,9 @@ description: "Task list for pixel art for the heroes, enemies and item icons"
 
 ## Phase 6: Polish and docs (slice 3)
 
-- [ ] T028 Take `docs/images/title-card.png` from a run with the art (the three heroes among Cubes, Chips and Slabs) and update README.md per FR-008: title image and alt text, the Heroes table's Look column, the enemy descriptions in How to play (Slab a magenta monolith), the "simple blocks / geometric shapes for now" sentences (intro, Heroes, Architecture manifest line) saying heroes, enemies and item icons are art and weapons, bolts, gems and effects are shapes; move the feature from Next to Done in the Roadmap
-- [ ] T029 [P] Add `drawn()` and `specs/013-pixel-art/contracts/debug-api.md` to the Debug and test mode section of CLAUDE.md, and update the manifest line in its Architecture section (visual key → flat shape or sprite)
-- [ ] T030 Run quickstart.md Q4 again with the icons in, Q8 (snapshot keys against specs 001 to 012's contracts, README) and the smoke check; confirm `git diff origin/main -- src/core` is empty across the feature
+- [x] T028 Take `docs/images/title-card.png` from a run with the art (the three heroes among Cubes, Chips and Slabs) and update README.md per FR-008: title image and alt text, the Heroes table's Look column, the enemy descriptions in How to play (Slab a magenta monolith), the "simple blocks / geometric shapes for now" sentences (intro, Heroes, Architecture manifest line) saying heroes, enemies and item icons are art and weapons, bolts, gems and effects are shapes; move the feature from Next to Done in the Roadmap
+- [x] T029 [P] Add `drawn()` and `specs/013-pixel-art/contracts/debug-api.md` to the Debug and test mode section of CLAUDE.md, and update the manifest line in its Architecture section (visual key → flat shape or sprite)
+- [x] T030 Run quickstart.md Q4 again with the icons in, Q8 (snapshot keys against specs 001 to 012's contracts, README) and the smoke check; confirm `git diff origin/main -- src/core` is empty across the feature
 
 ---
 

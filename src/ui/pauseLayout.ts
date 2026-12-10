@@ -102,14 +102,14 @@ export function pauseLayout(
   const overArt = (box: ButtonRect): boolean => art !== null && rectsOverlap(box, art);
   let buttons = pauseButtons(width, height, centredHint);
   if (art !== null && Object.values(buttons).some(overArt)) {
-    buttons = pauseButtons(width, height, art.y + art.height);
+    buttons = pauseButtons(width, height, Math.ceil(art.y + art.height));
   }
   const listTop =
     Math.max(...Object.values(buttons).map((b: ButtonRect) => b.y + b.height)) + LIST_GAP;
   /** Top of a list block `x`, `blockWidth` × `blockHeight` from `top`: moved under the art if it would cross it. */
   const clearTop = (x: number, top: number, blockWidth: number, blockHeight: number): number =>
     overArt({ x, y: top, width: blockWidth, height: blockHeight })
-      ? Math.max(top, art!.y + art!.height + LIST_GAP)
+      ? Math.max(top, Math.ceil(art!.y + art!.height) + LIST_GAP)
       : top;
   const hintBox = {
     x: (width - wrapWidth) / 2,
