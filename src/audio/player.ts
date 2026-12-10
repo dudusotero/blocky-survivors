@@ -1,4 +1,4 @@
-import { SOUNDS, type SoundKey } from '../assets/manifest';
+import { SOUNDS, type SoundKey, type SynthSound } from '../assets/manifest';
 
 /** Plays sound keys through the page's only audio context; silent and never throwing without one. */
 export interface SoundPlayer {
@@ -23,6 +23,35 @@ const LEVEL_TIME_CONSTANT = 0.005;
 /** Exponential ramps cannot reach 0; this is silent. */
 const SILENT = 0.0001;
 
+/**
+ * Plays a burst of white noise from `t` for `duration` seconds at peak `gain`, decaying like the
+ * tone (the attack impact's crunch, specs/019-bosses-anvil research.md R17).
+ */
+function startNoise(
+  context: AudioContext,
+  master: GainNode,
+  t: number,
+  duration: number,
+  gain: number,
+): AudioBufferSourceNode {
+  const length = Math.max(1, Math.ceil(context.sampleRate * duration));
+  const buffer = context.createBuffer(1, length, context.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
+  const source = context.createBufferSource();
+  source.buffer = buffer;
+  const envelope = context.createGain();
+  envelope.gain.setValueAtTime(SILENT, t);
+  envelope.gain.linearRampToValueAtTime(gain, t + ATTACK);
+  envelope.gain.exponentialRampToValueAtTime(SILENT, t + duration);
+  source.connect(envelope);
+  envelope.connect(master);
+  source.onended = () => envelope.disconnect();
+  source.start(t);
+  source.stop(t + duration);
+  return source;
+}
+
 type AudioContextConstructor = new () => AudioContext;
 
 function audioContextConstructor(): AudioContextConstructor | undefined {
@@ -43,6 +72,7 @@ export function createSoundPlayer(): SoundPlayer {
   let master: GainNode | null = null;
   let level = 0;
   const live = new Set<OscillatorNode>();
+  const liveNoise = new Set<AudioBufferSourceNode>();
 
   const player: SoundPlayer = {
     get ready() {
@@ -110,6 +140,12 @@ export function createSoundPlayer(): SoundPlayer {
         envelope.gain.exponentialRampToValueAtTime(SILENT, end);
         oscillator.connect(envelope);
         envelope.connect(master);
+        const noise = (sound as SynthSound).noise ?? 0;
+        if (noise > 0) {
+          const source = startNoise(context, master, t, sound.duration, noise);
+          liveNoise.add(source);
+          source.addEventListener('ended', () => liveNoise.delete(source));
+        }
         oscillator.onended = () => {
           live.delete(oscillator);
           envelope.disconnect();
@@ -131,6 +167,14 @@ export function createSoundPlayer(): SoundPlayer {
         }
       }
       live.clear();
+      for (const source of liveNoise) {
+        try {
+          source.stop();
+        } catch {
+          // Already stopped.
+        }
+      }
+      liveNoise.clear();
     },
   };
   return player;

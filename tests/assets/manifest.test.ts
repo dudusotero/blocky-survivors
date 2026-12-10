@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   BACKGROUND_COLOR,
+  BOSS_MAGENTA,
+  DANGER_RED,
   EFFECT_STYLE,
   GLOW_TEXTURE,
   LIGHTING,
+  SHATTER_COLORS,
   type SpriteVisual,
+  TINTS,
   VISUALS,
 } from '../../src/assets/manifest';
 import bosses from '../../src/assets/sprites/bosses.json';
@@ -142,5 +146,56 @@ describe('lighting and effect styles (specs/017-power-glow research.md R1, R16)'
       expect(style.size, kind).toBeGreaterThanOrEqual(0);
     }
     expect(GLOW_TEXTURE.key).toBe('effect.glowSoft');
+  });
+});
+
+describe('the red band is reserved for danger (specs/019-bosses-anvil FR-004, SC-002)', () => {
+  /** Hue in degrees and HSV saturation in 0..1 of 0xRRGGBB. */
+  function hueSat(color: number): { hue: number; sat: number } {
+    const r = ((color >> 16) & 0xff) / 255;
+    const g = ((color >> 8) & 0xff) / 255;
+    const b = (color & 0xff) / 255;
+    const max = Math.max(r, g, b);
+    const d = max - Math.min(r, g, b);
+    if (d === 0) return { hue: 0, sat: 0 };
+    let hue: number;
+    if (max === r) hue = 60 * (((g - b) / d + 6) % 6);
+    else if (max === g) hue = 60 * ((b - r) / d + 2);
+    else hue = 60 * ((r - g) / d + 4);
+    return { hue, sat: d / max };
+  }
+  const inBand = (color: number) => {
+    const { hue, sat } = hueSat(color);
+    return sat >= 0.5 && (hue <= 12 || hue >= 348);
+  };
+
+  it('puts the danger red at hue 0 and the boss magenta outside the band', () => {
+    expect(hueSat(DANGER_RED).hue).toBe(0);
+    expect(inBand(DANGER_RED)).toBe(true);
+    expect(inBand(TINTS.hurt)).toBe(true);
+    expect(inBand(BOSS_MAGENTA)).toBe(false);
+  });
+
+  it('keeps every weapon, projectile, gem, pickup, effect, hero and light colour out of the band', () => {
+    const colors: [string, number][] = [];
+    for (const [key, visual] of Object.entries(VISUALS)) {
+      if (visual.kind === 'sprite') continue;
+      if (/^(weapon|projectile|pickup|effect|boss)\./.test(key)) colors.push([key, visual.color]);
+    }
+    for (const [kind, style] of Object.entries(EFFECT_STYLE)) {
+      colors.push([`${kind}.core`, style.core], [`${kind}.halo`, style.halo]);
+    }
+    for (const [hero, color] of Object.entries(LIGHTING.heroes))
+      colors.push([`light.${hero}`, color]);
+    for (const [name, light] of Object.entries(LIGHTING.steady))
+      colors.push([`light.${name}`, light.color]);
+    for (const [kind, pair] of Object.entries(SHATTER_COLORS)) {
+      pair.forEach((color, i) => colors.push([`shatter.${kind}.${i}`, color]));
+    }
+    const allowed = new Set<number>([DANGER_RED, TINTS.hurt]);
+    const offenders = colors
+      .filter(([, color]) => !allowed.has(color) && inBand(color))
+      .map(([key, color]) => `${key} 0x${color.toString(16)}`);
+    expect(offenders).toEqual([]);
   });
 });

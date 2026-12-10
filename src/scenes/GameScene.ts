@@ -71,6 +71,7 @@ import type {
   JoystickSnapshot,
   OfferScreenSnapshot,
   PauseSnapshot,
+  BossHudSnapshot,
 } from '../debug/api';
 import {
   applyTick,
@@ -168,7 +169,7 @@ import {
   slotLevel,
   TEXT,
 } from '../ui/text';
-import { BossLayer } from './BossLayer';
+import { BossLayer, type BossHudView, NO_BOSS_HUD } from './BossLayer';
 import { EffectsLayer, type PlacedLight } from './EffectsLayer';
 import { advanceFixedStep } from './fixedStep';
 import { GemMergeEffects } from './GemMergeEffects';
@@ -214,6 +215,8 @@ export interface GameSession {
   offerScreen(): OfferScreenSnapshot | null;
   /** The touch joystick as drawn, or null while it is hidden. */
   joystickView(): JoystickSnapshot | null;
+  /** The boss HUD as drawn (specs/019-bosses-anvil/contracts/debug-api.md). */
+  bossHud(): BossHudSnapshot;
 }
 
 /** Game registry key set once a touch has been seen in the page (the Play tap counts). */
@@ -521,8 +524,10 @@ export class GameScene extends Phaser.Scene implements GameSession {
    */
   private readonly effects: EffectsEngine;
   private effectsLayer!: EffectsLayer;
-  /** The bosses' warnings on the floor (specs/019-bosses-anvil). */
+  /** The bosses' warnings on the floor, their pose cues and the boss HUD (specs/019-bosses-anvil). */
   private bossLayer!: BossLayer;
+  /** What the boss HUD showed in the frame drawn. */
+  private bossHudView: BossHudView = NO_BOSS_HUD;
   /** The heroes' lights of the frame being drawn, reused every frame. */
   private readonly heroLights: PlacedLight[] = [];
   /** Each hero's drawn centre in the frame being drawn, by player id, for effects that follow it. */
@@ -1914,6 +1919,10 @@ export class GameScene extends Phaser.Scene implements GameSession {
         const { x, y } = interpolate(enemy, alpha);
         const drawn = this.characterMemory.enemies.get(enemy.id);
         this.placeCharacter(sprite, enemy.id, x, y, half, drawn);
+        if (isBossKind(kind)) {
+          const at = state.tick - 1 + alpha;
+          this.bossLayer.pose(sprite.image, enemy, state, at, this.effectsLayer.airFx, heroLights);
+        }
       });
     }
     this.plainBolts.length = 0;
@@ -2029,6 +2038,13 @@ export class GameScene extends Phaser.Scene implements GameSession {
     });
     for (const icon of this.slotIcons) icon.setVisible(showSlots);
     for (const label of this.slotLabels) label.setVisible(showSlots);
+    this.bossHudView = this.bossLayer.drawHud(
+      state,
+      this.scale.width,
+      this.scale.height,
+      this.bossScreenPoint(),
+      showSlots,
+    );
     // M or Options may have changed mute: the quick mute always shows the current setting.
     this.pauseMuteLabel.setText(this.gameSound.settings().muted ? TEXT.soundOff : TEXT.soundOn);
 
@@ -2045,6 +2061,28 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.restartButton.setAlpha(ready);
       this.changeHeroButton.setAlpha(ready);
     }
+  }
+
+  /** The living boss's centre in CSS pixels on the screen (outside it when out of view), or null. */
+  private bossScreenPoint(): { x: number; y: number } | null {
+    const boss = this.state.bosses[0];
+    const body =
+      boss === undefined ? undefined : this.state.enemies.find((enemy) => enemy.id === boss.id);
+    if (body === undefined) return null;
+    const camera = this.cameras.main;
+    return {
+      x: camera.x + camera.width / 2 + (body.x - this.cameraCentre.x) * camera.zoom,
+      y: camera.y + camera.height / 2 + (body.y - this.cameraCentre.y) * camera.zoom,
+    };
+  }
+
+  bossHud(): BossHudSnapshot {
+    const hud = hudLayout(this.scale.width, this.scale.height);
+    return {
+      ...this.bossHudView,
+      timer: hud.timer,
+      pauseButton: this.pauseButtonShown() ? hud.pause : null,
+    };
   }
 
   /** Redraws the HUD slots and the paused screen's list when the build changed. */
@@ -2136,6 +2174,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.xpFill = this.add.rectangle(0, 0, 1, XP_BAR_HEIGHT, UI_COLORS.xpBarFill).setOrigin(0, 0);
     this.levelLabel = this.add.text(0, 0, levelShort(1), style(16)).setOrigin(0, 0);
     this.timer = this.add.text(0, 0, formatTime(0), style(20)).setOrigin(1, 0);
+    const bossHud = this.bossLayer.createHud(this);
     // `create()` runs again on this scene for each run after Change hero: start from fresh objects.
     this.slotIcons = [];
     this.slotLabels = [];
@@ -2246,6 +2285,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.xpFill,
       this.levelLabel,
       this.timer,
+      ...bossHud,
       ...this.slotIcons.flatMap((icon) => [icon.image, icon.empty, icon.frame]),
       ...this.slotLabels,
       this.offerPanel.container,

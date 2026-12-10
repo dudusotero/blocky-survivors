@@ -1,4 +1,4 @@
-import type { EnemyKind, RunState } from '../../core/types';
+import type { EnemyKind, RunState, Warning } from '../../core/types';
 import { burstSize, type Counts, grant } from './budget';
 import { type Burst, type Particle, ParticlePool, TrailPool } from './particles';
 import type { ViewRandom } from './random';
@@ -86,6 +86,8 @@ export interface EngineMemory {
   readonly lastTicks: Map<string, number>;
   /** Stamper blocks of the previous tick that land on the next one (`landsIn` 1), by player. */
   readonly landing: { player: number; x: number; y: number }[];
+  /** Boss attack warnings of the previous tick: a new one is a warning start, a landed one gone an impact. */
+  readonly warnings: Warning[];
   /** Tick of the newest camera shake, or null. */
   shakeStart: number | null;
 }
@@ -118,6 +120,7 @@ function emptyMemory(): EngineMemory {
     pendingBeams: [],
     lastTicks: new Map(),
     landing: [],
+    warnings: [],
     shakeStart: null,
   };
 }
@@ -242,6 +245,8 @@ export class EffectsEngine {
     for (const g of state.gems) m.gemTargets.set(g.id, g.target);
     m.levels.length = 0;
     for (const p of state.players) m.levels[p.id] = p.level;
+    m.warnings.length = 0;
+    for (const w of state.warnings) m.warnings.push(w);
   }
 
   /**
@@ -258,6 +263,7 @@ export class EffectsEngine {
     m.pendingBeams.length = 0;
     m.lastTicks.clear();
     m.landing.length = 0;
+    m.warnings.length = 0;
     m.shakeStart = null;
     this.live.length = 0;
     this.particlePool.clear();

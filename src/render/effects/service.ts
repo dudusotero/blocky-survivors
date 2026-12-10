@@ -12,6 +12,9 @@ export const STARTED_KEYS = [
   'shatter',
   'gemStreak',
   'levelUpBeam',
+  // Boss attacks (specs/019-bosses-anvil research.md R17).
+  'attackWarn',
+  'attackImpact',
   'flash',
   'shake',
 ] as const;

@@ -1,7 +1,8 @@
 import { EFFECT_STYLE, SHATTER_COLORS, VISUALS } from '../../assets/manifest';
+import { warningCentre } from '../warningShape';
 import type { RunState } from '../../core/types';
 import { gemVisual } from '../gems';
-import type { Detector, EffectsEngine, EffectsFrame } from './engine';
+import type { Detector, Effect, EffectsEngine, EffectsFrame } from './engine';
 import type { TrailPool } from './particles';
 
 /**
@@ -129,9 +130,66 @@ export const detectLevelUps: Detector = (state, memory, start) => {
   memory.pendingBeams.length = 0;
 };
 
+/** Ticks the alert ring around a boss shows when it starts a warning. */
+export const WARN_RING_TICKS = 14;
+/** Ticks an attack impact's burst flies and fades. */
+export const IMPACT_TICKS = 20;
+/** Fragments of an attack impact's burst, before the limits. */
+export const IMPACT_FRAGMENTS = 24;
+
+/**
+ * Boss attacks (specs/019-bosses-anvil research.md R17): `attackWarn` when a warning appears, a
+ * danger-red alert ring spreading from the boss (its eye lights and pose are drawn by the scene);
+ * `attackImpact` when a warning
+ * that landed is gone, a danger-red burst on the area with a flash and a camera shake (neither under
+ * Reduce effects). A warning removed before it lands (its boss defeated) starts nothing.
+ */
+export const detectBossAttacks: Detector = (state, memory, start) => {
+  const seen = (
+    list: readonly { boss: number; start: number }[],
+    w: { boss: number; start: number },
+  ) => list.some((o) => o.boss === w.boss && o.start === w.start);
+  for (const warning of state.warnings) {
+    if (seen(memory.warnings, warning)) continue;
+    const boss = state.enemies.find((e) => e.id === warning.boss);
+    const style = EFFECT_STYLE.attackWarn;
+    start({
+      kind: 'attackWarn',
+      player: -1,
+      x: boss?.x ?? warning.x,
+      y: boss?.y ?? warning.y,
+      duration: WARN_RING_TICKS,
+      colors: [style.core, style.halo],
+    });
+  }
+  for (const warning of memory.warnings) {
+    if (warning.land > state.tick || seen(state.warnings, warning)) continue;
+    const centre = warningCentre(warning);
+    const style = EFFECT_STYLE.attackImpact;
+    start({
+      kind: 'attackImpact',
+      player: -1,
+      x: centre.x,
+      y: centre.y,
+      duration: IMPACT_TICKS,
+      colors: [style.core, style.halo],
+      burst: {
+        count: IMPACT_FRAGMENTS,
+        life: IMPACT_TICKS,
+        speed: [2, 5],
+        size: style.size,
+        spin: 0.4,
+      },
+      flash: true,
+      shake: true,
+    });
+  }
+};
+
 /** Registers the shared moments' detectors and the gem trail sampling with the engine. */
 export function registerMoments(engine: EffectsEngine): void {
   engine.register(detectShatter);
+  engine.register(detectBossAttacks);
   engine.register(detectGemStreaks);
   engine.register(detectLevelUps);
   engine.register((state, _memory, _start, trails) => sampleGemTrails(state, trails));
@@ -210,6 +268,10 @@ export function drawMoments(
   }
 
   for (const effect of frame.effects) {
+    if (effect.kind === 'attackWarn' || effect.kind === 'attackImpact') {
+      drawAttackRing(air, effect, at);
+      continue;
+    }
     if (effect.kind !== 'levelUpBeam') continue;
     const player = state.players.find((p) => p.id === effect.player);
     if (player === undefined) continue;
@@ -229,4 +291,23 @@ export function drawMoments(
     air.fillStyle(style.halo, 0.6 * fade);
     ring(air, x, y, size, Math.max(2, style.size / 6));
   }
+}
+
+/** Body widths in world units the attack rings start from and spread to. */
+const ATTACK_RING = {
+  attackWarn: { from: 64, to: 150, thick: 4 },
+  attackImpact: { from: 40, to: 180, thick: 6 },
+} as const;
+
+/** A danger-red square ring spreading and fading over the effect's life. */
+function drawAttackRing(g: Painter, effect: Effect, at: number): void {
+  if (effect.kind !== 'attackWarn' && effect.kind !== 'attackImpact') return;
+  const t = Math.min(1, Math.max(0, (at - effect.startTick) / effect.duration));
+  const look = ATTACK_RING[effect.kind];
+  const fade = 1 - t;
+  const size = look.from + (look.to - look.from) * t;
+  g.fillStyle(effect.colors[1] ?? effect.colors[0] ?? 0xffffff, 0.7 * fade);
+  ring(g, effect.x, effect.y, size, look.thick);
+  g.fillStyle(effect.colors[0] ?? 0xffffff, 0.5 * fade);
+  ring(g, effect.x, effect.y, size - look.thick, Math.max(1, look.thick / 2));
 }

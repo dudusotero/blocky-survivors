@@ -15,11 +15,8 @@ export function voiceLimit(key: SoundKey): number {
   return KEY_VOICE_LIMITS[key] ?? VOICE_LIMIT;
 }
 
-/**
- * The sound of each game event kind (research.md R3); null for an event with no sound yet (the
- * boss alarm, attack warning and impact sounds of specs/019-bosses-anvil come with its slice 2).
- */
-export const EVENT_SOUNDS: Readonly<Record<GameEventKind, SoundKey | null>> = Object.freeze({
+/** The sound of each game event kind (research.md R3; specs/019-bosses-anvil research.md R17). */
+export const EVENT_SOUNDS: Readonly<Record<GameEventKind, SoundKey>> = Object.freeze({
   fire: 'sound.fire',
   hit: 'sound.hit',
   defeat: 'sound.defeat',
@@ -29,9 +26,9 @@ export const EVENT_SOUNDS: Readonly<Record<GameEventKind, SoundKey | null>> = Ob
   upgrade: 'sound.upgrade',
   gameOver: 'sound.gameOver',
   pulse: 'sound.pulse',
-  bossAlarm: null,
-  attackWarn: null,
-  attackImpact: null,
+  bossAlarm: 'sound.bossAlarm',
+  attackWarn: 'sound.attackWarn',
+  attackImpact: 'sound.attackImpact',
   attackHit: 'sound.hurt',
   bossDefeat: 'sound.defeat',
   chest: 'sound.levelUp',
@@ -96,7 +93,6 @@ export function selectSounds(
   const started: SoundKey[] = [];
   for (const event of events) {
     const key = EVENT_SOUNDS[event.kind];
-    if (key === null) continue;
     const ends = voices.endTimes[key];
     for (let i = ends.length - 1; i >= 0; i--) {
       if (ends[i]! <= now) ends.splice(i, 1);

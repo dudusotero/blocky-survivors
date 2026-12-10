@@ -73,13 +73,11 @@ describe('voice limit (research.md R6, FR-003)', () => {
 });
 
 describe('sound keys (specs/008-balance-lab, US5)', () => {
-  it('has 11 keys, every game event kind with its own sound', () => {
-    expect(SOUND_KEYS).toHaveLength(11);
+  it('has 14 keys, every game event kind with its own sound (specs/019-bosses-anvil)', () => {
+    expect(SOUND_KEYS).toHaveLength(14);
     expect(SOUND_KEYS).toContain('sound.pulse');
     expect(EVENT_SOUNDS.pulse).toBe('sound.pulse');
-    for (const key of Object.values(EVENT_SOUNDS)) {
-      if (key !== null) expect(SOUND_KEYS).toContain(key);
-    }
+    for (const key of Object.values(EVENT_SOUNDS)) expect(SOUND_KEYS).toContain(key);
     expect(SOUNDS['sound.pulse'].duration).toBeCloseTo(0.08);
   });
 });
@@ -178,5 +176,31 @@ describe('pulse-sound gap (specs/012-new-weapons-2 research.md R7, FR-007, SC-00
       }
       expect(ticks.length, key).toBeGreaterThan(40);
     }
+  });
+});
+
+describe('boss sounds (specs/019-bosses-anvil research.md R17, FR-004)', () => {
+  it('starts its sound for each of the six boss events', () => {
+    const expected = {
+      bossAlarm: 'sound.bossAlarm',
+      attackWarn: 'sound.attackWarn',
+      attackImpact: 'sound.attackImpact',
+      attackHit: 'sound.hurt',
+      bossDefeat: 'sound.defeat',
+      chest: 'sound.levelUp',
+    } as const;
+    for (const [kind, key] of Object.entries(expected)) {
+      const event: GameEvent = {
+        kind: kind as GameEvent['kind'],
+        player: 0,
+        enemy: null,
+        count: 1,
+      };
+      expect(selectSounds([event], createVoices(), 0), kind).toEqual([key]);
+    }
+  });
+
+  it('lets the attack warning sound last the whole 1.1 s warning', () => {
+    expect(SOUNDS['sound.attackWarn'].duration).toBeCloseTo(66 / 60);
   });
 });
