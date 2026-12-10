@@ -8,6 +8,7 @@ import { readUrlFlags } from './debug/flags';
 import { LIGHT_CAP } from './render/effects/budget';
 import { createEffects } from './render/effects/service';
 import { browserStorage } from './save/bestTimes';
+import { createEffectsSettingsStore } from './save/effectsSettings';
 import { createSoundSettingsStore } from './save/soundSettings';
 import { GameScene } from './scenes/GameScene';
 import { OptionsScene } from './scenes/OptionsScene';
@@ -34,8 +35,9 @@ window.addEventListener('keydown', (event) => {
   sound.toggleMute();
 });
 
-// The page's effects: the Reduce effects setting and the counts the debug API reports.
-const effects = createEffects();
+// The page's effects: the Reduce effects setting (saved in its own entry) and the counts the debug
+// API reports.
+const effects = createEffects(createEffectsSettingsStore(browserStorage()));
 
 const gameScene = new GameScene(
   {
@@ -62,7 +64,7 @@ const game = new Phaser.Game({
   // The light pool's size is compiled into the lighting shader (specs/017-power-glow R1).
   render: { maxLights: LIGHT_CAP },
   // Options is last, so it is drawn over the select or the paused run it opens from.
-  scene: [titleScene, gameScene, new OptionsScene(sound)],
+  scene: [titleScene, gameScene, new OptionsScene(sound, effects)],
 });
 
 // A hidden page is silent: whatever still plays stops at once.

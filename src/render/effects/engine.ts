@@ -54,7 +54,10 @@ export interface EffectStart {
   readonly flash?: boolean;
   /** Asks for a camera shake (none starts while Reduce effects is on). */
   readonly shake?: boolean;
-  /** Starts only while Reduce effects is off (Pulse's grid light-up, research.md R9). */
+  /**
+   * Starts only while Reduce effects is off: effects that are all flash (Bolt's muzzle flash,
+   * Pulse's grid light-up, Emberstep's flare; research.md R9).
+   */
   readonly reducible?: boolean;
 }
 
