@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import {
   type CharacterKey,
   GRID_CELL_SIZE,
+  LIGHTING,
   TEXT_STYLE,
   UI_COLORS,
   VISUALS,
@@ -81,6 +82,9 @@ import {
   tintOf,
 } from '../render/characterView';
 import { cameraZoom, heroArtRect, heroScreenRect } from '../render/view';
+import { EffectsEngine } from '../render/effects/engine';
+import { createViewRandom } from '../render/effects/random';
+import type { Effects } from '../render/effects/service';
 import { GEM_KEYS, gemVisual, type GemKey } from '../render/gems';
 import { resolveMerges } from '../render/gemMerges';
 import {
@@ -134,6 +138,7 @@ import {
   slotLevel,
   TEXT,
 } from '../ui/text';
+import { EffectsLayer, type PlacedLight } from './EffectsLayer';
 import { advanceFixedStep } from './fixedStep';
 import { GemMergeEffects } from './GemMergeEffects';
 import { bounds, GiveUpPanel } from './GiveUpPanel';
@@ -439,6 +444,14 @@ export class GameScene extends Phaser.Scene implements GameSession {
   /** The merge records of the ticks run in this frame, in order (research.md R6). */
   private readonly frameMerges: MergeRecord[] = [];
   private mergeEffects!: GemMergeEffects;
+  /**
+   * The view's effects, ticked with every run tick this scene runs (specs/017-power-glow R4); one for
+   * the page, its memory forgotten on every new run.
+   */
+  private readonly effects: EffectsEngine;
+  private effectsLayer!: EffectsLayer;
+  /** The heroes' lights of the frame being drawn, reused every frame. */
+  private readonly heroLights: PlacedLight[] = [];
   private uiCamera!: Phaser.Cameras.Scene2D.Camera;
   private healthBack!: Phaser.GameObjects.Rectangle;
   private healthFill!: Phaser.GameObjects.Rectangle;
@@ -483,10 +496,12 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private joystickBase!: Phaser.GameObjects.Arc;
   private joystickKnob!: Phaser.GameObjects.Arc;
 
-  constructor(options: GameOptions, sound: Sound) {
+  constructor(options: GameOptions, sound: Sound, effects: Effects) {
     super(GameScene.KEY);
     this.options = options;
     this.gameSound = sound;
+    // Spark directions and jitter are view-only: their seed never reaches the core.
+    this.effects = new EffectsEngine(effects, createViewRandom(randomSeed()));
   }
 
   /** Keeps the hero chosen on the character select for this session (Dash without one). */
@@ -497,6 +512,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
   create(): void {
     this.createGridTexture();
     this.grid = this.add.tileSprite(0, 0, 1, 1, GRID_TEXTURE).setOrigin(0, 0);
+    this.effectsLayer = new EffectsLayer(this);
     // Created before the gems and the enemies, so burning tiles lie under both and a gem on a glowing
     // tile keeps its own colour (specs/012-new-weapons-2 R9).
     this.emberTileObjects = Array.from({ length: PLAYER_COUNT * MAX_EMBER_TILES }, () =>
@@ -560,12 +576,16 @@ export class GameScene extends Phaser.Scene implements GameSession {
     // every character, the characters sorted by their feet, and the weapons over every character.
     const ground = this.add.layer([
       this.grid,
+      // The lights' glow on the floor, under everything that lies on it (specs/017-power-glow R1).
+      ...this.effectsLayer.floorGlows,
       ...this.emberTileObjects,
       ...GEM_KEYS.flatMap((key) => this.gemPools[key].objects),
       ...this.mergeEffects.objects,
       ...this.pulses,
       ...this.pulseFlashes,
       ...this.stamperShadows,
+      // Floor effects: over the gems and their slides, under the character shadows (R13).
+      this.effectsLayer.floorFx,
       ...this.heroes.map((c) => c.shadow),
       ...ENEMY_KINDS.flatMap((kind) => this.enemyPools[kind].objects.map((c) => c.shadow)),
     ]);
@@ -584,6 +604,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       ...this.tracerObjects,
       ...this.droneObjects,
       ...this.satellites.objects,
+      this.effectsLayer.airFx,
     ]);
 
     const uiObjects = this.createInterface();
@@ -638,6 +659,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.game.events.off(Phaser.Core.Events.HIDDEN, onHidden);
       this.game.events.off(Phaser.Core.Events.VISIBLE, onVisible);
       this.events.off(Phaser.Scenes.Events.RESUME, onResume);
+      // Nothing of the run is on screen any more: the live counts fall to 0 (contracts/debug-api.md).
+      this.effects.reset();
+      this.effects.setFrameLights(0);
       this.session = null;
     });
 
@@ -647,7 +671,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
 
   /** A hidden character of `key`: its image and its shadow, shown and hidden together. */
   private addCharacterSprite(key: CharacterKey): CharacterSprite {
-    const image = addCharacter(this, key).setVisible(false);
+    // Heroes and enemies take the field's light; their shadows stay unlit (R1).
+    const image = addCharacter(this, key).setVisible(false).setLighting(true);
     const shadow = addVisual(this, 'shadow.character', 0, 0).setVisible(false);
     return {
       key,
@@ -709,6 +734,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
       invulnerable: this.options.debug && this.options.invulnerable,
       startItems: this.options.debug ? this.options.build : [],
     });
+    // Nothing of the previous run may read as started in this one (R15).
+    this.effects.reset(this.state);
     this.accumulator = 0;
     this.overAt = null;
     this.overPress = null;
@@ -779,7 +806,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
   step(ticks: number): void {
     const commands = this.emptyCommands();
     for (let i = 0; i < ticks && this.state.phase === 'running' && !this.offerPending(); i++) {
-      stepRun(this.state, commands);
+      if (stepRun(this.state, commands)) this.effects.tick(this.state);
     }
     this.draw(1);
   }
@@ -797,6 +824,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
         // its merges are kept for the frame's effects, resolved once after the loop.
         if (stepRun(this.state, commands)) {
           this.gameSound.playEvents(this.state.events);
+          this.effects.tick(this.state);
           this.collectMerges();
         }
         if (this.offerPending()) break;
@@ -902,6 +930,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.closeConfirm();
     if (stepRun(this.state, this.localCommands({ ...EMPTY_COMMAND, giveUp: true }))) {
       this.gameSound.playEvents(this.state.events);
+      this.effects.tick(this.state);
       this.collectMerges();
       this.startMergeEffects();
     }
@@ -997,6 +1026,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       : { ...EMPTY_COMMAND, choice: index };
     if (stepRun(this.state, this.localCommands(command))) {
       this.gameSound.playEvents(this.state.events);
+      this.effects.tick(this.state);
       this.collectMerges();
       this.startMergeEffects();
     }
@@ -1509,8 +1539,20 @@ export class GameScene extends Phaser.Scene implements GameSession {
     // On the pause screen and the give-up confirmation the hero idles on real time (research R4).
     const pauseIdle = this.paused && state.phase !== 'over' && !this.offerPending();
     this.heroesIdleOnRealTime = pauseIdle;
+    const heroLights = this.heroLights;
+    heroLights.length = 0;
     state.players.forEach((player, i) => {
       const { x, y } = interpolate(player, alpha);
+      // Each living hero walks in its own steady light (FR-001).
+      if (player.health > 0) {
+        heroLights.push({
+          x,
+          y,
+          radius: LIGHTING.heroRadius,
+          color: LIGHTING.heroes[player.hero],
+          intensity: LIGHTING.heroIntensity,
+        });
+      }
       if (player.id === LOCAL_PLAYER) this.cameraCentre = { x, y };
       const hero = this.heroes[i];
       if (hero !== undefined) {
@@ -1570,6 +1612,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     const top = Math.floor((cy - halfH) / GRID_CELL_SIZE) * GRID_CELL_SIZE;
     this.grid.setPosition(left, top);
 
+    this.effectsLayer.draw(this.effects, this.effects.frame(state.tick, alpha), heroLights);
     this.drawInterface();
   }
 
@@ -1976,11 +2019,16 @@ export class GameScene extends Phaser.Scene implements GameSession {
       .setVisible(listed.length > 0);
   }
 
-  /** One grid cell with its top and left lines, baked once into a texture the TileSprite repeats. */
+  /**
+   * One grid cell, filled a little darker than the page background, with its top and left lines,
+   * baked once into a texture the TileSprite repeats (specs/017-power-glow R1).
+   */
   private createGridTexture(): void {
     if (this.textures.exists(GRID_TEXTURE)) return;
     const g = this.make.graphics({}, false);
-    g.fillStyle(UI_COLORS.gridLine, 1);
+    g.fillStyle(LIGHTING.floorFill, 1);
+    g.fillRect(0, 0, GRID_CELL_SIZE, GRID_CELL_SIZE);
+    g.fillStyle(LIGHTING.floorLine, 1);
     g.fillRect(0, 0, GRID_CELL_SIZE, 2);
     g.fillRect(0, 0, 2, GRID_CELL_SIZE);
     g.generateTexture(GRID_TEXTURE, GRID_CELL_SIZE, GRID_CELL_SIZE);

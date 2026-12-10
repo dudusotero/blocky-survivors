@@ -15,6 +15,8 @@ import type {
   WeaponKind,
 } from '../core/types';
 import { type WeaponSummary, weaponSummary } from '../core/weapons';
+import type { Counts } from '../render/effects/budget';
+import { createEffects, type Effects, type StartedKey } from '../render/effects/service';
 import type { GameSession } from '../scenes/GameScene';
 
 /** The current run as automated checks see it (contracts/debug-api.md). */
@@ -201,6 +203,25 @@ export interface DebugSnapshot {
    * and always null on desktop (specs/016-joystick-either-side/contracts/debug-api.md).
    */
   readonly joystick: JoystickSnapshot | null;
+  /**
+   * The effects' setting, counts and limits; present on every scene, before any run
+   * (specs/017-power-glow/contracts/debug-api.md).
+   */
+  readonly effects: EffectsSnapshot;
+}
+
+/** Effects as the view runs them (specs/017-power-glow/contracts/debug-api.md). */
+export interface EffectsSnapshot {
+  /** The Reduce effects setting. */
+  readonly reduce: boolean;
+  /** Counts on screen now (lights include the heroes' and the steady lights). */
+  readonly live: Counts;
+  /** Highest live counts since the page loaded or since Reduce effects last changed. */
+  readonly peak: Counts;
+  /** Limits in force: particles 256 (64 while `reduce`), trails 64, lights 12. */
+  readonly caps: Counts;
+  /** Effects started since the page loaded, per kind, counting those started inside `step(ticks)`. */
+  readonly started: Readonly<Record<StartedKey, number>>;
 }
 
 /**
@@ -369,6 +390,16 @@ function runSnapshot(session: GameSession): RunSnapshot {
   });
 }
 
+function effectsSnapshot(effects: Effects): EffectsSnapshot {
+  return Object.freeze({
+    reduce: effects.reduce(),
+    live: Object.freeze({ ...effects.live }),
+    peak: Object.freeze({ ...effects.peak }),
+    caps: Object.freeze({ ...effects.caps() }),
+    started: Object.freeze({ ...effects.started }),
+  });
+}
+
 function soundSnapshot(sound: Sound): SoundSnapshot {
   const { volume, muted } = sound.settings();
   return Object.freeze({
@@ -382,7 +413,7 @@ function soundSnapshot(sound: Sound): SoundSnapshot {
 
 /**
  * Builds the frozen debug API over the scene key, the active game session, the sound and the
- * character select's drawn layout.
+ * character select's drawn layout and the page's effects.
  */
 export function createDebugApi(
   getScene: () => string | undefined,
@@ -391,6 +422,7 @@ export function createDebugApi(
   sound: Sound,
   getSelect: () => SelectSnapshot | null = () => null,
   getDrawn: () => DrawnFrame = () => EMPTY_DRAWN,
+  effects: Effects = createEffects(),
 ): DebugApi {
   const snapshot = (): DebugSnapshot => {
     const session = getSession();
@@ -408,6 +440,7 @@ export function createDebugApi(
       pause: pause === null ? null : freezePause(pause),
       offerScreen: offerScreen === null ? null : freezeOfferScreen(offerScreen),
       joystick: joystick === null ? null : Object.freeze({ ...joystick }),
+      effects: effectsSnapshot(effects),
     });
   };
   return Object.freeze({
@@ -468,8 +501,9 @@ export function installDebugApi(
   sound: Sound,
   getSelect: () => SelectSnapshot | null = () => null,
   getDrawn: () => DrawnFrame = () => EMPTY_DRAWN,
+  effects: Effects = createEffects(),
 ): DebugApi {
-  const api = createDebugApi(getScene, getSession, pageSeed, sound, getSelect, getDrawn);
+  const api = createDebugApi(getScene, getSession, pageSeed, sound, getSelect, getDrawn, effects);
   window.__blocky = api;
   return api;
 }

@@ -162,7 +162,6 @@ export const BACKGROUND_COLOR = '#14161c';
 
 /** Colors of the field and the interface (0xRRGGBB); scenes take every color from here. */
 export const UI_COLORS = {
-  gridLine: 0x1f2330,
   healthBarFill: 0x4ad66d,
   healthBarBack: 0x2a2e3a,
   // The health bar's fill for a moment after the hero is hurt.
@@ -181,6 +180,61 @@ export const UI_COLORS = {
 
 /** Side of one cell of the field's grid, in world units. */
 export const GRID_CELL_SIZE = 64;
+
+/**
+ * Light of the field (specs/017-power-glow research.md R1, R10): the characters are lit by a dim
+ * ambient light plus the lights near them (Phaser point lights); the floor is drawn darker than
+ * before and each light lays an additive soft glow of its colour on it; everything else is unlit.
+ */
+export const LIGHTING = {
+  /** Ambient light on the characters: about 0.75 of white with a slight blue cast. */
+  ambient: 0xbcc0d0,
+  /** Fill of each floor cell, a little darker than the page background, and its lines. */
+  floorFill: 0x111218,
+  floorLine: 0x1e2130,
+  /** Opacity of a light's glow on the floor per unit of its intensity. */
+  floorGlow: 0.35,
+  /** Each hero's steady light colour. */
+  heroes: { dash: 0x4fe3ff, brick: 0xff6a3a, orbit: 0xffc83a },
+  /** Reach of a hero's light, in world units. */
+  heroRadius: 240,
+  heroIntensity: 0.8,
+  /** Height of a light over the floor as a fraction of its radius: higher gives a broader pool. */
+  zNormal: 0.5,
+} as const;
+
+/** The soft round falloff texture, generated once, used only where a light fades out (R2). */
+export const GLOW_TEXTURE = { key: 'effect.glowSoft', size: 64 } as const;
+
+/** Look of one effect: a solid core, a larger additive halo, sizes in world units (research.md R16). */
+export interface EffectStyle {
+  readonly core: number;
+  readonly halo: number;
+  /** Side of the core square (particles, sparks) or thickness (arcs, tracers, beams). */
+  readonly size: number;
+  /** Side of the halo square around the core, or the light's radius for a flash. */
+  readonly haloSize: number;
+}
+
+/** Every effect's colours and sizes, by effect kind; shatter fragments take the enemy's colours. */
+export const EFFECT_STYLE = {
+  boltSparks: { core: 0xffffff, halo: 0x9fd8ff, size: 4, haloSize: 10 },
+  boltMuzzle: { core: 0xeef6ff, halo: 0x9fd8ff, size: 10, haloSize: 120 },
+  pulseWave: { core: 0xff7a6e, halo: 0xe5484d, size: 6, haloSize: 18 },
+  pulseGrid: { core: 0xe5484d, halo: 0xe5484d, size: 2, haloSize: 8 },
+  pulseFlash: { core: 0xffb08a, halo: 0xff6a3a, size: 0, haloSize: 260 },
+  satelliteGlow: { core: 0xfff1a8, halo: 0xffc83a, size: 24, haloSize: 40 },
+  hopwireArc: { core: 0xffd6f6, halo: 0xff5ce1, size: 3, haloSize: 9 },
+  stamperImpact: { core: 0xb2f5ea, halo: 0x26a69a, size: 5, haloSize: 200 },
+  skimmerGlow: { core: 0xeaff8a, halo: 0xd0ff00, size: 20, haloSize: 34 },
+  swathSweep: { core: 0xb8fff0, halo: 0x00ffc8, size: 10, haloSize: 22 },
+  emberFlare: { core: 0xffc06a, halo: 0xff5a1f, size: 4, haloSize: 180 },
+  tagalongTracer: { core: 0xffc2d6, halo: 0xff3d7f, size: 3, haloSize: 9 },
+  shatter: { core: 0xffffff, halo: 0xffffff, size: 6, haloSize: 12 },
+  gemGlow: { core: 0x8cf05a, halo: 0x8cf05a, size: 10, haloSize: 28 },
+  gemStreak: { core: 0xe2ffd2, halo: 0x8cf05a, size: 4, haloSize: 10 },
+  levelUpBeam: { core: 0xfff6d0, halo: 0x3dd6f5, size: 24, haloSize: 240 },
+} as const satisfies Record<string, EffectStyle>;
 
 /** Font and colors of interface text (CSS values, as Phaser text styles take them). */
 export const TEXT_STYLE = {

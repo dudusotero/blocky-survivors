@@ -5,6 +5,8 @@ import { createSoundPlayer } from './audio/player';
 import { createSound } from './audio/sound';
 import { EMPTY_DRAWN, installDebugApi, topSceneKey } from './debug/api';
 import { readUrlFlags } from './debug/flags';
+import { LIGHT_CAP } from './render/effects/budget';
+import { createEffects } from './render/effects/service';
 import { browserStorage } from './save/bestTimes';
 import { createSoundSettingsStore } from './save/soundSettings';
 import { GameScene } from './scenes/GameScene';
@@ -32,6 +34,9 @@ window.addEventListener('keydown', (event) => {
   sound.toggleMute();
 });
 
+// The page's effects: the Reduce effects setting and the counts the debug API reports.
+const effects = createEffects();
+
 const gameScene = new GameScene(
   {
     debug: flags.debug,
@@ -40,6 +45,7 @@ const gameScene = new GameScene(
     build: flags.build,
   },
   sound,
+  effects,
 );
 
 const titleScene = new TitleScene();
@@ -53,6 +59,8 @@ const game = new Phaser.Game({
   input: { activePointers: 2 },
   // Sounds are synthesized by src/audio, which owns the page's only audio context.
   audio: { noAudio: true },
+  // The light pool's size is compiled into the lighting shader (specs/017-power-glow R1).
+  render: { maxLights: LIGHT_CAP },
   // Options is last, so it is drawn over the select or the paused run it opens from.
   scene: [titleScene, gameScene, new OptionsScene(sound)],
 });
@@ -73,5 +81,6 @@ if (flags.debug) {
       if (top === TitleScene.KEY) return titleScene.drawnFrame();
       return EMPTY_DRAWN;
     },
+    effects,
   );
 }

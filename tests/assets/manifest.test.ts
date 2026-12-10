@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { type SpriteVisual, VISUALS } from '../../src/assets/manifest';
+import {
+  BACKGROUND_COLOR,
+  EFFECT_STYLE,
+  GLOW_TEXTURE,
+  LIGHTING,
+  type SpriteVisual,
+  VISUALS,
+} from '../../src/assets/manifest';
 import characters from '../../src/assets/sprites/characters.json';
 import icons from '../../src/assets/sprites/icons.json';
 
@@ -74,5 +81,27 @@ describe('gem sizes (specs/015-merging-gems R7)', () => {
       .filter(([key, visual]) => key.startsWith('weapon.') && visual.kind !== 'sprite')
       .map(([, visual]) => (visual as { color: number }).color);
     for (const gem of gems) expect(weaponColors).not.toContain(gem.color);
+  });
+});
+
+describe('lighting and effect styles (specs/017-power-glow research.md R1, R16)', () => {
+  const channels = (color: number) => [(color >> 16) & 0xff, (color >> 8) & 0xff, color & 0xff];
+
+  it("gives each hero a light of its colour and dims the floor below today's background", () => {
+    expect(LIGHTING.heroes).toEqual({ dash: 0x4fe3ff, brick: 0xff6a3a, orbit: 0xffc83a });
+    expect(LIGHTING.heroIntensity).toBeGreaterThan(0);
+    expect(LIGHTING.heroRadius).toBeGreaterThan(0);
+    const floor = channels(LIGHTING.floorFill);
+    const background = channels(Number.parseInt(BACKGROUND_COLOR.slice(1), 16));
+    const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
+    expect(sum(floor)).toBeLessThan(sum(background));
+  });
+
+  it('styles every effect kind with a core, a halo and positive sizes', () => {
+    for (const [kind, style] of Object.entries(EFFECT_STYLE)) {
+      expect(style.haloSize, kind).toBeGreaterThan(0);
+      expect(style.size, kind).toBeGreaterThanOrEqual(0);
+    }
+    expect(GLOW_TEXTURE.key).toBe('effect.glowSoft');
   });
 });
