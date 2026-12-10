@@ -18,6 +18,8 @@ Three kinds of enemies come at you: purple Cubes, small orange Chips that are fa
 
 Defeated enemies drop green gems; walk near them and they fly to your hero. Gems left on the ground for about five seconds join nearby gems into bigger, lighter ones: a medium gem holds 2 to 9 gems and a large one 10 or more, worth all the experience of the gems they joined, so nothing is lost even when the field is crowded. Gems fill the experience bar under the health bar, and each full bar raises your hero's level. At each level-up the run stops and three cards are offered: a new weapon or passive item for your build (up to six of each), or the next level of one you already hold; when nothing is left to offer, a Breather card heals you a little. Choose one with 1, 2 or 3, with the arrows and Enter, or by tapping or clicking its card. The run goes on once you choose. When Breather is the only card, a checkbox under it, "Auto-pick Breather from now on" (B, a click or a tap), lets you take Breather with the box ticked so that every later Breather-only level-up of the run heals you at once without stopping; the level still goes up and the level-up sound still plays.
 
+Every three minutes a boss comes for you. Five seconds ahead an alarm sounds, a "BOSS · ANVIL" banner shows and the edge of the screen it comes from pulses; while it is out of view an arrow at the screen edge points to it, and while it lives its health bar shows at the top of the screen and fewer regular enemies arrive. Anvil, the first boss, is a huge iron block that walks after the nearest hero and hits hard on contact. Between walks it attacks, alternating Charge, where it rushes along a lane, and Slam, a shockwave around itself. Every attack is marked first: its exact area appears on the ground as a pulsing red outline that fills up, with a rising warning sound, and lands when the fill reaches the edge, so step out of the red in time. Red is kept for these warnings only. A defeated boss drops a gold chest; walk over it for an extra offer of three cards with the heading "Boss chest!", where a ready fusion comes first. Each later Anvil arrives tougher and attacks more often, and the results screen counts the bosses you defeated.
+
 Every weapon has a partner passive item. Once a weapon reaches level 8 (its top level) while you hold its partner at any level, level-ups can offer a gold FUSION card naming the pair, such as "Bolt + Tight Spring"; taking it turns the weapon into its fused form in the same slot, shown as MAX, with a new look and a new behaviour, and you keep the partner. The pause screen lists each weapon with its partner, highlighted once you hold it, so you can plan a fusion.
 
 - Desktop: move with WASD or the arrow keys.
@@ -81,14 +83,14 @@ Done:
 - Steering with a touch anywhere on the screen, with either thumb.
 - Light and glow: the build lights up the arena, with an option to reduce effects.
 - Fusions: each weapon evolves into a fused form with its partner passive.
+- Bosses whose attacks are marked on the ground before they land, so you can dodge them, starting with Anvil.
 
 Next, in the order the team builds them:
 
-1. Bosses whose attacks are marked on the ground before they land, so you can dodge them, starting with Anvil ([#82](https://github.com/dudusotero/blocky-survivors/issues/82)).
-2. Pulse's area visibly grows when it gets bigger, so a Wide Grid pick shows ([#128](https://github.com/dudusotero/blocky-survivors/issues/128)).
-3. Two more bosses, Streak and Glyph, and stronger returns of all three ([#83](https://github.com/dudusotero/blocky-survivors/issues/83)).
-4. An animated opening on the title screen, with the cast in a cartoon-style intro cut to our own theme ([#132](https://github.com/dudusotero/blocky-survivors/issues/132)).
-5. Online co-op with a friend ([#5](https://github.com/dudusotero/blocky-survivors/issues/5)), then reviving a downed friend and up to four players ([#6](https://github.com/dudusotero/blocky-survivors/issues/6)).
+1. Pulse's area visibly grows when it gets bigger, so a Wide Grid pick shows ([#128](https://github.com/dudusotero/blocky-survivors/issues/128)).
+2. Two more bosses, Streak and Glyph, and stronger returns of all three ([#83](https://github.com/dudusotero/blocky-survivors/issues/83)).
+3. An animated opening on the title screen, with the cast in a cartoon-style intro cut to our own theme ([#132](https://github.com/dudusotero/blocky-survivors/issues/132)).
+4. Online co-op with a friend ([#5](https://github.com/dudusotero/blocky-survivors/issues/5)), then reviving a downed friend and up to four players ([#6](https://github.com/dudusotero/blocky-survivors/issues/6)).
 
 ## Development
 

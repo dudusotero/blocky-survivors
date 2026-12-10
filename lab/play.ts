@@ -1,6 +1,9 @@
-import { TICKS_PER_SECOND } from '../src/core/balance';
+import { ATTACK_DAMAGE, TICKS_PER_SECOND } from '../src/core/balance';
+import { isBoss } from '../src/core/enemies';
 import { createRun, stepRun } from '../src/core/run';
-import type { Enemy, HeroKind } from '../src/core/types';
+import { contactFactor } from '../src/core/stats';
+import type { Enemy, HeroKind, ItemKind } from '../src/core/types';
+import { bossBenchDps } from './bench';
 import { createBot, type PickPolicy } from './bot';
 
 /** Ticks of the first 5 minutes, over which kills and damage are measured (FR-004). */
@@ -19,6 +22,21 @@ export interface RunRow {
   readonly damage5: number;
   /** Ticks over which kills5 and damage5 were counted: min(ticks, 18000). */
   readonly ticks5: number;
+  /** Bosses that arrived while the hero lived (specs/019-bosses-anvil research.md R15). */
+  readonly bossesMet: number;
+  /** Bosses defeated in the run. */
+  readonly bossesDefeated: number;
+  /**
+   * Ticks from the 3:00 boss's arrival to its defeat; null if it was not defeated before the run
+   * ended; undefined if the hero did not live at its arrival.
+   */
+  readonly bossTime: number | null | undefined;
+  /** Health lost to boss attack hits: `ATTACK_DAMAGE` × the contact factor per `attackHit`. */
+  readonly attackDamage: number;
+  /** The build held at the 3:00 boss's arrival, in slot order (weapons, then passives); null if not met. */
+  readonly buildAtBoss: readonly { readonly item: ItemKind; readonly level: number }[] | null;
+  /** `bossBenchDps` of `buildAtBoss`; null if not met. */
+  readonly bossDps: number | null;
 }
 
 /**
@@ -40,8 +58,9 @@ export function damageDealt(before: readonly EnemyHealth[], after: readonly Enem
 /** The part of an enemy `damageDealt` reads. */
 export type EnemyHealth = Pick<Enemy, 'id' | 'health'>;
 
+/** Health of the regular enemies only: the kill measure keeps measuring the waves (R15). */
 function healthOf(enemies: readonly Enemy[]): EnemyHealth[] {
-  return enemies.map(({ id, health }) => ({ id, health }));
+  return enemies.filter((enemy) => !isBoss(enemy)).map(({ id, health }) => ({ id, health }));
 }
 
 /** Plays `hero` on `seed` with the standard bot until game over or `capMinutes`. */
@@ -51,6 +70,15 @@ export function runOne(hero: HeroKind, seed: number, capMinutes: number, pick: P
   const cap = capMinutes * 60 * TICKS_PER_SECOND;
   let damage = 0;
   let kills5: number | undefined;
+  const player = state.players[0]!;
+  const seen = new Set<number>();
+  let bossesMet = 0;
+  let bossesDefeated = 0;
+  let attackDamage = 0;
+  let firstId: number | undefined;
+  let firstArrive = 0;
+  let bossTime: number | null | undefined;
+  let buildAtBoss: RunRow['buildAtBoss'] = null;
   while (state.phase === 'running' && state.tick < cap) {
     const command = bot.next(state);
     if (state.tick < FIVE_MINUTES && command.choice === undefined) {
@@ -61,6 +89,30 @@ export function runOne(hero: HeroKind, seed: number, capMinutes: number, pick: P
       stepRun(state, [command]);
     }
     if (state.tick === FIVE_MINUTES && kills5 === undefined) kills5 = state.kills;
+    for (const event of state.events) {
+      if (event.kind === 'bossDefeat') bossesDefeated += 1;
+      if (event.kind === 'attackHit' && event.player === player.id) {
+        attackDamage += ATTACK_DAMAGE * contactFactor(player);
+      }
+    }
+    for (const boss of state.bosses) {
+      if (seen.has(boss.id)) continue;
+      seen.add(boss.id);
+      if (player.health <= 0) continue;
+      bossesMet += 1;
+      if (boss.cycle === 1) {
+        firstId = boss.id;
+        firstArrive = state.tick;
+        bossTime = null;
+        buildAtBoss = [...player.build.weapons, ...player.build.passives].map((slot) => ({
+          item: slot.item,
+          level: slot.level,
+        }));
+      }
+    }
+    if (firstId !== undefined && bossTime === null && !state.bosses.some((b) => b.id === firstId)) {
+      bossTime = state.tick - firstArrive;
+    }
   }
   return {
     hero,
@@ -71,5 +123,11 @@ export function runOne(hero: HeroKind, seed: number, capMinutes: number, pick: P
     kills5: kills5 ?? state.kills,
     damage5: damage,
     ticks5: Math.min(state.tick, FIVE_MINUTES),
+    bossesMet,
+    bossesDefeated,
+    bossTime,
+    attackDamage,
+    buildAtBoss,
+    bossDps: buildAtBoss === null ? null : bossBenchDps(hero, buildAtBoss),
   };
 }
