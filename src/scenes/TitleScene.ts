@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { TEXT_STYLE, UI_COLORS } from '../assets/manifest';
+import { TEXT_STYLE, UI_COLORS, VISUALS } from '../assets/manifest';
 import { HERO_KINDS } from '../core/heroes';
 import type { HeroKind } from '../core/types';
 import type { SelectSnapshot } from '../debug/api';
@@ -7,7 +7,8 @@ import charactersJson from '../assets/sprites/characters.json';
 import charactersPng from '../assets/sprites/characters.png?url';
 import iconsJson from '../assets/sprites/icons.json';
 import iconsPng from '../assets/sprites/icons.png?url';
-import type { DrawnFrame } from '../debug/api';
+import type { DrawnCharacterEntry, DrawnFrame } from '../debug/api';
+import { IDLE_FPS, realTimeIdleFrame } from '../render/characterView';
 import { addCharacter, heroVisual } from '../render/visuals';
 import { cardAt, type CardRect } from '../ui/offerLayout';
 import { rectContains, type ButtonRect } from '../ui/optionsLayout';
@@ -67,6 +68,8 @@ export class TitleScene extends Phaser.Scene {
   static readonly KEY = 'title';
 
   private highlight = 0;
+  /** Each card's hero art, in card order, while the select is shown. */
+  private heroImages: Phaser.GameObjects.Image[] = [];
   /** The drawn layout for test mode (contracts/debug-api.md); null while the select is not shown. */
   private snapshot: SelectSnapshot | null = null;
 
@@ -95,9 +98,38 @@ export class TitleScene extends Phaser.Scene {
     });
   }
 
-  /** What the select draws, for test mode: its heroes are listed from slice 3 of spec 013. */
+  /**
+   * What the select draws, for test mode (specs/013-pixel-art/contracts/debug-api.md): the three
+   * heroes idling, in card order, with their feet point and frame size in CSS px (scale 1).
+   */
   drawnFrame(): DrawnFrame {
-    return { characters: [], icons: [], healthBarFlash: false };
+    const characters: DrawnCharacterEntry[] = this.heroImages.map((image, i) => {
+      const key = heroVisual(HERO_KINDS[i]!);
+      const visual = VISUALS[key];
+      const anchor = visual.anchor ?? { x: visual.frameSize / 2, y: visual.frameSize };
+      return {
+        key,
+        id: null,
+        texture: image.texture.key,
+        frame: image.frame.name,
+        flipX: image.flipX,
+        animation: 'idle',
+        frameRate: IDLE_FPS,
+        tint: null,
+        x: image.x - image.displayWidth * image.originX + anchor.x * image.scaleX,
+        y: image.y - image.displayHeight * image.originY + anchor.y * image.scaleY,
+        width: image.displayWidth,
+        height: image.displayHeight,
+      };
+    });
+    return { characters, icons: [], healthBarFlash: false };
+  }
+
+  /** Each hero plays its idle animation on the scene's clock (specs/013-pixel-art research.md R8). */
+  override update(time: number): void {
+    this.heroImages.forEach((image, i) => {
+      image.setFrame(realTimeIdleFrame(VISUALS[heroVisual(HERO_KINDS[i]!)], time));
+    });
   }
 
   /** The select's drawn layout and highlight, read by the debug API in test mode. */
@@ -133,6 +165,7 @@ export class TitleScene extends Phaser.Scene {
       card.name.setOrigin(0, 0.5);
       return card;
     });
+    this.heroImages = cards.map((card) => card.hero);
     const optionsBack = this.add.rectangle(0, 0, 1, 1, UI_COLORS.button).setOrigin(0, 0);
     const optionsLabel = this.add
       .text(0, 0, TEXT.options, textStyle(20, TEXT_STYLE.color, true))
@@ -255,6 +288,7 @@ export class TitleScene extends Phaser.Scene {
       this.scale.off(Phaser.Scale.Events.RESIZE, onResize);
       this.events.off(Phaser.Scenes.Events.RESUME, onResume);
       this.snapshot = null;
+      this.heroImages = [];
     });
 
     let started = false;

@@ -8,15 +8,18 @@ function tile(x: number, y: number, dx: number, dy: number, age: number): Tile {
 }
 
 describe('Skimmer looks (specs/011-new-weapons-1 FR-002)', () => {
-  it('has its own 20 px tile and 24 px icon in a color of its own', () => {
+  it('has its own 20 px tile in a color of its own and its icon as art', () => {
     expect(VISUALS['weapon.skimmerTile'].size).toBe(20);
-    expect(VISUALS['icon.skimmer'].size).toBe(24);
+    // Its icon is 32 px pixel art (specs/013-pixel-art FR-005).
+    expect(VISUALS['icon.skimmer']).toMatchObject({
+      texture: 'icons',
+      still: 'icon/skimmer',
+      frameSize: 32,
+    });
     const others = Object.entries(VISUALS)
       .filter(([key]) => !key.includes('skimmer'))
       .flatMap(([, visual]) => ('color' in visual ? [visual.color] : []));
-    for (const key of ['weapon.skimmerTile', 'icon.skimmer'] as const) {
-      expect(others, key).not.toContain(VISUALS[key].color);
-    }
+    expect(others).not.toContain(VISUALS['weapon.skimmerTile'].color);
   });
 });
 

@@ -34,7 +34,12 @@ describe('Swath bars (specs/012-new-weapons-2 FR-002)', () => {
 
   it('has its own visual keys, at least 3 px, in a color of their own', () => {
     expect(VISUALS['weapon.swathBar'].size).toBeGreaterThanOrEqual(3);
-    expect(VISUALS['icon.swath'].size).toBe(24);
+    // Its icon is 32 px pixel art (specs/013-pixel-art FR-005).
+    expect(VISUALS['icon.swath']).toMatchObject({
+      texture: 'icons',
+      still: 'icon/swath',
+      frameSize: 32,
+    });
     const others = Object.entries(VISUALS)
       .filter(([key]) => !key.includes('swath'))
       .flatMap(([, visual]) => ('color' in visual ? [visual.color] : []));

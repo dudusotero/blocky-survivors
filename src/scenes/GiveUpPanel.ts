@@ -104,13 +104,16 @@ export class GiveUpPanel {
     return { heading: bounds(this.heading), hint: bounds(this.hint) };
   }
 
-  /** Places the confirmation for a `width` × `height` screen, clear of `hero`; keeps the highlight. */
-  layout(width: number, height: number, hero: ButtonRect): void {
+  /**
+   * Places the confirmation for a `width` × `height` screen, clear of `hero` (its square) and of
+   * `art` (the box of its art); keeps the highlight.
+   */
+  layout(width: number, height: number, hero: ButtonRect, art: ButtonRect): void {
     const measure = {
       headingWidth: (fontSize: number) => this.heading.setFontSize(fontSize).width,
       hintHeight: (wrapWidth: number) => this.hint.setWordWrapWidth(Math.max(1, wrapWidth)).height,
     };
-    const layout = giveUpLayout(width, height, measure, hero);
+    const layout = giveUpLayout(width, height, measure, hero, art);
     this.heading
       .setFontSize(layout.heading.fontSize)
       .setPosition(layout.heading.x, layout.heading.y);

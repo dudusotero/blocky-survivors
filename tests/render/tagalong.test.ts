@@ -43,7 +43,12 @@ describe('Tagalong tracers (specs/012-new-weapons-2 FR-002)', () => {
   it('has its own visual keys, at least 3 px, in colors of their own', () => {
     expect(VISUALS['weapon.tagalongDrone'].size).toBe(12);
     expect(VISUALS['weapon.tagalongTracer'].size).toBeGreaterThanOrEqual(3);
-    expect(VISUALS['icon.tagalong'].size).toBe(24);
+    // Its icon is 32 px pixel art (specs/013-pixel-art FR-005).
+    expect(VISUALS['icon.tagalong']).toMatchObject({
+      texture: 'icons',
+      still: 'icon/tagalong',
+      frameSize: 32,
+    });
     const others = Object.entries(VISUALS)
       .filter(([key]) => !key.includes('tagalong'))
       .flatMap(([, visual]) => ('color' in visual ? [visual.color] : []));

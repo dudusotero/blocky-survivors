@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
 import {
   type CharacterKey,
+  type IconKey,
   type ShapeKey,
   type ShapeVisual,
   type SpriteVisual,
@@ -84,16 +85,68 @@ export function heroVisual(hero: HeroKind): CharacterKey {
 }
 
 /** Visual key of an item's icon, or of Breather's. */
-export function iconVisual(item: ItemKind | 'breather'): ShapeKey {
+export function iconVisual(item: ItemKind | 'breather'): IconKey {
   return `icon.${item}`;
 }
 
-/** Makes an existing `object` draw `key` instead (size, color and opacity from the manifest). */
-export function setVisual(object: VisualObject, key: ShapeKey): VisualObject {
-  const visual: ShapeVisual = VISUALS[key];
-  const height = visual.kind === 'ellipse' ? (visual.height ?? visual.size) : visual.size;
-  object.setSize(visual.size, height).setFillStyle(visual.color, visual.alpha ?? 1);
-  return object;
+/**
+ * Adds the image of the icon `key` centred on (x, y), at its art size (specs/013-pixel-art
+ * research.md R2): icons are drawn on the unzoomed interface camera, one art pixel per CSS pixel.
+ */
+export function addIcon(
+  scene: Phaser.Scene,
+  key: IconKey,
+  x: number,
+  y: number,
+): Phaser.GameObjects.Image {
+  const visual: SpriteVisual = VISUALS[key];
+  return scene.add.image(x, y, visual.texture, visual.still);
+}
+
+/**
+ * One place that shows an item icon or the faint empty-slot square (research.md R2): an icon image
+ * and a `slot.empty` shape created together, one of them visible at a time, so scenes switch a slot
+ * by key without knowing which is a sprite.
+ */
+export class ItemIcon {
+  readonly image: Phaser.GameObjects.Image;
+  readonly empty: VisualObject;
+  /** The icon shown, or null while the slot is empty. */
+  key: IconKey | null = null;
+  private visible = true;
+
+  constructor(scene: Phaser.Scene) {
+    this.image = addIcon(scene, 'icon.bolt', 0, 0);
+    this.empty = addVisual(scene, 'slot.empty', 0, 0);
+    this.show(null);
+  }
+
+  /** Shows the icon `key`, or the empty square for null. */
+  show(key: IconKey | null): this {
+    this.key = key;
+    if (key !== null) this.image.setFrame(VISUALS[key].still);
+    return this.setVisible(this.visible);
+  }
+
+  /** Centres both on (x, y). */
+  setPosition(x: number, y: number): this {
+    this.image.setPosition(x, y);
+    this.empty.setPosition(x, y);
+    return this;
+  }
+
+  /** Shows or hides the slot; when shown, only the icon or only the empty square is drawn. */
+  setVisible(visible: boolean): this {
+    this.visible = visible;
+    this.image.setVisible(visible && this.key !== null);
+    this.empty.setVisible(visible && this.key === null);
+    return this;
+  }
+
+  /** Whether an icon (not the empty square) is drawn. */
+  get iconShown(): boolean {
+    return this.visible && this.key !== null;
+  }
 }
 
 /**

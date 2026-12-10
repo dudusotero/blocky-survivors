@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HERO_KINDS, HERO_STATS } from '../../src/core/heroes';
-import { heroScreenRect } from '../../src/render/view';
+import { VISUALS } from '../../src/assets/manifest';
+import { heroArtRect, heroScreenRect } from '../../src/render/view';
 import { hudLayout } from '../../src/ui/hudLayout';
 import { pauseButtons, type ButtonRect } from '../../src/ui/optionsLayout';
 import {
@@ -292,5 +293,67 @@ describe('pause screen and confirmation at the Web QA sizes (spec 010 FR-006, re
     for (const [width, height] of QA_SIZES.slice(0, 3)) {
       expect(giveUpLayout(width, height, measure, brick(width, height)).frame).toBe('centred');
     }
+  });
+});
+
+describe('pause screen around the hero art (specs/013-pixel-art FR-005)', () => {
+  for (const [width, height] of [...QA_SIZES]) {
+    const hud = hudLayout(width, height);
+    for (const hero of HERO_KINDS) {
+      const half = HERO_STATS[hero].half;
+      const heroRect = heroScreenRect(width, height, half);
+      const art = heroArtRect(width, height, half, VISUALS[`hero.${hero}`]);
+      for (const [weapons, passives] of BUILDS) {
+        it(`keeps the ${hero} art clear at ${width}×${height} with ${weapons} + ${passives}`, () => {
+          const layout = pauseLayout(width, height, hintHeight, weapons, passives, heroRect, art);
+          const label: ButtonRect = {
+            x: layout.label.x - PAUSE_LABEL_SIZE.width / 2,
+            y: layout.label.y - PAUSE_LABEL_SIZE.height / 2,
+            ...PAUSE_LABEL_SIZE,
+          };
+          const hint: ButtonRect = {
+            x: layout.hint.x - layout.hint.wrapWidth / 2,
+            y: layout.hint.y,
+            width: layout.hint.wrapWidth,
+            height: hintHeight(layout.hint.wrapWidth),
+          };
+          const { options, mute, giveUp } = layout.buttons;
+          const rows = [
+            ...layout.rows.filter((row): row is ButtonRect => row !== null),
+            ...layout.more.map((row) => row.rect),
+          ];
+          const boxes = [label, hint, options, mute, giveUp, ...rows];
+          expect(rows.length).toBeGreaterThan(0);
+          expect(layout.fontSize).toBeGreaterThanOrEqual(12);
+          for (const box of boxes) {
+            expect(inside(box, width, height)).toBe(true);
+            for (const other of [hud.pause, hud.timer, hud.level, hud.health, hud.xp]) {
+              expect(overlaps(box, other)).toBe(false);
+            }
+          }
+          expectApart(boxes);
+          for (const box of boxes) expect(overlaps(box, art), JSON.stringify(box)).toBe(false);
+        });
+      }
+    }
+  }
+
+  for (const [width, height] of [...QA_SIZES]) {
+    it(`keeps the confirmation clear of every hero's art at ${width}×${height}`, () => {
+      for (const hero of HERO_KINDS) {
+        const half = HERO_STATS[hero].half;
+        const art = heroArtRect(width, height, half, VISUALS[`hero.${hero}`]);
+        const square = heroScreenRect(width, height, half);
+        const layout = giveUpLayout(width, height, measure, square, art);
+        for (const button of [layout.buttons.giveUp, layout.buttons.back]) {
+          expect(overlaps(button, art), `${hero} ${JSON.stringify(button)}`).toBe(false);
+        }
+      }
+    });
+  }
+
+  it('leaves the layout as spec 010 sets it when no art is given', () => {
+    const layout = pauseLayout(1280, 720, hintHeight, 6, 6, brick(1280, 720));
+    expect(layout).toEqual(pauseLayout(1280, 720, hintHeight, 6, 6, brick(1280, 720), null));
   });
 });

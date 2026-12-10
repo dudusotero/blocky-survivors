@@ -22,7 +22,12 @@ describe('Emberstep tiles (specs/012-new-weapons-2 FR-002)', () => {
   it('has its own visual keys, at least 3 px, translucent, in a color of their own', () => {
     expect(VISUALS['weapon.emberTile'].size).toBeGreaterThanOrEqual(3);
     expect(VISUALS['weapon.emberTile'].alpha).toBeLessThan(1);
-    expect(VISUALS['icon.emberstep'].size).toBe(24);
+    // Its icon is 32 px pixel art (specs/013-pixel-art FR-005).
+    expect(VISUALS['icon.emberstep']).toMatchObject({
+      texture: 'icons',
+      still: 'icon/emberstep',
+      frameSize: 32,
+    });
     const others = Object.entries(VISUALS)
       .filter(([key]) => !key.includes('ember'))
       .flatMap(([, visual]) => ('color' in visual ? [visual.color] : []));

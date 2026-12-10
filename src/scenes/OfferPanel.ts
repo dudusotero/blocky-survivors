@@ -1,20 +1,20 @@
 import Phaser from 'phaser';
-import { TEXT_STYLE, UI_COLORS } from '../assets/manifest';
+import { type IconKey, TEXT_STYLE, UI_COLORS, VISUALS } from '../assets/manifest';
 import { OFFER_SIZE } from '../core/balance';
 import type { Card } from '../core/types';
-import { addVisual, iconVisual, setVisual, type VisualObject } from '../render/visuals';
-import { offerCards, OFFER_MARGIN, type CardRect } from '../ui/offerLayout';
+import type { DrawnIcon } from '../debug/api';
+import { addIcon, iconVisual } from '../render/visuals';
+import { offerCardParts, offerCards, OFFER_MARGIN, type CardRect } from '../ui/offerLayout';
 import { cardText, TEXT } from '../ui/text';
 
 const DIM_ALPHA = 0.75;
 const HIGHLIGHT_WIDTH = 4;
-const CARD_PADDING = 14;
-/** Room the item icon takes left of the card's name. */
-const ICON_SPACE = 32;
 
 interface CardObjects {
   readonly back: Phaser.GameObjects.Rectangle;
-  readonly icon: VisualObject;
+  readonly icon: Phaser.GameObjects.Image;
+  /** The icon the card shows. */
+  key: IconKey;
   readonly name: Phaser.GameObjects.Text;
   readonly level: Phaser.GameObjects.Text;
   readonly description: Phaser.GameObjects.Text;
@@ -34,9 +34,9 @@ function textStyle(
 }
 
 /**
- * The level-up offer screen: a dimmed field, a title, one card per offered card (item icon, name,
- * NEW or the level it leads to, and what changes; Breather without a label) with a highlight, and a
- * hint. Created once, drawn by the UI camera; it
+ * The level-up offer screen: a dimmed field, a title, one card per offered card (32 px item icon,
+ * name, NEW or the level it leads to, and what changes; Breather without a label) with a highlight,
+ * and a hint. Created once, drawn by the UI camera; it
  * shows what the scene gives it and never changes the run.
  */
 export class OfferPanel {
@@ -66,7 +66,8 @@ export class OfferPanel {
     for (let i = 0; i < OFFER_SIZE; i++) {
       const card: CardObjects = {
         back: scene.add.rectangle(0, 0, 1, 1, UI_COLORS.card).setOrigin(0, 0),
-        icon: addVisual(scene, 'slot.empty', 0, 0),
+        icon: addIcon(scene, 'icon.bolt', 0, 0),
+        key: 'icon.bolt',
         name: scene.add.text(0, 0, '', textStyle(20, TEXT_STYLE.color, true)),
         level: scene.add.text(0, 0, '', textStyle(14, TEXT_STYLE.mutedColor, false)),
         description: scene.add.text(0, 0, '', textStyle(15, TEXT_STYLE.color, false)),
@@ -90,7 +91,8 @@ export class OfferPanel {
       card.description.setVisible(shown);
       if (offered === undefined) return;
       const text = cardText(offered);
-      setVisual(card.icon, iconVisual(offered.item));
+      card.key = iconVisual(offered.item);
+      card.icon.setFrame(VISUALS[card.key].still);
       card.name.setText(text.name);
       card.level.setText(text.label);
       card.description.setText(text.description);
@@ -129,15 +131,27 @@ export class OfferPanel {
     this.cards.forEach((rect, i) => {
       const card = this.cardObjects[i];
       if (card === undefined) return;
-      const x = rect.x + CARD_PADDING;
-      const y = rect.y + CARD_PADDING;
+      const parts = offerCardParts(rect);
       card.back.setPosition(rect.x, rect.y).setSize(rect.width, rect.height);
-      card.icon.setPosition(x + card.icon.width / 2, y + 12);
-      card.name.setPosition(x + ICON_SPACE, y);
-      card.level.setPosition(x, y + 28);
+      // Top-left origin on whole pixels, so the 32 px art keeps one pixel per CSS pixel.
+      card.icon.setOrigin(0, 0).setPosition(Math.round(parts.icon.x), Math.round(parts.icon.y));
+      card.name.setPosition(parts.name.x, parts.name.y);
+      card.level.setPosition(parts.level.x, parts.level.y);
       card.description
-        .setWordWrapWidth(Math.max(1, rect.width - 2 * CARD_PADDING))
-        .setPosition(x, y + 50);
+        .setWordWrapWidth(Math.max(1, parts.description.width))
+        .setPosition(parts.description.x, parts.description.y);
     });
+  }
+
+  /** The card icons drawn, for test mode (specs/013-pixel-art/contracts/debug-api.md). */
+  drawnIcons(): DrawnIcon[] {
+    if (!this.container.visible) return [];
+    return this.cardObjects.slice(0, this.count).map((card) => ({
+      key: card.key,
+      texture: card.icon.texture.key,
+      frame: card.icon.frame.name,
+      place: 'card' as const,
+      size: card.icon.displayWidth,
+    }));
   }
 }

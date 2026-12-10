@@ -4,9 +4,9 @@
 
 **[▶ Play in your browser](https://blocky-survivors.dudusotero.workers.dev)** on a desktop or a phone, nothing to install.
 
-![Blocky Survivors: a red, a cyan and a yellow hero block surrounded by purple enemy blocks](docs/images/title-card.png)
+![Blocky Survivors: the pixel-art heroes Dash, Brick and Orbit in front of a crowd of purple Cubes, orange Chips and stone Slabs](docs/images/title-card.png)
 
-An original browser game in the survivor genre, drawn with simple blocks. Your hero attacks on its own; you only move. Waves of enemies grow over time, defeated enemies drop experience, and every level-up offers a choice of three cards that grow your build of weapons and passive items. Survive as long as you can and beat your best time with each hero; best times are kept only in your browser.
+An original browser game in the survivor genre, with pixel-art robots and blocks. Your hero attacks on its own; you only move. Waves of enemies grow over time, defeated enemies drop experience, and every level-up offers a choice of three cards that grow your build of weapons and passive items. Survive as long as you can and beat your best time with each hero; best times are kept only in your browser.
 
 > Work in progress: the core loop is playable with three heroes, and an autonomous team of AI agents builds the rest from the issues of this repository; the roadmap below shows what comes next.
 
@@ -14,7 +14,7 @@ An original browser game in the survivor genre, drawn with simple blocks. Your h
 
 Choose a hero on the character select: move the highlight with the arrows or A/D and press Enter or Space, or tap or click a hero's card. Your hero's weapon attacks on its own; you only move. Touching enemies costs health; the timer at the top right shows how long the run has lasted. When the health bar runs out, the results screen shows your hero, the time you survived, the level you reached, the enemies you defeated and your best time with that hero (with "New best" when you just beat it), and offers Restart, which starts a new run with the same hero, and Change hero, which returns to the character select (arrows or A/D and Enter or Space, or a tap).
 
-Three kinds of enemies come at you: purple Cubes, small orange Chips that are fast but fall to one hit, and big blue Slabs that are slow, hit hard and take several hits. The first minute brings only Cubes, Chips join after one minute and Slabs after two, and every minute more enemies arrive, up to 100 at once.
+Three kinds of enemies come at you: purple Cubes, small orange Chips that are fast but fall to one hit, and Slabs, big stone monoliths with a magenta glare that are slow, hit hard and take several hits. Every character walks and idles, faces the way it goes and stands on its own shadow. The first minute brings only Cubes, Chips join after one minute and Slabs after two, and every minute more enemies arrive, up to 100 at once.
 
 Defeated enemies drop green gems; walk near them and they fly to your hero. Gems fill the experience bar under the health bar, and each full bar raises your hero's level. At each level-up the run stops and three cards are offered: a new weapon or passive item for your build (up to six of each), or the next level of one you already hold; when nothing is left to offer, a Breather card heals you a little. Choose one with 1, 2 or 3, with the arrows and Enter, or by tapping or clicking its card. The run goes on once you choose.
 
@@ -28,9 +28,9 @@ Defeated enemies drop green gems; walk near them and they fly to your hero. Gems
 
 | Hero | Look | Starting weapon | Passive |
 |---|---|---|---|
-| Dash | small cyan square, fast | Bolt: small squares fired at the nearest enemy | faster movement and a larger pickup radius |
-| Brick | big red square, slow and sturdy | Pulse: a square area around the hero that hurts the enemies inside four times a second and nudges them back | armor and slow health regeneration |
-| Orbit | yellow square | Satellites: two small squares circling the hero at a distance, joined to it by tethers that hit too | shorter weapon cooldowns and more experience per gem |
+| Dash | small cyan robot, fast | Bolt: small squares fired at the nearest enemy | faster movement and a larger pickup radius |
+| Brick | big red armored robot, slow and sturdy | Pulse: a square area around the hero that hurts the enemies inside four times a second and nudges them back | armor and slow health regeneration |
+| Orbit | yellow robot with a satellite dish | Satellites: two small squares circling the hero at a distance, joined to it by tethers that hit too | shorter weapon cooldowns and more experience per gem |
 
 Every hero can add the other starting weapons and six more from level-up cards:
 
@@ -43,7 +43,7 @@ Every hero can add the other starting weapons and six more from level-up cards:
 
 Passive items fill the other six slots: Hard Edge (more damage), Tight Spring (shorter cooldowns), Wide Grid (larger areas and reach), Spare Parts (more of every weapon, a stronger Pulse and longer-lasting embers), Quick Step (speed), Sturdy Frame (maximum health), Gem Pull (pickup radius), Thick Plating (armor), Self Repair (health regeneration) and Fast Learner (more experience).
 
-Everything is drawn with geometric shapes for now. Each entity refers to a key in the asset manifest (`src/assets/manifest.ts`), so original pixel art can replace the shapes later without changing game code.
+The heroes, the enemies and the item icons on the level-up cards and the build slots are original pixel art; weapons, bolts, gems and effects are still drawn with flat shapes. Each entity refers to a key in the asset manifest (`src/assets/manifest.ts`), so art can replace the remaining shapes without changing game code.
 
 ## Roadmap
 
@@ -59,17 +59,17 @@ Done:
 - Giving up a run from the pause screen.
 - Three new weapons: Hopwire, Stamper and Skimmer.
 - Three more weapons: Swath, Emberstep and Tagalong.
+- Pixel art for the heroes, the enemies and the item icons.
 
 Next, in the order the team builds them:
 
-1. Pixel art for the heroes, the enemies and the item icons ([#76](https://github.com/dudusotero/blocky-survivors/issues/76)).
-2. An option to skip level-ups that only offer Breather ([#72](https://github.com/dudusotero/blocky-survivors/issues/72)).
-3. Gems that merge into bigger ones when left on the ground, so no experience is lost ([#89](https://github.com/dudusotero/blocky-survivors/issues/89)).
-4. Light and glow for the powers: the build lights up the arena ([#77](https://github.com/dudusotero/blocky-survivors/issues/77)).
-5. Bosses whose attacks are marked on the ground before they land, so you can dodge them, starting with Anvil ([#82](https://github.com/dudusotero/blocky-survivors/issues/82)).
-6. Two more bosses, Streak and Glyph, and stronger returns of all three ([#83](https://github.com/dudusotero/blocky-survivors/issues/83)).
-7. Fusions: each weapon evolves with its partner passive ([#46](https://github.com/dudusotero/blocky-survivors/issues/46)).
-8. Online co-op with a friend ([#5](https://github.com/dudusotero/blocky-survivors/issues/5)), then reviving a downed friend and up to four players ([#6](https://github.com/dudusotero/blocky-survivors/issues/6)).
+1. An option to skip level-ups that only offer Breather ([#72](https://github.com/dudusotero/blocky-survivors/issues/72)).
+2. Gems that merge into bigger ones when left on the ground, so no experience is lost ([#89](https://github.com/dudusotero/blocky-survivors/issues/89)).
+3. Light and glow for the powers: the build lights up the arena ([#77](https://github.com/dudusotero/blocky-survivors/issues/77)).
+4. Bosses whose attacks are marked on the ground before they land, so you can dodge them, starting with Anvil ([#82](https://github.com/dudusotero/blocky-survivors/issues/82)).
+5. Two more bosses, Streak and Glyph, and stronger returns of all three ([#83](https://github.com/dudusotero/blocky-survivors/issues/83)).
+6. Fusions: each weapon evolves with its partner passive ([#46](https://github.com/dudusotero/blocky-survivors/issues/46)).
+7. Online co-op with a friend ([#5](https://github.com/dudusotero/blocky-survivors/issues/5)), then reviving a downed friend and up to four players ([#6](https://github.com/dudusotero/blocky-survivors/issues/6)).
 
 ## Development
 
@@ -88,13 +88,13 @@ pnpm balance      # balance lab: a bot plays every hero on seeds 1-20 and prints
 
 ### Debug and test mode
 
-Open the game with `?debug=1` to get a debug API as `window.__blocky`, used by automated browser tests: `snapshot()` returns the scene, the seed and the run state (tick, phase, players with their hero, level, experience, build of weapons and passive items and pending offer cards, enemies in total and per kind, gems, kills and a state hash), and `pause()`, `resume()` and `step(ticks)` control the run; `step` stops at a level-up, since a pending offer holds the run until a choice. In this mode every run starts paused at tick 0. Add `&seed=<number>` to give every run in the page the same seed, `&invulnerable=1` (only with `debug=1`) so the hero takes no damage and collects no gems, and `&build=<item:level,...>` (only with `debug=1`) to start every run with those items, for example `&build=swath:8,emberstep:8,tagalong:8`. The only data the game saves is one best time per hero and the sound settings (volume and mute), in the browser's local storage under `blocky-survivors.best` and `blocky-survivors.sound`.
+Open the game with `?debug=1` to get a debug API as `window.__blocky`, used by automated browser tests: `snapshot()` returns the scene, the seed and the run state (tick, phase, players with their hero, level, experience, build of weapons and passive items and pending offer cards, enemies in total and per kind, gems, kills and a state hash), `drawn()` describes what the screen draws (each character's frame, facing and animation, and the item icons shown), and `pause()`, `resume()` and `step(ticks)` control the run; `step` stops at a level-up, since a pending offer holds the run until a choice. In this mode every run starts paused at tick 0. Add `&seed=<number>` to give every run in the page the same seed, `&invulnerable=1` (only with `debug=1`) so the hero takes no damage and collects no gems, and `&build=<item:level,...>` (only with `debug=1`) to start every run with those items, for example `&build=swath:8,emberstep:8,tagalong:8`. The only data the game saves is one best time per hero and the sound settings (volume and mute), in the browser's local storage under `blocky-survivors.best` and `blocky-survivors.sound`.
 
 ## Architecture
 
 - `src/core/`: the game rules, deterministic and engine-free (fixed ticks, a seeded random number generator, input commands per player), unit-tested with Vitest. The core supports several players, so online co-op can run the same simulation on every player's device.
 - `src/scenes/`: Phaser 4 scenes that draw the state and collect input.
-- `src/assets/manifest.ts`: visual keys, mapped to shapes today and sprites later.
+- `src/assets/manifest.ts`: visual keys, each mapped to a flat shape or to a sprite of the pixel-art atlases in `src/assets/sprites/`.
 - `lab/`: the balance lab behind `pnpm balance`, for development only: a standard bot plays the core in Node and reports survival times and damage per weapon.
 - `specs/`: feature specifications (GitHub Spec Kit); `.specify/memory/constitution.md` holds the project rules.
 
