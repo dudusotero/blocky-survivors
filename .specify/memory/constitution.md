@@ -61,7 +61,7 @@ While the game is early-stage, the factory's time goes to features a player noti
 
 ### VII. Works on Desktop and Touch
 
-Every playable feature MUST work on desktop with the keyboard (WASD or arrow keys) and on phones by touch, in portrait and in landscape. The on-screen virtual joystick appears only on touch input (under the thumb, on the left half of the screen) and never on desktop. Touch targets MUST be large enough for a thumb and text MUST stay readable on a phone. The game MUST keep a steady frame rate on a mid-range phone with the number of entities the spec sets; work per frame MUST NOT grow without bound.
+Every playable feature MUST work on desktop with the keyboard (WASD or arrow keys) and on phones by touch, in portrait and in landscape. The on-screen virtual joystick appears only on touch input (under the thumb, anywhere on the screen) and never on desktop. Touch targets MUST be large enough for a thumb and text MUST stay readable on a phone. The game MUST keep a steady frame rate on a mid-range phone with the number of entities the spec sets; work per frame MUST NOT grow without bound.
 
 **Rationale**: the game is played on whatever is at hand; a feature that works only with a keyboard or only in one orientation is not done.
 
@@ -89,4 +89,4 @@ Every playable feature MUST work on desktop with the keyboard (WASD or arrow key
 
 This constitution supersedes all other project practices. Amendments MUST be made via a PR that includes a Sync Impact Report (in the PR description) and is merged by the owner. Semantic versioning: MAJOR for incompatible removal or redefinition of principles; MINOR for a new or materially expanded principle or section; PATCH for clarifications. Every plan (`/speckit-plan`) MUST pass the Constitution Check, and every PR review MUST verify compliance, sized by principle VI; extra complexity MUST be justified in the plan's Complexity Tracking section.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-08 | **Last Amended**: 2026-12-08
+**Version**: 1.0.1 | **Ratified**: 2026-12-08 | **Last Amended**: 2026-12-10
