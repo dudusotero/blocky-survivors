@@ -15,10 +15,10 @@ Weapons can now fuse: take a weapon to level 8 while its partner passive is in y
   - **Plateshock** (Pulse + Thick Plating): a steel-blue plated area where every third pulse hits three times as hard.
   - **Lodestar** (Satellites + Gem Pull): a second, outer ring of magnet blocks turning the other way.
   - **Forkwire** (Hopwire + Self Repair): the spark forks to the two nearest enemies at each jump.
-  - **Quakeblock** (Stamper + Sturdy Frame): full damage where the block lands and a wider cracked square of half damage around it.
+  - **Quakeblock** (Stamper + Sturdy Frame): full damage where the block lands and a wider cracked square around it dealing 45% damage.
   - **Scatterskim** (Skimmer + Wide Grid): a tile at the end of its reach splits into 3 shards flying back in a fan.
   - **Crosscut** (Swath + Hard Edge): 4 crimson bars around you, plus one per Spare Parts level, up to 6.
-  - **Cinderpath** (Emberstep + Quick Step): blue-white tiles that burn more often, and a Cube burnt to defeat leaves a new tile where it stood.
+  - **Cinderpath** (Emberstep + Quick Step): blue-white tiles that burn more often, and an enemy burnt to defeat leaves a new tile where it stood.
   - **Entourage** (Tagalong + Spare Parts): 3 gold drones, plus one per Spare Parts level up to 5, whose shots splash enemies next to the target.
 - The pause screen lists each weapon's partner passive next to it, highlighted when you hold it, and a full build of 6 weapons and 6 passives fits on every phone size, landscape or portrait (#46, #123, #125, #130).
 
