@@ -10,10 +10,10 @@ Checked against `main` at 3e7fc44 and the spec review of PR #184 (review 6303253
 
 ## R2. The boss bar and the pause screen read the HUD's bottoms
 
-- **Decision**: `src/ui/bossHudLayout.ts:21` (`SLOTS_BOTTOM = 172`) and `src/ui/pauseLayout.ts:21` (`LEVEL_BOTTOM = 68`) drop their hard-coded values and import `SLOTS_BOTTOM` and `LEVEL_BOTTOM` from `hudLayout.ts`. The boss name under the slots goes to y 190 and its bar to y 206 to 216; the pause screen's and give-up confirmation's side-by-side label moves 10 px down.
+- **Decision**: `src/ui/bossHudLayout.ts` (its local `SLOTS_BOTTOM = 172`) and `src/ui/pauseLayout.ts` (its local `LEVEL_BOTTOM = 68`) drop their hard-coded values and import `SLOTS_BOTTOM` and `LEVEL_BOTTOM` from `hudLayout.ts`. The boss name under the slots goes to y 190 and its bar to y 206 to 216; the pause screen's and give-up confirmation's side-by-side label moves 10 px down.
 - **Rationale**: the review (inline note on `bossHudLayout`) showed that leaving 172 puts the boss name at y 180, across the second row's slot labels (168 to 182) at 390×844 and 375×548. FR-004 requires both to follow.
 - **Check**: at 640×280 the side-by-side pause buttons end at y 262 against the 264 px limit (spec Assumptions; confirmed by the review), so the existing `pauseLayout` tests keep `sideBySide` at 640×280 and 600×300. `tests/ui/bossHudLayout.test.ts:122` compares with 172; it becomes `SLOTS_BOTTOM` (182).
-- **Known side effect (not a requirement)**: landscape screens 268 to 277 px tall fall back from the side-by-side pause arrangement to the centred one (review note, `pauseLayout.ts:360`); none of the five supported sizes is affected, so nothing is built for it.
+- **Known side effect (not a requirement)**: landscape screens 268 to 277 px tall at 640 to 667 px wide, and 248 to 257 px tall at 740 px wide and wider, lose the side-by-side pause arrangement (review notes on PR #189 at `hudLayout.ts:36`, against `pauseLayout`'s check that the side-by-side buttons end above `height - HUD_MARGIN`), and the centred frame they fall back to does not fit there: its hint can cross the hero square and art, and the build list can show 0 rows with no "+n more" row (for example 640×272 with a 6+6 build, 844×252). None of the five supported sizes is affected (640×280 stays side by side; 844×390, 667×375, 568×320, 360×640 and 390×844 are unaffected too), so nothing is built for it.
 
 ## R3. Format functions in `src/ui/text.ts`
 

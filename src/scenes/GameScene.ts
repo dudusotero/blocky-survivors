@@ -73,6 +73,7 @@ import type {
   OfferScreenSnapshot,
   PauseSnapshot,
   BossHudSnapshot,
+  HudBarsSnapshot,
 } from '../debug/api';
 import {
   applyTick,
@@ -152,12 +153,14 @@ import { browserStorage, createBestTimeStore, recordRun } from '../save/bestTime
 import { cardAt, inside, type CardRect } from '../ui/offerLayout';
 import {
   HEALTH_BAR_HEIGHT,
+  HEALTH_TEXT_SIZE,
   hudLayout,
   SLOT_LABEL_SIZE,
   slotsShown,
   SLOTS_PER_ROW,
   THUMB,
   XP_BAR_HEIGHT,
+  XP_TEXT_SIZE,
 } from '../ui/hudLayout';
 import { friendPausedKey, giveUpKey, type GiveUpKeyName } from '../ui/giveUpInput';
 import { rectContains, type ButtonRect, type PauseButtons } from '../ui/optionsLayout';
@@ -173,10 +176,12 @@ import {
   buildMore,
   buildRow,
   formatTime,
+  healthBarText,
   HERO_TEXT,
   levelShort,
   slotLevel,
   TEXT,
+  xpBarText,
 } from '../ui/text';
 import { BossLayer, type BossHudView, NO_BOSS_HUD } from './BossLayer';
 import { EffectsLayer, type PlacedLight } from './EffectsLayer';
@@ -244,6 +249,8 @@ export interface GameSession {
   joystickView(): JoystickSnapshot | null;
   /** The boss HUD as drawn (specs/019-bosses-anvil/contracts/debug-api.md). */
   bossHud(): BossHudSnapshot;
+  /** The numbers on the health and experience bars as drawn (specs/026-hud-bar-numbers). */
+  hudBars(): HudBarsSnapshot;
 }
 
 /** Game registry key set once a touch has been seen in the page (the Play tap counts). */
@@ -640,6 +647,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private healthFill!: Phaser.GameObjects.Rectangle;
   private xpBack!: Phaser.GameObjects.Rectangle;
   private xpFill!: Phaser.GameObjects.Rectangle;
+  /** The numbers drawn over the health and experience bars (spec 026 research.md R4). */
+  private healthText!: Phaser.GameObjects.Text;
+  private xpText!: Phaser.GameObjects.Text;
   private levelLabel!: Phaser.GameObjects.Text;
   private timer!: Phaser.GameObjects.Text;
   /** HUD build slots: weapon slots 1–6, then passive slots 1–6 (research.md R11). */
@@ -2555,7 +2565,10 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.healthFill.setFillStyle(
         this.healthBarFlash ? UI_COLORS.healthBarFlash : UI_COLORS.healthBarFill,
       );
+      // setText skips an unchanged string, so the texture is redrawn only when a number changes.
+      this.healthText.setText(healthBarText(player.health, maxHealth(player)));
       this.xpFill.setScale(fraction(player.xp, xpToNext(player.level)), 1);
+      this.xpText.setText(xpBarText(player.xp, player.level));
       this.levelLabel.setText(levelShort(player.level));
       this.syncBuild(player);
     }
@@ -2691,6 +2704,14 @@ export class GameScene extends Phaser.Scene implements GameSession {
     return {
       x: camera.x + camera.width / 2 + (body.x - this.cameraCentre.x) * camera.zoom,
       y: camera.y + camera.height / 2 + (body.y - this.cameraCentre.y) * camera.zoom,
+    };
+  }
+
+  hudBars(): HudBarsSnapshot {
+    const hud = hudLayout(this.scale.width, this.scale.height);
+    return {
+      health: { text: this.healthText.text, fontSize: HEALTH_TEXT_SIZE, bar: hud.health },
+      xp: { text: this.xpText.text, fontSize: XP_TEXT_SIZE, bar: hud.xp },
     };
   }
 
@@ -2834,6 +2855,14 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.healthFill.setOrigin(0, 0);
     this.xpBack = this.add.rectangle(0, 0, 1, XP_BAR_HEIGHT, UI_COLORS.xpBarBack).setOrigin(0, 0);
     this.xpFill = this.add.rectangle(0, 0, 1, XP_BAR_HEIGHT, UI_COLORS.xpBarFill).setOrigin(0, 0);
+    // Near-white with a dark outline, so the numbers read on the fill, the back and the flash.
+    const barText = (size: number) => ({
+      ...style(size),
+      stroke: `#${UI_COLORS.overlay.toString(16).padStart(6, '0')}`,
+      strokeThickness: 3,
+    });
+    this.healthText = this.add.text(0, 0, '', barText(HEALTH_TEXT_SIZE)).setOrigin(0.5);
+    this.xpText = this.add.text(0, 0, '', barText(XP_TEXT_SIZE)).setOrigin(0.5);
     this.levelLabel = this.add.text(0, 0, levelShort(1), style(16)).setOrigin(0, 0);
     this.timer = this.add.text(0, 0, formatTime(0), style(20)).setOrigin(1, 0);
     this.waitingLine = this.add
@@ -2991,6 +3020,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.healthFill,
       this.xpBack,
       this.xpFill,
+      this.healthText,
+      this.xpText,
       this.levelLabel,
       this.timer,
       this.waitingLine,
@@ -3028,6 +3059,10 @@ export class GameScene extends Phaser.Scene implements GameSession {
     bar(this.healthFill, hud.health);
     bar(this.xpBack, hud.xp);
     bar(this.xpFill, hud.xp);
+    const centre = (text: Phaser.GameObjects.Text, rect: ButtonRect) =>
+      text.setPosition(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    centre(this.healthText, hud.health);
+    centre(this.xpText, hud.xp);
     this.levelLabel.setPosition(hud.level.x, hud.level.y);
     hud.slots.forEach((slot, i) => {
       this.slotIcons[i]?.setPosition(

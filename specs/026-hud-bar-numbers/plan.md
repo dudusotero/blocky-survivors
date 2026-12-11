@@ -32,7 +32,7 @@ The health bar grows from 12 to 16 px and the experience bar from 8 to 14 px; th
 
 Details and alternatives in [research.md](./research.md), data in [data-model.md](./data-model.md), test mode in [contracts/debug-api.md](./contracts/debug-api.md).
 
-1. **One source for the HUD's bottoms** (R1, R2): the bar heights change in `hudLayout.ts`, which already derives the level label and slots from them; it also exports `LEVEL_BOTTOM` (78) and `SLOTS_BOTTOM` (182), and `bossHudLayout.ts:21` and `pauseLayout.ts:21` import them instead of their hard-coded 172 and 68.
+1. **One source for the HUD's bottoms** (R1, R2): the bar heights change in `hudLayout.ts`, which already derives the level label and slots from them; it also exports `LEVEL_BOTTOM` (78) and `SLOTS_BOTTOM` (182), and `bossHudLayout.ts` and `pauseLayout.ts` import them instead of their former local 172 and 68.
 2. **Format functions** (R3): `healthBarText(health, max)` and `xpBarText(xp, level)` in `src/ui/text.ts`, pure and unit-tested with SC-001's values.
 3. **Two Text objects over the fills** (R4): bold 14 and 12 px, `TEXT_STYLE.color`, stroke `UI_COLORS.overlay` 3 px, origin 0.5 at the bar's centre; added to the UI camera's list right after the fills; `setText` on every `drawInterface()`. Their boxes (about 19 and 18 px, as Phaser adds the stroke to the line height) reach about 2 px into the 4 px gaps and overlap nothing; no test checks the box against the bar, only the font size against the bar height.
 4. **Test mode** (R5): `GameSession.hudBars()` reads the drawn strings and the layout's bar rectangles; `snapshot().hudBars` (null off scene `game`) and `run.players[i].maxHealth`.
@@ -46,8 +46,8 @@ Details and alternatives in [research.md](./research.md), data in [data-model.md
 | Seed 1 never offers Sturdy Frame to a standing Dash; seed 2 offers it at the level-2 offer (tick 1887, `531 / 620`, `0 / 9`) | Quickstart B5 follows the spec on seed 1 (ending in its `?build=sturdyFrame:1` fallback) and B6 adds the seed 2 pick as an extra check (R6); the spec text stays as merged. |
 | Phaser Text boxes are about 19 and 18 px tall, 2 px into the gaps | No test checks the text box inside the bar; the layout test checks bar height ≥ font size + 2 (SC-002) and the boxes' reach is recorded in R4. |
 | README (how to play, Roadmap) not listed | Last slice (T020) updates `README.md` and moves #170 to Done (R7). |
-| `SLOTS_BOTTOM` 172 (`bossHudLayout.ts:21`) and `LEVEL_BOTTOM` 68 (`pauseLayout.ts:21`) are hard-coded | Derived from `hudLayout` and imported (R2, T001 to T003). |
-| Landscape screens 268 to 277 px tall lose the side-by-side pause arrangement | Recorded in R2 as a known side effect; none of the five sizes is affected; not built or tested (constitution VI). |
+| `SLOTS_BOTTOM` 172 (in `bossHudLayout.ts`) and `LEVEL_BOTTOM` 68 (in `pauseLayout.ts`) are hard-coded | Derived from `hudLayout` and imported (R2, T001 to T003). |
+| Landscape screens 268 to 277 px tall at 640 to 667 px wide, and 248 to 257 px tall at 740 px and wider, lose the side-by-side pause arrangement; there the centred hint can cross the hero and the build list can show 0 rows with no "+n more" row (PR #189 review) | Recorded in R2 as a known side effect; none of the five sizes is affected; not built or tested (constitution VI). |
 
 ## Constitution Check
 
@@ -60,7 +60,7 @@ Details and alternatives in [research.md](./research.md), data in [data-model.md
 | III. Deterministic core | PASS | No file in `src/core/` changes; the numbers are derived in the view from the run state; `maxHealth` in the snapshot is read from the existing core function. |
 | IV. Spec-driven factory | PASS | Issue #170, spec merged (PR #184); plan, tasks and two slice PRs; no deploy change. |
 | V. Proof of Done | PASS | Unit tests for the format, layout and snapshot; Web QA per quickstart at 1280×720, 390×844 and 844×390 for both `ui` slices. |
-| VI. Proportionate rigor | PASS | Unit tests for the pure logic and one test per acceptance scenario; the 268–277 px landscape case is recorded, not built. |
+| VI. Proportionate rigor | PASS | Unit tests for the pure logic and one test per acceptance scenario; the 248–277 px landscape band is recorded, not built. |
 | VII. Desktop and touch | PASS | Numbers at 14 and 12 px (at least 12 CSS px) at every supported size; the HUD stays clear at the five sizes; no per-frame growth. |
 
 Post-design re-check (after data-model and contracts): PASS. Complexity Tracking: nothing to justify.
@@ -107,7 +107,7 @@ README.md, CLAUDE.md          # last slice
 
 ## Later (not built, not tested)
 
-As spec.md's Later list: numbers on the boss health bar, damage numbers, numbers on other players' heroes, a setting to hide the numbers, percentages. Also the 268–277 px landscape pause fallback (R2).
+As spec.md's Later list: numbers on the boss health bar, damage numbers, numbers on other players' heroes, a setting to hide the numbers, percentages. Also the short-landscape pause fallback (R2): 268–277 px tall at 640–667 px wide and 248–257 px tall at 740 px and wider, where the centred hint can cross the hero and the build list can show 0 rows with no "+n more" row.
 
 ## Complexity Tracking
 

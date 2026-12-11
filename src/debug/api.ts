@@ -5,7 +5,7 @@ import type { Sound } from '../audio/sound';
 import { collisionStats } from '../core/collision';
 import { hashState } from '../core/hash';
 import { PASSIVE_SLOTS, WEAPON_SLOTS } from '../core/balance';
-import { xpToNext } from '../core/stats';
+import { maxHealth, xpToNext } from '../core/stats';
 import type {
   BossAttack,
   BossKind,
@@ -45,6 +45,8 @@ export interface RunSnapshot {
     readonly x: number;
     readonly y: number;
     readonly health: number;
+    /** The hero's maximum health with Sturdy Frame (specs/026-hud-bar-numbers/contracts/debug-api.md). */
+    readonly maxHealth: number;
     /** Starts at 1. */
     readonly level: number;
     /** Experience toward the next level. */
@@ -288,6 +290,19 @@ export interface BossHudSnapshot {
   readonly pauseButton: Rect | null;
 }
 
+/** One HUD bar's number as drawn: its text, font size and the bar's rectangle in CSS pixels. */
+export interface HudBarText {
+  readonly text: string;
+  readonly fontSize: number;
+  readonly bar: Rect;
+}
+
+/** The numbers on the health and experience bars (specs/026-hud-bar-numbers/contracts/debug-api.md). */
+export interface HudBarsSnapshot {
+  readonly health: HudBarText;
+  readonly xp: HudBarText;
+}
+
 export interface DebugSnapshot {
   /** Key of the scene drawn on top, for example `title` or `game`. */
   readonly scene: string | undefined;
@@ -318,6 +333,8 @@ export interface DebugSnapshot {
   readonly joystick: JoystickSnapshot | null;
   /** The boss HUD while scene `game` is on top; null otherwise (specs/019-bosses-anvil). */
   readonly bossHud: BossHudSnapshot | null;
+  /** The numbers on the health and experience bars while scene `game` is on top; null otherwise (spec 026). */
+  readonly hudBars: HudBarsSnapshot | null;
   /**
    * The effects' setting, counts and limits; present on every scene, before any run
    * (specs/017-power-glow/contracts/debug-api.md).
@@ -609,6 +626,7 @@ function runSnapshot(session: GameSession): RunSnapshot {
           x: p.x,
           y: p.y,
           health: p.health,
+          maxHealth: maxHealth(p),
           level: p.level,
           xp: p.xp,
           xpToNext: xpToNext(p.level),
@@ -770,6 +788,7 @@ export function createDebugApi(
     const offerScreen = scene === 'game' ? (session?.offerScreen() ?? null) : null;
     const joystick = scene === 'game' ? (session?.joystickView() ?? null) : null;
     const bossHud = scene === 'game' ? (session?.bossHud() ?? null) : null;
+    const hudBars = scene === 'game' ? (session?.hudBars() ?? null) : null;
     const room = rooms.room();
     const roomScreen = scene === 'room' ? rooms.screen() : null;
     return Object.freeze({
@@ -782,6 +801,7 @@ export function createDebugApi(
       offerScreen: offerScreen === null ? null : freezeOfferScreen(offerScreen),
       joystick: joystick === null ? null : Object.freeze({ ...joystick }),
       bossHud: bossHud === null ? null : freezeBossHud(bossHud),
+      hudBars: hudBars === null ? null : freezeHudBars(hudBars),
       effects: effectsSnapshot(effects),
       room: room === null ? null : freezeRoom(room),
       roomScreen: roomScreen === null ? null : freezeRoomScreen(roomScreen),
@@ -888,6 +908,12 @@ function freezeBossHud(hud: BossHudSnapshot): BossHudSnapshot {
     timer: Object.freeze({ ...hud.timer }),
     pauseButton: hud.pauseButton === null ? null : Object.freeze({ ...hud.pauseButton }),
   });
+}
+
+function freezeHudBars(bars: HudBarsSnapshot): HudBarsSnapshot {
+  const freezeBar = (bar: HudBarText): HudBarText =>
+    Object.freeze({ ...bar, bar: Object.freeze({ ...bar.bar }) });
+  return Object.freeze({ health: freezeBar(bars.health), xp: freezeBar(bars.xp) });
 }
 
 function freezePause(pause: PauseSnapshot): PauseSnapshot {

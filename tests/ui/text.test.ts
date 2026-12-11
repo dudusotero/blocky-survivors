@@ -11,6 +11,7 @@ import {
   formatTime,
   FUSED_TEXT,
   fusionPair,
+  healthBarText,
   HERO_TEXT,
   itemName,
   levelLabel,
@@ -19,6 +20,7 @@ import {
   PASSIVE_TEXT,
   slotLevel,
   TEXT,
+  xpBarText,
 } from '../../src/ui/text';
 
 describe('formatTime', () => {
@@ -376,5 +378,21 @@ describe('boss text (specs/019-bosses-anvil FR-001, FR-005)', () => {
     expect(bossBanner(bossName('glyph'))).toBe('BOSS · GLYPH');
     expect(TEXT.bossChest).toBe('Boss chest!');
     expect(TEXT.bossesDefeated).toBe('Bosses defeated');
+  });
+});
+
+describe('HUD bar numbers (specs/026-hud-bar-numbers SC-001)', () => {
+  it('shows the health left rounded up out of the maximum', () => {
+    expect(healthBarText(600, 600)).toBe('600 / 600');
+    expect(healthBarText(449.2, 600)).toBe('450 / 600');
+    expect(healthBarText(0.3, 600)).toBe('1 / 600');
+    expect(healthBarText(1000, 1000)).toBe('1000 / 1000');
+    expect(healthBarText(0, 600)).toBe('0 / 600');
+  });
+
+  it('shows the experience gathered rounded down out of what the next level needs', () => {
+    expect(xpBarText(0, 1)).toBe('0 / 5');
+    expect(xpBarText(3.5, 2)).toBe('3 / 9');
+    expect(xpBarText(12.96, 10)).toBe('12 / 41');
   });
 });
