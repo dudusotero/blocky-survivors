@@ -2,6 +2,35 @@
 
 All notable changes to Blocky Survivors, newest first.
 
+## v0.21.0
+
+The title screen now has an animated opening: leave the character select alone for 15 seconds and a short trailer plays over it, with its own music.
+
+**Play it in the browser:** https://blocky-survivors.dudusotero.workers.dev
+
+### The opening
+
+- After 15 seconds without input on the character select, a 29-second opening plays: ten shots (the horde, a burst, Dash, Brick, Orbit, the three heroes side by side, a chase, Pulse and Orbit clearing the horde, the three bosses rising with their "BOSS · …" banners and dashed warnings, and the logo with the three heroes under it and the prompt "Tap or press a key to play"). Every character is drawn at a whole multiple of its pixel-art size and the shots fit phone and desktop screens, in portrait and landscape (#132, #185, #186, #187).
+- Any key press, tap or click ends it at once and the select comes back as it was: the highlighted hero is kept, nothing is muted by the press, and no run starts. The next input then works as usual. Hiding the page (switching tab or locking the phone) also ends it. The opening starts again after another 15 seconds of idle (#132, #185, #186, #187).
+- The opening has a theme whose cuts follow its beat. Browsers only allow sound after you have touched the page, so the music is silent until your first key or tap and the first opening of a fresh page is silent; after that the opening plays it. The Options volume and mute apply, a skip fades the music out over half a second, and if the theme cannot load the opening just stays silent (#132, #187).
+- Reduce effects turns off the opening's flashes and the logo's camera shake (#132, #186).
+- On portrait phones the bosses are drawn larger (about a third of the screen height) and the logo's shadow is no longer cut off (#187).
+
+### Known limits
+
+- Web QA played the opening in Chromium only, on a computer, at 1280×720 with keyboard and at phone sizes with touch emulation. It could not check WebKit (Safari), a real phone (feel, GPU, frame rate: the 4× CPU throttling run in Chromium kept a median of 16.7 ms per frame), or how the music sounds: it was checked only through the game's own status (`playing`, `fading`, `off`), not by ear (#186, #187).
+- Autoplay rules of real browsers were not checked either; the first opening being silent is the design, and the hidden page was simulated with a `visibilitychange` event, not a real tab switch or phone lock (#187).
+- Not run in #187's Web QA: Options open over the select and the case of a pointer that keeps moving (the latter was checked in #186) (#186, #187).
+- Known and accepted: on landscape the Anvil and Glyph shadow ellipses are cut by a few pixels, and on portrait the bosses reach about a third of the height, not the 60 % the research note aimed for (#186, #187).
+
+### Under the hood
+
+- The opening is view and input only: no file under `src/core/` changes, so runs and state hashes are unchanged. It adds `src/render/opening/` (shot list and hit times, poses, drawing), `src/ui/openingLayout.ts`, `src/ui/openingIdle.ts`, `src/scenes/OpeningScene.ts`, `src/audio/theme.ts` and the theme in the asset manifest (spec 025, #132, #185, #186, #187).
+- Test mode: `?opening=1` with `?debug=1` starts the opening at once on the first select of the page load (without it the select never starts one in test mode), and `snapshot().opening` reports `playing`, `shot`, `time` and `music` (`silent`, `playing`, `fading`, `off`); `drawn().characters` lists the opening's characters; its flashes and shake count in `effects.started` (spec 025, #185, #186, #187).
+- Unit tests pin the shot hit times and the reveal order; the select and the opening compare each press's own timestamp, so the first left click after a right click is no longer dropped (#186).
+- The README, `CLAUDE.md` and `CREDITS.md` describe the opening, and the README Roadmap moves it from Next to Done (#187).
+- Spec for numbers on the health and experience bars (spec 026, #170, #184): spec only, they are not in the game yet.
+
 ## v0.20.0
 
 Anvil is no longer alone: two new bosses join it, Streak at 6:00 and Glyph at 9:00, each with its own way of attacking and its own pixel art. After Glyph the three come back in turn, tougher and quicker every round, and from the second round Anvil and Glyph show two attacks at once.
