@@ -157,7 +157,7 @@ description: "Tasks for co-op revive, four players and rejoining (spec 022, issu
 - [x] T040 [US3] Lines in `src/scenes/GameScene.ts`: lost the connection (3 s) on `gone`, left on `left`, is back (3 s) when the returning player's first command is taken, "Waiting for Player N…" at a rejoin step after 1 s; a gone hero drawn faded with no ring (FR-004). Risk: normal
 - [x] T041 [US3] Notices on the select and friend menu in `src/scenes/TitleScene.ts` and `src/scenes/RoomScene.ts`: `couldNotRejoin`, `ended`, `connectionLost` after the 60 s. Risk: normal
 - [x] T042 [US3] Debug API in `src/debug/api.ts` (+ test): `connection` `'rejoining'`, `status` `'gone'`, `rejoin`, `__blocky.dropConnection()` (contracts/debug-api.md). Risk: normal
-- [ ] T043 [US3] Run quickstart.md scenarios 8–11 and the single-player regression (Web QA evidence for slice 2). Risk: normal
+- [x] T043 [US3] Run quickstart.md scenarios 8–11 and the single-player regression (Web QA evidence for slice 2). Risk: normal
 
 **Checkpoint**: a dropped, reloaded or closed page behaves as US3 says.
 
