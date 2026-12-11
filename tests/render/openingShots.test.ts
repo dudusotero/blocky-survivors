@@ -74,4 +74,36 @@ describe('opening shots (specs/025-title-opening US1 AS1, SC-001)', () => {
     expect(shotAt(29.1)?.name).toBe('logo');
     expect(shotAt(29.124)).toBeNull();
   });
+
+  it('pins the hit times FR-003 names', () => {
+    const at = (shot: string, kind: string): number[] =>
+      SHOTS.find((s) => s.name === shot)!
+        .hits.filter((h) => h.kind === kind)
+        .map((h) => h.at);
+    const named: [string, string, number[]][] = [
+      ['horde', 'rush', [0.3]],
+      ['burst', 'flash', [6.7]],
+      ['dash', 'panel', [6.7]],
+      ['dash', 'card', [7.5]],
+      ['brick', 'panel', [8.3]],
+      ['brick', 'card', [9.1]],
+      ['orbit', 'panel', [9.9]],
+      ['orbit', 'card', [10.7]],
+      ['trio', 'panel', [11.5, 11.9, 12.3]],
+      ['clear', 'brace', [17.3]],
+      ['clear', 'wave', [17.9]],
+      ['bosses', 'reveal', [19.5, 21.5, 22.7]],
+      ['logo', 'slam', [24.3]],
+      ['logo', 'prompt', [25.9]],
+    ];
+    for (const [shot, kind, times] of named) {
+      const got = at(shot, kind);
+      expect(got, `${shot} ${kind}`).toHaveLength(times.length);
+      got.forEach((t, i) =>
+        expect(Math.abs(t - times[i]!), `${shot} ${kind}`).toBeLessThanOrEqual(0.001),
+      );
+    }
+    const reveals = SHOTS.find((s) => s.name === 'bosses')!.hits.map((h) => h.who);
+    expect(reveals).toEqual(['anvil', 'streak', 'glyph']);
+  });
 });
