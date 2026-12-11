@@ -38,7 +38,7 @@ A hero whose health runs out is down: it stays where it fell, faded, inside a ri
 
 If your connection drops, or you reload the page, during a run, the page shows "Connection lost. Rejoining…" with the seconds left and takes your seat back by itself: within 60 seconds you are back in the same run, your hero down where it fell and waiting for a friend to revive it, while the others saw "Player 3 lost the connection" and then "Player 3 is back". After 60 seconds the seat is given up and the others play on. The games check every second that they are still identical; if they ever drift apart, the run ends on every screen with "Out of sync".
 
-Co-op needs a relay, a tiny server that forwards the players' inputs (and, for a rejoin, the run once to the returning player) and stores nothing. It is not deployed yet, so co-op is not playable on the public site or between phones over the internet: the Play with a friend button shows only on a page served from `localhost`. To try it on one computer, run `pnpm relay` next to `pnpm dev` (or `pnpm preview`) and open the game in two to four browser windows.
+Co-op works on the public site: two to four players on their own phones or computers, anywhere on the internet, share a room code or link and play together. It goes through a relay, a tiny server that forwards the players' inputs (and, for a rejoin, the run once to the returning player), admits only pages of this game and stores and logs nothing; it is deployed with each release of the game. To try co-op on one computer, run `pnpm relay` (or `pnpm relay:worker`, the relay as it runs online) next to `pnpm dev` (or `pnpm preview`) and open the game in two to four browser windows.
 
 ## Heroes
 
@@ -97,14 +97,14 @@ Done:
 - Fusions: each weapon evolves into a fused form with its partner passive.
 - Bosses whose attacks are marked on the ground before they land, so you can dodge them, starting with Anvil.
 - Pulse's area visibly grows when it gets bigger, so a Wide Grid pick shows.
-- Online co-op with a friend through a room code or link, playable locally until the relay is deployed.
+- Online co-op with a friend through a room code or link.
 - Co-op for up to four players, reviving a downed friend, and rejoining a run after a dropped connection or a reload.
+- Co-op on the public site: the relay is online, so friends play together from their own phones or computers.
 
 Next, in the order the team builds them:
 
-1. Co-op on the public site: the relay goes online, so friends play together from their own phones or computers ([#156](https://github.com/dudusotero/blocky-survivors/issues/156)).
-2. Two more bosses, Streak and Glyph, and stronger returns of all three ([#83](https://github.com/dudusotero/blocky-survivors/issues/83)).
-3. An animated opening on the title screen, with the cast in a cartoon-style intro cut to our own theme ([#132](https://github.com/dudusotero/blocky-survivors/issues/132)).
+1. Two more bosses, Streak and Glyph, and stronger returns of all three ([#83](https://github.com/dudusotero/blocky-survivors/issues/83)).
+2. An animated opening on the title screen, with the cast in a cartoon-style intro cut to our own theme ([#132](https://github.com/dudusotero/blocky-survivors/issues/132)).
 
 ## Development
 
@@ -120,6 +120,7 @@ pnpm build        # production bundle in dist/
 pnpm preview      # serve dist/ at http://localhost:4173
 pnpm balance      # balance lab: a bot plays every hero on seeds 1-20 and prints a report
 pnpm relay        # local co-op relay at ws://localhost:8787
+pnpm relay:worker # the relay Worker under wrangler dev, same address (run one relay at a time)
 ```
 
 ### Debug and test mode
@@ -130,8 +131,8 @@ Open the game with `?debug=1` to get a debug API as `window.__blocky`, used by a
 
 - `src/core/`: the game rules, deterministic and engine-free (fixed ticks, a seeded random number generator, input commands per player), unit-tested with Vitest. The core supports several players, so online co-op can run the same simulation on every player's device.
 - `src/scenes/`: Phaser 4 scenes that draw the state and collect input.
-- `src/net/`: online co-op without the engine: the wire protocol and its checks, the lockstep session (every browser steps the same commands, 0.1 s after they are read), the run state codec for a rejoin and the room service; only `src/net/socket.ts` touches the WebSocket.
-- `relay/`: the local relay behind `pnpm relay`, for development only: rooms of two players, forwarding each player's messages to the other, nothing logged or stored.
+- `src/net/`: online co-op without the engine: the wire protocol and its checks, the lockstep session (every browser steps the same commands, a quarter of a second after they are read, sent in batches of three steps), the run state codec for a rejoin and the room service; only `src/net/socket.ts` touches the WebSocket.
+- `relay/`: the relay: rooms of up to four players, forwarding each player's messages to the others, with limits on connections, rooms and messages, nothing logged or stored; `pnpm relay` runs it as a local server for development, and the same rooms run online as a Cloudflare Worker (`relay/worker.ts`, `relay/wrangler.jsonc`), deployed with each release and run locally with `pnpm relay:worker`.
 - `src/render/effects/`: the light and glow effects, view-only: they read the run state after each tick and never change a run.
 - `src/assets/manifest.ts`: visual keys, each mapped to a flat shape or to a sprite of the pixel-art atlases in `src/assets/sprites/`.
 - `lab/`: the balance lab behind `pnpm balance`, for development only: a standard bot plays the core in Node and reports survival times and damage per weapon.
