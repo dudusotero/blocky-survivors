@@ -242,6 +242,8 @@ describe('debug API (contracts/debug-api.md)', () => {
           },
           offer: null,
           autoBreather: false,
+          revive: 0,
+          away: false,
         },
       ],
     });
