@@ -98,7 +98,7 @@ description: "Task list for spec 023: co-op on the public site, put the relay on
 - [x] T024 [US2] In `relay/server.ts`, close a new socket at once when the room table's `open` returns false, and update its header comment and the `relay/rooms.ts` header (limits; both relays) (contracts/relay-worker.md "Limits")
 - [x] T025 [US2] Run `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, then Web QA quickstart.md "Slice 2" with `pnpm relay:worker` and the game built with `VITE_RELAY_URL=ws://localhost:8787`: SC-002 (two contexts, then four plus a refused fifth), SC-003 (Node clients: `Origin: http://example.com` and no Origin get 403, `Origin: http://localhost:4173` opens), SC-004 (Playwright `framesent` count over 60 s of a two-player run: at most 25 a second per page) and the `dropConnection()` rejoin smoke (local checks done in slice 2: lint, typecheck, build, and with slice 1 merged locally the full test suite, Origin 403/101, two contexts through the Worker with matching hashes and about 20 frames a second per page, and the `dropConnection()` rejoin; the four-plus-fifth contexts check is left to Web QA)
 
-**Checkpoint**: slice 2 PR (risk high, no `ui`).
+**Checkpoint**: slice 2 PR (risk high, label `ui`).
 
 ---
 
