@@ -56,6 +56,8 @@ const NO_CLOCK = 'Game rules count ticks; they never read the clock. Constitutio
 export default defineConfig([
   globalIgnores([
     'dist/',
+    // wrangler dev's bundle of the relay Worker (pnpm relay:worker).
+    '**/.wrangler/',
     'coverage/',
     'playwright-report/',
     'test-results/',
