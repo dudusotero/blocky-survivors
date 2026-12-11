@@ -107,8 +107,9 @@ Done:
 Next, in the order the team builds them:
 
 1. Quick chat in co-op: short preset messages in a bubble over your hero ([#171](https://github.com/dudusotero/blocky-survivors/issues/171)).
-2. Hero skills: one active skill for each hero on a single button, Zip for Dash, Bulwark for Brick and Overclock for Orbit ([#180](https://github.com/dudusotero/blocky-survivors/issues/180)).
-3. Harder runs: a retuned difficulty so long runs stay a challenge, alone and in co-op ([#172](https://github.com/dudusotero/blocky-survivors/issues/172)).
+2. Opening first: the opening plays when the page opens and ends on a title screen that waits for a key, playing again while nobody touches it ([#191](https://github.com/dudusotero/blocky-survivors/issues/191)).
+3. Hero skills: one active skill for each hero on a single button, Zip for Dash, Bulwark for Brick and Overclock for Orbit ([#180](https://github.com/dudusotero/blocky-survivors/issues/180)).
+4. Harder runs: a retuned difficulty so long runs stay a challenge, alone and in co-op ([#172](https://github.com/dudusotero/blocky-survivors/issues/172)).
 
 ## Development
 
