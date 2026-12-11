@@ -28,6 +28,8 @@ const CODE_PATTERN = /^[ABCDEFGHJKLMNPQRSTUVWXYZ]{4}$/;
 
 /** Most players of a room (specs/022-coop-revive-four FR-002); ids 0 to 3. */
 export const MAX_PLAYERS = 4;
+/** Preset chat messages (specs/027-coop-quick-chat data-model.md `Chat peer message`); ids 0 to 7. */
+export const CHAT_IDS = 8;
 
 /**
  * What every browser creates a co-op run from (data-model.md "RunSetup"); index = player id, 2 to
@@ -63,7 +65,8 @@ export type PeerMessage =
   | { readonly kind: 'pause'; readonly step: number }
   | { readonly kind: 'resume' }
   | { readonly kind: 'hash'; readonly tick: number; readonly hash: number }
-  | { readonly kind: 'rejoinAt'; readonly player: number; readonly step: number };
+  | { readonly kind: 'rejoinAt'; readonly player: number; readonly step: number }
+  | { readonly kind: 'chat'; readonly msg: number };
 
 /**
  * The run state for a rejoining page (specs/022-coop-revive-four data-model.md `StateData`): the
@@ -352,6 +355,10 @@ export function parsePeerMessage(value: unknown, expectedFrom?: number): PeerMes
         isPlayer(value.player) &&
         isIntIn(value.step, 0, STEP_LIMIT)
         ? { kind: 'rejoinAt', player: value.player, step: value.step }
+        : null;
+    case 'chat':
+      return hasFields(value, ['kind', 'msg']) && isIntIn(value.msg, 0, CHAT_IDS)
+        ? { kind: 'chat', msg: value.msg }
         : null;
     case 'cmds': {
       if (!hasFields(value, ['kind', 'from', 'list'])) return null;

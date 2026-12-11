@@ -528,3 +528,23 @@ export function buildRow(
 export function buildMore(count: number): string {
   return `+${count} more`;
 }
+
+/** How many preset chat messages there are (specs/027-coop-quick-chat data-model.md `Preset message`). */
+export const CHAT_COUNT = 8;
+
+/** The preset chat messages by id (key = id + 1). */
+export const CHAT_MESSAGES: readonly string[] = [
+  'Help!',
+  'Revive me!',
+  'Follow me!',
+  'Wait for me!',
+  'Ready!',
+  'Nice!',
+  'Thanks!',
+  'Good game!',
+];
+
+/** A chat bubble's text: "P1: Help!" for player 0's message 0. */
+export function chatBubbleText(player: number, id: number): string {
+  return `P${player + 1}: ${CHAT_MESSAGES[id] ?? ''}`;
+}

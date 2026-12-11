@@ -1,6 +1,8 @@
 import { hashState } from '../core/hash';
 import type { HeroKind, RunState } from '../core/types';
+import { chatAllowed } from './chat';
 import {
+  CHAT_IDS,
   encode,
   isRoomCode,
   MAX_PLAYERS,
@@ -155,7 +157,21 @@ export interface Coop {
    */
   setPageHidden(hidden: boolean): void;
   clearNotice(): void;
+  /**
+   * Sends preset chat message `msg` to the room (specs/027-coop-quick-chat research.md R2): false,
+   * sending nothing, outside a room, unless the connection is open, while rejoining or within 1 s of
+   * the last accepted send; else the chat listener also gets it as from the local player.
+   */
+  sendChat(msg: number): boolean;
+  /**
+   * The screen showing the room screen or a co-op run hears chat here (null: chat is dropped). Chat
+   * never reaches the lockstep session (research.md R1).
+   */
+  setChatListener(listener: ChatListener | null): void;
 }
+
+/** Hears a chat message: the sender's player id and the preset id. */
+export type ChatListener = (player: number, msg: number) => void;
 
 /** A player's tag: "P1" to "P4". */
 export function playerTag(id: number): string {
@@ -235,6 +251,10 @@ export function createCoop(
   let rejoinState: RunState | null = null;
   /** Namer side: the rejoin step of each player this browser sends the state to. */
   const stateSteps = new Map<number, number>();
+  /** Who hears chat now, or null (specs/027-coop-quick-chat research.md R1). */
+  let chatListener: ChatListener | null = null;
+  /** The time of this page's last accepted chat send (research.md R2). */
+  let lastChatAt: number | null = null;
 
   function seat(id: number, change: Partial<CoopSeat>): void {
     const current = players[id];
@@ -396,6 +416,10 @@ export function createCoop(
       case 'rejoinAt':
         if (data.player !== local) session?.playerBack(data.player, data.step);
         return;
+      case 'chat':
+        // View only: never passed to the session (specs/027-coop-quick-chat research.md R1).
+        chatListener?.(from, data.msg);
+        return;
       default:
         if (session !== null && !session.receive(from, data, clock())) lose();
     }
@@ -478,6 +502,8 @@ export function createCoop(
     lastFromRelay = clock();
     // A page waiting for its state keeps what the others send, in order, for its new session.
     if (stateDue !== null) {
+      // Chat is never held or replayed: no screen of the room shows meanwhile (027 research.md R1).
+      if (message.kind === 'fwd' && message.data.kind === 'chat') return;
       if (message.kind === 'fwd' && message.data.kind !== 'pick' && message.data.kind !== 'back') {
         held.push({ kind: 'peer', from: message.from, data: message.data });
         return;
@@ -751,6 +777,19 @@ export function createCoop(
     },
     clearNotice() {
       notice = null;
+    },
+    sendChat(msg) {
+      if (role === null || connection !== 'open' || rejoining) return false;
+      if (!Number.isInteger(msg) || msg < 0 || msg >= CHAT_IDS) return false;
+      const now = clock();
+      if (!chatAllowed(lastChatAt, now)) return false;
+      lastChatAt = now;
+      sendPeer({ kind: 'chat', msg });
+      chatListener?.(local, msg);
+      return true;
+    },
+    setChatListener(listener) {
+      chatListener = listener;
     },
   };
 }

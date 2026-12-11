@@ -66,6 +66,8 @@ const PEER: readonly PeerMessage[] = [
   { kind: 'resume' },
   { kind: 'hash', tick: 120, hash: 4294967295 },
   { kind: 'rejoinAt', player: 3, step: 1266 },
+  { kind: 'chat', msg: 0 },
+  { kind: 'chat', msg: 7 },
 ];
 
 const RELAY: readonly RelayMessage[] = [
@@ -166,6 +168,32 @@ describe('round trips', () => {
         parsed.data.kind === 'cmds' &&
         Object.is(parsed.data.list[0]!.moveX, 0),
     ).toBe(true);
+  });
+});
+
+describe('chat (specs/027-coop-quick-chat T002)', () => {
+  it.each([0, 1, 2, 3, 4, 5, 6, 7])('accepts preset id %i and encodes it inside fwd', (msg) => {
+    expect(encode({ kind: 'fwd', data: { kind: 'chat', msg } })).toBe(
+      `{"kind":"fwd","data":{"kind":"chat","msg":${msg}}}`,
+    );
+    expect(parsePeerMessage({ kind: 'chat', msg })).toEqual({ kind: 'chat', msg });
+    expect(parseRelayMessage(fwd({ kind: 'chat', msg }))).toEqual({
+      kind: 'fwd',
+      from: 1,
+      data: { kind: 'chat', msg },
+    });
+  });
+
+  it.each([
+    ['id 8', { kind: 'chat', msg: 8 }],
+    ['id -1', { kind: 'chat', msg: -1 }],
+    ['id 1.5', { kind: 'chat', msg: 1.5 }],
+    ['a string id', { kind: 'chat', msg: '1' }],
+    ['a missing msg', { kind: 'chat' }],
+    ['an extra field', { kind: 'chat', msg: 1, text: 'hi' }],
+  ])('refuses %s', (_name, data) => {
+    expect(parsePeerMessage(data)).toBeNull();
+    expect(parseRelayMessage(fwd(data))).toBeNull();
   });
 });
 

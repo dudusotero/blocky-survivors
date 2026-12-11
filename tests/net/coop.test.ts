@@ -410,3 +410,83 @@ describe('batches and the relay beat (specs/023-relay-online T004)', () => {
     expect(sent.filter((m) => m.kind === 'alive')).toHaveLength(0);
   });
 });
+
+describe('chat routing (specs/027-coop-quick-chat T005, research.md R1, R2)', () => {
+  /** Listens to chat on every browser; returns what each heard as [player, msg]. */
+  function listen(h: Harness): [number, number][][] {
+    return h.browsers.map((b) => {
+      const heard: [number, number][] = [];
+      b.coop.setChatListener((player, msg) => heard.push([player, msg]));
+      return heard;
+    });
+  }
+
+  function twoInRun(): Harness {
+    const h = createHarness();
+    createAndJoin(h);
+    expect(startRun(h)).toBe(true);
+    runSteps(h, 10);
+    return h;
+  }
+
+  it('reaches the other page and the sender itself, and one more within 1 s reaches nobody', () => {
+    const h = twoInRun();
+    const heard = listen(h);
+    expect(h.host.coop.sendChat(1)).toBe(true);
+    h.pump();
+    expect(heard).toEqual([[[0, 1]], [[0, 1]]]);
+    h.now += 900;
+    expect(h.host.coop.sendChat(2)).toBe(false);
+    h.pump();
+    expect(heard).toEqual([[[0, 1]], [[0, 1]]]);
+    h.now += 100;
+    expect(h.guest.coop.sendChat(7)).toBe(true);
+    h.pump();
+    expect(heard[0]).toEqual([
+      [0, 1],
+      [1, 7],
+    ]);
+    runSteps(h, 60);
+    for (const b of h.browsers) {
+      expect(b.coop.sessionView()!.ended).toBeNull();
+      expect(b.coop.view().connection).toBe('open');
+    }
+  });
+
+  it('is refused outside a room and dropped by a page with no listener', () => {
+    const h = createHarness();
+    expect(h.host.coop.sendChat(0)).toBe(false);
+    createAndJoin(h);
+    const heard: [number, number][] = [];
+    h.host.coop.setChatListener((player, msg) => heard.push([player, msg]));
+    expect(h.guest.coop.sendChat(3)).toBe(true);
+    h.pump();
+    expect(heard).toEqual([[1, 3]]);
+    h.host.coop.setChatListener(null);
+    h.now += 1000;
+    expect(h.guest.coop.sendChat(4)).toBe(true);
+    h.pump();
+    expect(heard).toEqual([[1, 3]]);
+    expect(h.host.coop.view()).toMatchObject({ connection: 'open', notice: null });
+  });
+
+  it('never delivers or replays a chat that reaches a page waiting for its run state', () => {
+    const h = createHarness(3);
+    createAndJoin(h);
+    expect(startRun(h)).toBe(true);
+    runSteps(h, 30);
+    const heard = listen(h);
+    dropConnection(h, 2);
+    runFor(h, RETRY_MS + 50);
+    expect(h.browsers[2]!.coop.view().awaitingState).toBe(true);
+    expect(h.host.coop.sendChat(5)).toBe(true);
+    h.pump();
+    expect(heard[1]).toEqual([[0, 5]]);
+    runFor(h, 3000);
+    expect(h.browsers[2]!.coop.view()).toMatchObject({ connection: 'open', awaitingState: false });
+    expect(h.browsers[2]!.coop.view().rejoin).toMatchObject({ matched: true });
+    expect(heard[2]).toEqual([]);
+    runSteps(h, 60);
+    for (const b of h.browsers) expect(b.coop.sessionView()!.ended).toBeNull();
+  });
+});
