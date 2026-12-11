@@ -348,10 +348,11 @@ export class BossLayer {
     height: number,
     bossScreen: { readonly x: number; readonly y: number } | null,
     shown: boolean,
+    coop = false,
   ): BossHudView {
     const g = this.hud;
     g.clear();
-    const layout = bossHudLayout(width, height);
+    const layout = bossHudLayout(width, height, coop);
     const next = state.bossNext;
     const alarm =
       next.alarm !== null && next.arrive !== null && next.side !== null && state.tick >= next.alarm

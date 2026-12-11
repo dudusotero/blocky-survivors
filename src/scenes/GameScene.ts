@@ -73,6 +73,7 @@ import type {
   OfferScreenSnapshot,
   PauseSnapshot,
   BossHudSnapshot,
+  ChatSnapshot,
   HudBarsSnapshot,
 } from '../debug/api';
 import {
@@ -191,18 +192,37 @@ import { bounds, GiveUpPanel } from './GiveUpPanel';
 import { OfferPanel } from './OfferPanel';
 import { openOptions, type OptionsClosedData } from './OptionsScene';
 import { TitleScene } from './TitleScene';
+import { type ActiveBubble, createChatBubbles } from '../net/chat';
 import type { Coop } from '../net/coop';
 import { type RunSetup, setupFirstBoss } from '../net/protocol';
 import type { LockstepSession, PlayerStatus } from '../net/session';
 import {
   PLAYER_TAG,
   playerTagMarks,
+  tagAbove,
   REVIVE_RING,
   reviveRingMarks,
   type ReviveRingMark,
 } from '../render/coopMarks';
 import { TICK_MS } from './fixedStep';
-import { COOP_LINES, COOP_TEXT, playerResult, playerRowLabel } from '../ui/text';
+import {
+  CHAT_MESSAGES,
+  chatBubbleText,
+  COOP_LINES,
+  COOP_TEXT,
+  playerResult,
+  playerRowLabel,
+} from '../ui/text';
+import { bossHudLayout, hudParts } from '../ui/bossHudLayout';
+import { placeRunBubbles, type PlacedBubble, type RunBubbleEntry } from '../ui/chatBubbleLayout';
+import { CHAT_CLOSED, type ChatInputState, chatKey, chatKeyName } from '../ui/chatInput';
+import {
+  CHAT_TEXT_SIZE,
+  chatItemAt,
+  chatList,
+  type ChatItemRect,
+  runChatButton,
+} from '../ui/chatLayout';
 
 /**
  * Start data of the game scene: the hero chosen on the character select, or `coop` for the run the
@@ -251,6 +271,8 @@ export interface GameSession {
   bossHud(): BossHudSnapshot;
   /** The numbers on the health and experience bars as drawn (specs/026-hud-bar-numbers). */
   hudBars(): HudBarsSnapshot;
+  /** The co-op chat as drawn in a run in a room, else null (specs/027-coop-quick-chat). */
+  chatView(): ChatSnapshot | null;
 }
 
 /** Game registry key set once a touch has been seen in the page (the Play tap counts). */
@@ -333,6 +355,14 @@ const ROW_BEST = 5;
 const COOP_ROW_TIME = 0;
 const COOP_ROW_KILLS = 1;
 const COOP_ROW_BOSSES = 2;
+/** Chat bubbles (specs/027-coop-quick-chat research.md R9): text size, padding, box opacity and corner. */
+const BUBBLE_TEXT_SIZE = 14;
+const BUBBLE_PAD = 6;
+const BUBBLE_ALPHA = 0.85;
+const BUBBLE_RADIUS = 6;
+/** Height of a player tag in CSS px (12 px text): a chat bubble sits above it. */
+const TAG_HEIGHT = 16;
+
 /** Scene key of the room screen (RoomScene imports this scene, so its class is not imported here). */
 const ROOM_SCENE_KEY = 'room';
 /** How long "Your friend left" shows (specs/021-online-coop FR-006). */
@@ -693,6 +723,19 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private changeHeroLabel!: Phaser.GameObjects.Text;
   private joystickBase!: Phaser.GameObjects.Arc;
   private joystickKnob!: Phaser.GameObjects.Arc;
+  /** Co-op chat (specs/027-coop-quick-chat): the list's state, a press waiting for its release. */
+  private chat: ChatInputState = CHAT_CLOSED;
+  private chatPress: { readonly pointerId: number; readonly target: 'button' | number } | null =
+    null;
+  /** This screen's chat bubbles, in real time; new for each run's screen (research.md R3). */
+  private readonly chatBubbles = createChatBubbles();
+  private chatButton!: Phaser.GameObjects.Container;
+  private chatListPanel!: Phaser.GameObjects.Container;
+  private chatItemBoxes: Phaser.GameObjects.Rectangle[] = [];
+  private chatItemLabels: Phaser.GameObjects.Text[] = [];
+  private chatItems: ChatItemRect[] = [];
+  private bubbleGraphics!: Phaser.GameObjects.Graphics;
+  private bubbleTexts: Phaser.GameObjects.Text[] = [];
 
   constructor(options: GameOptions, sound: Sound, effects: Effects, coop: Coop | null = null) {
     super(GameScene.KEY);
@@ -955,10 +998,23 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.effects.reset();
       this.effects.setFrameLights(0);
       this.session = null;
+      // Chat shows on the screen where it arrives; nothing carries over (spec 027, PR #196 review).
+      this.coop?.setChatListener(null);
+      this.chatBubbles.clear();
     });
 
     this.startRun();
     this.session = this;
+    this.chat = CHAT_CLOSED;
+    this.chatPress = null;
+    this.chatBubbles.clear();
+    if (this.lockstep !== null) {
+      this.coop?.setChatListener((player, msg) => {
+        // A seat with no hero in this run (spec 022's late joiner, an empty seat) shows nothing.
+        if (this.state.players[player] === undefined || this.skipped(player)) return;
+        this.chatBubbles.show(player, msg, performance.now());
+      });
+    }
   }
 
   /** A hidden character of `key`: its image and its shadow, shown and hidden together. */
@@ -1261,7 +1317,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
         ? EMPTY_COMMAND
         : this.joystick.active
           ? this.joystick.command()
-          : this.keyboard.command();
+          : this.keyboard.command(!this.chat.open);
     coop.send(session.produce({ moveX: input.moveX, moveY: input.moveY }));
     this.noticeStatus(session);
     if (this.ended()) this.sendEndRun();
@@ -1403,9 +1459,58 @@ export class GameScene extends Phaser.Scene implements GameSession {
       else if (pauseKey || confirmKey || this.shownOffer !== null) this.resume();
     } else if (this.shownOffer !== null) {
       this.onOfferKey(code);
+    } else if (this.chatShown() && this.onChatKey(code)) {
+      // The chat list took the key: Escape closes an open list instead of pausing (spec 027).
     } else if (pauseKey) {
       this.pause();
     }
+  }
+
+  /** Co-op chat keys (specs/027-coop-quick-chat FR-002): true when the list used the key. */
+  private onChatKey(code: number): boolean {
+    const result = chatKey(chatKeyName(code), this.chat, 'run');
+    this.chat = result.state;
+    if (result.send !== null) this.sendChat(result.send);
+    return result.consumed;
+  }
+
+  /** A run in a room: the chat exists (never alone, FR-002). */
+  private chatInRun(): boolean {
+    return this.lockstep !== null && this.coop !== null;
+  }
+
+  /**
+   * The chat button shows and the list may open: in a room, during play, with no offer (or the
+   * waiting line), pause screen, friend's pause or rejoining screen, confirmation or results.
+   */
+  private chatShown(): boolean {
+    return (
+      this.chatInRun() &&
+      !this.ended() &&
+      !this.paused &&
+      this.shownOffer === null &&
+      !this.offerPanel.container.visible &&
+      !this.giveUpPanel.shown &&
+      !this.friendPaused()
+    );
+  }
+
+  private closeChat(): void {
+    this.chat = CHAT_CLOSED;
+    this.chatPress = null;
+  }
+
+  /** Sends preset `id` (the coop service may refuse it, FR-004) and closes the list. */
+  private sendChat(id: number): void {
+    this.coop?.sendChat(id);
+    this.closeChat();
+  }
+
+  /** The chat button or, while the list is open, the list item under (x, y); else null. */
+  private chatTargetAt(x: number, y: number): 'button' | number | null {
+    const { width, height } = this.scale;
+    if (inside(runChatButton(width, height), x, y)) return 'button';
+    return this.chat.open ? chatItemAt(this.chatItems, x, y) : null;
   }
 
   /** Confirmation keys count only after its delay (research.md R8); every other key does nothing. */
@@ -1713,11 +1818,33 @@ export class GameScene extends Phaser.Scene implements GameSession {
       if (index >= 0) this.setHighlight(index);
       return;
     }
+    // The chat button and the open list never start the joystick; they act when the same pointer
+    // is lifted on them. A press anywhere else closes the list and steers (spec 027 research.md R10).
+    if (this.chatShown()) {
+      const target = this.chatTargetAt(pointer.x, pointer.y);
+      if (target !== null) {
+        this.chatPress = { pointerId: pointer.id, target };
+        return;
+      }
+      if (this.chat.open) this.closeChat();
+    }
     if (pointer.wasTouch && this.pauseButtonShown() && this.pauseButtonContains(pointer)) {
       this.pause();
       return;
     }
     this.joystick.press(pointer);
+  }
+
+  /** The same pointer lifted on the chat button toggles the list, on a list item sends it. */
+  private onChatPointerUp(pointer: Phaser.Input.Pointer): void {
+    const press = this.chatPress;
+    if (press === null || press.pointerId !== pointer.id) return;
+    this.chatPress = null;
+    if (pointer.wasCanceled || !this.chatShown()) return;
+    if (this.chatTargetAt(pointer.x, pointer.y) !== press.target) return;
+    if (press.target !== 'button') this.sendChat(press.target);
+    else if (this.chat.open) this.closeChat();
+    else this.chat = { open: true, highlight: 0 };
   }
 
   private onPointerMove(pointer: Phaser.Input.Pointer): void {
@@ -1742,6 +1869,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.onPausePointerUp(pointer);
     this.onFriendPointerUp(pointer);
     this.onCheckboxPointerUp(pointer);
+    this.onChatPointerUp(pointer);
     const press = this.cardPress;
     if (press === null || press.pointerId !== pointer.id) return;
     this.cardPress = null;
@@ -2487,6 +2615,102 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.effectsLayer.draw(this.effects, frame, heroLights, state, this.heroAt);
     this.drawCoopMarks();
     this.drawInterface();
+    this.drawChatBubbles();
+  }
+
+  /** The chat button and the open list with its highlighted message outlined. */
+  private drawChat(shown: boolean): void {
+    this.chatButton.setVisible(shown);
+    this.chatListPanel.setVisible(shown && this.chat.open);
+    if (!this.chat.open) return;
+    this.chatItemBoxes.forEach((box, id) => {
+      if (id === this.chat.highlight) box.setStrokeStyle(3, UI_COLORS.cardHighlight);
+      else box.setStrokeStyle();
+    });
+  }
+
+  /**
+   * Places the bubbles showing now (research.md R8): each sender's feet point, as `drawn()` reports
+   * it, and its tag's top in CSS px; edge bubbles clear of the HUD, the chat button and the boss bar.
+   * Sets each bubble's text, so its size is measured.
+   */
+  private placeChatBubbles(active: readonly ActiveBubble[]): PlacedBubble[] {
+    const camera = this.cameras.main;
+    const zoom = camera.zoom;
+    const toX = (x: number) => camera.x + camera.width / 2 + (x - this.cameraCentre.x) * zoom;
+    const toY = (y: number) => camera.y + camera.height / 2 + (y - this.cameraCentre.y) * zoom;
+    const entries: RunBubbleEntry[] = [];
+    for (const bubble of active) {
+      const player = this.state.players[bubble.player];
+      const hero = this.heroes[bubble.player];
+      const at = this.heroPositions[bubble.player];
+      const text = this.bubbleTexts[bubble.player];
+      if (player === undefined || hero === undefined || at === undefined || text === undefined) {
+        continue;
+      }
+      text.setText(chatBubbleText(bubble.player, bubble.msg));
+      entries.push({
+        player: bubble.player,
+        feetX: toX(hero.image.x),
+        feetY: toY(hero.image.y),
+        tagTop: toY(at.y - tagAbove(player.hero)) - TAG_HEIGHT,
+        width: Math.ceil(text.width) + 2 * BUBBLE_PAD,
+        height: Math.ceil(text.height) + 2 * BUBBLE_PAD,
+      });
+    }
+    const { width, height } = this.scale;
+    const avoid = [...hudParts(hudLayout(width, height)), runChatButton(width, height)];
+    const bar = this.bossHudView.bar;
+    if (bar !== null) avoid.push(bar.rect, bossHudLayout(width, height, true).name);
+    return placeRunBubbles(entries, width, height, avoid);
+  }
+
+  /** Draws up to four bubbles "P1: Help!" under the HUD and every panel (FR-005). */
+  private drawChatBubbles(): void {
+    const g = this.bubbleGraphics;
+    g.clear();
+    for (const text of this.bubbleTexts) text.setVisible(false);
+    if (!this.chatInRun()) return;
+    const placed = this.placeChatBubbles(this.chatBubbles.active(performance.now()));
+    g.fillStyle(UI_COLORS.overlay, BUBBLE_ALPHA);
+    for (const { player, rect } of placed) {
+      g.fillRoundedRect(rect.x, rect.y, rect.width, rect.height, BUBBLE_RADIUS);
+      this.bubbleTexts[player]
+        ?.setPosition(rect.x + rect.width / 2, rect.y + rect.height / 2)
+        .setVisible(true);
+    }
+  }
+
+  chatView(): ChatSnapshot | null {
+    if (!this.chatInRun()) return null;
+    const { width, height } = this.scale;
+    const shown = this.chatShown();
+    const open = shown && this.chat.open;
+    const active = this.chatBubbles.active(performance.now());
+    const placed = this.placeChatBubbles(active);
+    return {
+      open,
+      highlight: open ? this.chat.highlight : null,
+      button: shown ? runChatButton(width, height) : null,
+      list: open
+        ? this.chatItems.map(({ id, rect }) => ({ id, text: CHAT_MESSAGES[id] ?? '', rect }))
+        : null,
+      bubbles: placed.flatMap(({ player, place, rect }) => {
+        const bubble = active.find((b) => b.player === player);
+        if (bubble === undefined) return [];
+        return [
+          {
+            player,
+            tag: `P${player + 1}`,
+            message: bubble.msg,
+            text: chatBubbleText(player, bubble.msg),
+            timeLeft: bubble.timeLeft,
+            place,
+            rect,
+          },
+        ];
+      }),
+    };
   }
 
   /**
@@ -2616,12 +2840,19 @@ export class GameScene extends Phaser.Scene implements GameSession {
     );
     // The paused screen lists the build, so the slots give way to it, to the confirmation (which
     // may use the left half), to an offer (whose cards name each level) and to the results.
-    const showSlots = slotsShown({
+    // The chat list closes when an offer, a pause screen or the results appear (spec 027 FR-002).
+    const chatShown = this.chatShown();
+    if (!chatShown && this.chat.open) this.closeChat();
+    this.drawChat(chatShown);
+    const play = {
       over,
       pauseScreen: this.pausedOverlay.visible,
       confirm: confirmShown || friendScreen,
       offer: offerShown,
-    });
+      chatOpen: false,
+    };
+    // The slots also give way to the open chat list; the boss HUD does not.
+    const showSlots = slotsShown({ ...play, chatOpen: this.chat.open });
     for (const icon of this.slotIcons) icon.setVisible(showSlots);
     for (const label of this.slotLabels) label.setVisible(showSlots);
     this.bossHudView = this.bossLayer.drawHud(
@@ -2629,7 +2860,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.scale.width,
       this.scale.height,
       this.bossScreenPoint(),
-      showSlots,
+      slotsShown(play),
+      this.chatInRun(),
     );
     this.drawCoopLine(over, friendPaused);
     // M or Options may have changed mute: the quick mute always shows the current setting.
@@ -2849,6 +3081,12 @@ export class GameScene extends Phaser.Scene implements GameSession {
       align: 'center',
     });
 
+    // Chat bubbles first, so the HUD and every panel are drawn over them (spec 027 research.md R9).
+    this.bubbleGraphics = this.add.graphics();
+    this.bubbleTexts = Array.from({ length: MAX_PLAYERS }, () =>
+      this.add.text(0, 0, '', style(BUBBLE_TEXT_SIZE)).setOrigin(0.5).setVisible(false),
+    );
+
     this.healthBack = this.add.rectangle(0, 0, 1, HEALTH_BAR_HEIGHT, UI_COLORS.healthBarBack);
     this.healthBack.setOrigin(0, 0);
     this.healthFill = this.add.rectangle(0, 0, 1, HEALTH_BAR_HEIGHT, UI_COLORS.healthBarFill);
@@ -2907,6 +3145,24 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.add.rectangle(-bar, 0, bar, THUMB / 2, UI_COLORS.buttonText),
       this.add.rectangle(bar, 0, bar, THUMB / 2, UI_COLORS.buttonText),
     ]);
+
+    // A speech bubble drawn by code on a square like the pause button's (spec 027 research.md R9).
+    const speech = this.add.graphics();
+    speech.fillStyle(UI_COLORS.buttonText, 1);
+    speech.fillRoundedRect(-THUMB / 4 - 2, -THUMB / 4 + 2, THUMB / 2 + 4, THUMB / 3, 5);
+    speech.fillTriangle(-THUMB / 8, THUMB / 12 + 1, -THUMB / 8, THUMB / 4 + 1, 2, THUMB / 12 + 1);
+    this.chatButton = this.add
+      .container(0, 0, [this.add.rectangle(0, 0, THUMB, THUMB, UI_COLORS.button), speech])
+      .setVisible(false);
+    this.chatItemBoxes = CHAT_MESSAGES.map(() =>
+      this.add.rectangle(0, 0, 1, 1, UI_COLORS.button).setOrigin(0, 0),
+    );
+    this.chatItemLabels = CHAT_MESSAGES.map((text) =>
+      this.add.text(0, 0, text, style(CHAT_TEXT_SIZE)).setOrigin(0.5),
+    );
+    this.chatListPanel = this.add
+      .container(0, 0, [...this.chatItemBoxes, ...this.chatItemLabels])
+      .setVisible(false);
 
     this.joystickBase = this.add.circle(0, 0, JOYSTICK_RADIUS, UI_COLORS.joystickBase, 0.15);
     this.joystickKnob = this.add.circle(0, 0, JOYSTICK_KNOB_RADIUS, UI_COLORS.joystickKnob, 0.7);
@@ -3016,6 +3272,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
     }
     this.setFriendTexts(0);
     return [
+      this.bubbleGraphics,
+      ...this.bubbleTexts,
       this.healthBack,
       this.healthFill,
       this.xpBack,
@@ -3030,6 +3288,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
       ...this.slotLabels,
       this.offerPanel.container,
       this.pauseButton,
+      this.chatButton,
+      this.chatListPanel,
       this.joystickBase,
       this.joystickKnob,
       this.pausedOverlay,
@@ -3100,6 +3360,19 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.pausePress = null;
     this.confirmPress = null;
     this.friendPress = null;
+    this.chatPress = null;
+    this.layoutChat(width, height);
+  }
+
+  /** The chat button under the run timer and the list at the bottom (specs/027-coop-quick-chat R6). */
+  private layoutChat(width: number, height: number): void {
+    const button = runChatButton(width, height);
+    this.chatButton.setPosition(button.x + button.width / 2, button.y + button.height / 2);
+    this.chatItems = chatList(width, height);
+    this.chatItems.forEach(({ id, rect }) => {
+      this.chatItemBoxes[id]?.setPosition(rect.x, rect.y).setSize(rect.width, rect.height);
+      this.chatItemLabels[id]?.setPosition(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    });
   }
 
   /**

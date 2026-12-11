@@ -9,6 +9,7 @@ import {
 } from '../../src/ui/bossHudLayout';
 import { BOSS_HUD_STYLE } from '../../src/assets/manifest';
 import { BOSS_KINDS } from '../../src/core/enemies';
+import { runChatButton } from '../../src/ui/chatLayout';
 import { hudLayout, SLOTS_BOTTOM } from '../../src/ui/hudLayout';
 import { bossName } from '../../src/ui/text';
 import type { ButtonRect } from '../../src/ui/optionsLayout';
@@ -120,5 +121,27 @@ describe('boss HUD layout (specs/019-bosses-anvil research.md R13, SC-005)', () 
   it('puts the bar at the top on wide screens and under the slots at 390×844', () => {
     expect(bossHudLayout(1280, 720).bar.y).toBe(36);
     expect(bossHudLayout(390, 844).bar.y).toBeGreaterThan(SLOTS_BOTTOM);
+  });
+});
+
+describe('boss arrow in a co-op run (specs/027-coop-quick-chat research.md R7)', () => {
+  it('keeps an arrow toward the top right clear of the chat button at 390�844', () => {
+    const [width, height] = [390, 844];
+    const chat = runChatButton(width, height);
+    const solo = bossHudLayout(width, height).avoid;
+    const coop = bossHudLayout(width, height, true).avoid;
+    expect(solo).not.toContainEqual(chat);
+    expect(coop).toContainEqual(chat);
+    // Past the chat button's right edge, where an arrow alone would land on it.
+    for (const by of [-200, 0, 140, 300]) {
+      const arrow = bossArrow(width + 300, by, width, height, coop)!;
+      const box = {
+        x: arrow.x - BOSS_ARROW_HALF,
+        y: arrow.y - BOSS_ARROW_HALF,
+        width: 2 * BOSS_ARROW_HALF,
+        height: 2 * BOSS_ARROW_HALF,
+      };
+      expect(overlaps(box, chat), `boss at y ${by}`).toBe(false);
+    }
   });
 });

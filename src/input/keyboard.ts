@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import type { InputCommand } from '../core/types';
-import { axesFromKeys } from './command';
+import { heldAxes } from './command';
 
 type MoveKeys = Record<
   'W' | 'A' | 'S' | 'D' | 'UP' | 'LEFT' | 'DOWN' | 'RIGHT',
@@ -28,15 +28,18 @@ export class KeyboardInput {
     ) as MoveKeys | undefined;
   }
 
-  /** Movement command from the keys held right now. */
-  command(): InputCommand {
+  /**
+   * Movement command from the keys held right now; with `arrowsMove` false (the co-op chat list is
+   * open) the arrow keys drive the list and only WASD move (specs/027-coop-quick-chat R5).
+   */
+  command(arrowsMove = true): InputCommand {
     const k = this.keys;
-    if (k === undefined) return axesFromKeys(false, false, false, false);
-    return axesFromKeys(
-      k.A.isDown || k.LEFT.isDown,
-      k.D.isDown || k.RIGHT.isDown,
-      k.W.isDown || k.UP.isDown,
-      k.S.isDown || k.DOWN.isDown,
+    const none = { left: false, right: false, up: false, down: false };
+    if (k === undefined) return heldAxes(none, none, arrowsMove);
+    return heldAxes(
+      { left: k.A.isDown, right: k.D.isDown, up: k.W.isDown, down: k.S.isDown },
+      { left: k.LEFT.isDown, right: k.RIGHT.isDown, up: k.UP.isDown, down: k.DOWN.isDown },
+      arrowsMove,
     );
   }
 }

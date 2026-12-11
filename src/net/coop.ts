@@ -290,6 +290,8 @@ export function createCoop(
     session = null;
     runLive = false;
     stateSteps.clear();
+    // A new room starts with no chat sent (specs/027-coop-quick-chat, PR #196 review).
+    lastChatAt = null;
     stopRejoin();
   }
 

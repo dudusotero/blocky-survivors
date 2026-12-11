@@ -4,6 +4,7 @@ import {
   hudLayout,
   LEVEL_BOTTOM,
   SLOTS_BOTTOM,
+  slotsShown,
   XP_TEXT_SIZE,
 } from '../../src/ui/hudLayout';
 import type { ButtonRect } from '../../src/ui/optionsLayout';
@@ -89,4 +90,12 @@ describe('hud layout', () => {
       });
     });
   }
+});
+
+describe('slots while the chat list is open (specs/027-coop-quick-chat FR-006)', () => {
+  it('hides the build slots while the in-run chat list is open', () => {
+    const play = { over: false, pauseScreen: false, confirm: false, offer: false, chatOpen: false };
+    expect(slotsShown(play)).toBe(true);
+    expect(slotsShown({ ...play, chatOpen: true })).toBe(false);
+  });
 });

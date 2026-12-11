@@ -19,6 +19,8 @@ import {
   type DrawnCharacterEntry,
   type DrawnFrame,
   type BossHudSnapshot,
+  type ChatSnapshot,
+  type RoomSnapshot,
   type HudBarsSnapshot,
   type JoystickSnapshot,
   type OfferScreenSnapshot,
@@ -66,6 +68,7 @@ function fakeSession(
   stick: JoystickSnapshot | null;
   hud: BossHudSnapshot;
   bars: HudBarsSnapshot;
+  chat: ChatSnapshot | null;
 } {
   const session = {
     state: createRun({ seed, heroes, invulnerable: false }),
@@ -84,6 +87,8 @@ function fakeSession(
       health: { text: '600 / 600', fontSize: 14, bar: { x: 16, y: 20, width: 240, height: 16 } },
       xp: { text: '0 / 5', fontSize: 12, bar: { x: 16, y: 40, width: 240, height: 14 } },
     } as HudBarsSnapshot,
+    chat: null as ChatSnapshot | null,
+    chatView: () => session.chat,
     joystickView: () => session.stick,
     bossHud: () => session.hud,
     hudBars: () => session.bars,
@@ -1524,5 +1529,55 @@ describe('debug API in a room (specs/021-online-coop T026)', () => {
     expect(Object.isFrozen(api.snapshot().roomScreen!.cards[0]!.tags)).toBe(true);
     scene = 'title';
     expect(api.snapshot().roomScreen).toBeNull();
+  });
+});
+
+describe('chat (specs/027-coop-quick-chat/contracts/debug-api.md)', () => {
+  it('reports the chat frozen in a run in a room, and null outside a room or on other scenes', () => {
+    const session = fakeSession(7);
+    const rect = { x: 318, y: 112, width: 56, height: 56 };
+    session.chat = {
+      open: false,
+      highlight: null,
+      button: rect,
+      list: null,
+      bubbles: [
+        {
+          player: 0,
+          tag: 'P1',
+          message: 0,
+          text: 'P1: Help!',
+          timeLeft: 2.5,
+          place: 'hero',
+          rect: { x: 140, y: 380, width: 110, height: 29 },
+        },
+      ],
+    };
+    let scene = 'game';
+    let room: RoomSnapshot | null = null;
+    const api = createDebugApi(
+      () => scene,
+      () => session,
+      7,
+      createSound(fakePlayer(), createSoundSettingsStore(null)),
+      undefined,
+      undefined,
+      undefined,
+      { room: () => room, screen: () => null },
+    );
+    expect(api.snapshot().chat).toBeNull();
+    room = {
+      code: 'ABCD',
+      players: [],
+      pausedBy: [],
+      rejoin: null,
+      hashCheck: null,
+    } as unknown as RoomSnapshot;
+    const chat = api.snapshot().chat!;
+    expect(chat).toEqual(session.chat);
+    expect(Object.isFrozen(chat) && Object.isFrozen(chat.button)).toBe(true);
+    expect(Object.isFrozen(chat.bubbles) && Object.isFrozen(chat.bubbles[0]!.rect)).toBe(true);
+    scene = 'title';
+    expect(api.snapshot().chat).toBeNull();
   });
 });

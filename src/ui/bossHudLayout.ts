@@ -1,5 +1,6 @@
 import type { BossSide } from '../core/types';
 import { HUD_MARGIN, type HudLayout, hudLayout, SLOTS_BOTTOM } from './hudLayout';
+import { runChatButton } from './chatLayout';
 import type { ButtonRect } from './optionsLayout';
 
 /**
@@ -44,8 +45,11 @@ export interface BossHudLayout {
   readonly avoid: readonly ButtonRect[];
 }
 
-/** The boss bar and name, the banner's centre and the rectangles the arrow avoids. */
-export function bossHudLayout(width: number, height: number): BossHudLayout {
+/**
+ * The boss bar and name, the banner's centre and the rectangles the arrow avoids; in a co-op run
+ * (`coop`) the arrow also keeps clear of the chat button (specs/027-coop-quick-chat research.md R7).
+ */
+export function bossHudLayout(width: number, height: number, coop = false): BossHudLayout {
   const hud = hudLayout(width, height);
   const bandLeft = SLOTS_RIGHT + GAP;
   const bandRight = hud.pause.x - GAP;
@@ -69,7 +73,7 @@ export function bossHudLayout(width: number, height: number): BossHudLayout {
     name,
     bar,
     banner: { x: width / 2, y: Math.round(height * 0.3) },
-    avoid: [...hudParts(hud), name, bar],
+    avoid: [...hudParts(hud), name, bar, ...(coop ? [runChatButton(width, height)] : [])],
   };
 }
 

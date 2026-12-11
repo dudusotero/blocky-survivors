@@ -303,6 +303,27 @@ export interface HudBarsSnapshot {
   readonly xp: HudBarText;
 }
 
+/** One chat bubble as drawn (specs/027-coop-quick-chat/contracts/debug-api.md). */
+export interface ChatBubbleSnapshot {
+  readonly player: number;
+  readonly tag: string;
+  readonly message: number;
+  readonly text: string;
+  readonly timeLeft: number;
+  readonly place: 'hero' | 'edge' | 'card' | 'status';
+  readonly rect: Rect;
+}
+
+/** The co-op chat as drawn (specs/027-coop-quick-chat/contracts/debug-api.md). */
+export interface ChatSnapshot {
+  readonly open: boolean;
+  readonly highlight: number | null;
+  readonly button: Rect | null;
+  readonly list:
+    readonly { readonly id: number; readonly text: string; readonly rect: Rect }[] | null;
+  readonly bubbles: readonly ChatBubbleSnapshot[];
+}
+
 export interface DebugSnapshot {
   /** Key of the scene drawn on top, for example `title` or `game`. */
   readonly scene: string | undefined;
@@ -344,6 +365,11 @@ export interface DebugSnapshot {
   readonly room: RoomSnapshot | null;
   /** The friend menu or the room screen while scene `room` is on top; null otherwise. */
   readonly roomScreen: RoomScreenSnapshot | null;
+  /**
+   * The co-op chat while scene `game` shows a run in a room; null otherwise
+   * (specs/027-coop-quick-chat/contracts/debug-api.md).
+   */
+  readonly chat: ChatSnapshot | null;
   /**
    * The opening on the title screen; present on every scene, before and after any run
    * (specs/025-title-opening/contracts/debug-api.md).
@@ -790,6 +816,7 @@ export function createDebugApi(
     const bossHud = scene === 'game' ? (session?.bossHud() ?? null) : null;
     const hudBars = scene === 'game' ? (session?.hudBars() ?? null) : null;
     const room = rooms.room();
+    const chat = scene === 'game' && room !== null ? (session?.chatView() ?? null) : null;
     const roomScreen = scene === 'room' ? rooms.screen() : null;
     return Object.freeze({
       scene,
@@ -805,6 +832,7 @@ export function createDebugApi(
       effects: effectsSnapshot(effects),
       room: room === null ? null : freezeRoom(room),
       roomScreen: roomScreen === null ? null : freezeRoomScreen(roomScreen),
+      chat: chat === null ? null : freezeChat(chat),
       opening: openingSnapshot(getOpening()),
     });
   };
@@ -837,6 +865,26 @@ export function createDebugApi(
       if (inRoom()) rooms.drop?.();
       return snapshot();
     },
+  });
+}
+
+function freezeChat(chat: ChatSnapshot): ChatSnapshot {
+  return Object.freeze({
+    ...chat,
+    button: chat.button === null ? null : Object.freeze({ ...chat.button }),
+    list:
+      chat.list === null
+        ? null
+        : Object.freeze(
+            chat.list.map((item) =>
+              Object.freeze({ ...item, rect: Object.freeze({ ...item.rect }) }),
+            ),
+          ),
+    bubbles: Object.freeze(
+      chat.bubbles.map((bubble) =>
+        Object.freeze({ ...bubble, rect: Object.freeze({ ...bubble.rect }) }),
+      ),
+    ),
   });
 }
 
