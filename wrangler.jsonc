@@ -4,8 +4,8 @@
 {
   "name": "blocky-survivors",
   "compatibility_date": "2026-12-01",
-  // The Vite build output, served as static assets. There is no Worker script yet; the online
-  // co-op relay will add one.
+  // The Vite build output, served as static assets only: no Worker script. The online co-op relay
+  // is its own Worker in relay/wrangler.jsonc.
   "assets": { "directory": "./dist" },
   "workers_dev": true,
   "preview_urls": true,
