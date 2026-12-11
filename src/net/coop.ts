@@ -172,14 +172,15 @@ function emptySeats(): CoopSeat[] {
 }
 
 /** A setup for a page that rejoined after a reload: the run comes from the state, not the setup. */
-function setupFromState(state: RunState, present: readonly number[]): RunSetup {
+function setupFromState(state: RunState): RunSetup {
   return {
     seed: state.seed,
     heroes: state.players.map((player) => player.hero),
     build: [],
     invulnerable: state.invulnerable,
     down: [],
-    present,
+    // Which seats were empty at Start is not in the state: every seat counts.
+    present: state.players.map((player) => player.id),
   };
 }
 
@@ -442,7 +443,7 @@ export function createCoop(
     const present = players.filter((p) => p.present).map((p) => p.id);
     const replay = held;
     stopRejoin();
-    setup = setup ?? setupFromState(decoded, present);
+    setup = setup ?? setupFromState(decoded);
     session = createRejoinSession(
       local,
       decoded.players.length,

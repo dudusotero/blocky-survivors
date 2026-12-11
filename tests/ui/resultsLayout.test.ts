@@ -154,4 +154,16 @@ describe('resultsLayout', () => {
       }
     }
   });
+
+  it('keeps the six rows of a run alone in one column on a short landscape screen (PR #155 review)', () => {
+    for (const [width, height] of [
+      [640, 270],
+      [568, 260],
+      [844, 275],
+      [740, 260],
+    ] as const) {
+      const { rows } = resultsLayout(width, height, BUTTON_WIDTH, RESULT_ROWS);
+      expect(new Set(rows.slice(0, RESULT_ROWS).map((row) => row.labelX)).size).toBe(1);
+    }
+  });
 });

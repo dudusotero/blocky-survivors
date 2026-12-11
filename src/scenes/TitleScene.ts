@@ -172,12 +172,16 @@ export class TitleScene extends Phaser.Scene {
     let ignoreKeysBefore = performance.now();
     const title = this.add.text(0, 0, TEXT.title, textStyle(32, TEXT_STYLE.color, true));
     title.setOrigin(0.5, 1);
-    // Why the last room ended (Connection lost, The room was closed), shown once in the hint's place
+    // Why the last room ended (Connection lost, The room was closed, Could not rejoin, The run has
+    // ended), shown once in the hint's place
     // (specs/021-online-coop FR-001, FR-006).
     const coop = this.coop;
     const lastNotice = coop?.view().notice ?? null;
     const notice =
-      lastNotice === 'closed' || lastNotice === 'connectionLost'
+      lastNotice === 'closed' ||
+      lastNotice === 'connectionLost' ||
+      lastNotice === 'couldNotRejoin' ||
+      lastNotice === 'ended'
         ? coopNoticeText(lastNotice)
         : null;
     coop?.clearNotice();

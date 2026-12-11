@@ -330,7 +330,9 @@ export class RoomScene extends Phaser.Scene {
 
     const draw = (): void => {
       const v = view();
-      mode = v.role === null ? 'menu' : 'room';
+      // A reloaded page that got its seat back waits on the menu for the run state, then goes
+      // straight to the run (specs/022-coop-revive-four FR-005).
+      mode = v.role === null || v.awaitingState ? 'menu' : 'room';
       const menu = mode === 'menu';
       for (const name of menuButtons) {
         buttons[name].back.setVisible(menu);
@@ -344,9 +346,12 @@ export class RoomScene extends Phaser.Scene {
         v.notice === 'full' ||
         v.notice === 'version' ||
         v.notice === 'started' ||
-        v.notice === 'ended'
+        v.notice === 'ended' ||
+        v.notice === 'couldNotRejoin'
           ? coopNoticeText(v.notice)
-          : '';
+          : v.awaitingState
+            ? COOP_LINES.rejoining(v.rejoinSeconds ?? 0)
+            : '';
       notice.setText(shownNotice);
       placeInput(menu);
       const host = v.role === 'host';

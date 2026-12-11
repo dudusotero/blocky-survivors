@@ -117,6 +117,10 @@ export const COOP_TEXT = {
   runStarted: 'The run has already started.',
   /** A rejoin after the run ended (specs/022-coop-revive-four FR-005). */
   runEnded: 'The run has ended.',
+  /** The run state of a rejoin did not match (specs/022-coop-revive-four FR-005). */
+  couldNotRejoin: 'Could not rejoin.',
+  /** Keys of the rejoining screen. */
+  rejoiningHint: 'Q to leave',
 } as const;
 
 /** "Player 3" for player id 2 (specs/022-coop-revive-four "Lines about other players"). */
@@ -133,6 +137,17 @@ export const COOP_LINES = {
   /** "Your friend paused" or "Player 3 paused". */
   paused: (players: number, id: number): string =>
     players <= 2 ? COOP_TEXT.friendPaused : `${playerName(id)} paused`,
+  /** "Your friend lost the connection" or "Player 3 lost the connection". */
+  gone: (players: number, id: number): string =>
+    `${players <= 2 ? 'Your friend' : playerName(id)} lost the connection`,
+  /** "Your friend is back" or "Player 3 is back". */
+  back: (players: number, id: number): string =>
+    `${players <= 2 ? 'Your friend' : playerName(id)} is back`,
+  /** "Waiting for your friend…" or "Waiting for Player 3…" at a rejoin step. */
+  waitingFor: (players: number, id: number): string =>
+    players <= 2 ? COOP_TEXT.waitingForFriend : `Waiting for ${playerName(id)}…`,
+  /** The rejoining screen's heading with the whole seconds left: "Connection lost. Rejoining… 58". */
+  rejoining: (seconds: number): string => `Connection lost. Rejoining… ${seconds}`,
   /** "Your friend left" or "Player 3 left". */
   left: (players: number, id: number): string =>
     players <= 2 ? COOP_TEXT.friendLeft : `${playerName(id)} left`,
@@ -167,9 +182,19 @@ export function roomCodeLabel(code: string): string {
 
 /** Why a room ended or was refused, as the friend menu or the select shows it. */
 export function coopNoticeText(
-  notice: 'notFound' | 'full' | 'version' | 'started' | 'ended' | 'closed' | 'connectionLost',
+  notice:
+    | 'notFound'
+    | 'full'
+    | 'version'
+    | 'started'
+    | 'ended'
+    | 'closed'
+    | 'connectionLost'
+    | 'couldNotRejoin',
 ): string {
   switch (notice) {
+    case 'couldNotRejoin':
+      return COOP_TEXT.couldNotRejoin;
     case 'started':
       return COOP_TEXT.runStarted;
     case 'ended':

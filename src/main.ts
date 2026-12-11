@@ -95,7 +95,23 @@ game.events.on(Phaser.Core.Events.HIDDEN, () => coop?.setPageHidden(true));
 game.events.on(Phaser.Core.Events.VISIBLE, () => coop?.setPageHidden(false));
 // The page's keep-alive to the relay, also while paused, waiting or hidden (a timer keeps running,
 // throttled, in a hidden tab; specs/022-coop-revive-four research.md R6, R10).
-if (coop !== null) setInterval(() => coop.tick(), 250);
+// While in a room the page address carries `room=<code>` beside its other parameters, so a reload
+// takes the seat back with `?debug=1` and the rest kept; leaving the room removes it (R10).
+const syncAddress = (code: string | null): void => {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('room') === code) return;
+  if (code === null) params.delete('room');
+  else params.set('room', code);
+  const query = params.toString();
+  const address = `${window.location.pathname}${query === '' ? '' : `?${query}`}${window.location.hash}`;
+  window.history.replaceState(window.history.state, '', address);
+};
+if (coop !== null) {
+  setInterval(() => {
+    coop.tick();
+    syncAddress(coop.view().code);
+  }, 250);
+}
 
 if (flags.debug) {
   installDebugApi(

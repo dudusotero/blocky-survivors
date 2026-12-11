@@ -205,7 +205,9 @@ export interface PauseSnapshot {
    * Which one is shown; `friendPaused` is the friend's pause screen in a room
    * (specs/021-online-coop/contracts/debug-api.md).
    */
-  readonly screen: 'pause' | 'confirm' | 'friendPaused';
+  readonly screen: 'pause' | 'confirm' | 'friendPaused' | 'rejoining';
+  /** On the rejoining screen: whole seconds left of the 60 (specs/022-coop-revive-four). */
+  readonly seconds?: number;
   /** Screen (game canvas) size. */
   readonly width: number;
   readonly height: number;
