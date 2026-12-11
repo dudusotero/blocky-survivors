@@ -107,7 +107,18 @@ export const COOP_TEXT = {
   outOfSyncLine: 'Your games drifted apart, so the run ended.',
   /** Keys of the room screen. */
   roomHint: 'Arrows to pick · Enter to start · Esc to leave',
+  /** Host with a friend still on the last run's results. */
+  waitingForReturn: 'Waiting for your friend to come back',
+  /** The pause screen's hint in a room: Q leaves instead of giving up (FR-005). */
+  resumeHint: 'Press P, Esc, Enter or Space, or tap to resume · O options · M mute · Q leave',
+  /** Keys of the friend's pause screen. */
+  friendPausedHint: 'Q to leave',
 } as const;
+
+/** A player's row on the co-op results: "Brick · Level 5". */
+export function playerResult(hero: string, level: number): string {
+  return `${hero} · Level ${level}`;
+}
 
 /** The room code as the room screen shows it: "Room ABCD". */
 export function roomCodeLabel(code: string): string {

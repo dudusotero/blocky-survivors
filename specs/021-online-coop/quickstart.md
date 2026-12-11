@@ -26,7 +26,7 @@ pnpm build
 pnpm preview     # terminal 2: http://localhost:4173
 ```
 
-Contexts (Playwright, Chromium unless stated): **A** at 1280×720 with the keyboard, **B** at 390×844 with touch (`hasTouch: true`), both opening `http://localhost:4173/?debug=1&seed=7`. Smoke check first: the select shows Play with a friend in both; `http://127.0.0.1:4173/?debug=1` shows it too; the `pnpm preview` page opened through the machine's LAN address does not.
+Contexts (Playwright, Chromium unless stated): **A** at 1280×720 with the keyboard, **B** at 390×844 with touch (`hasTouch: true`), both opening `http://localhost:4173/?debug=1&seed=7`. Smoke check first: the select shows Play with a friend in both; `http://127.0.0.1:4173/?debug=1` shows it too when `pnpm preview` listens on that address (on some machines it listens only on `[::1]`, so use `localhost`); the `pnpm preview` page opened through the machine's LAN address does not.
 
 ## Scenarios
 

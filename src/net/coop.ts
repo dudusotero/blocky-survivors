@@ -38,6 +38,11 @@ export interface CoopView {
   readonly players: readonly [CoopSeat, CoopSeat];
   /** False once the host has left (the code admits nobody any more). */
   readonly roomOpen: boolean;
+  /**
+   * The friend is on the room screen: true when a guest joins and when the friend's Back to room
+   * arrives, false once a run starts; the host starts only then (PR #151 review).
+   */
+  readonly friendInRoom: boolean;
   readonly connection: CoopConnection;
   readonly notice: CoopNotice | null;
   /** The last run setup. */
@@ -68,8 +73,13 @@ export interface Coop {
   pause(): void;
   /** Releases the local pause and tells the friend. */
   resume(): void;
-  /** Counts the friend's silence; call once per frame during a run. */
+  /** Counts the friend's silence; call once per frame while the run goes on (never on its results). */
   tick(): void;
+  /**
+   * The page was hidden or shown again: a run that starts while the page is hidden holds the
+   * shared pause at once, since the hidden page runs no frame to send its commands (FR-005).
+   */
+  setPageHidden(hidden: boolean): void;
   clearNotice(): void;
 }
 
@@ -99,6 +109,8 @@ export function createCoop(
   let pending = false;
   let players: [CoopSeat, CoopSeat] = [...EMPTY_SEATS];
   let roomOpen = false;
+  let friendInRoom = false;
+  let pageHidden = false;
   let notice: CoopNotice | null = null;
   let setup: RunSetup | null = null;
   let runs = 0;
@@ -119,6 +131,7 @@ export function createCoop(
     pending = false;
     players = [...EMPTY_SEATS];
     roomOpen = false;
+    friendInRoom = false;
     setup = null;
     session = null;
   }
@@ -170,7 +183,9 @@ export function createCoop(
   function beginRun(next: RunSetup): void {
     setup = next;
     session = createSession(local(), clock());
+    friendInRoom = false;
     runs += 1;
+    if (pageHidden) sendPeer(session.pause());
   }
 
   function receivePeer(data: PeerMessage): void {
@@ -183,6 +198,7 @@ export function createCoop(
         beginRun(data.setup);
         return;
       case 'back':
+        friendInRoom = true;
         return;
       default:
         if (session !== null && !session.receive(data, clock())) lose();
@@ -212,18 +228,22 @@ export function createCoop(
           roomOpen = true;
           seat(0, { present: true });
           seat(1, { present: true });
+          friendInRoom = true;
         } else {
           seat(1, { present: true, hero: null });
+          friendInRoom = true;
           const hero = players[0].hero;
           if (hero !== null) sendPeer({ kind: 'pick', hero });
         }
         return;
       case 'left':
         seat(friend(), { present: false, hero: null });
+        friendInRoom = false;
         session?.friendLeft();
         return;
       case 'closed':
         roomOpen = false;
+        friendInRoom = false;
         seat(friend(), { present: false });
         if (session !== null) session.friendLeft();
         else notice = 'closed';
@@ -248,6 +268,7 @@ export function createCoop(
         local: local(),
         players,
         roomOpen,
+        friendInRoom,
         connection,
         notice,
         setup,
@@ -282,7 +303,11 @@ export function createCoop(
       sendPeer({ kind: 'pick', hero });
     },
     start(next) {
-      if (role !== 'host' || !players[1].present || connection !== 'open') return false;
+      // Never while the friend is still in the last run (or on its results): starting would
+      // replace a live run on their side (PR #151 review).
+      if (role !== 'host' || !players[1].present || !friendInRoom || connection !== 'open') {
+        return false;
+      }
       sendPeer({ kind: 'start', setup: next });
       beginRun(next);
       return true;
@@ -309,6 +334,9 @@ export function createCoop(
     },
     tick() {
       session?.tick(clock());
+    },
+    setPageHidden(hidden) {
+      pageHidden = hidden;
     },
     clearNotice() {
       notice = null;

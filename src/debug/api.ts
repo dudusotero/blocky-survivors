@@ -197,8 +197,11 @@ export interface SelectSnapshot {
  * (specs/010-give-up/contracts/debug-api.md).
  */
 export interface PauseSnapshot {
-  /** Which of the two is shown. */
-  readonly screen: 'pause' | 'confirm';
+  /**
+   * Which one is shown; `friendPaused` is the friend's pause screen in a room
+   * (specs/021-online-coop/contracts/debug-api.md).
+   */
+  readonly screen: 'pause' | 'confirm' | 'friendPaused';
   /** Screen (game canvas) size. */
   readonly width: number;
   readonly height: number;
@@ -206,17 +209,20 @@ export interface PauseSnapshot {
   readonly label: Rect;
   /** Drawn bounds of the hint text. */
   readonly hint: Rect;
-  /** Each button with its touch rectangle: pause → options, mute, giveUp; confirm → giveUp, back. */
+  /**
+   * Each button with its touch rectangle: pause → options, mute, giveUp; confirm → giveUp, back. In
+   * a room giveUp is named leave, and friendPaused → leave.
+   */
   readonly buttons: readonly {
-    readonly name: 'options' | 'mute' | 'giveUp' | 'back';
+    readonly name: 'options' | 'mute' | 'giveUp' | 'back' | 'leave';
     readonly rect: Rect;
   }[];
   /** Bounds of the build list panel; null on the confirmation. */
   readonly list: Rect | null;
   /** The hero square as drawn on screen (the camera keeps it at the centre). */
   readonly hero: Rect;
-  /** Highlighted button on the confirmation; null on the pause screen. */
-  readonly highlight: 'giveUp' | 'back' | null;
+  /** Highlighted button on the confirmation (leave in a room); null on the pause screens. */
+  readonly highlight: 'giveUp' | 'back' | 'leave' | null;
   /**
    * One entry per build list row drawn, in order (weapons then passives; a "+n more" row has none),
    * with the item's fusion partner and whether it is held; empty on the confirmation

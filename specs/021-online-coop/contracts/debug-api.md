@@ -8,8 +8,8 @@ Extends `specs/001-core-loop/contracts/debug-api.md` through `specs/020-pulse-gr
 
 ```ts
 {
-  code: string;                       // 'ABCD'
-  link: string;                       // origin + pathname + '?room=ABCD'
+  code: string | null;                // 'ABCD'; null while a create or join is on its way
+  link: string | null;                // origin + pathname + '?room=ABCD'
   role: 'host' | 'guest';
   localPlayer: 0 | 1;
   connection: 'connecting' | 'open' | 'closed';
@@ -41,6 +41,10 @@ Non-null only while scene `room` is on top:
 }
 ```
 
+## `snapshot().select`
+
+Gains `friend`, the Play with a friend button's rectangle (null when no relay address is known), and `notice`, the line shown after a room ended or was refused ("Connection lost", "The room was closed") or null.
+
 ## Changed behaviour in a room
 
 - Runs do not start paused in test mode.
@@ -48,4 +52,5 @@ Non-null only while scene `room` is on top:
 - The host's `?seed`, `?build`, `?boss` and `?invulnerable` decide the room's runs; the guest's are ignored.
 - `?room=<code>` (any page, debug or not, when a relay address is known) opens the friend menu joining that code.
 - `scene` is `'room'` on the friend menu and room screen; `'game'` during a run, the co-op results and the Out of sync screen.
-- `snapshot().pause` gains `screen: 'friendPaused'` for the friend's pause screen (button `leave`), and the confirmation's buttons are named `leave` and `back` in a room.
+- `snapshot().pause` gains `screen: 'friendPaused'` for the friend's pause screen (button `leave`, `highlight` null); in a room the pause screen's Give up button is named `leave`, and the confirmation's buttons are named `leave` and `back` (its `highlight` is `'leave'` or `'back'`).
+- The co-op results and the Out of sync screen are drawn by scene `game`: `run.phase` is `'over'` on the results; on the Out of sync screen `room.desync` holds the tick and `run.phase` stays as the run left it.

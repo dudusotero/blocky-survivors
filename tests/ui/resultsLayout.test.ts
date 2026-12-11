@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  COOP_RESULT_ROWS,
+  OUT_OF_SYNC_ROWS,
   RESULT_ROWS,
   RESULTS_HEADING_HEIGHT,
   RESULTS_BUTTON_HEIGHT,
@@ -23,8 +25,10 @@ const BUTTON_WIDTH = 210;
 function boxes(
   width: number,
   height: number,
+  rowCount: number = RESULT_ROWS,
+  buttonWidth: number = BUTTON_WIDTH,
 ): { boxes: Box[]; buttons: readonly Box[]; margin: number } {
-  const layout = resultsLayout(width, height, BUTTON_WIDTH);
+  const layout = resultsLayout(width, height, buttonWidth, rowCount);
   const rowWidth = (layout.rows[0]?.valueX ?? 0) - (layout.rows[0]?.labelX ?? 0);
   const heading: Box = {
     x: layout.heading.x - rowWidth / 2,
@@ -105,6 +109,47 @@ describe('resultsLayout', () => {
       const bottom = height - (layout.buttons[0].y + layout.buttons[0].height);
       expect(bottom).toBeGreaterThan(0);
       expect(Math.abs(top - bottom)).toBeLessThanOrEqual(1);
+    }
+  });
+
+  // specs/021-online-coop FR-006, FR-007: the co-op results (Back to room, Leave room) and the Out
+  // of sync screen, at the four sizes of spec 010 FR-006.
+  it.each([
+    ['co-op results', COOP_RESULT_ROWS],
+    ['Out of sync', OUT_OF_SYNC_ROWS],
+  ] as const)('fits the %s inside each required screen, nothing overlapping', (_name, rows) => {
+    // "Back to room" at 24 px bold plus padding is the widest co-op button.
+    const buttonWidth = 230;
+    for (const [width, height] of [
+      [1280, 720],
+      [390, 844],
+      [844, 390],
+      [640, 280],
+    ] as const) {
+      const { boxes: all, buttons, margin } = boxes(width, height, rows, buttonWidth);
+      expect(all).toHaveLength(1 + rows + 2);
+      for (const b of all) {
+        expect(b.x).toBeGreaterThanOrEqual(RESULTS_MARGIN);
+        expect(b.y).toBeGreaterThanOrEqual(margin);
+        expect(b.x + b.width).toBeLessThanOrEqual(width - RESULTS_MARGIN);
+        expect(b.y + b.height).toBeLessThanOrEqual(height - margin);
+      }
+      for (let i = 0; i < all.length; i++) {
+        for (let j = i + 1; j < all.length; j++) {
+          const a = all[i]!;
+          const b = all[j]!;
+          expect(
+            a.x + a.width <= b.x ||
+              b.x + b.width <= a.x ||
+              a.y + a.height <= b.y ||
+              b.y + b.height <= a.y,
+          ).toBe(true);
+        }
+      }
+      for (const button of buttons) {
+        expect(button.height).toBeGreaterThanOrEqual(44);
+        expect(button.width).toBeGreaterThanOrEqual(44);
+      }
     }
   });
 });

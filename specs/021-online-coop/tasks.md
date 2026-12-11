@@ -119,17 +119,17 @@ description: "Tasks for online co-op (spec 021, issue #5)"
 
 ### Netcode (Risk: high)
 
-- [ ] T033 [US3] Scenario tests in `tests/net/scenarios.test.ts`: US3 AS1 (one hero down, the other's steps go on; both down ends with `'died'` on both cores), US3 AS2 (Leave: the leaver's give-up downs its hero and the friend plays on; the host leaving gives the guest `closed` and keeps it playing), US3 AS3 (a pause from either side stops both at the same tick and resuming goes on). Risk: high
-- [ ] T034 [US3] Shared pause in `src/scenes/GameScene.ts`: P, Escape, the pause button and `visibilitychange` to hidden call the session's `pause()`; Resume calls `resume()`; the run is paused while `pausedBy` is not empty. Risk: high
-- [ ] T035 [US3] Leave and gone friend in `src/scenes/GameScene.ts` and `src/net/coop.ts`: confirming Leave (from the own pause screen or the friend's pause screen) calls the session's `leave()`, which sends the give-up command at once, then sends the relay `leave` and starts `title`; `friendLeft()` from relay `left`/`closed`; the session `tick(now)` each frame; Connection lost returns to `title` with its notice. Risk: high
+- [X] T033 [US3] Scenario tests in `tests/net/scenarios.test.ts`: US3 AS1 (one hero down, the other's steps go on; both down ends with `'died'` on both cores), US3 AS2 (Leave: the leaver's give-up downs its hero and the friend plays on; the host leaving gives the guest `closed` and keeps it playing), US3 AS3 (a pause from either side stops both at the same tick and resuming goes on). Risk: high
+- [X] T034 [US3] Shared pause in `src/scenes/GameScene.ts`: P, Escape, the pause button and `visibilitychange` to hidden call the session's `pause()`; Resume calls `resume()`; the run is paused while `pausedBy` is not empty. Risk: high
+- [X] T035 [US3] Leave and gone friend in `src/scenes/GameScene.ts` and `src/net/coop.ts`: confirming Leave (from the own pause screen or the friend's pause screen) calls the session's `leave()`, which sends the give-up command at once, then sends the relay `leave` and starts `title`; `friendLeft()` from relay `left`/`closed`; the session `tick(now)` each frame; Connection lost returns to `title` with its notice. Risk: high
 
 ### UI
 
-- [ ] T036 [P] [US3] Down hero view in `src/scenes/GameScene.ts`: a down hero at alpha 0.5 with no weapons drawn; the camera follows the first living friend while the local hero is down; the line "You are down. Watching your friend.". Risk: normal
-- [ ] T037 [P] [US3] Pause screen in a room in `src/scenes/GiveUpPanel.ts`, `src/ui/pauseLayout.ts` and `src/ui/giveUpInput.ts` (+ tests): Give up → Leave (Q), confirmation "Leave this run?" with "Y to leave · N or Esc to go back"; the friend's "Your friend paused" screen with Leave; `snapshot().pause` names per contracts/debug-api.md. Risk: normal
-- [ ] T038 [US3] Co-op results in `src/scenes/GameScene.ts` and `src/ui/resultsLayout.ts` (+ test at the four sizes): time, enemies, bosses, each player's hero and level; Back to room (while `roomOpen`) and Leave room; no best time read or saved. Back to room returns to `room` with the last picks. Risk: normal
-- [ ] T039 [US3] "Your friend left" banner for 3 s in `src/scenes/GameScene.ts` when the session marks the friend gone. Risk: normal
-- [ ] T040 [US3] Run quickstart.md scenarios 6–9 (Web QA evidence for slice 3). Risk: normal
+- [X] T036 [P] [US3] Down hero view in `src/scenes/GameScene.ts`: a down hero at alpha 0.5 with no weapons drawn; the camera follows the first living friend while the local hero is down; the line "You are down. Watching your friend.". Risk: normal
+- [X] T037 [P] [US3] Pause screen in a room in `src/scenes/GiveUpPanel.ts`, `src/ui/pauseLayout.ts` and `src/ui/giveUpInput.ts` (+ tests): Give up → Leave (Q), confirmation "Leave this run?" with "Y to leave · N or Esc to go back"; the friend's "Your friend paused" screen with Leave; `snapshot().pause` names per contracts/debug-api.md. Risk: normal
+- [X] T038 [US3] Co-op results in `src/scenes/GameScene.ts` and `src/ui/resultsLayout.ts` (+ test at the four sizes): time, enemies, bosses, each player's hero and level; Back to room (while `roomOpen`) and Leave room; no best time read or saved. Back to room returns to `room` with the last picks. Risk: normal
+- [X] T039 [US3] "Your friend left" banner for 3 s in `src/scenes/GameScene.ts` when the session marks the friend gone. Risk: normal
+- [X] T040 [US3] Run quickstart.md scenarios 6–9 (Web QA evidence for slice 3). Risk: normal
 
 ---
 
@@ -141,24 +141,24 @@ description: "Tasks for online co-op (spec 021, issue #5)"
 
 ### Netcode (Risk: high)
 
-- [ ] T041 [US4] Scenario tests in `tests/net/scenarios.test.ts`: US4 AS1 (a minute of two-player steps: every compared tick has `local === remote` on both sides, `desync` null), US4 AS2 (one side's hash message is altered in the harness: both sessions end as `desync` at that tick). Risk: high
-- [ ] T042 [US4] Hash check wiring in `src/scenes/GameScene.ts`: after each ordinary tick call the session's `afterTick(state)` and send its message; on `desync` end the run view at once. Risk: high
+- [X] T041 [US4] Scenario tests in `tests/net/scenarios.test.ts`: US4 AS1 (a minute of two-player steps: every compared tick has `local === remote` on both sides, `desync` null), US4 AS2 (one side's hash message is altered in the harness: both sessions end as `desync` at that tick). Risk: high
+- [X] T042 [US4] Hash check wiring in `src/scenes/GameScene.ts`: after each ordinary tick call the session's `afterTick(state)` and send its message; on `desync` end the run view at once. Risk: high
 
 ### UI
 
-- [ ] T043 [P] [US4] Out of sync screen in `src/scenes/GameScene.ts` and `src/ui/resultsLayout.ts` (+ test at the four sizes): heading Out of sync, "Your games drifted apart, so the run ended.", Back to room and Leave room. Risk: normal
-- [ ] T044 [US4] Run quickstart.md scenario 10, once with the guest in WebKit. Risk: normal
+- [X] T043 [P] [US4] Out of sync screen in `src/scenes/GameScene.ts` and `src/ui/resultsLayout.ts` (+ test at the four sizes): heading Out of sync, "Your games drifted apart, so the run ended.", Back to room and Leave room. Risk: normal
+- [X] T044 [US4] Run quickstart.md scenario 10, once with the guest in WebKit. Risk: normal
 
 ---
 
 ## Phase 7: Polish & Cross-Cutting (slice 3)
 
-- [ ] T045 [P] `CLAUDE.md`: `pnpm relay` in Commands; `relay/` and `src/net/` in Architecture; `room`, `roomScreen`, `?room=` and the room behaviour of `pause`/`step` in the debug section with a link to `specs/021-online-coop/contracts/debug-api.md`. Risk: normal
-- [ ] T046 [P] `README.md`: how to play co-op locally (two windows, `pnpm relay`); that co-op is not yet playable on the public site or from a phone until the relay is deployed (owner-gated); roadmap updated. Risk: normal
-- [ ] T047 [P] Contract cross-check: `specs/021-online-coop/contracts/debug-api.md` and `contracts/relay-protocol.md` match the code; fix docs wording only. Risk: normal
-- [ ] T048 Quickstart single-player regression: a solo run starts paused at tick 0 in test mode, `step(60)` works, results show best times; `tests/core/bench.test.ts` unchanged. Risk: normal
-- [ ] T049 Run `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`. No balance constants change, so no `pnpm balance` tables are needed. Risk: normal
-- [ ] T050 Confirm nothing deploys: `wrangler.jsonc`, `.github/workflows/` and secrets untouched; no `VITE_RELAY_URL` set anywhere in the repo. Risk: normal
+- [X] T045 [P] `CLAUDE.md`: `pnpm relay` in Commands; `relay/` and `src/net/` in Architecture; `room`, `roomScreen`, `?room=` and the room behaviour of `pause`/`step` in the debug section with a link to `specs/021-online-coop/contracts/debug-api.md`. Risk: normal
+- [X] T046 [P] `README.md`: how to play co-op locally (two windows, `pnpm relay`); that co-op is not yet playable on the public site or from a phone until the relay is deployed (owner-gated); roadmap updated. Risk: normal
+- [X] T047 [P] Contract cross-check: `specs/021-online-coop/contracts/debug-api.md` and `contracts/relay-protocol.md` match the code; fix docs wording only. Risk: normal
+- [X] T048 Quickstart single-player regression: a solo run starts paused at tick 0 in test mode, `step(60)` works, results show best times; `tests/core/bench.test.ts` unchanged. Risk: normal
+- [X] T049 Run `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`. No balance constants change, so no `pnpm balance` tables are needed. Risk: normal
+- [X] T050 Confirm nothing deploys: `wrangler.jsonc`, `.github/workflows/` and secrets untouched; no `VITE_RELAY_URL` set anywhere in the repo. Risk: normal
 
 ---
 

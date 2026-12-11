@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { giveUpKey, type GiveUpHighlight, type GiveUpKeyName } from '../../src/ui/giveUpInput';
+import {
+  friendPausedKey,
+  giveUpKey,
+  type GiveUpHighlight,
+  type GiveUpKeyName,
+} from '../../src/ui/giveUpInput';
 
 const HIGHLIGHTS: GiveUpHighlight[] = ['giveUp', 'back'];
 
@@ -49,5 +54,14 @@ describe('giveUpKey (specs/010-give-up FR-002, research.md R8)', () => {
     for (const key of names) expect(giveUpKey(key, 'back').action, key).not.toBe('none');
     // @ts-expect-error `event.key` values such as 'y' are not key names: the scene maps key codes.
     expect(giveUpKey('y', 'back')).toEqual({ action: 'none' });
+  });
+});
+
+describe('friendPausedKey (specs/021-online-coop FR-005)', () => {
+  it('opens Leave on Q, pauses on P and Escape, and ignores any other key', () => {
+    expect(friendPausedKey('Q')).toBe('leave');
+    expect(friendPausedKey('P')).toBe('pause');
+    expect(friendPausedKey('Escape')).toBe('pause');
+    expect(friendPausedKey(null)).toBe('none');
   });
 });

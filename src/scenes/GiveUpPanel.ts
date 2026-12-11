@@ -21,10 +21,20 @@ function textStyle(
   };
 }
 
+/** The texts a panel shows; `back` false hides the Back button (the friend's pause screen). */
+export interface PanelTexts {
+  readonly heading: string;
+  readonly hint: string;
+  readonly confirm: string;
+  readonly back: boolean;
+}
+
 /**
  * The give-up confirmation (specs/010-give-up research.md R7, R11): the heading "Give up this
  * run?", the hint and the Give up and Back buttons with a highlight, drawn by the UI camera in
- * place of the pause screen. It shows what the scene asks and never changes the run.
+ * place of the pause screen. It shows what the scene asks and never changes the run. In a room
+ * the same panel is the Leave confirmation and, with Back hidden, the friend's pause screen
+ * (specs/021-online-coop FR-005).
  */
 export class GiveUpPanel {
   readonly container: Phaser.GameObjects.Container;
@@ -39,6 +49,7 @@ export class GiveUpPanel {
   private readonly hint: Phaser.GameObjects.Text;
   private readonly buttons: Record<GiveUpHighlight, Phaser.GameObjects.Rectangle>;
   private readonly labels: Record<GiveUpHighlight, Phaser.GameObjects.Text>;
+  private backShown = true;
 
   constructor(scene: Phaser.Scene) {
     this.heading = scene.add
@@ -73,10 +84,31 @@ export class GiveUpPanel {
     return this.container.visible;
   }
 
-  /** Shows the confirmation with Back highlighted. */
+  /** Shows the confirmation with Back highlighted (the confirm button when Back is hidden). */
   show(): void {
-    this.setHighlight('back');
+    this.setHighlight(this.backShown ? 'back' : 'giveUp');
     this.container.setVisible(true);
+  }
+
+  /** Replaces the texts; call `layout` after it. */
+  setTexts(texts: PanelTexts): void {
+    this.heading.setText(texts.heading);
+    this.hint.setText(texts.hint);
+    this.labels.giveUp.setText(texts.confirm);
+    this.backShown = texts.back;
+    this.buttons.back.setVisible(texts.back);
+    this.labels.back.setVisible(texts.back);
+    if (!texts.back) this.highlight = 'giveUp';
+  }
+
+  /** Shows or hides the hint (the keys hint of a screen that has seen a touch is hidden). */
+  setHintVisible(visible: boolean): void {
+    this.hint.setVisible(visible);
+  }
+
+  /** Whether the Back button is part of this panel. */
+  get hasBack(): boolean {
+    return this.backShown;
   }
 
   hide(): void {
@@ -95,7 +127,7 @@ export class GiveUpPanel {
   /** The button under (x, y) in screen pixels, or null. */
   buttonAt(x: number, y: number): GiveUpHighlight | null {
     if (rectContains(this.rects.giveUp, x, y)) return 'giveUp';
-    if (rectContains(this.rects.back, x, y)) return 'back';
+    if (this.backShown && rectContains(this.rects.back, x, y)) return 'back';
     return null;
   }
 
@@ -119,8 +151,15 @@ export class GiveUpPanel {
       .setPosition(layout.heading.x, layout.heading.y);
     this.hint.setWordWrapWidth(layout.hint.wrapWidth).setPosition(layout.hint.x, layout.hint.y);
     this.rects = layout.buttons;
+    if (!this.backShown) {
+      // Alone, the confirm button sits in the middle of the room both buttons take.
+      const { giveUp, back } = layout.buttons;
+      const left = Math.min(giveUp.x, back.x);
+      const right = Math.max(giveUp.x + giveUp.width, back.x + back.width);
+      this.rects = { giveUp: { ...giveUp, x: (left + right - giveUp.width) / 2 }, back };
+    }
     for (const name of ['giveUp', 'back'] as const) {
-      const rect = layout.buttons[name];
+      const rect = this.rects[name];
       const x = rect.x + rect.width / 2;
       const y = rect.y + rect.height / 2;
       this.buttons[name].setSize(rect.width, rect.height).setPosition(x, y);
