@@ -1,6 +1,7 @@
 import { type CharacterKey, type SpriteVisual, VISUALS } from '../assets/manifest';
 import type { BossKind, HeroKind } from '../core/types';
 import type { Rect } from './selectLayout';
+import { TEXT } from './text';
 
 /**
  * Where the opening's shots put their characters, panels, cards, banners, logo and prompt, as pure
@@ -51,6 +52,17 @@ export interface TextPlace {
   readonly lines: number;
 }
 
+/**
+ * The title screen's row along the bottom edge (specs/028-opening-first research.md R8, data-model.md
+ * `Footer`): the version and the two links, "Source on GitHub" first. A link's rectangle is its touch
+ * area.
+ */
+export interface FooterPlace {
+  readonly size: number;
+  readonly version: Rect;
+  readonly links: readonly [Rect, Rect];
+}
+
 /** One whole-number scale per group of characters (data-model.md `Opening layout.scales`). */
 export interface OpeningScales {
   /** Enemies of the horde, the chase and the clear. */
@@ -82,6 +94,8 @@ export interface OpeningLayout {
   /** The heroes' feet under the logo, Dash, Brick, Orbit. */
   readonly logoHeroes: readonly Spot[];
   readonly prompt: TextPlace;
+  /** Drawn on the title screen only, never while the opening plays. */
+  readonly footer: FooterPlace;
 }
 
 const HEROES: readonly HeroKind[] = ['dash', 'brick', 'orbit'];
@@ -366,7 +380,54 @@ function bossPlaces(
   return { scale, bosses };
 }
 
-/** The logo, the heroes under it and the prompt. */
+/** Height of the footer's row, so each link's touch area is thumb-sized (constitution VII). */
+const FOOTER_HEIGHT = 44;
+/** The row's margin at the screen's sides, and the gap between its parts and to the prompt. */
+const FOOTER_MARGIN = 16;
+const FOOTER_GAP = 6;
+/** Least space between the row and a prompt that stands above it. */
+const FOOTER_CLEARANCE = 4;
+/** Characters the version has room for, such as "v0.100.0". */
+const VERSION_CHARS = 8;
+
+/**
+ * The row on the bottom edge (specs/028-opening-first research.md R8): the version and the project's
+ * link at the left, the author's at the right; `besidePrompt` is the space it needs on each side of
+ * a centred prompt to stand beside it.
+ */
+function footerPlace(
+  width: number,
+  height: number,
+  promptSize: number,
+): { readonly footer: FooterPlace; readonly besidePrompt: number } {
+  const size = Math.round(clamp(promptSize * 0.6, 12, 16));
+  const widthOf = (chars: number): number => Math.max(FOOTER_HEIGHT, Math.ceil(chars * 0.6 * size));
+  const versionW = widthOf(VERSION_CHARS);
+  const sourceW = widthOf(TEXT.sourceLink.length);
+  const authorW = widthOf(TEXT.authorLink.length);
+  // Narrow screens give up margin before the row's parts touch.
+  const free = width - versionW - sourceW - authorW - 2 * FOOTER_GAP;
+  const margin = Math.round(clamp(Math.floor(free / 2), 0, FOOTER_MARGIN));
+  const place = (x: number, w: number): Rect => ({
+    x,
+    y: height - FOOTER_HEIGHT,
+    width: w,
+    height: FOOTER_HEIGHT,
+  });
+  return {
+    footer: {
+      size,
+      version: place(margin, versionW),
+      links: [
+        place(margin + versionW + FOOTER_GAP, sourceW),
+        place(width - margin - authorW, authorW),
+      ],
+    },
+    besidePrompt: margin + Math.max(versionW + FOOTER_GAP + sourceW, authorW) + FOOTER_GAP,
+  };
+}
+
+/** The logo, the heroes under it, the prompt and the title screen's footer. */
 function logoPlaces(
   width: number,
   height: number,
@@ -374,6 +435,7 @@ function logoPlaces(
 ): {
   readonly logo: TextPlace;
   readonly prompt: TextPlace;
+  readonly footer: FooterPlace;
   readonly scale: number;
   readonly heroes: Spot[];
 } {
@@ -394,10 +456,17 @@ function logoPlaces(
   const promptSize = Math.round(clamp(Math.min(width, height) * 0.045, 16, 28));
   const promptW = Math.min(width - 8, Math.ceil(promptSize * 0.55 * 26));
   const promptH = Math.ceil(promptSize * 1.3);
+  // The prompt keeps its place where the footer fits beside it, and stands above the footer
+  // otherwise; the same place in the opening, so it never jumps when the title screen shows.
+  const { footer, besidePrompt } = footerPlace(width, height, promptSize);
+  const promptBottom =
+    (width - promptW) / 2 >= besidePrompt
+      ? height * 0.94
+      : Math.min(height * 0.94, height - FOOTER_HEIGHT - FOOTER_CLEARANCE);
   const prompt: TextPlace = {
     rect: roundRect({
       x: (width - promptW) / 2,
-      y: height * 0.94 - promptH,
+      y: promptBottom - promptH,
       width: promptW,
       height: promptH,
     }),
@@ -414,7 +483,7 @@ function logoPlaces(
     (hero, i) =>
       placeCharacter(heroKey(hero), scale, (width * (i + 1)) / 4, bottom, width, height).feet,
   );
-  return { logo, prompt, scale, heroes };
+  return { logo, prompt, footer, scale, heroes };
 }
 
 /** The opening's layout on a screen of `width` × `height` CSS px. */
@@ -443,5 +512,6 @@ export function openingLayout(width: number, height: number): OpeningLayout {
     logo: logo.logo,
     logoHeroes: logo.heroes,
     prompt: logo.prompt,
+    footer: logo.footer,
   };
 }

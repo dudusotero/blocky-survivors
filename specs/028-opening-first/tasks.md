@@ -102,13 +102,13 @@ Slice 1 stays whole on purpose: moving the opening to the front, the title scree
 
 **Independent Test**: unit tests for the layout and the press; quickstart D1 to D4.
 
-- [ ] T019 [US4] Add the link texts "Source on GitHub" and "by Eduardo Sotero" to `TEXT` in `src/ui/text.ts`
-- [ ] T020 [P] [US4] Add `footer` to `openingLayout` in `src/ui/openingLayout.ts` and raise the prompt where the row goes below it (research.md R8; data-model.md `Footer.size`, `Footer.version`, `Footer.links`); in `tests/ui/openingLayout.test.ts`, at the file's six sizes plus 375×548, 640×280, 1024×768 and 320×568: the logo, the prompt, the version and both links lie inside the screen with no overlap, each link is at least 44×44 px, the footer font at least 12 px and below the prompt's, the prompt at least 16 px, and the heroes' feet stay above the row (SC-002; FR-003, FR-004)
-- [ ] T021 [P] [US4] Create `src/ui/titleLinks.ts` (research.md R7): `TITLE_LINKS` (data-model.md `Title link.text`, `Title link.url`), `pressLink` and `releaseLink` (data-model.md `Link press.pointerId`, `Link press.index`); `tests/ui/titleLinks.test.ts`: the two exact addresses; a press opens nothing; the same pointer's release on the same link gives its address; a release elsewhere, on the other link, by another pointer, cancelled or without a press gives none
-- [ ] T022 [US4] Create `src/scenes/TitleScreenView.ts`: draws the version (`v` + `GAME_VERSION`) and the underlined links at the footer's places, above the CRT overlay; shown by `hold()`, laid out again on a resize, removed by `play()` (FR-004, research.md R8)
-- [ ] T023 [US4] Wire the links in `src/scenes/OpeningScene.ts` (research.md R7): in `held`, a press on a link only records it and any other press leaves as before; `POINTER_UP` and `POINTER_UP_OUTSIDE` call `window.open(url, '_blank', 'noopener')` synchronously for the address `releaseLink` gives; `play()`, `hold()` and a resize drop the press (FR-004, FR-005)
-- [ ] T024 [US4] Add `version` and `links` (data-model.md `Title screen snapshot.version`, `Title screen snapshot.links`) to `TitleScreenSnapshot` and its frozen copy in `src/debug/api.ts`, filled by `src/scenes/OpeningScene.ts`; extend `tests/debug/api.test.ts` (contracts/debug-api.md)
-- [ ] T025 [US4] Run quickstart D1 to D4 (US4 AS1; SC-005, SC-002), D2 with `channel: 'chromium'` and the popup blocker on, and fix what fails
+- [x] T019 [US4] Add the link texts "Source on GitHub" and "by Eduardo Sotero" to `TEXT` in `src/ui/text.ts`
+- [x] T020 [P] [US4] Add `footer` to `openingLayout` in `src/ui/openingLayout.ts` and raise the prompt where the row goes below it (research.md R8; data-model.md `Footer.size`, `Footer.version`, `Footer.links`); in `tests/ui/openingLayout.test.ts`, at the file's six sizes plus 375×548, 640×280, 1024×768 and 320×568: the logo, the prompt, the version and both links lie inside the screen with no overlap, each link is at least 44×44 px, the footer font at least 12 px and below the prompt's, the prompt at least 16 px, and the heroes' feet stay above the row (SC-002; FR-003, FR-004)
+- [x] T021 [P] [US4] Create `src/ui/titleLinks.ts` (research.md R7): `TITLE_LINKS` (data-model.md `Title link.text`, `Title link.url`), `pressLink` and `releaseLink` (data-model.md `Link press.pointerId`, `Link press.index`); `tests/ui/titleLinks.test.ts`: the two exact addresses; a press opens nothing; the same pointer's release on the same link gives its address; a release elsewhere, on the other link, by another pointer, cancelled or without a press gives none
+- [x] T022 [US4] Create `src/scenes/TitleScreenView.ts`: draws the version (`v` + `GAME_VERSION`) and the underlined links at the footer's places, above the CRT overlay; shown by `hold()`, laid out again on a resize, removed by `play()` (FR-004, research.md R8)
+- [x] T023 [US4] Wire the links in `src/scenes/OpeningScene.ts` (research.md R7): in `held`, a press on a link only records it and any other press leaves as before; `POINTER_UP` and `POINTER_UP_OUTSIDE` call `window.open(url, '_blank', 'noopener')` synchronously for the address `releaseLink` gives; `play()`, `hold()` and a resize drop the press (FR-004, FR-005)
+- [x] T024 [US4] Add `version` and `links` (data-model.md `Title screen snapshot.version`, `Title screen snapshot.links`) to `TitleScreenSnapshot` and its frozen copy in `src/debug/api.ts`, filled by `src/scenes/OpeningScene.ts`; extend `tests/debug/api.test.ts` (contracts/debug-api.md)
+- [x] T025 [US4] Run quickstart D1 to D4 (US4 AS1; SC-005, SC-002), D2 with `channel: 'chromium'` and the popup blocker on, and fix what fails
 
 **Checkpoint**: all stories complete.
 
@@ -116,10 +116,10 @@ Slice 1 stays whole on purpose: moving the opening to the front, the title scree
 
 ## Phase 7: Polish and cross-cutting
 
-- [ ] T026 [P] Update `README.md`: How to play (the page opens on the opening, the title screen, the loop, the version and links; the select no longer starts the opening), Debug and test mode (`&opening=1`, `snapshot().titleScreen`) and the Roadmap (move "Opening first" from Next to Done and renumber)
-- [ ] T027 [P] Update `CLAUDE.md`: the opening's lines under `src/render/`, `src/audio/` and Debug and test mode (the opening starts the page, the title screen phase, the flags' table, `titleScreen`, the theme fetched by the opening), the files added here and the 028 contract in the lists of contracts
-- [ ] T028 Run quickstart E1 and E2 (SC-006)
-- [ ] T029 Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build`
+- [x] T026 [P] Update `README.md`: How to play (the page opens on the opening, the title screen, the loop, the version and links; the select no longer starts the opening), Debug and test mode (`&opening=1`, `snapshot().titleScreen`) and the Roadmap (move "Opening first" from Next to Done and renumber)
+- [x] T027 [P] Update `CLAUDE.md`: the opening's lines under `src/render/`, `src/audio/` and Debug and test mode (the opening starts the page, the title screen phase, the flags' table, `titleScreen`, the theme fetched by the opening), the files added here and the 028 contract in the lists of contracts
+- [x] T028 Run quickstart E1 and E2 (SC-006)
+- [x] T029 Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build`
 
 ---
 
