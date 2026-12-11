@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { SLAM_RISE, bossPose } from '../../src/render/bossPose';
+import { STRIKE_TICKS } from '../../src/core/balance';
+import { SLAM_DROP, SLAM_RISE, bossPose } from '../../src/render/bossPose';
 
 describe('bossPose', () => {
   const warning = { start: 100, land: 160 };
@@ -18,5 +19,15 @@ describe('bossPose', () => {
         eyes: false,
       });
     }
+  });
+
+  it('shakes with glowing eyes while it rises over a Charge+Slam warning, and drops at its impact', () => {
+    const pose = bossPose({ attack: 'charge+slam', phase: 'warn', phaseEnd: 160 }, 130, warning);
+    expect(Math.abs(pose.dx)).toBe(1);
+    expect(pose).toMatchObject({ dy: -SLAM_RISE / 2, eyes: true });
+    expect(
+      bossPose({ attack: 'charge+slam', phase: 'strike', phaseEnd: 160 + STRIKE_TICKS }, 161, null)
+        .dy,
+    ).toBe(SLAM_DROP);
   });
 });

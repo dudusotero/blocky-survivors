@@ -5,7 +5,9 @@ import type { Boss } from '../core/types';
  * A boss's pose cues as drawn (specs/019-bosses-anvil research.md R17): view-only offsets of its
  * image, never its body. Before a Charge it shakes (±1 px every 2 ticks) and its eyes glow; before
  * a Slam it rises up to `SLAM_RISE` px over the warning and drops back at the impact, a little
- * below its rest for `SLAM_DROP_TICKS`. Other warned moves keep the rest pose. Pure, so it holds
+ * below its rest for `SLAM_DROP_TICKS`. Before a Charge+Slam pair it does both at once (spec 024
+research.md R3): it shakes with glowing eyes while it rises, and drops at the impact. Other warned
+moves keep the rest pose. Pure, so it holds
  * whenever the run holds.
  */
 
@@ -35,17 +37,18 @@ export function bossPose(
   warning: { readonly start: number; readonly land: number } | null,
 ): BossPose {
   if (boss.phase === 'warn' && warning !== null) {
-    if (boss.attack === 'charge') {
-      return { dx: Math.floor(at / 2) % 2 === 0 ? -1 : 1, dy: 0, eyes: true };
-    }
-    if (boss.attack === 'slam') {
-      const span = warning.land - warning.start;
-      const share = span <= 0 ? 1 : Math.min(1, Math.max(0, (at - warning.start) / span));
-      return { dx: 0, dy: -SLAM_RISE * share, eyes: false };
-    }
-    return REST;
+    const charge = boss.attack === 'charge' || boss.attack === 'charge+slam';
+    const slam = boss.attack === 'slam' || boss.attack === 'charge+slam';
+    if (!charge && !slam) return REST;
+    const span = warning.land - warning.start;
+    const share = span <= 0 ? 1 : Math.min(1, Math.max(0, (at - warning.start) / span));
+    return {
+      dx: charge ? (Math.floor(at / 2) % 2 === 0 ? -1 : 1) : 0,
+      dy: slam ? -SLAM_RISE * share : 0,
+      eyes: charge,
+    };
   }
-  if (boss.phase === 'strike' && boss.attack === 'slam') {
+  if (boss.phase === 'strike' && (boss.attack === 'slam' || boss.attack === 'charge+slam')) {
     // The strike started at the land tick and lasts `STRIKE_TICKS`.
     const land = boss.phaseEnd - STRIKE_TICKS;
     if (at >= land && at - land < SLAM_DROP_TICKS) return { dx: 0, dy: SLAM_DROP, eyes: false };
