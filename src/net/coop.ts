@@ -419,6 +419,8 @@ export function createCoop(
    */
   function playerReturned(id: number): void {
     seat(id, { present: true });
+    // The host is back in its held seat: the room still exists, so Back to room stays offered.
+    if (id === 0) roomOpen = true;
     if (session === null || !runLive) return;
     const namer = players.find((p) => p.present && p.id !== id)?.id;
     if (namer !== local) return;

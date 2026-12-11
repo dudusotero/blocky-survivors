@@ -377,7 +377,9 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
       case 'state': {
         if (room === undefined) break;
         const target = room.seats[message.to]!;
-        if (target.conn === null || target.conn === conn || !target.awaitingState) break;
+        // A refused state (the seat went gone, was already served or is the sender's own) is
+        // dropped silently: an error here would end the healthy sender's run as Connection lost.
+        if (target.conn === null || target.conn === conn || !target.awaitingState) return;
         target.awaitingState = false;
         send(target.conn, { kind: 'state', data: message.data });
         return;

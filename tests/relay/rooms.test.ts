@@ -397,15 +397,28 @@ describe('held seats and the state message (specs/022-coop-revive-four SC-002)',
     rooms.receive(all[0], frame, 2100);
     expect(back.inbox.at(-1)).toEqual({ kind: 'state', data: { step: 9, hash: 1, state } });
     expect(all.map((c) => c.inbox.length)).toEqual(before);
-    // A second one is refused, and so is one to a seat that did not rejoin.
+    // A second one is dropped silently, and so is one to a seat that did not rejoin.
+    const sent = all[0].inbox.length;
     rooms.receive(all[0], frame, 2200);
-    expect(all[0].inbox.at(-1)).toEqual({ kind: 'error', reason: 'bad' });
     say(rooms, all[0], { kind: 'state', to: 3, data: { step: 9, hash: 1, state: '' } });
-    expect(all[0].inbox.at(-1)).toEqual({ kind: 'error', reason: 'bad' });
+    expect(all[0].inbox.length).toBe(sent);
+    expect(back.inbox.filter((m) => (m as { kind: string }).kind === 'state')).toHaveLength(1);
     expect(all[3].inbox.at(-1)).not.toMatchObject({ kind: 'state' });
     // Over 256 KB: tooLarge.
     rooms.receive(all[0], frame.replace('"step":9', '"step":99'), 2300);
     expect(all[0].inbox.at(-1)).toEqual({ kind: 'error', reason: 'tooLarge' });
+  });
+
+  it('drops a state for a rejoining seat that went gone again, without an error to the sender', () => {
+    const rooms = table();
+    const { code, all } = four(rooms);
+    rooms.close(all[2], 1000);
+    const back = rejoin(rooms, code, 2000, 2);
+    rooms.close(back, 2050);
+    const before = all[0].inbox.length;
+    say(rooms, all[0], { kind: 'state', to: 2, data: { step: 9, hash: 1, state: '' } });
+    expect(all[0].inbox.slice(before)).toEqual([]);
+    expect(back.inbox.at(-1)).not.toMatchObject({ kind: 'state' });
   });
 
   it('answers any other frame over 1 KB with tooLarge', () => {

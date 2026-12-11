@@ -239,6 +239,20 @@ describe('US3 rejoin after a dropped connection (specs/022-coop-revive-four)', (
     expect(new Set(hashes).size).toBe(1);
   });
 
+  it('keeps Back to room for the guests after the host drops and rejoins during the run', () => {
+    const h = fourInRun();
+    dropConnection(h, 'host');
+    runFrames(h, 60);
+    expect(h.guest.coop.view().roomOpen).toBe(false);
+    runFrames(h, 300);
+    expect(h.host.coop.view()).toMatchObject({ connection: 'open', rejoin: { matched: true } });
+    for (const b of h.browsers.slice(1)) expect(b.coop.view().roomOpen).toBe(true);
+    // The run ends (results screen on every browser): the room is still there for the guests.
+    for (const b of h.browsers) b.coop.endRun();
+    h.pump();
+    for (const b of h.browsers.slice(1)) expect(b.coop.view().roomOpen).toBe(true);
+  });
+
   it('AS3: after 60 s the others see the player left, the page gets Connection lost, the run goes on', () => {
     const h = fourInRun();
     h.browsers[1]!.offline = true;
