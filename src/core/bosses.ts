@@ -111,16 +111,21 @@ export function bossHealth(kind: BossKind, round: number, living: number): numbe
 }
 
 /**
- * The move of a boss of `kind` after `attacks` moves (024 research.md R3): Streak always marks a
- * path; Anvil alternates Charge and Slam, starting with Charge; Glyph alternates Runes and Beam,
- * starting with Runes. Pairs
- * from round 2 come with T024 (slice 3); until then every round alternates as round 1.
+ * The move of a boss of `kind` in `round` after `attacks` moves (024 research.md R3): Streak always
+ * marks a path; in round 1 Anvil alternates Charge and Slam and Glyph Runes and Beam; from round 2 both
+ * cycle A, B, A+B (Charge+Slam, Runes+Beam), indexed by `attacks`.
  */
-export function moveAt(kind: BossKind, _round: number, attacks: number): BossMove {
+export function moveAt(kind: BossKind, round: number, attacks: number): BossMove {
   if (kind === 'streak') return 'path';
-  const even = attacks % 2 === 0;
-  if (kind === 'glyph') return even ? 'runes' : 'beam';
-  return even ? 'charge' : 'slam';
+  const cycle: readonly BossMove[] =
+    kind === 'glyph'
+      ? round >= 2
+        ? ['runes', 'beam', 'runes+beam']
+        : ['runes', 'beam']
+      : round >= 2
+        ? ['charge', 'slam', 'charge+slam']
+        : ['charge', 'slam'];
+  return cycle[attacks % cycle.length]!;
 }
 
 function livingPlayers(state: RunState): Player[] {
@@ -232,11 +237,35 @@ function warning(
  * lane (from its centre along θ, twice the distance and at least `BEAM_MIN_LENGTH`).
  */
 export function warningsFor(boss: Boss, body: Enemy, target: Player, start: number): Warning[] {
+  // A pair shows both attacks' areas with one `start` and one `land` (024 research.md R3).
+  if (boss.attack === 'charge+slam') {
+    return [
+      ...attackWarnings(boss, 'charge', body, target, start),
+      ...attackWarnings(boss, 'slam', body, target, start),
+    ];
+  }
+  if (boss.attack === 'runes+beam') {
+    return [
+      ...attackWarnings(boss, 'runes', body, target, start),
+      ...attackWarnings(boss, 'beam', body, target, start),
+    ];
+  }
+  return attackWarnings(boss, boss.attack, body, target, start);
+}
+
+/** The locked areas of one `attack` of `boss`, aimed from `body` at `target` at tick `start`. */
+function attackWarnings(
+  boss: Boss,
+  attack: BossAttack,
+  body: Enemy,
+  target: Player,
+  start: number,
+): Warning[] {
   const dx = target.x - body.x;
   const dy = target.y - body.y;
   const distance = Math.sqrt(dx * dx + dy * dy);
   const angle = turnAngle(dx, dy);
-  if (boss.attack === 'slam') {
+  if (attack === 'slam') {
     return [
       warning(boss, 'slam', start, start + WARN_TICKS, {
         shape: 'circle',
@@ -246,7 +275,7 @@ export function warningsFor(boss: Boss, body: Enemy, target: Player, start: numb
       }),
     ];
   }
-  if (boss.attack === 'charge') {
+  if (attack === 'charge') {
     return [
       warning(boss, 'charge', start, start + WARN_TICKS, {
         shape: 'lane',
@@ -258,7 +287,7 @@ export function warningsFor(boss: Boss, body: Enemy, target: Player, start: numb
       }),
     ];
   }
-  if (boss.attack === 'path') {
+  if (attack === 'path') {
     // The side alternates with each path, clockwise (screen right) first (024 research.md R5).
     const side = boss.attacks % 2 === 0 ? 1 : -1;
     const length = distance + STREAK_PATH_OVERSHOOT;
@@ -275,7 +304,7 @@ export function warningsFor(boss: Boss, body: Enemy, target: Player, start: numb
       }),
     ];
   }
-  if (boss.attack === 'runes') {
+  if (attack === 'runes') {
     const land = start + WARN_TICKS;
     const circles = [
       warning(boss, 'runes', start, land, {
@@ -298,7 +327,7 @@ export function warningsFor(boss: Boss, body: Enemy, target: Player, start: numb
     }
     return circles;
   }
-  if (boss.attack === 'beam') {
+  if (attack === 'beam') {
     return [
       warning(boss, 'beam', start, start + WARN_TICKS, {
         shape: 'lane',
