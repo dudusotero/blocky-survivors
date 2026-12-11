@@ -51,6 +51,9 @@ export class OpeningDrawing {
           ...(t.stroke ? { stroke: css(t.stroke.color), strokeThickness: t.stroke.width } : {}),
           ...(t.shadow
             ? {
+                // Room for the offset shadow on both sides, so it is never cut by the text's own
+                // canvas and the text stays centred (PR #186 Web QA note).
+                padding: { x: t.shadow.offset, y: t.shadow.offset },
                 shadow: {
                   offsetX: t.shadow.offset,
                   offsetY: t.shadow.offset,

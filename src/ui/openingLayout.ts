@@ -323,8 +323,10 @@ function bossPlaces(
   portrait: boolean,
 ): { readonly scale: number; readonly bosses: BossPlace[] } {
   const keys = BOSSES.map((kind): CharacterKey => `boss.${kind}`);
-  // Each boss fills about 60 % of the height, low on the screen; on portrait they overlap.
-  const boxW = portrait ? width / 2 : width / 3;
+  // Each boss fills about 60 % of the height, low on the screen. On portrait the width limits them,
+  // so each may take most of it (scale 3 at 390×844 instead of 2) and they overlap more; they rise
+  // one after the other (PR #186 review note).
+  const boxW = portrait ? width * 0.8 : width / 3;
   const boxH = height * 0.6;
   const scale = groupScale(keys, boxW, boxH);
   const centres = portrait ? [0.25, 0.5, 0.75] : [1 / 6, 0.5, 5 / 6];

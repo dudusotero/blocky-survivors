@@ -100,9 +100,9 @@ description: "Task list for spec 025, the animated opening on the title screen"
 
 ## Phase 6: Polish and cross-cutting
 
-- [ ] T030 [P] Update `CLAUDE.md` (debug list: `?debug=1&opening=1`, `snapshot().opening`, scene `opening` and `drawn()` during the opening, the 025 contract), `README.md` (the opening among the features; Roadmap) and `CREDITS.md` (the theme now plays in the opening)
-- [ ] T031 Run quickstart D1 to D3 (SC-006: no `src/core/` change, storage unchanged, frame rate over a whole opening at 390×844 with 4× CPU throttling)
-- [ ] T032 Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build`
+- [x] T030 [P] Update `CLAUDE.md` (debug list: `?debug=1&opening=1`, `snapshot().opening`, scene `opening` and `drawn()` during the opening, the 025 contract), `README.md` (the opening among the features; Roadmap) and `CREDITS.md` (the theme now plays in the opening)
+- [x] T031 Run quickstart D1 to D3 (SC-006: no `src/core/` change, storage unchanged, frame rate over a whole opening at 390×844 with 4× CPU throttling)
+- [x] T032 Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build`
 
 ---
 
