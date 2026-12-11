@@ -150,6 +150,11 @@ export const COOP_LINES = {
     players <= 2 ? COOP_TEXT.waitingForReturn : 'Waiting for your friends to come back',
 } as const;
 
+/** A player's label on the co-op results: "P2", or "P1 · You" for the local one (spec 022 FR-002). */
+export function playerRowLabel(id: number, local: boolean): string {
+  return local ? `P${id + 1} · ${COOP_TEXT.you}` : `P${id + 1}`;
+}
+
 /** A player's row on the co-op results: "Brick · Level 5". */
 export function playerResult(hero: string, level: number): string {
   return `${hero} · Level ${level}`;

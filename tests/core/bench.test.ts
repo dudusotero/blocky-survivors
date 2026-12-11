@@ -4,7 +4,7 @@ import { createBench } from '../../src/core/bench';
 import { hashState } from '../../src/core/hash';
 import { HERO_KINDS } from '../../src/core/heroes';
 import { createRun, stepRun } from '../../src/core/run';
-import { EMPTY_COMMAND, type HeroKind, type RunState } from '../../src/core/types';
+import { EMPTY_COMMAND, type HeroKind, type Player, type RunState } from '../../src/core/types';
 
 describe('createBench (specs/008-balance-lab/research.md R4)', () => {
   it('places the dummies on the circle of BENCH_RADIUS with ids from nextId', () => {
@@ -96,7 +96,9 @@ describe('ordinary runs keep their hashes (the bench adds no state)', () => {
   /** The hash of `state` without the fields spec 022 added to every player. */
   function hashBefore022(state: RunState): number {
     const players = state.players.map((player) => {
-      const { revive: _revive, away: _away, ...rest } = player;
+      const rest: Partial<Player> = { ...player };
+      delete rest.revive;
+      delete rest.away;
       return rest;
     });
     return hashState({ ...state, players } as unknown as RunState);

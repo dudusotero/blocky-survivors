@@ -61,6 +61,10 @@ export interface RunSnapshot {
     readonly offerSource: OfferSource | null;
     /** Auto-pick Breather setting: false at the start of every run (specs/014-auto-pick-breather). */
     readonly autoBreather: boolean;
+    /** Revive progress, 0 to 180 (specs/022-coop-revive-four contracts/debug-api.md). */
+    readonly revive: number;
+    /** Away: a give-up request in a multi-player run until the next ordinary command. */
+    readonly away: boolean;
     /** Crowd speed factor of the player's last move (`Player.crowd`); 1 while standing still. */
     readonly crowdFactor: number;
     /** Integer axes of the player's last command with a non-zero move; `{ x: 1, y: 0 }` at the start. */
@@ -482,6 +486,10 @@ export interface DrawnFrame {
   readonly weaponKeys: readonly { readonly key: string; readonly count: number }[];
   /** Pickups other than gems on screen, by key: `{ 'pickup.chest': n }`; empty outside scene `game`. */
   readonly pickups: Readonly<Record<string, number>>;
+  /** One per revive ring drawn, `share` = revive / 180 (specs/022-coop-revive-four contracts/debug-api.md). */
+  readonly reviveRings: readonly { readonly player: number; readonly share: number }[];
+  /** The tags drawn above other players' heroes (specs/022-coop-revive-four contracts/debug-api.md). */
+  readonly tags: readonly { readonly player: number; readonly text: string }[];
 }
 
 /** Nothing drawn: any scene other than the select and the run. */
@@ -491,6 +499,8 @@ export const EMPTY_DRAWN: DrawnFrame = Object.freeze({
   healthBarFlash: false,
   weaponKeys: Object.freeze([]),
   pickups: Object.freeze({}),
+  reviveRings: Object.freeze([]),
+  tags: Object.freeze([]),
 });
 
 /** Debug and test API, installed only with `?debug=1` as `window.__blocky`. */
@@ -552,6 +562,8 @@ function runSnapshot(session: GameSession): RunSnapshot {
               : Object.freeze(p.offer.map((card) => Object.freeze({ ...card }))),
           offerSource: p.offerSource,
           autoBreather: p.autoBreather,
+          revive: p.revive,
+          away: p.away,
           crowdFactor: p.crowd,
           facing: Object.freeze({ x: p.facing.x, y: p.facing.y }),
           touching: collisions.players[index]!.touching,
@@ -748,6 +760,8 @@ export function freezeDrawn(drawn: DrawnFrame): DrawnFrame {
     healthBarFlash: drawn.healthBarFlash,
     weaponKeys: Object.freeze(drawn.weaponKeys.map((w) => Object.freeze({ ...w }))),
     pickups: Object.freeze({ ...drawn.pickups }),
+    reviveRings: Object.freeze(drawn.reviveRings.map((r) => Object.freeze({ ...r }))),
+    tags: Object.freeze(drawn.tags.map((t) => Object.freeze({ ...t }))),
   });
 }
 
