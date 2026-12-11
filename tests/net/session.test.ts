@@ -104,7 +104,7 @@ function offerAtStart(me: Side): void {
 }
 
 describe('lockstep session', () => {
-  it('uses a command read at step s at step s + 6 on both sides, also during decision steps', () => {
+  it('uses a command read at step s at step s + INPUT_DELAY on both sides, also during decision steps', () => {
     const a = side(0, (step) => (step % 50) + 1);
     const b = side(1, (step) => -((step % 50) + 1));
     offerAtStart(a);
@@ -118,12 +118,13 @@ describe('lockstep session', () => {
       expect(a.taken[s]![0]!.moveX).toBe(((s - INPUT_DELAY) % 50) + 1);
       expect(a.taken[s]![1]!.moveX).toBe(-(((s - INPUT_DELAY) % 50) + 1));
     }
-    // The choices ride with the commands of steps 2 + 6 and 3 + 6.
-    expect(a.taken[8]![0]!.choice).toBe(0);
-    expect(a.taken[9]![1]!.choice).toBe(1);
+    // The choices ride with the commands of steps 2 + INPUT_DELAY and 3 + INPUT_DELAY.
+    expect(a.taken[2 + INPUT_DELAY]![0]!.choice).toBe(0);
+    expect(a.taken[3 + INPUT_DELAY]![1]!.choice).toBe(1);
     expect(a.state).toEqual(b.state);
-    // Steps 1 to 9 were decision steps: the run ticked once (step 0), then again from step 10.
-    expect(a.state.tick).toBe(1 + (40 - 10));
+    // Steps 1 to 3 + INPUT_DELAY were decision steps: the run ticked once (step 0), then again from
+    // step 4 + INPUT_DELAY.
+    expect(a.state.tick).toBe(1 + (40 - (4 + INPUT_DELAY)));
     expect(a.session.view(0).chosen).toBe(false);
   });
 
@@ -135,9 +136,9 @@ describe('lockstep session', () => {
     play(a, b, 2);
     a.session.choose(0, false);
     expect(a.session.view(0).chosen).toBe(true);
-    play(a, b, 7);
+    play(a, b, INPUT_DELAY + 1);
     expect(a.session.view(0).chosen).toBe(true);
-    play(a, b, 9);
+    play(a, b, INPUT_DELAY + 3);
     expect(a.session.view(0).chosen).toBe(false);
     expect(a.state.players[0]!.offer).toBeNull();
     expect(a.state.players[1]!.offer).not.toBeNull();
@@ -164,10 +165,10 @@ describe('lockstep session', () => {
       const b = side(1, () => 0);
       play(a, b, 20);
       const [p, other] = pauser === 0 ? [a, b] : [b, a];
-      p.outbox.push(p.session.pause()!);
+      p.outbox.push(...p.session.pause());
       // The other side pauses too, a little later.
       play(a, b, 60);
-      other.outbox.push(other.session.pause()!);
+      other.outbox.push(...other.session.pause());
       deliver(other, p, 0);
       play(a, b, 60);
       expect(a.taken.length).toBe(b.taken.length);
@@ -216,7 +217,7 @@ describe('lockstep session', () => {
     const a = side(0, () => 0);
     const b = side(1, () => 0);
     play(a, b, 10);
-    b.outbox.push(b.session.pause()!);
+    b.outbox.push(...b.session.pause());
     deliver(b, a, 0);
     expect(a.session.view(0).pausedBy).toEqual([1]);
     a.session.playerGone(1);
@@ -260,7 +261,7 @@ describe('lockstep session', () => {
     const a = side(0, () => 0);
     const b = side(1, () => 0);
     play(a, b, 10);
-    a.outbox.push(a.session.pause()!);
+    a.outbox.push(...a.session.pause());
     const leave = a.session.leave();
     expect(leave).toEqual({
       kind: 'cmds',
@@ -268,7 +269,8 @@ describe('lockstep session', () => {
       list: [{ moveX: 0, moveY: 0, giveUp: true }],
     });
     a.outbox.push(leave!);
-    expect(deliver(a, b, 0)).toEqual([true, true]);
+    const accepted = a.outbox.map(() => true);
+    expect(deliver(a, b, 0)).toEqual(accepted);
     expect(a.session.produce({ moveX: 1, moveY: 0 })).toBeNull();
     expect(a.session.ready(0)).toBe(false);
   });
@@ -315,7 +317,7 @@ describe('lockstep session of three and four players (specs/022-coop-revive-four
   it("ends a gone player's pause at once on every session", () => {
     const sides = [0, 1, 2].map((id) => side(id, () => 0, 3));
     playAll(sides, 10);
-    sides[1]!.outbox.push(sides[1]!.session.pause()!);
+    sides[1]!.outbox.push(...sides[1]!.session.pause());
     broadcast(sides, 0);
     expect(sides[0]!.session.view(0).pausedBy).toEqual([1]);
     for (const me of [sides[0]!, sides[2]!]) me.session.playerGone(1);
@@ -331,7 +333,7 @@ describe('lockstep session of three and four players (specs/022-coop-revive-four
     for (const me of sides)
       expect(me.session.view(0)).toMatchObject({ desync: 120, ended: 'desync' });
     const lone = side(0, () => 0, 3);
-    for (let n = 0; n < 10; n += 1) frame(lone, 0);
+    for (let n = 0; n < INPUT_DELAY + 5; n += 1) frame(lone, 0);
     expect(lone.session.view(0).waitingFor).toEqual([1, 2]);
   });
 });

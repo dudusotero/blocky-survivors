@@ -1330,7 +1330,7 @@ describe('debug API in a room (specs/021-online-coop T026)', () => {
       role: 'guest',
       localPlayer: 1,
       connection: 'open',
-      inputDelay: 6,
+      inputDelay: 15,
       waiting: false,
       pausedBy: [],
       desync: null,

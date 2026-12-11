@@ -293,6 +293,10 @@ describe('rejoin (specs/022-coop-revive-four research.md R8, R10, SC-002)', () =
     createAndJoin(h);
     startRun(h);
     runSteps(h, 10);
+    // The host's commands leave in batches of 3 steps: its last frame reaches the guest now (with no
+    // unsent command, a batch just left in this frame).
+    h.host.coop.send(h.host.coop.session!.flush());
+    h.pump();
     // Nothing reaches the guest any more; its own timer runs on.
     const start = h.now;
     while (h.now - start < RELAY_SILENCE_MS - 16) {
