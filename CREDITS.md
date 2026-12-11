@@ -16,9 +16,9 @@ Original art made for this game in December 2026 with PixelLab, from description
 
 ## Boss sprites
 
-`src/assets/sprites/bosses.png` with its Phaser atlas `bosses.json`: the boss Anvil on 88 px frames, with a still facing south-east (`anvil/south-east`) and two animations facing south-east, walking (`anvil/walk/0` to `5`) and breathing idle (`anvil/idle/0` to `3`).
+`src/assets/sprites/bosses.png` with its Phaser atlas `bosses.json`: the boss Anvil on 88 px frames, with a still facing south-east (`anvil/south-east`) and two animations facing south-east, walking (`anvil/walk/0` to `5`) and breathing idle (`anvil/idle/0` to `3`); the boss Streak, one 96x64 frame facing east (`streak`); the boss Glyph, one 72x96 frame facing south (`glyph`); and Glyph's rune tile, one 21x21 frame (`glyph-rune`).
 
-Original art made for this game in December 2026 with PixelLab, from a description written for this project and styled after the character sprites; PixelLab's terms leave ownership of the output with its user.
+Original art made for this game in December 2026 with PixelLab, from descriptions written for this project and styled after the character sprites; PixelLab's terms leave ownership of the output with its user. Glyph's rune tile was drawn pixel by pixel in code for this game, in Glyph's colours.
 
 ## Opening theme
 
