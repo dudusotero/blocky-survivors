@@ -477,7 +477,7 @@ export class RoomScene extends Phaser.Scene {
     this.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, onUp);
 
     // Each frame: follow the room (a friend joining, picks, a started run, a closed room).
-    this.events.on(Phaser.Scenes.Events.UPDATE, () => {
+    const onUpdate = (): void => {
       if (leaving) return;
       const v = view();
       if (v.notice === 'connectionLost') {
@@ -496,6 +496,10 @@ export class RoomScene extends Phaser.Scene {
         return;
       }
       draw();
+    };
+    this.events.on(Phaser.Scenes.Events.UPDATE, onUpdate);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.events.off(Phaser.Scenes.Events.UPDATE, onUpdate);
     });
   }
 }

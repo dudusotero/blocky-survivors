@@ -5,6 +5,7 @@ import { createSoundPlayer } from './audio/player';
 import { createSound } from './audio/sound';
 import { EMPTY_DRAWN, installDebugApi, roomSnapshot, topSceneKey } from './debug/api';
 import { readUrlFlags } from './debug/flags';
+import { isTextEntryTarget } from './input/textEntry';
 import { createCoop } from './net/coop';
 import { relayAddress } from './net/relayAddress';
 import { connect } from './net/socket';
@@ -32,11 +33,12 @@ const unlockAudio = (): void => player.unlock();
 for (const type of ['pointerup', 'touchend', 'click', 'keydown']) {
   window.addEventListener(type, unlockAudio, { capture: true, passive: true });
 }
-// M mutes and unmutes on every screen.
+// M mutes and unmutes on every screen, except while typing in a text field (the room code).
 window.addEventListener('keydown', (event) => {
   if (event.code !== 'KeyM' || event.repeat || event.ctrlKey || event.metaKey || event.altKey) {
     return;
   }
+  if (event.target instanceof HTMLElement && isTextEntryTarget(event.target)) return;
   sound.toggleMute();
 });
 
