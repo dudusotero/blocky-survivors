@@ -21,7 +21,7 @@ The title screen now has an animated opening: leave the character select alone f
 - Web QA played the opening in Chromium only, on a computer, at 1280×720 with keyboard and at phone sizes with touch emulation. It could not check WebKit (Safari), a real phone (feel, GPU, frame rate: the 4× CPU throttling run in Chromium kept a median of 16.7 ms per frame), or how the music sounds: it was checked only through the game's own status (`playing`, `fading`, `off`), not by ear (#186, #187).
 - Autoplay rules of real browsers were not checked either; the first opening being silent is the design, and the hidden page was simulated with a `visibilitychange` event, not a real tab switch or phone lock (#187).
 - Not run in #187's Web QA: Options open over the select and the case of a pointer that keeps moving (the latter was checked in #186) (#186, #187).
-- Known and accepted: on landscape the the bottom of Anvil's and Glyph's dashed warning ellipses is cut by a few pixels, and on portrait the bosses reach about a third of the height, not the 60 % the research note aimed for (#186, #187).
+- Known and accepted: on landscape the bottom of Anvil's and Glyph's dashed warning ellipses is cut by a few pixels, and on portrait the bosses reach about a third of the height, not the 60 % the research note aimed for (#186, #187).
 
 ### Under the hood
 
