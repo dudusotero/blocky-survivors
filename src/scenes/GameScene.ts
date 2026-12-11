@@ -1460,6 +1460,18 @@ export class GameScene extends Phaser.Scene implements GameSession {
    * "Waiting for your friend to choose…" instead (specs/021-online-coop FR-005).
    */
   private syncOffer(): void {
+    // On the Out of sync screen no offer or waiting line stays over it (FR-007): the run may end
+    // there while an offer holds it, with the phase still running.
+    if (this.desynced) {
+      if (this.shownOffer !== null || this.offerPanel.container.visible) {
+        this.shownOffer = null;
+        this.offerShownAt = null;
+        this.cardPress = null;
+        this.checkboxPress = null;
+        this.offerPanel.hide();
+      }
+      return;
+    }
     const player = this.state.players[this.localId];
     const offer = player?.offer ?? null;
     const waiting =
@@ -2361,6 +2373,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
     // The offer screen and the confirmation are drawn instead of the paused screen.
     this.pausedOverlay.setVisible(this.paused && !over && !offerShown && !confirmShown);
     const friendScreen = this.friendScreenShown();
+    // The keys hint only on a screen without touch, as on the room screen.
+    this.friendPanel.setHintVisible(this.registry.get(TOUCH_SEEN) !== true);
     if (friendScreen && !this.friendPanel.shown) this.friendPanel.show();
     else if (!friendScreen && this.friendPanel.shown) this.friendPanel.hide();
     // "Waiting for your friend to choose…" gives way to either pause screen.

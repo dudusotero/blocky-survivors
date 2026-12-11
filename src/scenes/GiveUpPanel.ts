@@ -101,6 +101,11 @@ export class GiveUpPanel {
     if (!texts.back) this.highlight = 'giveUp';
   }
 
+  /** Shows or hides the hint (the keys hint of a screen that has seen a touch is hidden). */
+  setHintVisible(visible: boolean): void {
+    this.hint.setVisible(visible);
+  }
+
   /** Whether the Back button is part of this panel. */
   get hasBack(): boolean {
     return this.backShown;
