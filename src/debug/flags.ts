@@ -27,12 +27,20 @@ export interface UrlFlags {
    * (specs/019-bosses-anvil/contracts/debug-api.md); undefined without it or for another value.
    */
   readonly firstBossDue: number | undefined;
+  /**
+   * `?room=<code>`, honoured without `?debug=1` (specs/021-online-coop/contracts/debug-api.md): a room
+   * code to join at once (data-model.md `Room.code`, letters in any case); undefined without it or
+   * for an invalid code.
+   */
+  readonly room: string | undefined;
 }
 
 /** Tick the first boss is due at with `?boss=anvil`: 0:10, its alarm from 0:05. */
 export const TEST_BOSS_DUE = 600;
 
 const MAX_SEED = 0xffffffff;
+/** A room code: 4 letters from A to Z without I and O (specs/021-online-coop data-model.md `Room.code`). */
+const ROOM_CODE = /^[ABCDEFGHJKLMNPQRSTUVWXYZ]{4}$/;
 const ITEMS: readonly ItemKind[] = [...WEAPON_KINDS, ...FUSED_KINDS, ...PASSIVE_KINDS];
 
 /**
@@ -76,11 +84,13 @@ export function readUrlFlags(search: string): UrlFlags {
       : undefined;
   const debug = params.get('debug') === '1';
   const rawBuild = params.get('build');
+  const rawRoom = params.get('room')?.toUpperCase() ?? '';
   return {
     debug,
     seed,
     invulnerable: debug && params.get('invulnerable') === '1',
     build: debug && rawBuild !== null ? parseBuild(rawBuild) : [],
     firstBossDue: debug && params.get('boss') === 'anvil' ? TEST_BOSS_DUE : undefined,
+    room: ROOM_CODE.test(rawRoom) ? rawRoom : undefined,
   };
 }

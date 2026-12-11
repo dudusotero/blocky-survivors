@@ -11,6 +11,7 @@ import {
   offerCardParts,
   offerCards,
   OFFER_MARGIN,
+  waitingPlace,
   type CardRect,
 } from '../ui/offerLayout';
 import { cardText, TEXT } from '../ui/text';
@@ -80,6 +81,8 @@ export class OfferPanel {
   private readonly checkKeyBack: Phaser.GameObjects.Rectangle;
   private readonly checkKey: Phaser.GameObjects.Text;
   private breatherAlone = false;
+  /** Whether the panel shows the waiting line of a held run in a room instead of cards. */
+  private waitingShown = false;
   /** The heading shown: "Level up!" or, for a boss chest's offer, "Boss chest!". */
   get heading(): string {
     return this.title.text;
@@ -160,9 +163,53 @@ export class OfferPanel {
     this.container = scene.add.container(0, 0, objects).setVisible(false);
   }
 
+  /** Whether the waiting line is shown (specs/021-online-coop FR-005). */
+  get waiting(): boolean {
+    return this.waitingShown && this.container.visible;
+  }
+
+  /**
+   * Shows only `line` over the dimmed field, for a run held in a room while the local player has no
+   * offer or has chosen (specs/021-online-coop FR-005); no card, checkbox or hint.
+   */
+  showWaiting(line: string): void {
+    this.hide();
+    this.waitingShown = true;
+    this.title.setText(line).setFontSize(waitingPlace(1, 1).size).setOrigin(0.5, 0.5);
+    this.hint.setVisible(false);
+    for (const card of this.cardObjects) {
+      for (const part of [
+        card.back,
+        card.icon,
+        card.iconFrame,
+        card.fusionFrame,
+        card.name,
+        card.level,
+        card.pair,
+        card.description,
+      ]) {
+        part.setVisible(false);
+      }
+    }
+    for (const part of [
+      this.checkRow,
+      this.checkBox,
+      this.checkTick,
+      this.checkLabel,
+      this.checkKeyBack,
+      this.checkKey,
+    ]) {
+      part.setVisible(false);
+    }
+    this.layout(this.width, this.height);
+    this.container.setVisible(true);
+  }
+
   /** Shows `offer` with the first card highlighted (and, for Breather alone, the checkbox unticked). */
   show(offer: readonly Card[], heading: string = TEXT.levelUp): void {
-    this.title.setText(heading);
+    this.waitingShown = false;
+    this.title.setText(heading).setFontSize(32).setOrigin(0.5, 1).setWordWrapWidth(null);
+    this.hint.setVisible(true);
     this.count = Math.min(offer.length, this.cardObjects.length);
     this.breatherAlone = isBreatherAlone(offer);
     for (const part of [
@@ -210,6 +257,7 @@ export class OfferPanel {
 
   hide(): void {
     this.container.setVisible(false);
+    this.waitingShown = false;
     this.count = 0;
     this.cards = [];
     this.checkbox = null;
@@ -253,6 +301,13 @@ export class OfferPanel {
     this.height = height;
     this.dim.setSize(width, height);
     this.hint.setWordWrapWidth(Math.max(1, width - 2 * OFFER_MARGIN));
+    if (this.waitingShown) {
+      const place = waitingPlace(width, height);
+      this.title.setWordWrapWidth(place.wrap).setAlign('center').setPosition(place.x, place.y);
+      this.cards = [];
+      this.checkbox = null;
+      return;
+    }
     if (this.breatherAlone) {
       const screen = breatherScreen(width, height);
       this.cards = [screen.card];

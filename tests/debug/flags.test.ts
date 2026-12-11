@@ -110,4 +110,13 @@ describe('url flags', () => {
     expect(readUrlFlags('?debug=1&boss=streak').firstBossDue).toBeUndefined();
     expect(readUrlFlags('?debug=1&boss=Anvil').firstBossDue).toBeUndefined();
   });
+
+  it('read ?room=<code> with or without debug mode, upper-cased, ignoring invalid codes (specs/021-online-coop)', () => {
+    expect(readUrlFlags('?room=ABCD').room).toBe('ABCD');
+    expect(readUrlFlags('?debug=1&seed=7&room=wxyz').room).toBe('WXYZ');
+    for (const bad of ['ABC', 'ABCDE', 'ABIO', 'AB1D', '']) {
+      expect(readUrlFlags(`?room=${bad}`).room).toBeUndefined();
+    }
+    expect(readUrlFlags('').room).toBeUndefined();
+  });
 });

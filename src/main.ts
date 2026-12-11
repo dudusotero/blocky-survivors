@@ -3,8 +3,13 @@ import './style.css';
 import { BACKGROUND_COLOR } from './assets/manifest';
 import { createSoundPlayer } from './audio/player';
 import { createSound } from './audio/sound';
-import { EMPTY_DRAWN, installDebugApi, topSceneKey } from './debug/api';
+import { EMPTY_DRAWN, installDebugApi, roomSnapshot, topSceneKey } from './debug/api';
 import { readUrlFlags } from './debug/flags';
+import { isTextEntryTarget } from './input/textEntry';
+import { createCoop } from './net/coop';
+import { relayAddress } from './net/relayAddress';
+import { connect } from './net/socket';
+import { GAME_VERSION } from './net/version';
 import { LIGHT_CAP } from './render/effects/budget';
 import { createEffects } from './render/effects/service';
 import { browserStorage } from './save/bestTimes';
@@ -12,6 +17,7 @@ import { createEffectsSettingsStore } from './save/effectsSettings';
 import { createSoundSettingsStore } from './save/soundSettings';
 import { GameScene } from './scenes/GameScene';
 import { OptionsScene } from './scenes/OptionsScene';
+import { RoomScene } from './scenes/RoomScene';
 import { TitleScene } from './scenes/TitleScene';
 
 const flags = readUrlFlags(window.location.search);
@@ -27,11 +33,12 @@ const unlockAudio = (): void => player.unlock();
 for (const type of ['pointerup', 'touchend', 'click', 'keydown']) {
   window.addEventListener(type, unlockAudio, { capture: true, passive: true });
 }
-// M mutes and unmutes on every screen.
+// M mutes and unmutes on every screen, except while typing in a text field (the room code).
 window.addEventListener('keydown', (event) => {
   if (event.code !== 'KeyM' || event.repeat || event.ctrlKey || event.metaKey || event.altKey) {
     return;
   }
+  if (event.target instanceof HTMLElement && isTextEntryTarget(event.target)) return;
   sound.toggleMute();
 });
 
@@ -39,19 +46,31 @@ window.addEventListener('keydown', (event) => {
 // API reports.
 const effects = createEffects(createEffectsSettingsStore(browserStorage()));
 
-const gameScene = new GameScene(
-  {
-    debug: flags.debug,
-    seed: flags.seed,
-    invulnerable: flags.invulnerable,
-    build: flags.build,
-    firstBossDue: flags.firstBossDue,
-  },
-  sound,
-  effects,
-);
+// Online co-op (specs/021-online-coop research.md R11, R12): only when a relay address is known
+// (the build setting, else the local relay on a page served from localhost or 127.0.0.1).
+const relay = relayAddress(import.meta.env.VITE_RELAY_URL, window.location.hostname);
+const coop =
+  relay === null
+    ? null
+    : createCoop(
+        relay,
+        GAME_VERSION,
+        () => performance.now(),
+        connect,
+        window.location.origin + window.location.pathname,
+      );
 
-const titleScene = new TitleScene();
+const gameOptions = {
+  debug: flags.debug,
+  seed: flags.seed,
+  invulnerable: flags.invulnerable,
+  build: flags.build,
+  firstBossDue: flags.firstBossDue,
+};
+const gameScene = new GameScene(gameOptions, sound, effects, coop);
+// A room link (`?room=<code>`) opens the friend menu joining that room once the select has loaded.
+const titleScene = new TitleScene(coop, flags.room);
+const roomScene = new RoomScene(coop, gameOptions);
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
@@ -65,7 +84,7 @@ const game = new Phaser.Game({
   // The light pool's size is compiled into the lighting shader (specs/017-power-glow R1).
   render: { maxLights: LIGHT_CAP },
   // Options is last, so it is drawn over the select or the paused run it opens from.
-  scene: [titleScene, gameScene, new OptionsScene(sound, effects)],
+  scene: [titleScene, gameScene, roomScene, new OptionsScene(sound, effects)],
 });
 
 // A hidden page is silent: whatever still plays stops at once.
@@ -85,5 +104,9 @@ if (flags.debug) {
       return EMPTY_DRAWN;
     },
     effects,
+    {
+      room: () => (coop === null ? null : roomSnapshot(coop.view(), coop.sessionView())),
+      screen: () => roomScene.roomScreen(),
+    },
   );
 }

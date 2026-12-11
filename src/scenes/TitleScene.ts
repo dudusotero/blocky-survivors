@@ -15,9 +15,11 @@ import { addCharacter, heroVisual } from '../render/visuals';
 import { cardAt, type CardRect } from '../ui/offerLayout';
 import { rectContains, type ButtonRect } from '../ui/optionsLayout';
 import { selectLayout, unionRect, type Measure, type Rect } from '../ui/selectLayout';
-import { HERO_TEXT, TEXT } from '../ui/text';
+import type { Coop } from '../net/coop';
+import { COOP_TEXT, coopNoticeText, HERO_TEXT, TEXT } from '../ui/text';
 import { GameScene, TOUCH_SEEN, type GameStartData } from './GameScene';
 import { openOptions, type OptionsClosedData } from './OptionsScene';
+import { RoomScene } from './RoomScene';
 
 /** Start data of the character select: the hero highlighted first (Dash without one). */
 export interface TitleStartData {
@@ -74,9 +76,16 @@ export class TitleScene extends Phaser.Scene {
   private heroImages: Phaser.GameObjects.Image[] = [];
   /** The drawn layout for test mode (contracts/debug-api.md); null while the select is not shown. */
   private snapshot: SelectSnapshot | null = null;
+  /** Online co-op, or null when no relay address is known (specs/021-online-coop FR-001). */
+  private readonly coop: Coop | null;
 
-  constructor() {
+  /** A room code from the page URL, joined once the atlases are loaded (`?room=<code>`). */
+  private joinOnLoad: string | null;
+
+  constructor(coop: Coop | null = null, joinOnLoad?: string) {
     super(TitleScene.KEY);
+    this.coop = coop;
+    this.joinOnLoad = joinOnLoad ?? null;
   }
 
   init(data: TitleStartData): void {
@@ -143,13 +152,29 @@ export class TitleScene extends Phaser.Scene {
   }
 
   create(): void {
+    // A room link joins that room at once: the friend menu opens joining it (FR-001).
+    const join = this.joinOnLoad;
+    this.joinOnLoad = null;
+    if (join !== null && this.coop !== null) {
+      this.scene.start(RoomScene.KEY, { join });
+      return;
+    }
     // The clock of KeyboardEvent.timeStamp: a key pressed before this moment never acts here.
     // Raised when Options closes, so the key that closed it never acts here.
     let ignoreKeysBefore = performance.now();
     const title = this.add.text(0, 0, TEXT.title, textStyle(32, TEXT_STYLE.color, true));
     title.setOrigin(0.5, 1);
+    // Why the last room ended (Connection lost, The room was closed), shown once in the hint's place
+    // (specs/021-online-coop FR-001, FR-006).
+    const coop = this.coop;
+    const lastNotice = coop?.view().notice ?? null;
+    const notice =
+      lastNotice === 'closed' || lastNotice === 'connectionLost'
+        ? coopNoticeText(lastNotice)
+        : null;
+    coop?.clearNotice();
     const hint = this.add
-      .text(0, 0, TEXT.selectHint, {
+      .text(0, 0, notice ?? TEXT.selectHint, {
         ...textStyle(16, TEXT_STYLE.mutedColor, false),
         align: 'center',
       })
@@ -176,6 +201,18 @@ export class TitleScene extends Phaser.Scene {
       .text(0, 0, TEXT.options, textStyle(20, TEXT_STYLE.color, true))
       .setOrigin(0.5);
     let optionsRect: ButtonRect = { x: 0, y: 0, width: 0, height: 0 };
+    // Play with a friend, only when a relay address is known.
+    const friendBack =
+      coop === null ? null : this.add.rectangle(0, 0, 1, 1, UI_COLORS.button).setOrigin(0, 0);
+    const friendLabel =
+      coop === null
+        ? null
+        : this.add
+            .text(0, 0, COOP_TEXT.playWithFriend, textStyle(20, TEXT_STYLE.color, true))
+            .setOrigin(0.5);
+    let friendRect: ButtonRect | null = null;
+    /** A pointer pressed on Play with a friend: it opens the friend menu if lifted over it. */
+    let friendPress: number | null = null;
     /** A pointer pressed on the Options button: it opens Options if lifted over the button. */
     let optionsPress: number | null = null;
     let rects: CardRect[] = [];
@@ -216,6 +253,8 @@ export class TitleScene extends Phaser.Scene {
         title: Object.freeze(textRect(title)),
         hint: Object.freeze(textRect(hint)),
         options: Object.freeze({ ...optionsRect }),
+        friend: friendRect === null ? null : Object.freeze({ ...friendRect }),
+        notice,
         cards: Object.freeze(
           cards.map((card, i) =>
             Object.freeze({
@@ -238,7 +277,7 @@ export class TitleScene extends Phaser.Scene {
     // the compact one on short landscape screens.
     const layout = (width: number, height: number): void => {
       screen = { width, height };
-      const plan = selectLayout(width, height, measure);
+      const plan = selectLayout(width, height, measure, coop !== null);
       title.setFontSize(plan.title.size).setPosition(plan.title.x, plan.title.bottom);
       hint
         .setFontSize(plan.hint.size)
@@ -251,6 +290,15 @@ export class TitleScene extends Phaser.Scene {
       optionsLabel
         .setFontSize(plan.options.labelSize)
         .setPosition(optionsRect.x + optionsRect.width / 2, optionsRect.y + optionsRect.height / 2);
+      friendRect = plan.friend?.rect ?? null;
+      if (friendRect !== null && plan.friend !== null) {
+        friendBack
+          ?.setPosition(friendRect.x, friendRect.y)
+          .setSize(friendRect.width, friendRect.height);
+        friendLabel
+          ?.setFontSize(plan.friend.labelSize)
+          .setPosition(friendRect.x + friendRect.width / 2, friendRect.y + friendRect.height / 2);
+      }
       rects = plan.cards.map((c) => c.rect);
       sweeps = plan.cards.map((c) => c.sweep);
       plan.cards.forEach((place, i) => {
@@ -275,6 +323,7 @@ export class TitleScene extends Phaser.Scene {
       // A press that started before the resize no longer matches the cards.
       press = null;
       optionsPress = null;
+      friendPress = null;
       publish();
     };
 
@@ -304,6 +353,12 @@ export class TitleScene extends Phaser.Scene {
       const data: GameStartData = { hero };
       this.scene.start(GameScene.KEY, data);
     };
+    // The friend menu (specs/021-online-coop FR-001).
+    const playWithFriend = (): void => {
+      if (started || coop === null) return;
+      started = true;
+      this.scene.start(RoomScene.KEY, {});
+    };
     const showOptions = (): void => {
       if (started) return;
       press = null;
@@ -329,6 +384,8 @@ export class TitleScene extends Phaser.Scene {
         start(this.highlight);
       } else if (code === KEY.O) {
         showOptions();
+      } else if (code === KEY.F) {
+        playWithFriend();
       }
     });
 
@@ -338,6 +395,8 @@ export class TitleScene extends Phaser.Scene {
       // A touch is the first sign of a touch screen: the run then shows its pause button.
       if (pointer.wasTouch) this.registry.set(TOUCH_SEEN, true);
       optionsPress = rectContains(optionsRect, pointer.x, pointer.y) ? pointer.id : null;
+      friendPress =
+        friendRect !== null && rectContains(friendRect, pointer.x, pointer.y) ? pointer.id : null;
       const index = cardAt(rects, pointer.x, pointer.y);
       press = index >= 0 ? { pointerId: pointer.id, index } : null;
       if (index >= 0) {
@@ -346,6 +405,12 @@ export class TitleScene extends Phaser.Scene {
       }
     });
     const onUp = (pointer: Phaser.Input.Pointer): void => {
+      if (friendPress !== null && friendPress === pointer.id) {
+        friendPress = null;
+        const over = friendRect !== null && rectContains(friendRect, pointer.x, pointer.y);
+        if (!pointer.wasCanceled && over) playWithFriend();
+        return;
+      }
       if (optionsPress !== null && optionsPress === pointer.id) {
         optionsPress = null;
         if (!pointer.wasCanceled && rectContains(optionsRect, pointer.x, pointer.y)) showOptions();

@@ -197,3 +197,37 @@ describe('hero box (specs/013-pixel-art research.md R8)', () => {
     }
   });
 });
+
+describe('selectLayout with Play with a friend (specs/021-online-coop T024)', () => {
+  it.each([
+    [1280, 720],
+    [390, 844],
+    [844, 390],
+    [640, 280],
+  ] as const)('fits the friend button at %i×%i', (width, height) => {
+    for (const measure of [CALIBRATED, WIDE]) {
+      const layout = selectLayout(width, height, measure, true);
+      const friend = layout.friend!;
+      expect(selectFits(layout, width, height)).toBe(true);
+      expect(friend.rect.width).toBeGreaterThanOrEqual(44);
+      expect(friend.rect.height).toBeGreaterThanOrEqual(44);
+      expect(friend.labelSize).toBeGreaterThanOrEqual(12);
+      expect(measure('Play with a friend', friend.labelSize, true).width).toBeLessThanOrEqual(
+        friend.rect.width,
+      );
+      for (const size of texts(layout)) expect(size).toBeGreaterThanOrEqual(12);
+    }
+  });
+
+  it('keeps the select unchanged without a relay address', () => {
+    for (const [width, height] of [
+      [1280, 720],
+      [390, 844],
+      [640, 280],
+    ] as const) {
+      const plain = selectLayout(width, height, CALIBRATED);
+      expect(plain.friend).toBeNull();
+      expect(selectLayout(width, height, CALIBRATED, false)).toEqual(plain);
+    }
+  });
+});

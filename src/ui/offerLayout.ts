@@ -209,3 +209,36 @@ export function offerCardParts(rect: CardRect, fusion = false): CardParts {
     },
   };
 }
+
+/** Font size of "Waiting for your friend to choose…" (specs/021-online-coop FR-005). */
+export const WAITING_SIZE = 24;
+/** Room for one line of it. */
+const WAITING_LINE = 32;
+
+/** Where the offer screen's waiting line goes: centred on the screen, wrapped inside the margin. */
+export interface WaitingPlace {
+  /** Centre of the text. */
+  readonly x: number;
+  readonly y: number;
+  /** Wrap width. */
+  readonly wrap: number;
+  readonly size: number;
+  /** The box the text may fill: `lines` lines of `WAITING_LINE` centred on (x, y). */
+  readonly rect: CardRect;
+}
+
+/**
+ * The waiting line of a held run in a room on a `width` × `height` screen: centred, wrapped to the
+ * width inside `OFFER_MARGIN`, with room for two lines.
+ */
+export function waitingPlace(width: number, height: number): WaitingPlace {
+  const wrap = Math.max(1, width - 2 * OFFER_MARGIN);
+  const boxHeight = 2 * WAITING_LINE;
+  return {
+    x: width / 2,
+    y: height / 2,
+    wrap,
+    size: WAITING_SIZE,
+    rect: { x: OFFER_MARGIN, y: height / 2 - boxHeight / 2, width: wrap, height: boxHeight },
+  };
+}

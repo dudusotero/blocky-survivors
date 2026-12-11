@@ -69,6 +69,69 @@ export const TEXT = {
   bossesDefeated: 'Bosses defeated',
 } as const;
 
+/** Every player-facing string of online co-op (specs/021-online-coop). */
+export const COOP_TEXT = {
+  /** The select's button (F) and the friend menu's heading. */
+  playWithFriend: 'Play with a friend',
+  createRoom: 'Create room',
+  joinRoom: 'Join room',
+  /** Placeholder of the friend menu's code field. */
+  codePlaceholder: 'CODE',
+  back: 'Back',
+  copyLink: 'Copy link',
+  linkCopied: 'Link copied',
+  start: 'Start',
+  leave: 'Leave',
+  you: 'You',
+  friend: 'Friend',
+  waitingForHost: 'Waiting for the host to start',
+  waitingForJoin: 'Waiting for a friend to join',
+  /** Host with a friend present: what Start still needs. */
+  pickHeroes: 'Both players pick a hero',
+  roomNotFound: 'Room not found',
+  roomFull: 'Room is full',
+  versionMismatch: 'Your friend has a different version of the game. Reload the page.',
+  roomClosed: 'The room was closed',
+  connectionLost: 'Connection lost',
+  /** The run waits for the friend's commands for more than 1 s. */
+  waitingForFriend: 'Waiting for your friend…',
+  waitingForChoice: 'Waiting for your friend to choose…',
+  friendPaused: 'Your friend paused',
+  friendLeft: 'Your friend left',
+  youAreDown: 'You are down. Watching your friend.',
+  leaveHeading: 'Leave this run?',
+  leaveHint: 'Y to leave · N or Esc to go back',
+  backToRoom: 'Back to room',
+  leaveRoom: 'Leave room',
+  outOfSync: 'Out of sync',
+  outOfSyncLine: 'Your games drifted apart, so the run ended.',
+  /** Keys of the room screen. */
+  roomHint: 'Arrows to pick · Enter to start · Esc to leave',
+} as const;
+
+/** The room code as the room screen shows it: "Room ABCD". */
+export function roomCodeLabel(code: string): string {
+  return `Room ${code}`;
+}
+
+/** Why a room ended or was refused, as the friend menu or the select shows it. */
+export function coopNoticeText(
+  notice: 'notFound' | 'full' | 'version' | 'closed' | 'connectionLost',
+): string {
+  switch (notice) {
+    case 'notFound':
+      return COOP_TEXT.roomNotFound;
+    case 'full':
+      return COOP_TEXT.roomFull;
+    case 'version':
+      return COOP_TEXT.versionMismatch;
+    case 'closed':
+      return COOP_TEXT.roomClosed;
+    case 'connectionLost':
+      return COOP_TEXT.connectionLost;
+  }
+}
+
 /** Each boss's name, as the boss health bar and the alarm banner show it (specs/019-bosses-anvil). */
 const BOSS_NAMES: Readonly<Record<BossKind, string>> = { anvil: 'ANVIL' };
 
