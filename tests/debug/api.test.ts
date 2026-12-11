@@ -19,6 +19,7 @@ import {
   type DrawnCharacterEntry,
   type DrawnFrame,
   type BossHudSnapshot,
+  type HudBarsSnapshot,
   type JoystickSnapshot,
   type OfferScreenSnapshot,
   type PauseSnapshot,
@@ -64,6 +65,7 @@ function fakeSession(
   offerView: OfferScreenSnapshot | null;
   stick: JoystickSnapshot | null;
   hud: BossHudSnapshot;
+  bars: HudBarsSnapshot;
 } {
   const session = {
     state: createRun({ seed, heroes, invulnerable: false }),
@@ -78,8 +80,13 @@ function fakeSession(
       timer: { x: 1200, y: 80, width: 64, height: 24 },
       pauseButton: null,
     } as BossHudSnapshot,
+    bars: {
+      health: { text: '600 / 600', fontSize: 14, bar: { x: 16, y: 20, width: 240, height: 16 } },
+      xp: { text: '0 / 5', fontSize: 12, bar: { x: 16, y: 40, width: 240, height: 14 } },
+    } as HudBarsSnapshot,
     joystickView: () => session.stick,
     bossHud: () => session.hud,
+    hudBars: () => session.bars,
     pauseView: () => session.view,
     offerScreen: () => session.offerView,
     pause() {
@@ -1073,6 +1080,39 @@ describe('bossHud (specs/019-bosses-anvil/contracts/debug-api.md)', () => {
     expect(Object.isFrozen(hud) && Object.isFrozen(hud.bar!.rect)).toBe(true);
     scene = 'title';
     expect(api.snapshot().bossHud).toBeNull();
+  });
+});
+
+describe('hudBars and maxHealth (specs/026-hud-bar-numbers/contracts/debug-api.md)', () => {
+  it('reports the bar numbers frozen while scene game is on top, and null on any other scene', () => {
+    const session = fakeSession(1);
+    let scene = 'game';
+    const api = createDebugApi(
+      () => scene,
+      () => session,
+      1,
+      createSound(fakePlayer(), createSoundSettingsStore(null)),
+    );
+    const bars = api.snapshot().hudBars!;
+    expect(bars).toEqual(session.bars);
+    expect(Object.isFrozen(bars) && Object.isFrozen(bars.health.bar)).toBe(true);
+    expect(Object.isFrozen(bars.xp) && Object.isFrozen(bars.xp.bar)).toBe(true);
+    scene = 'title';
+    expect(api.snapshot().hudBars).toBeNull();
+  });
+
+  it('gives each player its maximum health with Sturdy Frame', () => {
+    const session = fakeSession(1);
+    const api = createDebugApi(
+      () => 'game',
+      () => session,
+      1,
+      createSound(fakePlayer(), createSoundSettingsStore(null)),
+    );
+    expect(api.snapshot().run!.players[0]!.maxHealth).toBe(600);
+    const startItems = readUrlFlags('?debug=1&build=sturdyFrame:1').build;
+    session.state = createRun({ seed: 1, heroes: ['dash'], invulnerable: false, startItems });
+    expect(api.snapshot().run!.players[0]!.maxHealth).toBe(620);
   });
 });
 

@@ -40,9 +40,9 @@ description: "Task list for spec 026, numbers on the health and experience bars"
 
 **Purpose**: the Text objects drawn over the bars and the test-mode fields every story's Web QA reads.
 
-- [ ] T008 In `src/scenes/GameScene.ts` `createInterface()`: create `healthText` and `xpText` with the scene's `style()` helper at `HEALTH_TEXT_SIZE` and `XP_TEXT_SIZE` (bold, `TEXT_STYLE.color`), plus `stroke` `#0b0c10` from `UI_COLORS.overlay` and `strokeThickness` 3, origin 0.5; add them to the returned UI list right after `this.xpFill` so they draw above the fills; in `layout()` put each at its bar's centre (`rect.x + rect.width / 2`, `rect.y + rect.height / 2`) from `hudLayout` (research.md R4; data-model.md `Bar text.fontSize`)
-- [ ] T009 Test mode (contracts/debug-api.md; research.md R5): add `hudBars(): HudBarsSnapshot` to the `GameSession` interface and implement it in `src/scenes/GameScene.ts` from `healthText.text`, `xpText.text`, the two text sizes and `hudLayout(this.scale.width, this.scale.height)`'s `health` and `xp` rects; in `src/debug/api.ts` add `HudBarsSnapshot`, `hudBars` to `DebugSnapshot` (read only when scene `game` is on top, else null, frozen like `bossHud`) and `maxHealth: maxHealth(p)` to each `run.players[i]` next to `xpToNext` (data-model.md `Bar text.text`, `Bar text.bar`)
-- [ ] T010 Extend `tests/debug/api.test.ts` (FR-006): `hudBars` null on scene `title` and equal to the fake session's value on scene `game`; `run.players[0].maxHealth` 600 for a fresh Dash run and 620 with `startItems` `sturdyFrame:1`; add `hudBars()` to the test's fake session
+- [x] T008 In `src/scenes/GameScene.ts` `createInterface()`: create `healthText` and `xpText` with the scene's `style()` helper at `HEALTH_TEXT_SIZE` and `XP_TEXT_SIZE` (bold, `TEXT_STYLE.color`), plus `stroke` `#0b0c10` from `UI_COLORS.overlay` and `strokeThickness` 3, origin 0.5; add them to the returned UI list right after `this.xpFill` so they draw above the fills; in `layout()` put each at its bar's centre (`rect.x + rect.width / 2`, `rect.y + rect.height / 2`) from `hudLayout` (research.md R4; data-model.md `Bar text.fontSize`)
+- [x] T009 Test mode (contracts/debug-api.md; research.md R5): add `hudBars(): HudBarsSnapshot` to the `GameSession` interface and implement it in `src/scenes/GameScene.ts` from `healthText.text`, `xpText.text`, the two text sizes and `hudLayout(this.scale.width, this.scale.height)`'s `health` and `xp` rects; in `src/debug/api.ts` add `HudBarsSnapshot`, `hudBars` to `DebugSnapshot` (read only when scene `game` is on top, else null, frozen like `bossHud`) and `maxHealth: maxHealth(p)` to each `run.players[i]` next to `xpToNext` (data-model.md `Bar text.text`, `Bar text.bar`)
+- [x] T010 Extend `tests/debug/api.test.ts` (FR-006): `hudBars` null on scene `title` and equal to the fake session's value on scene `game`; `run.players[0].maxHealth` 600 for a fresh Dash run and 620 with `startItems` `sturdyFrame:1`; add `hudBars()` to the test's fake session
 
 **Checkpoint**: the numbers exist on screen (empty until US1 and US2 fill them) and test mode reports them.
 
@@ -54,10 +54,10 @@ description: "Task list for spec 026, numbers on the health and experience bars"
 
 **Independent Test**: unit tests on `healthBarText`; quickstart B1, B4 to B6.
 
-- [ ] T011 [P] [US1] Add `healthBarText(health: number, max: number): string` to `src/ui/text.ts` returning `` `${Math.ceil(health)} / ${max}` `` (research.md R3; data-model.md `Bar text.text`)
-- [ ] T012 [P] [US1] In `tests/ui/text.test.ts` (US1 AS2, SC-001): 600 of 600 → `600 / 600`, 449.2 of 600 → `450 / 600`, 0.3 of 600 → `1 / 600`, 1000 of 1000 → `1000 / 1000`, and 0 of 600 → `0 / 600` (a down co-op hero, spec Edge Cases)
-- [ ] T013 [US1] In `src/scenes/GameScene.ts` `drawInterface()`: next to the health fill, `this.healthText.setText(healthBarText(player.health, maxHealth(player)))` every frame (Phaser skips an unchanged string, research.md R4); the flash keeps changing only `healthFill`
-- [ ] T014 [US1] Run quickstart B1 and B4 to B6 (US1 AS1 to AS3: seed 1 at tick 0 and after contact damage; the Sturdy Frame scenario on seed 1 as the spec writes it, with its `?debug=1&seed=1&build=sturdyFrame:1` fallback reading `620 / 620`, reported; then seed 2's pick in the middle of a run reading `531 / 620` as an extra check) and fix what fails
+- [x] T011 [P] [US1] Add `healthBarText(health: number, max: number): string` to `src/ui/text.ts` returning `` `${Math.ceil(health)} / ${max}` `` (research.md R3; data-model.md `Bar text.text`)
+- [x] T012 [P] [US1] In `tests/ui/text.test.ts` (US1 AS2, SC-001): 600 of 600 → `600 / 600`, 449.2 of 600 → `450 / 600`, 0.3 of 600 → `1 / 600`, 1000 of 1000 → `1000 / 1000`, and 0 of 600 → `0 / 600` (a down co-op hero, spec Edge Cases)
+- [x] T013 [US1] In `src/scenes/GameScene.ts` `drawInterface()`: next to the health fill, `this.healthText.setText(healthBarText(player.health, maxHealth(player)))` every frame (Phaser skips an unchanged string, research.md R4); the flash keeps changing only `healthFill`
+- [x] T014 [US1] Run quickstart B1 and B4 to B6 (US1 AS1 to AS3: seed 1 at tick 0 and after contact damage; the Sturdy Frame scenario on seed 1 as the spec writes it, with its `?debug=1&seed=1&build=sturdyFrame:1` fallback reading `620 / 620`, reported; then seed 2's pick in the middle of a run reading `531 / 620` as an extra check) and fix what fails
 
 **Checkpoint**: US1 complete.
 
@@ -69,10 +69,10 @@ description: "Task list for spec 026, numbers on the health and experience bars"
 
 **Independent Test**: unit tests on `xpBarText`; quickstart B1 to B3.
 
-- [ ] T015 [US2] Add `xpBarText(xp: number, level: number): string` to `src/ui/text.ts` returning `` `${Math.floor(xp)} / ${xpToNext(level)}` `` with `xpToNext` from `src/core/stats.ts` (research.md R3; data-model.md `Bar text.text`)
-- [ ] T016 [P] [US2] In `tests/ui/text.test.ts` (US2 AS3, SC-001): 0 at level 1 → `0 / 5`, 3.5 at level 2 → `3 / 9`, 12.96 at level 10 → `12 / 41`
-- [ ] T017 [US2] In `src/scenes/GameScene.ts` `drawInterface()`: next to the experience fill, `this.xpText.setText(xpBarText(player.xp, player.level))` every frame
-- [ ] T018 [US2] Run quickstart B1 to B3 (US2 AS1 to AS3: `0 / 5` at tick 0, a first number above 0 after the first gem, `/ 9` after the first level-up) and fix what fails
+- [x] T015 [US2] Add `xpBarText(xp: number, level: number): string` to `src/ui/text.ts` returning `` `${Math.floor(xp)} / ${xpToNext(level)}` `` with `xpToNext` from `src/core/stats.ts` (research.md R3; data-model.md `Bar text.text`)
+- [x] T016 [P] [US2] In `tests/ui/text.test.ts` (US2 AS3, SC-001): 0 at level 1 → `0 / 5`, 3.5 at level 2 → `3 / 9`, 12.96 at level 10 → `12 / 41`
+- [x] T017 [US2] In `src/scenes/GameScene.ts` `drawInterface()`: next to the experience fill, `this.xpText.setText(xpBarText(player.xp, player.level))` every frame
+- [x] T018 [US2] Run quickstart B1 to B3 (US2 AS1 to AS3: `0 / 5` at tick 0, a first number above 0 after the first gem, `/ 9` after the first level-up) and fix what fails
 
 **Checkpoint**: US1 and US2 complete.
 
@@ -84,7 +84,7 @@ description: "Task list for spec 026, numbers on the health and experience bars"
 
 **Independent Test**: quickstart B7 to B9.
 
-- [ ] T019 [US3] Run quickstart B7 to B9 (US3 AS2, SC-004: screenshots at 1280×720, 390×844 and 844×390 with at least three items, font sizes 14 and 12, the number readable over the white flash, `hudBars` null on the select) and fix what fails
+- [x] T019 [US3] Run quickstart B7 to B9 (US3 AS2, SC-004: screenshots at 1280×720, 390×844 and 844×390 with at least three items, font sizes 14 and 12, the number readable over the white flash, `hudBars` null on the select) and fix what fails
 
 **Checkpoint**: all stories complete.
 
@@ -92,9 +92,9 @@ description: "Task list for spec 026, numbers on the health and experience bars"
 
 ## Phase 6: Polish and cross-cutting (slice 2)
 
-- [ ] T020 [P] Update `README.md` (research.md R7): how to play (around line 19) says the health bar shows the health left out of the maximum and the experience bar the experience gathered out of what the next level needs; Roadmap moves #170 from Next to Done
-- [ ] T021 [P] Update `CLAUDE.md`'s debug list: `snapshot().hudBars` (health and xp text, font size and bar rect, only while scene `game` is on top), `run.players[i].maxHealth`, and `specs/026-hud-bar-numbers/contracts/debug-api.md` in the contract list
-- [ ] T022 Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build`; `git diff origin/main --stat -- src/core` is empty (SC-005); the determinism and state hash tests pass unchanged
+- [x] T020 [P] Update `README.md` (research.md R7): how to play (around line 19) says the health bar shows the health left out of the maximum and the experience bar the experience gathered out of what the next level needs; Roadmap moves #170 from Next to Done
+- [x] T021 [P] Update `CLAUDE.md`'s debug list: `snapshot().hudBars` (health and xp text, font size and bar rect, only while scene `game` is on top), `run.players[i].maxHealth`, and `specs/026-hud-bar-numbers/contracts/debug-api.md` in the contract list
+- [x] T022 Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build`; `git diff origin/main --stat -- src/core` is empty (SC-005); the determinism and state hash tests pass unchanged
 
 ---
 

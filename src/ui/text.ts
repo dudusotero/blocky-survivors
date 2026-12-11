@@ -1,6 +1,7 @@
 import { BREATHER_HEAL, TICKS_PER_SECOND } from '../core/balance';
 import { HERO_KINDS, HERO_STATS } from '../core/heroes';
 import { PARTNERS } from '../core/fusions';
+import { xpToNext } from '../core/stats';
 import {
   baseWeapon,
   FUSED_STATS,
@@ -251,6 +252,16 @@ export const HERO_TEXT: Readonly<
     passive: 'Faster weapons and more experience',
   },
 };
+
+/** Number drawn in the health bar: the health left, rounded up, out of the maximum (spec 026 FR-001). */
+export function healthBarText(health: number, max: number): string {
+  return `${Math.ceil(health)} / ${max}`;
+}
+
+/** Number drawn in the experience bar: the experience gathered, rounded down, out of what the next level needs (spec 026 FR-001). */
+export function xpBarText(xp: number, level: number): string {
+  return `${Math.floor(xp)} / ${xpToNext(level)}`;
+}
 
 /** HUD label of the hero's level. */
 export function levelShort(n: number): string {
