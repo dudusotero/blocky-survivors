@@ -76,12 +76,33 @@
       "trimmed": false,
       "spriteSourceSize": { "x": 0, "y": 0, "w": 88, "h": 88 },
       "sourceSize": { "w": 88, "h": 88 }
+    },
+    "streak": {
+      "frame": { "x": 2, "y": 92, "w": 96, "h": 64 },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": { "x": 0, "y": 0, "w": 96, "h": 64 },
+      "sourceSize": { "w": 96, "h": 64 }
+    },
+    "glyph": {
+      "frame": { "x": 100, "y": 92, "w": 72, "h": 96 },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": { "x": 0, "y": 0, "w": 72, "h": 96 },
+      "sourceSize": { "w": 72, "h": 96 }
+    },
+    "glyph-rune": {
+      "frame": { "x": 174, "y": 92, "w": 21, "h": 21 },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": { "x": 0, "y": 0, "w": 21, "h": 21 },
+      "sourceSize": { "w": 21, "h": 21 }
     }
   },
   "meta": {
     "image": "bosses.png",
     "format": "RGBA8888",
-    "size": { "w": 992, "h": 92 },
+    "size": { "w": 992, "h": 190 },
     "scale": "1"
   }
 }
