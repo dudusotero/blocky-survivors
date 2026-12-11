@@ -82,8 +82,12 @@ export class RelayRooms extends DurableObject<Env> {
     if (!this.hub.open(conn, Date.now())) return new Response(null, { status: 503 });
     server.accept();
     server.addEventListener('message', (event) => {
-      // A binary frame is handed over as empty text, as relay/server.ts does: the table answers `bad`.
-      this.hub.frame(conn, typeof event.data === 'string' ? event.data : '', Date.now());
+      // The game sends only text: a binary frame closes the connection.
+      if (typeof event.data === 'string') this.hub.frame(conn, event.data, Date.now());
+      else {
+        conn.close();
+        this.hub.close(conn, Date.now());
+      }
     });
     server.addEventListener('close', () => this.hub.close(conn, Date.now()));
     server.addEventListener('error', () => this.hub.close(conn, Date.now()));

@@ -1,9 +1,13 @@
 name: Deploy
 
-# Production deploy of the game to Cloudflare Workers (see wrangler.jsonc). It runs only when a GitHub
-# release is published, and releases are published only after the owner approves that version
-# (constitution IV, production gate). Pull request previews are uploaded by the CI workflow.
-# Needs the repository secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID (set by the owner).
+# Production deploy to Cloudflare Workers: it builds the game with the online co-op relay's address
+# (so its menu shows Play with a friend), deploys the relay (its own Worker, relay/wrangler.jsonc),
+# then the game (wrangler.jsonc). A failed build deploys nothing, and a failed relay deploy stops
+# the job before the game is deployed.
+# It runs only when a GitHub release is published, and releases are published only after the owner
+# approves that version (constitution IV, production gate). Pull request previews are uploaded by
+# the CI workflow. Needs the repository secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID (set
+# by the owner).
 
 on:
   release:
@@ -39,7 +43,16 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build
+        env:
+          VITE_RELAY_URL: wss://blocky-survivors-relay.dudusotero.workers.dev
         run: pnpm build
+
+      - name: Deploy relay
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: pnpm exec wrangler deploy --config relay/wrangler.jsonc
 
       - name: Deploy
         id: deploy

@@ -1544,8 +1544,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.checkboxPress = null;
     const auto = this.autoTicked && isBreatherAlone(this.shownOffer);
     if (this.lockstep !== null) {
-      // In a room the choice rides in the next produced command, applied on both browsers six
-      // steps later; one press per offer (specs/021-online-coop research.md R3).
+      // In a room the choice rides in the next produced command, applied on every browser 15
+      // steps later (specs/023-relay-online); one press per offer (specs/021-online-coop
+      // research.md R3).
       if (this.shownOffer === null || this.chosenOffer === this.shownOffer) return;
       this.chosenOffer = this.shownOffer;
       this.lockstep.choose(index, auto);

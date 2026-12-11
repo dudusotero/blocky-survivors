@@ -411,9 +411,20 @@ describe('held seats and the state message (specs/022-coop-revive-four SC-002)',
     expect(all[0].inbox.length).toBe(sent);
     expect(back.inbox.filter((m) => (m as { kind: string }).kind === 'state')).toHaveLength(1);
     expect(all[3].inbox.at(-1)).not.toMatchObject({ kind: 'state' });
-    // Over 256 KB: tooLarge.
-    rooms.receive(all[0], frame.replace('"step":9', '"step":99'), 2300);
+    // Over 256 KB in UTF-8 but not in characters: tooLarge, and the connection stays.
+    rooms.receive(all[0], frame.replace('"state":"x', '"state":"\u00e9'), 2300);
     expect(all[0].inbox.at(-1)).toEqual({ kind: 'error', reason: 'tooLarge' });
+    expect(all[0].closed).toBe(false);
+  });
+
+  it('closes a connection whose frame has more characters than the state limit', () => {
+    const rooms = table();
+    const { all } = four(rooms);
+    const sent = all[1].inbox.length;
+    rooms.receive(all[0], 'x'.repeat(300000), 2000);
+    expect(all[0].closed).toBe(true);
+    expect(all[0].inbox.at(-1)).not.toEqual({ kind: 'error', reason: 'tooLarge' });
+    expect(all[1].inbox.slice(sent)).toEqual([{ kind: 'gone', player: 0 }]);
   });
 
   it('drops a state for a rejoining seat that went gone again, without an error to the sender', () => {

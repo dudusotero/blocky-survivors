@@ -337,6 +337,11 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
     if (record.frames.length < MAX_FRAMES_PER_SECOND) record.frames.push(now);
     else record.frames[record.next] = now;
     record.next = (record.next + 1) % MAX_FRAMES_PER_SECOND;
+    // More UTF-16 units than the state limit is always more bytes in UTF-8: close before copying.
+    if (text.length > MAX_STATE_BYTES) {
+      gone(conn, now);
+      return;
+    }
     const bytes = new TextEncoder().encode(text).length;
     if (bytes > MAX_STATE_BYTES) {
       send(conn, { kind: 'error', reason: 'tooLarge' });

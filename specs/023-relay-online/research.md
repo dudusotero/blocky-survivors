@@ -64,13 +64,13 @@ Feature: [spec.md](./spec.md) (issue #156). Code on `main` at 6dc814b: `relay/ro
 
 ## R9. Deploy and CI
 
-**Decision**: `deploy.yml` (trigger unchanged: `release: published`) gets a step **Deploy relay** (`pnpm exec wrangler deploy --config relay/wrangler.jsonc`, same secrets and `WRANGLER_SEND_METRICS: 'false'`) right after Install; the **Build** step gets `env: VITE_RELAY_URL: wss://blocky-survivors-relay.dudusotero.workers.dev`; the game's **Deploy** step is unchanged and runs only after both succeed (steps of one job stop at the first failure). `ci.yml`'s **Build** step gets the same `env`; its **Preview** step is unchanged. The relay address is a public URL, not a secret.
+**Decision**: `deploy.yml` (trigger unchanged: `release: published`) gets a step **Deploy relay** (`pnpm exec wrangler deploy --config relay/wrangler.jsonc`, same secrets and `WRANGLER_SEND_METRICS: 'false'`) right after the **Build** step, which gets `env: VITE_RELAY_URL: wss://blocky-survivors-relay.dudusotero.workers.dev`, so a failed build deploys nothing; the game's **Deploy** step is unchanged and runs only after both succeed (steps of one job stop at the first failure). `ci.yml`'s **Build** step gets the same `env`; its **Preview** step is unchanged. The relay address is a public URL, not a secret.
 
 **Rationale**: FR-006 and FR-007 exactly; no new workflow, trigger or secret.
 
 ## R10. Tests of configurations and workflows (SC-005)
 
-**Decision**: `tests/relay/config.test.ts` reads `relay/wrangler.jsonc` and `wrangler.jsonc` with a small comment and trailing-comma stripper in the test, and the two workflow files as text with line-anchored regular expressions (the step order in `deploy.yml`: Deploy relay before Build before Deploy; the `VITE_RELAY_URL` lines; `on:` holding only `release: types: [published]`; no `--var` in any workflow). No YAML or JSONC parser is added.
+**Decision**: `tests/relay/config.test.ts` reads `relay/wrangler.jsonc` and `wrangler.jsonc` with a small comment and trailing-comma stripper in the test, and the two workflow files as text with line-anchored regular expressions (the step order in `deploy.yml`: Build before Deploy relay before Deploy; the `VITE_RELAY_URL` lines; `on:` holding only `release: types: [published]`; no `--var` in any workflow). No YAML or JSONC parser is added.
 
 **Alternatives considered**: the `yaml` and `jsonc-parser` packages (dev dependencies for one test; regular expressions on two short, factory-owned files are enough at this stage).
 
