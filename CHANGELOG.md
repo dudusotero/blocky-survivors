@@ -2,6 +2,40 @@
 
 All notable changes to Blocky Survivors, newest first.
 
+## v0.20.0
+
+Anvil is no longer alone: two new bosses join it, Streak at 6:00 and Glyph at 9:00, each with its own way of attacking and its own pixel art. After Glyph the three come back in turn, tougher and quicker every round, and from the second round Anvil and Glyph show two attacks at once.
+
+**Play it in the browser:** https://blocky-survivors.dudusotero.workers.dev
+
+### Streak and Glyph
+
+- The bosses now come in order every three minutes: Anvil at 3:00, Streak at 6:00 and Glyph at 9:00, each announced as before by the alarm, the "BOSS · …" banner, the pulsing screen edge and the arrow to it while it is out of view (#83, #177, #178).
+- Streak is a sharp orange shard that circles you at a distance. It marks a zigzag path of three lines through where you stand, streaks along it in half a second and leaves the path burning for about two and a half seconds: the burn hurts heroes who stand in it and defeats the enemies that wander in, and those kills drop gems and count as yours. Step off the marked path before it lands and stay off the burn (#83, #177).
+- Glyph is a floating violet prism that keeps 200 to 260 units away from its target and never touches you, so you must close in or use weapons that reach far (Bolt, Tagalong, Hopwire or Stamper) to hurt it. It alternates Runes, four circles around you with gaps between them, and Beam, a lane fired from its eye through you; four rune tiles orbit it and fly to the circles while they warn. In co-op it keeps chasing the same hero unless another one is clearly nearer (#83, #178, #182).
+- As with Anvil, every attack is first marked on the ground with its exact area and a rising warning sound, and lands when the fill reaches the edge; Streak's and Glyph's warnings and impacts have their own sounds, and Streak's dash leaves an orange trail with fading afterimages (#83, #179).
+- Each defeated boss drops a gold chest with a "Boss chest!" offer of three cards, as Anvil's does, and counts on the results screen. While a boss lives, fewer regular enemies arrive and no later boss comes, so a Glyph your build cannot reach stays until you defeat it (#83, #177, #178, #182).
+
+### Stronger return rounds
+
+- After Glyph the three come back: Anvil at 12:00, Streak at 15:00, Glyph at 18:00 and so on. Each round a boss has more health (two and a half times its first-round health in round 2, four times in round 3, and so on) and rests less between attacks (two seconds in round 1, down to one second) (#83, #177).
+- From the second round Anvil and Glyph repeat their two attacks and then both together: Charge with Slam, and Runes with Beam. Both areas appear at the same moment, warn as long as a single attack and land together, always leaving a place you can reach in time; each hits on its own. Streak and the first round never pair (#83, #179).
+- In co-op a boss's health grows with the number of living heroes, as Anvil's already did (#83, #177).
+- Streak and Glyph were tuned with the balance lab so that the standard bot defeats a 6:00 Streak in about 14 to 38 seconds and a 9:00 Glyph in about 25 to 52 seconds, depending on the hero; the 3:00 Anvil is unchanged (#83, #182).
+
+### Known limits
+
+- Web QA played the bosses in Chromium on a computer with test aids (`?boss=`, stepping). It could not check WebKit (Safari), how the effects and afterimages look on a real phone GPU, how the new sounds actually sound (only that they start), Glyph's target rule in co-op (it needs two heroes; unit tests cover it), or how long a fight lasts unaided in the browser: fight times come from the balance lab (#177, #178, #179, #182).
+
+### Under the hood
+
+- Boss kinds, per-kind health and growth, the round schedule, Streak's path and burn, Glyph's distance keeping, the pair attacks and Glyph's retarget rule (`GLYPH_RETARGET` 40) are core rules (`src/core/bosses.ts`, `src/core/balance.ts`: base health Anvil 90, Streak 75, Glyph 160, growth 1.5 per round); burns travel in the co-op state codec, and ordinary runs keep their old state hashes (spec 024, #83, #177, #178, #179, #182).
+- The pixel art for Streak and Glyph, with Glyph's rune tile drawn pixel by pixel in code, is a second row of the bosses atlas (`src/assets/sprites/bosses.png`); Anvil's row is unchanged and `CREDITS.md` records the art's origin (#126, #167).
+- Test mode adds `?boss=<kind>[:<round>]` (`anvil`, `streak` or `glyph`, round 1 to 9, at 0:10), each boss's `kind` and `round`, Streak's `burns`, the path warnings, `drawn().runes`, four sound keys (18 in all) and the `streakDash` effect (spec 024, #177, #178, #179).
+- The balance lab reports Streak and Glyph fight medians in its Bosses table and checks them against a boss target; its standard bot no longer walks back into burning paths. `pnpm balance` passes the band and the spread again (spread 0.63 → 0.94) (spec 024, #182).
+- The README explains Streak, Glyph and the return rounds; the Roadmap adds the HUD numbers (#170), quick chat (#171), difficulty (#172) and hero skills (#180) to Next (#174, #181, #182).
+- Spec for bosses part 2 (spec 024, #83, #173), and spec for an animated opening on the title screen (spec 025, #132, #176): spec only, the opening is not in the game yet.
+
 ## v0.19.0
 
 Co-op comes to the public site: this release puts the co-op relay online, so **Play with a friend now shows on the public site** and two to four players on their own devices and networks can play the same run together. Co-op also grows up: a downed hero can be revived by a friend, a room takes up to four players, enemy waves grow with the number of living heroes, and a player whose connection drops or who reloads the page gets back into the same run. The relay goes live with this release for the first time, so co-op over the internet has not been played on real devices before it.
