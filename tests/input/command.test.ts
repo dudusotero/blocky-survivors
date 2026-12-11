@@ -54,6 +54,10 @@ describe('heldAxes (specs/027-coop-quick-chat research.md R5)', () => {
   const none = { left: false, right: false, up: false, down: false };
   const right = { ...none, right: true };
   const up = { ...none, up: true };
+  const arrows = (['left', 'right', 'up', 'down'] as const).map((key) => ({
+    ...none,
+    [key]: true,
+  }));
 
   it('moves with WASD and the arrows while the arrows move the hero', () => {
     expect(heldAxes(right, none, true)).toEqual({ moveX: MAX, moveY: 0 });
@@ -61,7 +65,10 @@ describe('heldAxes (specs/027-coop-quick-chat research.md R5)', () => {
   });
 
   it('moves with WASD only while the chat list takes the arrows', () => {
-    expect(heldAxes(none, up, false)).toEqual(EMPTY_COMMAND);
+    for (const held of arrows) {
+      expect(heldAxes(none, held, true)).not.toEqual(EMPTY_COMMAND);
+      expect(heldAxes(none, held, false)).toEqual(EMPTY_COMMAND);
+    }
     expect(heldAxes(right, up, false)).toEqual({ moveX: MAX, moveY: 0 });
   });
 });

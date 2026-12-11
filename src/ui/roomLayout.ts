@@ -1,5 +1,6 @@
 import { HERO_KINDS } from '../core/heroes';
 import type { HeroKind } from '../core/types';
+import { THUMB } from './hudLayout';
 import { MENU_BUTTON_HEIGHT, MENU_MARGIN, type ButtonRect } from './optionsLayout';
 import { COOP_TEXT } from './text';
 
@@ -160,6 +161,8 @@ export interface RoomLayout {
   /** "Room ABCD", left-aligned in its box. */
   readonly code: TextBox;
   readonly copy: Rect;
+  /** The co-op chat button, between the code and Copy link (specs/027-coop-quick-chat R11). */
+  readonly chat: Rect;
   readonly cards: readonly RoomCard[];
   /** "Waiting for a friend to join" and the like, centred in its box. */
   readonly status: TextBox;
@@ -169,11 +172,22 @@ export interface RoomLayout {
   readonly leave: Rect;
 }
 
+/**
+ * Below this width the code's text is 22 px, so "Room ABCD" fits beside the chat button; a code of
+ * wide letters, or a phone under 390 px wide, wraps it onto two lines inside the top band.
+ */
+const NARROW_CODE = 180;
+
 /** Card padding and the art box. */
 const CARD_PADDING = 8;
 const HERO_ART = 40;
 /** Below this text width a card's tags line is 12 px, so four tags and You fit (a phone in landscape). */
 const NARROW_TAGS = 140;
+
+/** Gap between the room screen's bands and cards: tighter on a short screen. */
+function roomGap(height: number): number {
+  return height < 480 ? TIGHT_GAP : GAP;
+}
 
 function roomCard(hero: HeroKind, rect: Rect): RoomCard {
   const x = rect.x + CARD_PADDING;
@@ -196,15 +210,14 @@ function roomCard(hero: HeroKind, rect: Rect): RoomCard {
 }
 
 /**
- * The room screen on a `width` × `height` screen: a top band with the code at the left and Copy
- * link at the right; a bottom band with Start and Leave at the right and the status line at their
+ * The room screen on a `width` × `height` screen: a top band with the code at the left and the chat
+ * button and Copy link at the right; a bottom band with Start and Leave at the right and the status line at their
  * left (on a narrow screen the status line takes its own row above them); the three hero cards in
  * between, stacked on a portrait screen and side by side otherwise. The keys hint sits under the
  * cards when there is room for it, never on a narrow screen (a phone, which has no keys).
  */
 export function roomLayout(width: number, height: number): RoomLayout {
-  const short = height < 480;
-  const gap = short ? TIGHT_GAP : GAP;
+  const gap = roomGap(height);
   const top = MENU_MARGIN;
   const copy = {
     x: width - MENU_MARGIN - BUTTON_WIDTH,
@@ -212,14 +225,16 @@ export function roomLayout(width: number, height: number): RoomLayout {
     width: BUTTON_WIDTH,
     height: MENU_BUTTON_HEIGHT,
   };
+  const chat = { x: copy.x - GAP - THUMB, y: top, width: THUMB, height: THUMB };
+  const codeWidth = chat.x - GAP - MENU_MARGIN;
   const code: TextBox = {
     rect: {
       x: MENU_MARGIN,
       y: top + (MENU_BUTTON_HEIGHT - HEADING) / 2,
-      width: copy.x - GAP - MENU_MARGIN,
+      width: codeWidth,
       height: HEADING,
     },
-    size: 28,
+    size: codeWidth < NARROW_CODE ? 22 : 28,
   };
   const bottomY = height - MENU_MARGIN - MENU_BUTTON_HEIGHT;
   const leave = {
@@ -298,12 +313,24 @@ export function roomLayout(width: number, height: number): RoomLayout {
   return {
     code,
     copy,
+    chat,
     cards: HERO_KINDS.map((hero, i) => roomCard(hero, rects[i]!)),
     status,
     hint,
     start,
     leave,
   };
+}
+
+/**
+ * The band of the room screen the chat list is centred in (specs/027-coop-quick-chat R11): between
+ * the top band and the bottom band, or the status line where it has its own row above the buttons.
+ */
+export function roomChatArea(width: number, height: number, room: RoomLayout): Rect {
+  const gap = roomGap(height);
+  const top = room.copy.y + room.copy.height + gap;
+  const bottom = Math.min(room.start.y, room.status.rect.y) - gap;
+  return { x: 0, y: top, width, height: bottom - top };
 }
 
 /** Index of the rectangle under (x, y), or -1. */

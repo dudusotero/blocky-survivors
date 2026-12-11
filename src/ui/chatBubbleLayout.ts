@@ -1,7 +1,9 @@
+import type { HeroKind } from '../core/types';
 import type { ButtonRect } from './optionsLayout';
 
 /**
- * Where the co-op chat bubbles sit in a run (specs/027-coop-quick-chat research.md R8), in CSS px:
+ * Where the co-op chat bubbles sit in a run (specs/027-coop-quick-chat research.md R8) and on the
+ * room screen (R11, `placeRoomBubbles`), in CSS px. In a run:
  * over the sender's hero while its feet point is inside the screen, else at the screen's edge on the
  * line from the screen's centre toward the feet point, moved inward clear of the HUD. Bubbles never
  * overlap: in player id order, one that would overlap a bubble already placed moves up above it.
@@ -126,4 +128,47 @@ export function placeRunBubbles(
     placed.push({ player: entry.player, place: hero ? 'hero' : 'edge', rect });
   }
   return placed;
+}
+
+/** One bubble of the room screen: its sender, the hero they picked (null: none yet) and its size. */
+export interface RoomBubbleEntry {
+  readonly player: number;
+  readonly hero: HeroKind | null;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** A placed bubble of the room screen. */
+export interface PlacedRoomBubble {
+  readonly player: number;
+  readonly place: 'card' | 'status';
+  readonly rect: ButtonRect;
+}
+
+/**
+ * Places the bubbles of the room screen (research.md R11) in player id order: centred at the top
+ * edge of the card of the hero the sender picked, stacked downward when several share a card; a
+ * sender without a pick goes just above the status line, stacked upward, so the line stays readable.
+ */
+export function placeRoomBubbles(
+  entries: readonly RoomBubbleEntry[],
+  cards: readonly { readonly hero: HeroKind; readonly rect: ButtonRect }[],
+  status: ButtonRect,
+): PlacedRoomBubble[] {
+  const next = new Map(cards.map((card) => [card.hero, card.rect.y]));
+  let statusTop = status.y;
+  return [...entries]
+    .sort((a, b) => a.player - b.player)
+    .map(({ player, hero, width, height }) => {
+      const card = cards.find((c) => c.hero === hero);
+      const under = card?.rect ?? status;
+      const x = under.x + (under.width - width) / 2;
+      if (card === undefined) {
+        statusTop -= BUBBLE_GAP + height;
+        return { player, place: 'status', rect: { x, y: statusTop, width, height } };
+      }
+      const y = next.get(card.hero)!;
+      next.set(card.hero, y + height + BUBBLE_GAP);
+      return { player, place: 'card', rect: { x, y, width, height } };
+    });
 }

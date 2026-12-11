@@ -31,6 +31,7 @@ import {
   warningPulse,
 } from '../render/warningShape';
 import { bossArrow, bossHudLayout, edgeBand } from '../ui/bossHudLayout';
+import type { ChatItemRect } from '../ui/chatLayout';
 import { bossBanner, bossName } from '../ui/text';
 import type { PlacedLight } from './EffectsLayer';
 
@@ -349,10 +350,11 @@ export class BossLayer {
     bossScreen: { readonly x: number; readonly y: number } | null,
     shown: boolean,
     coop = false,
+    chatItems?: readonly ChatItemRect[],
   ): BossHudView {
     const g = this.hud;
     g.clear();
-    const layout = bossHudLayout(width, height, coop);
+    const layout = bossHudLayout(width, height, coop, chatItems);
     const next = state.bossNext;
     const alarm =
       next.alarm !== null && next.arrive !== null && next.side !== null && state.tick >= next.alarm

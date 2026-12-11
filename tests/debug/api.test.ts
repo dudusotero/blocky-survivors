@@ -1533,7 +1533,7 @@ describe('debug API in a room (specs/021-online-coop T026)', () => {
 });
 
 describe('chat (specs/027-coop-quick-chat/contracts/debug-api.md)', () => {
-  it('reports the chat frozen in a run in a room, and null outside a room or on other scenes', () => {
+  it('reports the chat frozen in a run or on the room screen, and null outside a room or on other scenes', () => {
     const session = fakeSession(7);
     const rect = { x: 318, y: 112, width: 56, height: 56 };
     session.chat = {
@@ -1555,6 +1555,7 @@ describe('chat (specs/027-coop-quick-chat/contracts/debug-api.md)', () => {
     };
     let scene = 'game';
     let room: RoomSnapshot | null = null;
+    let roomChat: ChatSnapshot | null = null;
     const api = createDebugApi(
       () => scene,
       () => session,
@@ -1563,7 +1564,7 @@ describe('chat (specs/027-coop-quick-chat/contracts/debug-api.md)', () => {
       undefined,
       undefined,
       undefined,
-      { room: () => room, screen: () => null },
+      { room: () => room, screen: () => null, chat: () => roomChat },
     );
     expect(api.snapshot().chat).toBeNull();
     room = {
@@ -1579,5 +1580,16 @@ describe('chat (specs/027-coop-quick-chat/contracts/debug-api.md)', () => {
     expect(Object.isFrozen(chat.bubbles) && Object.isFrozen(chat.bubbles[0]!.rect)).toBe(true);
     scene = 'title';
     expect(api.snapshot().chat).toBeNull();
+    // The friend menu shows no chat; the room screen gives its own.
+    scene = 'room';
+    expect(api.snapshot().chat).toBeNull();
+    roomChat = {
+      ...session.chat,
+      open: true,
+      highlight: 0,
+      list: [{ id: 0, text: 'Help!', rect }],
+    };
+    expect(api.snapshot().chat).toEqual(roomChat);
+    expect(Object.isFrozen(api.snapshot().chat!.list![0]!.rect)).toBe(true);
   });
 });

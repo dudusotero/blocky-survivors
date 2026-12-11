@@ -1,6 +1,6 @@
 import { CHAT_COUNT } from './text';
 import { HUD_MARGIN, hudLayout, THUMB } from './hudLayout';
-import type { ButtonRect } from './optionsLayout';
+import { rectContains, type ButtonRect } from './optionsLayout';
 
 /**
  * Where the co-op chat button and list sit (specs/027-coop-quick-chat research.md R6): the in-run
@@ -87,4 +87,20 @@ export function chatItemAt(items: readonly ChatItemRect[], x: number, y: number)
     if (x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height) return item.id;
   }
   return null;
+}
+
+/** What a chat press acts on: the chat button or a message of the open list, by its preset id. */
+export type ChatTarget = 'button' | number;
+
+/**
+ * The target under (x, y), or null: an item of `items` (empty while the list is closed) before the
+ * button, since on a very short screen the list is drawn over the button.
+ */
+export function chatTargetAt(
+  button: ButtonRect,
+  items: readonly ChatItemRect[],
+  x: number,
+  y: number,
+): ChatTarget | null {
+  return chatItemAt(items, x, y) ?? (rectContains(button, x, y) ? 'button' : null);
 }

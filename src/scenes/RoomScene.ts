@@ -2,21 +2,27 @@ import Phaser from 'phaser';
 import { TEXT_STYLE, UI_COLORS, VISUALS } from '../assets/manifest';
 import { HERO_KINDS } from '../core/heroes';
 import type { HeroKind } from '../core/types';
-import type { RoomScreenSnapshot } from '../debug/api';
+import type { ChatSnapshot, RoomScreenSnapshot } from '../debug/api';
+import { type ActiveBubble, createChatBubbles } from '../net/chat';
 import type { Coop, CoopView } from '../net/coop';
 import type { RunSetup } from '../net/protocol';
 import { addCharacter, heroVisual } from '../render/visuals';
+import { placeRoomBubbles, type PlacedRoomBubble } from '../ui/chatBubbleLayout';
+import { CHAT_CLOSED, type ChatInputState, chatKey, chatKeyName } from '../ui/chatInput';
+import { chatList, chatTargetAt, type ChatItemRect, type ChatTarget } from '../ui/chatLayout';
 import { rectContains } from '../ui/optionsLayout';
 import { codeFromInput } from '../ui/roomCode';
 import {
   menuLayout,
   rectAt,
   roomCardTags,
+  roomChatArea,
   roomLayout,
   type Rect,
   type TextBox,
 } from '../ui/roomLayout';
 import { COOP_LINES, COOP_TEXT, coopNoticeText, HERO_TEXT, roomCodeLabel } from '../ui/text';
+import { ChatBubblesView, ChatControls, chatSnapshot } from './ChatView';
 import { GameScene, TOUCH_SEEN, type GameOptions, type GameStartData } from './GameScene';
 import { TitleScene } from './TitleScene';
 
@@ -78,8 +84,10 @@ function randomSeed(): number {
  * creates a room, Escape goes back. **Room**: the code with Copy link, the three hero cards with
  * each player's pick tagged P1 to P4 (and You for this page's player, specs/022-coop-revive-four
  * FR-002), a status line, Start (host only, Enter) and Leave
- * (Escape); the arrows or A/D pick. The host's Start builds the run setup from its own flags
- * (research.md R9); every browser starts the run when the coop service reports it started.
+ * (Escape); the arrows or A/D pick. T or the chat button opens the co-op chat list over the cards,
+ * which takes every key and tap until it closes (specs/027-coop-quick-chat FR-003). The host's
+ * Start builds the run setup from its own flags (research.md R9); every browser starts the run when
+ * the coop service reports it started.
  */
 export class RoomScene extends Phaser.Scene {
   static readonly KEY = 'room';
@@ -88,6 +96,7 @@ export class RoomScene extends Phaser.Scene {
   private readonly options: GameOptions;
   private joinCode: string | null = null;
   private snapshot: RoomScreenSnapshot | null = null;
+  private chat: (() => ChatSnapshot | null) | null = null;
 
   constructor(coop: Coop | null, options: GameOptions) {
     super(RoomScene.KEY);
@@ -102,6 +111,11 @@ export class RoomScene extends Phaser.Scene {
   /** The screen as drawn, for test mode (contracts/debug-api.md `roomScreen`). */
   roomScreen(): RoomScreenSnapshot | null {
     return this.snapshot;
+  }
+
+  /** The chat on the room screen as drawn, for test mode; null on the friend menu (spec 027). */
+  chatView(): ChatSnapshot | null {
+    return this.chat?.() ?? null;
   }
 
   create(): void {
@@ -161,6 +175,16 @@ export class RoomScene extends Phaser.Scene {
       rect: { x: 0, y: 0, width: 0, height: 0 },
     }));
 
+    // Chat on the room screen (specs/027-coop-quick-chat research.md R11): the bubbles over the
+    // cards, the button and the list over the bubbles.
+    const bubbles = createChatBubbles();
+    const bubblesView = new ChatBubblesView(this);
+    const chatControls = new ChatControls(this);
+    let chat: ChatInputState = CHAT_CLOSED;
+    let chatItems: ChatItemRect[] = [];
+    let chatPress: { readonly pointerId: number; readonly target: ChatTarget } | null = null;
+    let listening = false;
+
     // The code field: a real input over the layout's field, so desktop typing and a phone's
     // keyboard both work (research.md R10).
     const input = document.createElement('input');
@@ -211,6 +235,7 @@ export class RoomScene extends Phaser.Scene {
     const view = (): CoopView => coop.view();
     let mode: 'menu' | 'room' = view().role === null ? 'menu' : 'room';
     let screen = { width: this.scale.width, height: this.scale.height };
+    let room = roomLayout(screen.width, screen.height);
     let highlight = Math.max(0, HERO_KINDS.indexOf(view().players[view().local]?.hero ?? 'dash'));
 
     const placeButton = (b: Button, rect: Rect): void => {
@@ -238,7 +263,11 @@ export class RoomScene extends Phaser.Scene {
         .setFontSize(menu.notice.size)
         .setWordWrapWidth(menu.notice.rect.width)
         .setPosition(menu.notice.rect.x + menu.notice.rect.width / 2, menu.notice.rect.y);
-      const room = roomLayout(width, height);
+      room = roomLayout(width, height);
+      const chatArea = roomChatArea(width, height, room);
+      chatItems = chatList(width, height, chatArea);
+      chatControls.layout(room.chat, chatItems, chatArea);
+      chatPress = null;
       placeText(codeText, room.code, true);
       placeButton(buttons.copy, room.copy);
       placeButton(buttons.start, room.start);
@@ -334,12 +363,49 @@ export class RoomScene extends Phaser.Scene {
       draw();
     };
 
+    const closeChat = (): void => {
+      chat = CHAT_CLOSED;
+      chatPress = null;
+    };
+    /** Chat is heard, and its list may be open, only on the room screen (FR-003). */
+    const listen = (on: boolean): void => {
+      if (on === listening) return;
+      listening = on;
+      closeChat();
+      bubbles.clear();
+      coop.setChatListener(
+        on ? (player, msg) => bubbles.show(player, msg, performance.now()) : null,
+      );
+    };
+    /** Sends preset `id` (the coop service may refuse it, FR-004) and closes the list. */
+    const sendChat = (id: number): void => {
+      coop.sendChat(id);
+      closeChat();
+    };
+    const chatTarget = (pointer: Phaser.Input.Pointer): ChatTarget | null =>
+      chatTargetAt(room.chat, chat.open ? chatItems : [], pointer.x, pointer.y);
+    const placeBubbles = (v: CoopView, active: readonly ActiveBubble[]): PlacedRoomBubble[] => {
+      const shown = active.filter((bubble) => v.players[bubble.player]?.present === true);
+      const entries = shown.map(({ player, msg }) => ({
+        player,
+        hero: v.players[player]?.hero ?? null,
+        ...bubblesView.measure(player, msg),
+      }));
+      return placeRoomBubbles(entries, room.cards, room.status.rect);
+    };
+    this.chat = () => {
+      if (mode !== 'room') return null;
+      const active = bubbles.active(performance.now());
+      return chatSnapshot(room.chat, chat, chatItems, active, placeBubbles(view(), active));
+    };
+
     const draw = (): void => {
       const v = view();
       // A reloaded page that got its seat back waits on the menu for the run state, then goes
       // straight to the run (specs/022-coop-revive-four FR-005).
       mode = v.role === null || v.awaitingState ? 'menu' : 'room';
       const menu = mode === 'menu';
+      listen(!menu);
       for (const name of menuButtons) {
         buttons[name].back.setVisible(menu);
         buttons[name].label.setVisible(menu);
@@ -404,6 +470,8 @@ export class RoomScene extends Phaser.Scene {
         if (own === kind) card.back.setStrokeStyle(HIGHLIGHT_WIDTH, UI_COLORS.cardHighlight);
         else card.back.setStrokeStyle();
       });
+      chatControls.draw(!menu, chat);
+      bubblesView.draw(placeBubbles(v, bubbles.active(performance.now())));
       publish(v, shownNotice);
     };
 
@@ -444,6 +512,9 @@ export class RoomScene extends Phaser.Scene {
       this.scale.off(Phaser.Scale.Events.RESIZE, onResize);
       input.remove();
       this.snapshot = null;
+      // Nothing carries over to the next screen (spec 027).
+      listen(false);
+      this.chat = null;
     });
 
     // A room link joins at once (`?room=<code>`).
@@ -459,6 +530,13 @@ export class RoomScene extends Phaser.Scene {
       if (event.repeat || event.timeStamp < ignoreKeysBefore || handledKeys.has(event)) return;
       handledKeys.add(event);
       const code = event.keyCode;
+      if (mode === 'room') {
+        // The chat first: while its list is open it takes every key, Escape included.
+        const result = chatKey(chatKeyName(code), chat, 'room');
+        chat = result.state;
+        if (result.send !== null) sendChat(result.send);
+        if (result.consumed) return;
+      }
       if (code === KEY.ESC) {
         leave();
       } else if (mode === 'menu') {
@@ -492,12 +570,32 @@ export class RoomScene extends Phaser.Scene {
     };
     this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
       if (pointer.wasTouch) this.registry.set(TOUCH_SEEN, true);
+      press = null;
+      if (mode === 'room') {
+        const onChat = chatTarget(pointer);
+        chatPress = onChat === null ? null : { pointerId: pointer.id, target: onChat };
+        if (onChat !== null) return;
+        // A press anywhere else only closes the open list.
+        if (chat.open) {
+          closeChat();
+          return;
+        }
+      }
       const target = targetAt(pointer.x, pointer.y);
       press = target === null ? null : { pointerId: pointer.id, target };
       // A tap outside the field closes the phone's keyboard.
       if (document.activeElement === input) input.blur();
     });
     const onUp = (pointer: Phaser.Input.Pointer): void => {
+      if (chatPress !== null && chatPress.pointerId === pointer.id) {
+        const { target } = chatPress;
+        chatPress = null;
+        if (pointer.wasCanceled || chatTarget(pointer) !== target) return;
+        if (target !== 'button') sendChat(target);
+        else if (chat.open) closeChat();
+        else chat = { open: true, highlight: 0 };
+        return;
+      }
       const pressed = press;
       if (pressed === null || pressed.pointerId !== pointer.id) return;
       press = null;
