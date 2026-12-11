@@ -11,10 +11,32 @@ import { isBossKind } from '../core/enemies';
 import type { BossKind, Enemy, RunState } from '../core/types';
 import type { BossHudSnapshot } from '../debug/api';
 import { bossPose } from '../render/bossPose';
-import { warningCentre, warningContour, warningFill, warningPulse } from '../render/warningShape';
+import {
+  burnAlpha,
+  pathLength,
+  pathMiddle,
+  pathQuads,
+  type Quad,
+  warningCentre,
+  warningContour,
+  warningFill,
+  warningPulse,
+} from '../render/warningShape';
 import { bossArrow, bossHudLayout, edgeBand } from '../ui/bossHudLayout';
 import { bossBanner, bossName } from '../ui/text';
 import type { PlacedLight } from './EffectsLayer';
+
+/** Fills the four-cornered `quad` on `g` with its current fill style. */
+function fillQuad(g: Phaser.GameObjects.Graphics, quad: Quad): void {
+  const [a, b, c, d] = quad;
+  g.beginPath();
+  g.moveTo(a.x, a.y);
+  g.lineTo(b.x, b.y);
+  g.lineTo(c.x, c.y);
+  g.lineTo(d.x, d.y);
+  g.closePath();
+  g.fillPath();
+}
 
 /** The danger red as a CSS colour, for the banner text. */
 const DANGER_CSS = `#${DANGER_RED.toString(16).padStart(6, '0')}`;
@@ -67,30 +89,41 @@ export class BossLayer {
   }
 
   /**
-   * Draws every warning of `state` at run time `at` (the tick plus the frame's share of the next
-   * one) and appends one danger-red light per warning, at the area's centre, to `lights`.
+   * Draws every burning path and every warning of `state` at run time `at` (the tick plus the
+   * frame's share of the next one) and appends one danger-red light per burn and per warning, at
+   * the area's centre, to `lights`.
    */
   draw(state: RunState, at: number, lights: PlacedLight[]): void {
     const g = this.floor;
     g.clear();
+    // Burning paths, flickering, under the warnings (specs/024-bosses-streak-glyph research.md R12).
+    for (const burn of state.burns) {
+      g.fillStyle(DANGER_RED, burnAlpha(Math.floor(at)));
+      for (const part of pathQuads(burn, burn.halfWidth, pathLength(burn))) fillQuad(g, part);
+      const middle = pathMiddle(burn);
+      lights.push({
+        x: middle.x,
+        y: middle.y,
+        radius: WARNING_STYLE.light.radius,
+        color: DANGER_RED,
+        intensity: WARNING_STYLE.light.intensity,
+      });
+    }
     const pulse = warningPulse(at);
     for (const warning of state.warnings) {
       const fill = warningFill(warning, at);
       g.fillStyle(DANGER_RED, WARNING_STYLE.fillAlpha * pulse);
       if (fill.kind === 'circle') {
         if (fill.radius > 0) g.fillCircle(fill.x, fill.y, fill.radius);
+      } else if (fill.kind === 'lane') {
+        fillQuad(g, fill.corners);
       } else {
-        const [a, b, c, d] = fill.corners;
-        g.beginPath();
-        g.moveTo(a.x, a.y);
-        g.lineTo(b.x, b.y);
-        g.lineTo(c.x, c.y);
-        g.lineTo(d.x, d.y);
-        g.closePath();
-        g.fillPath();
+        for (const part of fill.parts) fillQuad(g, part);
       }
       g.lineStyle(WARNING_STYLE.contourWidth, DANGER_RED, WARNING_STYLE.contourAlpha * pulse);
-      for (const dash of warningContour(warning)) g.lineBetween(dash.x1, dash.y1, dash.x2, dash.y2);
+      for (const dash of warningContour(warning, at)) {
+        g.lineBetween(dash.x1, dash.y1, dash.x2, dash.y2);
+      }
       const centre = warningCentre(warning);
       lights.push({
         x: centre.x,

@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { TURN } from '../../src/core/trig';
 import type { Warning } from '../../src/core/types';
+import { pathPoints } from '../../src/core/areas';
 import {
+  burnAlpha,
+  pathMiddle,
   warningCentre,
   warningContour,
   warningFill,
@@ -89,5 +92,77 @@ describe('warning contour', () => {
     expect(centre.x).toBeCloseTo(100 + 150 / Math.SQRT2, 9);
     expect(centre.y).toBeCloseTo(-50 + 150 / Math.SQRT2, 9);
     expect(warningCentre(slam)).toEqual({ x: 100, y: -50 });
+  });
+});
+
+/** Streak's path as drawn (specs/024-bosses-streak-glyph research.md R12). */
+describe('path warning', () => {
+  // From (0, 0) at angle 0: lane 1 to (200, 0), lane 2 down to (200, 160), lane 3 to (360, 160).
+  const path: Warning = {
+    ...slam,
+    attack: 'path',
+    shape: 'path',
+    x: 0,
+    y: 0,
+    radius: null,
+    angle: 0,
+    length: 200,
+    halfWidth: 24,
+    side: 1,
+    points: pathPoints(0, 0, 0, 200, 1),
+    start: 1000,
+    land: 1060,
+  };
+  /** Whether (x, y) lies on an edge of one of the three 48-wide lanes. */
+  const onLaneEdge = (x: number, y: number): boolean => {
+    const near = (a: number, b: number) => Math.abs(a - b) < 1e-9;
+    const within = (v: number, lo: number, hi: number) => v >= lo - 1e-9 && v <= hi + 1e-9;
+    const lane1 =
+      (near(Math.abs(y), 24) && within(x, 0, 200)) ||
+      ((near(x, 0) || near(x, 200)) && within(y, -24, 24));
+    const lane2 =
+      (near(Math.abs(x - 200), 24) && within(y, 0, 160)) ||
+      ((near(y, 0) || near(y, 160)) && within(x, 176, 224));
+    const lane3 =
+      (near(Math.abs(y - 160), 24) && within(x, 200, 360)) ||
+      ((near(x, 200) || near(x, 360)) && within(y, 136, 184));
+    return lane1 || lane2 || lane3;
+  };
+
+  it('shows lane 2 from start + 6 and lane 3 from start + 12, every dash on a lane edge', () => {
+    const beyondLane1 = (tick: number) =>
+      warningContour(path, tick).filter((d) => d.x1 > 200 + 1e-9 || d.x2 > 200 + 1e-9).length;
+    expect(beyondLane1(1005)).toBe(0);
+    expect(beyondLane1(1006)).toBeGreaterThan(0);
+    const lane3 = (tick: number) =>
+      warningContour(path, tick).filter((d) => d.y1 > 160 + 1e-9 || d.y2 > 160 + 1e-9).length;
+    expect(lane3(1011)).toBe(0);
+    expect(lane3(1012)).toBeGreaterThan(0);
+    const all = warningContour(path);
+    expect(all.length).toBeGreaterThan(60);
+    for (const d of all) {
+      expect(onLaneEdge(d.x1, d.y1), `${d.x1}, ${d.y1}`).toBe(true);
+      expect(onLaneEdge(d.x2, d.y2), `${d.x2}, ${d.y2}`).toBe(true);
+    }
+  });
+
+  it('fills half the polyline (260 of 520) at start + 30 and all of it at land', () => {
+    const half = warningFill(path, 1030);
+    if (half.kind !== 'path') throw new Error('a path fill');
+    // 200 along lane 1 and 60 down lane 2.
+    expect(half.parts).toHaveLength(2);
+    expect(half.parts[1]![1].y).toBeCloseTo(60, 9);
+    expect(half.parts[1]![1].x).toBeCloseTo(176, 9);
+    const full = warningFill(path, 1060);
+    if (full.kind !== 'path') throw new Error('a path fill');
+    expect(full.parts).toHaveLength(3);
+    expect(full.parts[2]![1].x).toBeCloseTo(360, 9);
+  });
+
+  it('lights the middle of the path, and a burn flickers between 0.55 and 0.75 every 6 ticks', () => {
+    expect(warningCentre(path)).toEqual(pathMiddle(path));
+    expect(pathMiddle(path).x).toBeCloseTo(200, 9);
+    expect(pathMiddle(path).y).toBeCloseTo(60, 9);
+    expect([0, 5, 6, 11, 12].map(burnAlpha)).toEqual([0.55, 0.55, 0.75, 0.75, 0.55]);
   });
 });

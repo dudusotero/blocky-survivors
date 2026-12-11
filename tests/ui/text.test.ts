@@ -370,6 +370,10 @@ describe('boss text (specs/019-bosses-anvil FR-001, FR-005)', () => {
   it('names Anvil, its banner, the chest heading and the results row', () => {
     expect(bossName('anvil')).toBe('ANVIL');
     expect(bossBanner(bossName('anvil'))).toBe('BOSS · ANVIL');
+    expect(bossName('streak')).toBe('STREAK');
+    expect(bossBanner(bossName('streak'))).toBe('BOSS · STREAK');
+    expect(bossName('glyph')).toBe('GLYPH');
+    expect(bossBanner(bossName('glyph'))).toBe('BOSS · GLYPH');
     expect(TEXT.bossChest).toBe('Boss chest!');
     expect(TEXT.bossesDefeated).toBe('Bosses defeated');
   });
