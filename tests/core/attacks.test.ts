@@ -140,7 +140,7 @@ describe('Brick escapes every warning walking out after the reaction margin (SC-
 
 /** A run whose boss stands far away with a hand-made Slam warning at (0, 0) landing this tick. */
 function landingSlam(hero: 'dash' | 'brick'): RunState {
-  const { state, boss } = runWithBoss({ heroes: [hero], x: 900, y: 900, attack: 'slam' });
+  const { state, boss } = runWithBoss({ heroes: [hero], x: 900, y: 900, attack: 'slam', attacks: 1 });
   boss.phase = 'warn';
   boss.phaseEnd = state.tick;
   state.warnings.push({
@@ -213,6 +213,7 @@ describe('hit rule at the land tick (FR-004, US1 scenario 2)', () => {
     stepRun(state, [STILL]);
     expect([boss.phase, boss.phaseEnd]).toEqual(['strike', land + STRIKE_TICKS]);
     while (state.tick <= land + STRIKE_TICKS) stepRun(state, [STILL]);
+    // The slam was move 1 (attacks 1), so the next move (attacks 2) is a Charge.
     expect([boss.phase, boss.attack, boss.phaseEnd]).toEqual(['walk', 'charge', land + 20 + 120]);
   });
 });

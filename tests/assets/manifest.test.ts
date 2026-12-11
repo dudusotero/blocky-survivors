@@ -65,7 +65,7 @@ describe('manifest sprites against the atlases (specs/013-pixel-art data-model.m
     }
   });
 
-  it('names only frames that exist, each frameSize square, with the anchor inside', () => {
+  it('names only frames that exist, frameSize wide and frameHeight (or frameSize) tall, with the anchor inside', () => {
     for (const [key, visual] of sprites) {
       const atlas = ATLASES[visual.texture];
       const names = [visual.still, ...(visual.walk?.frames ?? []), ...(visual.idle?.frames ?? [])];
@@ -73,7 +73,7 @@ describe('manifest sprites against the atlases (specs/013-pixel-art data-model.m
         const frame = atlas.frames[name]?.frame;
         expect(frame, `${key} ${name}`).toBeDefined();
         expect(frame!.w, `${key} ${name}`).toBe(visual.frameSize);
-        expect(frame!.h, `${key} ${name}`).toBe(visual.frameSize);
+        expect(frame!.h, `${key} ${name}`).toBe(visual.frameHeight ?? visual.frameSize);
       }
       if (visual.texture === 'characters') {
         expect(visual.walk?.frames.length, key).toBe(6);
@@ -91,9 +91,9 @@ describe('manifest sprites against the atlases (specs/013-pixel-art data-model.m
 
 describe('boss sprites (specs/019-bosses-anvil research.md R17)', () => {
   it('draws Anvil from the bosses atlas: 88 px frames, 6 walk and 4 idle, anchor (43, 80), shadow 52', () => {
-    expect(sprites.filter(([, v]) => v.texture === 'bosses').map(([key]) => key)).toEqual([
+    expect(sprites.filter(([, v]) => v.texture === 'bosses').map(([key]) => key)).toContain(
       'boss.anvil',
-    ]);
+    );
     const visual = VISUALS['boss.anvil'];
     expect(visual).toMatchObject({
       still: 'anvil/south-east',
@@ -106,6 +106,25 @@ describe('boss sprites (specs/019-bosses-anvil research.md R17)', () => {
     for (const name of [visual.still, ...visual.walk!.frames, ...visual.idle!.frames]) {
       expect(bosses.frames[name as keyof typeof bosses.frames], name).toBeDefined();
     }
+  });
+});
+
+describe('Streak sprite (specs/024-bosses-streak-glyph research.md R12)', () => {
+  it('draws Streak from the bosses atlas: still `streak`, 96×64, anchor (48, 32), rotated, no shadow, no walk or idle', () => {
+    const visual = VISUALS['boss.streak'];
+    expect(visual).toMatchObject({
+      kind: 'sprite',
+      texture: 'bosses',
+      still: 'streak',
+      frameSize: 96,
+      frameHeight: 64,
+      anchor: { x: 48, y: 32 },
+      rotate: true,
+    });
+    if (visual.kind !== 'sprite') throw new Error('boss.streak is a sprite');
+    expect([visual.shadow, visual.walk, visual.idle]).toEqual([undefined, undefined, undefined]);
+    const frame = bosses.frames['streak' as keyof typeof bosses.frames].frame;
+    expect([frame.w, frame.h]).toEqual([96, 64]);
   });
 });
 

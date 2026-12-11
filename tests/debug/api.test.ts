@@ -910,6 +910,7 @@ describe('bosses in the snapshot (specs/019-bosses-anvil/contracts/debug-api.md)
     expect(start.bossNext).toEqual({
       kind: 'anvil',
       cycle: 1,
+      round: 1,
       due: 600,
       alarm: null,
       arrive: null,
