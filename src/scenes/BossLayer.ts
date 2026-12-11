@@ -127,8 +127,9 @@ export class BossLayer {
    * Draws every burning path and every warning of `state` at run time `at` (the tick plus the
    * frame's share of the next one) and appends one danger-red light per burn and per attack (at its
    * first area's centre, so a pair or four Runes circles stay within spec 017's 12 lights) to `lights`.
+   * Under Reduce effects (`reduce`) a burning path is drawn at a steady alpha, without flicker.
    */
-  draw(state: RunState, at: number, lights: PlacedLight[]): void {
+  draw(state: RunState, at: number, lights: PlacedLight[], reduce = false): void {
     const g = this.floor;
     g.clear();
     // Rune tiles placed by `pose` this frame stay; the others hide (no Glyph alive).
@@ -146,9 +147,9 @@ export class BossLayer {
     for (const id of this.thrown.keys()) {
       if (!state.bosses.some((boss) => boss.id === id)) this.thrown.delete(id);
     }
-    // Burning paths, flickering, under the warnings (specs/024-bosses-streak-glyph research.md R12).
+    // Burning paths, flickering (steady under Reduce effects), under the warnings (specs/024-bosses-streak-glyph research.md R12).
     for (const burn of state.burns) {
-      g.fillStyle(DANGER_RED, burnAlpha(Math.floor(at)));
+      g.fillStyle(DANGER_RED, burnAlpha(Math.floor(at), reduce));
       for (const part of pathQuads(burn, burn.halfWidth, pathLength(burn))) fillQuad(g, part);
       const middle = pathMiddle(burn);
       lights.push({

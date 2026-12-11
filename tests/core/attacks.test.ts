@@ -321,9 +321,15 @@ function placeHero(state: RunState, x: number, y: number): void {
   hero.y = hero.py = y;
 }
 
-/** Steps `state` standing still until it has processed tick `tick`. */
+/**
+ * Steps `state` standing still until it has processed tick `tick`; fails instead of hanging when
+ * the run stops advancing (a fallen hero) before then.
+ */
 function stillThrough(state: RunState, tick: number): void {
-  while (state.tick <= tick) stepRun(state, [STILL]);
+  for (let i = 0; state.tick <= tick; i++) {
+    if (i >= 5000) throw new Error(`the run stopped at tick ${state.tick} before tick ${tick}`);
+    stepRun(state, [STILL]);
+  }
 }
 
 describe("Streak's path warning (FR-003, R5)", () => {
@@ -447,7 +453,10 @@ describe("Streak's path lands once, dashes and burns (FR-003, US1 scenarios 1 to
     placeHero(state, 60, 0);
     const lost: number[] = [];
     let burnHits = 0;
-    while (state.tick <= warning.land + STREAK_BURN_TICKS + 10) {
+    const until = warning.land + STREAK_BURN_TICKS + 10;
+    for (let i = 0; state.tick <= until; i++) {
+      // A run that stops advancing (a fallen hero) fails here instead of hanging the test.
+      if (i >= 400) throw new Error(`the run stopped at tick ${state.tick} before tick ${until}`);
       const before = state.players[0]!.health;
       stepRun(state, [STILL]);
       lost.push(before - state.players[0]!.health);
