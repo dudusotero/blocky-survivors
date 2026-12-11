@@ -1070,7 +1070,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
 
   pause(): void {
     if (this.ended()) return;
-    // In a room the pause is shared: the session holds it from its first unsent step (R4).
+    // In a room the pause is shared: the session holds it from `producedUpTo`, after sending its
+    // unsent commands (R4; specs/023-relay-online research.md R7).
     this.coopPeer()?.pause();
     this.paused = true;
     this.accumulator = 0;
@@ -1177,8 +1178,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
   /**
    * One frame of a run in a room (specs/021-online-coop research.md R3): the steps the session holds
    * both players' commands for, ticks and decision steps alike (the time budget also runs while an
-   * offer holds the run, so commands keep flowing), then the local horizon refilled and sent as one
-   * batch. While the friend's command is late the run waits, with at most one tick of budget kept.
+   * offer holds the run, so commands keep flowing), then the local horizon refilled; its commands
+   * leave in batches of 3 steps (specs/023-relay-online research.md R7). While the friend's command is late the run waits, with at most one tick of budget kept.
    * Returns the drawing alpha.
    */
   private updateCoop(delta: number): number {
