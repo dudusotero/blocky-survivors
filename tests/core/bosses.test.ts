@@ -6,12 +6,14 @@ import {
   SPAWN_HALF,
 } from '../../src/core/balance';
 import { attackPause, bossHealth, firstBoss, kindOf, roundOf } from '../../src/core/bosses';
-import { defeatEnemy } from '../../src/core/combat';
+import { resolveCollisions } from '../../src/core/collision';
+import { applyContactDamage, defeatEnemy, fireWeapons } from '../../src/core/combat';
 import { hashState } from '../../src/core/hash';
 import { nextFloat, nextInt } from '../../src/core/rng';
 import { createRun, stepRun } from '../../src/core/run';
 import type { FirstBoss, InputCommand, RunState } from '../../src/core/types';
 import { waveAt } from '../../src/core/waves';
+import { runWithBoss } from './bossFixtures';
 import { walkToGems } from './scripts';
 
 /** The boss schedule and Anvil's arrival (specs/019-bosses-anvil SC-001, US1 scenario 1). */
@@ -220,6 +222,57 @@ describe('regular enemies while a boss lives (FR-001)', () => {
   });
 });
 
+describe("Streak's walk and body (024 FR-002, research.md R6, SC-001)", () => {
+  /** A Streak at (x, 0) that will not attack, and Dash standing at the origin. */
+  function streakAt(x: number, hero: 'dash' | 'brick' = 'dash') {
+    const run = runWithBoss({ heroes: [hero], kind: 'streak', x, y: 0 });
+    run.state.players[0]!.x = 0;
+    run.state.players[0]!.y = 0;
+    run.boss.phaseEnd = Number.MAX_SAFE_INTEGER;
+    return run;
+  }
+
+  it('flies 2.4 toward its target from 300, clockwise from 180 and away from 100', () => {
+    const moved = (x: number): [number, number] => {
+      const { state, body } = streakAt(x);
+      stepRun(state, [STILL]);
+      return [body.x, body.y];
+    };
+    expect(moved(300)).toEqual([297.6, 0]);
+    // r = (180, 0) from the hero; (−r.y, r.x) / d = (0, 1): screen-clockwise with y downward.
+    expect(moved(180)).toEqual([180, 2.4]);
+    expect(moved(100)).toEqual([102.4, 0]);
+  });
+
+  it('is never moved by a Slab or by a Pulse', () => {
+    const slabbed = streakAt(500);
+    const slab = { id: 999, kind: 'slab' as const, x: 540, y: 3, px: 540, py: 3, health: 100 };
+    slabbed.state.enemies.push(slab);
+    resolveCollisions(slabbed.state);
+    expect([slabbed.body.x, slabbed.body.y]).toEqual([500, 0]);
+    expect(slab.x).toBeGreaterThan(540);
+
+    // Clear of Brick's body (half 20 + 24), so only the Pulse could move it.
+    const pulsed = streakAt(54, 'brick');
+    const health = pulsed.body.health;
+    pulsed.state.players[0]!.build.weapons[0]!.timer = 1;
+    fireWeapons(pulsed.state);
+    expect(pulsed.body.health).toBeLessThan(health);
+    expect([pulsed.body.x, pulsed.body.y]).toEqual([54, 0]);
+  });
+
+  it('takes 2 × the contact factor per tick from a hero touching it', () => {
+    const dash = streakAt(30);
+    const full = dash.state.players[0]!.health;
+    applyContactDamage(dash.state);
+    expect(full - dash.state.players[0]!.health).toBe(2);
+    const brick = streakAt(30, 'brick');
+    const before = brick.state.players[0]!.health;
+    applyContactDamage(brick.state);
+    expect(before - brick.state.players[0]!.health).toBeCloseTo(2 * 0.625, 10);
+  });
+});
+
 describe('determinism with a boss fight (FR-006)', () => {
   it('gives the same state hash every tick for the same seed, heroes and commands', () => {
     const run = (): { hashes: number[]; events: Set<string> } => {
@@ -243,6 +296,34 @@ describe('determinism with a boss fight (FR-006)', () => {
     const b = run();
     expect(a.events).toContain('attackWarn');
     expect(a.events).toContain('attackImpact');
+    expect(b.hashes).toEqual(a.hashes);
+  }, 30_000);
+
+  it('gives the same state hash every tick over a Streak fight (024 FR-007, `?boss=streak`)', () => {
+    const run = (): { hashes: number[]; events: Set<string>; burned: boolean } => {
+      const state = createRun({
+        seed: 78,
+        heroes: ['brick'],
+        invulnerable: false,
+        firstBoss: { due: 600, kind: 'streak', round: 1 },
+        startItems: [{ item: 'bolt', level: 8 }],
+      });
+      const hashes: number[] = [];
+      const events = new Set<string>();
+      let burned = false;
+      while (state.tick < 3000 && state.phase === 'running') {
+        stepRun(state, walkToGems(state));
+        for (const event of state.events) events.add(event.kind);
+        burned ||= state.burns.length > 0;
+        hashes.push(hashState(state));
+      }
+      return { hashes, events, burned };
+    };
+    const a = run();
+    const b = run();
+    expect(a.events).toContain('attackWarn');
+    expect(a.events).toContain('attackImpact');
+    expect(a.burned).toBe(true);
     expect(b.hashes).toEqual(a.hashes);
   }, 30_000);
 });
