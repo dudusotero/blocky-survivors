@@ -3,6 +3,7 @@ import { createRun, stepRun } from '../../src/core/run';
 import type { InputCommand, RunState } from '../../src/core/types';
 import type { PeerMessage } from '../../src/net/protocol';
 import {
+  BATCH_STEPS,
   createSession,
   INPUT_DELAY,
   WAITING_MS,
@@ -104,7 +105,7 @@ function offerAtStart(me: Side): void {
 }
 
 describe('lockstep session', () => {
-  it('uses a command read at step s at step s + 6 on both sides, also during decision steps', () => {
+  it('uses a command read at step s at step s + INPUT_DELAY on both sides, also during decision steps', () => {
     const a = side(0, (step) => (step % 50) + 1);
     const b = side(1, (step) => -((step % 50) + 1));
     offerAtStart(a);
@@ -118,12 +119,13 @@ describe('lockstep session', () => {
       expect(a.taken[s]![0]!.moveX).toBe(((s - INPUT_DELAY) % 50) + 1);
       expect(a.taken[s]![1]!.moveX).toBe(-(((s - INPUT_DELAY) % 50) + 1));
     }
-    // The choices ride with the commands of steps 2 + 6 and 3 + 6.
-    expect(a.taken[8]![0]!.choice).toBe(0);
-    expect(a.taken[9]![1]!.choice).toBe(1);
+    // The choices ride with the commands of steps 2 + INPUT_DELAY and 3 + INPUT_DELAY.
+    expect(a.taken[2 + INPUT_DELAY]![0]!.choice).toBe(0);
+    expect(a.taken[3 + INPUT_DELAY]![1]!.choice).toBe(1);
     expect(a.state).toEqual(b.state);
-    // Steps 1 to 9 were decision steps: the run ticked once (step 0), then again from step 10.
-    expect(a.state.tick).toBe(1 + (40 - 10));
+    // Steps 1 to 3 + INPUT_DELAY were decision steps: the run ticked once (step 0), then again from
+    // step 4 + INPUT_DELAY.
+    expect(a.state.tick).toBe(1 + (40 - (4 + INPUT_DELAY)));
     expect(a.session.view(0).chosen).toBe(false);
   });
 
@@ -135,9 +137,9 @@ describe('lockstep session', () => {
     play(a, b, 2);
     a.session.choose(0, false);
     expect(a.session.view(0).chosen).toBe(true);
-    play(a, b, 7);
+    play(a, b, INPUT_DELAY + 1);
     expect(a.session.view(0).chosen).toBe(true);
-    play(a, b, 9);
+    play(a, b, INPUT_DELAY + 3);
     expect(a.session.view(0).chosen).toBe(false);
     expect(a.state.players[0]!.offer).toBeNull();
     expect(a.state.players[1]!.offer).not.toBeNull();
@@ -164,10 +166,10 @@ describe('lockstep session', () => {
       const b = side(1, () => 0);
       play(a, b, 20);
       const [p, other] = pauser === 0 ? [a, b] : [b, a];
-      p.outbox.push(p.session.pause()!);
+      p.outbox.push(...p.session.pause());
       // The other side pauses too, a little later.
       play(a, b, 60);
-      other.outbox.push(other.session.pause()!);
+      other.outbox.push(...other.session.pause());
       deliver(other, p, 0);
       play(a, b, 60);
       expect(a.taken.length).toBe(b.taken.length);
@@ -216,7 +218,7 @@ describe('lockstep session', () => {
     const a = side(0, () => 0);
     const b = side(1, () => 0);
     play(a, b, 10);
-    b.outbox.push(b.session.pause()!);
+    b.outbox.push(...b.session.pause());
     deliver(b, a, 0);
     expect(a.session.view(0).pausedBy).toEqual([1]);
     a.session.playerGone(1);
@@ -260,7 +262,7 @@ describe('lockstep session', () => {
     const a = side(0, () => 0);
     const b = side(1, () => 0);
     play(a, b, 10);
-    a.outbox.push(a.session.pause()!);
+    a.outbox.push(...a.session.pause());
     const leave = a.session.leave();
     expect(leave).toEqual({
       kind: 'cmds',
@@ -268,7 +270,8 @@ describe('lockstep session', () => {
       list: [{ moveX: 0, moveY: 0, giveUp: true }],
     });
     a.outbox.push(leave!);
-    expect(deliver(a, b, 0)).toEqual([true, true]);
+    const accepted = a.outbox.map(() => true);
+    expect(deliver(a, b, 0)).toEqual(accepted);
     expect(a.session.produce({ moveX: 1, moveY: 0 })).toBeNull();
     expect(a.session.ready(0)).toBe(false);
   });
@@ -315,7 +318,7 @@ describe('lockstep session of three and four players (specs/022-coop-revive-four
   it("ends a gone player's pause at once on every session", () => {
     const sides = [0, 1, 2].map((id) => side(id, () => 0, 3));
     playAll(sides, 10);
-    sides[1]!.outbox.push(sides[1]!.session.pause()!);
+    sides[1]!.outbox.push(...sides[1]!.session.pause());
     broadcast(sides, 0);
     expect(sides[0]!.session.view(0).pausedBy).toEqual([1]);
     for (const me of [sides[0]!, sides[2]!]) me.session.playerGone(1);
@@ -331,7 +334,108 @@ describe('lockstep session of three and four players (specs/022-coop-revive-four
     for (const me of sides)
       expect(me.session.view(0)).toMatchObject({ desync: 120, ended: 'desync' });
     const lone = side(0, () => 0, 3);
-    for (let n = 0; n < 10; n += 1) frame(lone, 0);
+    for (let n = 0; n < INPUT_DELAY + 5; n += 1) frame(lone, 0);
     expect(lone.session.view(0).waitingFor).toEqual([1, 2]);
+  });
+});
+
+describe('batches of 3 steps and input delay 15 (specs/023-relay-online T003)', () => {
+  type Sent = { lastRun: number; message: PeerMessage | null };
+
+  /** Two sessions at one step per frame for `frames` frames; what each `produce` returned. */
+  function lockstep(frames: number, axes = (step: number) => step + 1) {
+    const sessions = [createSession(0, 2, 0), createSession(1, 2, 0)];
+    const taken: InputCommand[][][] = [[], []];
+    const sent: Sent[][] = [[], []];
+    for (let n = 0; n < frames; n += 1) {
+      sessions.forEach((me, id) => {
+        const step = me.nextStep;
+        if (me.ready(n * 16)) taken[id]!.push(me.take());
+        const message = me.produce({ moveX: (id === 0 ? 1 : -1) * axes(step), moveY: 0 });
+        sent[id]!.push({ lastRun: me.nextStep - 1, message });
+        if (message !== null) expect(sessions[1 - id]!.receive(id, message, n * 16)).toBe(true);
+      });
+    }
+    return { sessions, taken, sent };
+  }
+
+  it('takes a command read after step s at step s + 15 on both pages', () => {
+    expect(INPUT_DELAY).toBe(15);
+    const { taken } = lockstep(80);
+    expect(taken[0]).toEqual(taken[1]);
+    expect(taken[0]!.length).toBeGreaterThanOrEqual(70);
+    for (let s = 15; s < 70; s += 1) {
+      // Read in the frame that ran step s - 15.
+      expect(taken[0]![s]!.map((c) => c.moveX)).toEqual([s - 15 + 1, -(s - 15 + 1)]);
+    }
+  });
+
+  it('returns one batch of 3 commands every 3 steps, the first from step 15, and null otherwise', () => {
+    expect(BATCH_STEPS).toBe(3);
+    const { sent } = lockstep(30);
+    for (const [n, { message }] of sent[0]!.entries()) {
+      // Frame n ran step n and produced the command of step n + 15.
+      if ((n + 1) % 3 === 0) {
+        expect(message).toMatchObject({ kind: 'cmds', from: 15 + n - 2 });
+        expect(message?.kind === 'cmds' && message.list.length).toBe(3);
+      } else expect(message).toBeNull();
+    }
+  });
+
+  it('sends every command 13 to 15 steps before its step', () => {
+    const { sent } = lockstep(60);
+    const leads: number[] = [];
+    for (const { lastRun, message } of sent[0]!) {
+      if (message?.kind !== 'cmds') continue;
+      message.list.forEach((_, i) => leads.push(message.from + i - lastRun));
+    }
+    expect(leads.length).toBeGreaterThan(40);
+    expect(Math.min(...leads)).toBe(13);
+    expect(Math.max(...leads)).toBe(15);
+  });
+
+  it('flushes the unsent commands', () => {
+    const { sessions } = lockstep(4);
+    const me = sessions[0]!;
+    // Frames 0 to 2 sent steps 15 to 17; frame 3 holds step 18 unsent.
+    expect(me.sentUpTo).toBe(18);
+    expect(me.producedUpTo).toBe(19);
+    expect(me.flush()).toEqual({ kind: 'cmds', from: 18, list: [{ moveX: 4, moveY: 0 }] });
+    expect(me.sentUpTo).toBe(19);
+    expect(me.flush()).toBeNull();
+  });
+
+  it('pauses with the flushed batch then the pause at producedUpTo, and nothing when held', () => {
+    const { sessions } = lockstep(5);
+    const me = sessions[0]!;
+    expect(me.producedUpTo).toBe(20);
+    expect(me.pause()).toEqual([
+      {
+        kind: 'cmds',
+        from: 18,
+        list: [
+          { moveX: 4, moveY: 0 },
+          { moveX: 5, moveY: 0 },
+        ],
+      },
+      { kind: 'pause', step: 20 },
+    ]);
+    expect(me.pause()).toEqual([]);
+    // With nothing unsent the pause goes alone.
+    const other = sessions[1]!;
+    other.flush();
+    expect(other.pause()).toEqual([{ kind: 'pause', step: 20 }]);
+  });
+
+  it('leaves with one batch of the unsent commands plus the give-up', () => {
+    const { sessions } = lockstep(4);
+    expect(sessions[0]!.leave()).toEqual({
+      kind: 'cmds',
+      from: 18,
+      list: [
+        { moveX: 4, moveY: 0 },
+        { moveX: 0, moveY: 0, giveUp: true },
+      ],
+    });
   });
 });

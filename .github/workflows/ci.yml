@@ -46,7 +46,11 @@ jobs:
         timeout-minutes: 10
         run: pnpm test
 
+      # Built with the released relay's address, so PR previews show Play with a friend and play
+      # through it (the relay has no previews; its Origin check admits pr-<n>- previews).
       - name: Build
+        env:
+          VITE_RELAY_URL: wss://blocky-survivors-relay.dudusotero.workers.dev
         run: pnpm build
 
       # Uploads this build as a Cloudflare preview of the PR (never production), to play it on a phone.

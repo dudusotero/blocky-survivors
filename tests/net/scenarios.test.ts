@@ -1,9 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { dropGem } from '../../src/core/gems';
 import { hashState } from '../../src/core/hash';
+import { createRun, stepRun } from '../../src/core/run';
 import { xpToNext } from '../../src/core/stats';
-import type { Card, Player, RunState } from '../../src/core/types';
+import {
+  EMPTY_COMMAND,
+  type Card,
+  type InputCommand,
+  type Player,
+  type RunState,
+} from '../../src/core/types';
 import { readUrlFlags } from '../../src/debug/flags';
+import { INPUT_DELAY } from '../../src/net/session';
 import {
   chooseCard,
   createAndJoin,
@@ -286,5 +294,49 @@ describe('US4: the same run on both screens', () => {
     const ticks = [h.host.state!.tick, h.guest.state!.tick];
     runFrames(h, 30);
     expect([h.host.state!.tick, h.guest.state!.tick]).toEqual(ticks);
+  });
+});
+
+describe('batches of 3 and delay 15 keep the run (specs/023-relay-online T005, SC-001)', () => {
+  it('gives the same state hash through two coop services as straight through stepRun', () => {
+    const STEPS = 600;
+    /** Player `id`'s command for step `s`: moving, and the first card of any offer. */
+    const command = (id: number, s: number): InputCommand =>
+      s < INPUT_DELAY
+        ? EMPTY_COMMAND
+        : { moveX: ((s * (id + 7)) % 255) - 127, moveY: ((s * 3 + id) % 9) - 4, choice: 0 };
+    const direct = createRun({ seed: 7, heroes: ['orbit', 'brick'], invulnerable: false });
+    for (let s = 0; s < STEPS; s += 1) stepRun(direct, [command(0, s), command(1, s)]);
+
+    const h = createHarness();
+    createAndJoin(h);
+    startRun(h, ['orbit', 'brick'], { seed: 7 });
+    for (let n = 0; n < STEPS * 2; n += 1) {
+      if (h.browsers.every((me) => me.taken.length >= STEPS)) break;
+      h.now += 16;
+      h.browsers.forEach((me, id) => {
+        const session = me.coop.session!;
+        me.coop.beforeStep(me.state!);
+        if (me.taken.length < STEPS && session.ready(h.now)) {
+          const commands = session.take();
+          me.taken.push(commands);
+          stepRun(me.state!, commands);
+          me.coop.send(session.afterTick(me.state!));
+        }
+        // One command per frame: the one for step `producedUpTo`.
+        const { moveX, moveY } = command(id, session.producedUpTo);
+        session.choose(0, false);
+        me.coop.send(session.produce({ moveX, moveY }));
+      });
+      h.pump();
+    }
+    for (const me of h.browsers) {
+      expect(me.taken).toHaveLength(STEPS);
+      expect(me.taken.map((cs) => cs.map((c) => [c.moveX, c.moveY]))).toEqual(
+        me.taken.map((_, s) => [0, 1].map((id) => [command(id, s).moveX, command(id, s).moveY])),
+      );
+      expect(hashState(me.state!)).toBe(hashState(direct));
+    }
+    expect(direct.tick).toBeGreaterThan(STEPS / 2);
   });
 });

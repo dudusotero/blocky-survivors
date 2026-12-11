@@ -293,6 +293,10 @@ describe('rejoin (specs/022-coop-revive-four research.md R8, R10, SC-002)', () =
     createAndJoin(h);
     startRun(h);
     runSteps(h, 10);
+    // The host's commands leave in batches of 3 steps: its last frame reaches the guest now (with no
+    // unsent command, a batch just left in this frame).
+    h.host.coop.send(h.host.coop.session!.flush());
+    h.pump();
     // Nothing reaches the guest any more; its own timer runs on.
     const start = h.now;
     while (h.now - start < RELAY_SILENCE_MS - 16) {
@@ -317,5 +321,92 @@ describe('rejoin (specs/022-coop-revive-four research.md R8, R10, SC-002)', () =
     }
     const hashes = h.browsers.map((b) => hashState(b.state!));
     expect(new Set(hashes).size).toBe(1);
+  });
+});
+
+describe('batches and the relay beat (specs/023-relay-online T004)', () => {
+  /** Every message `who` sends to the relay from now on, parsed. */
+  function record(h: Harness, who: 0 | 1): { kind: string; data?: { kind: string } }[] {
+    const sent: { kind: string; data?: { kind: string } }[] = [];
+    const rooms = h.rooms as { receive: Harness['rooms']['receive'] };
+    const receive = rooms.receive.bind(h.rooms);
+    rooms.receive = (conn, text, now) => {
+      if (conn === h.browsers[who]!.conn) sent.push(JSON.parse(text) as (typeof sent)[number]);
+      receive(conn, text, now);
+    };
+    return sent;
+  }
+
+  /** A run with unsent host commands (a batch leaves only every 3 steps). */
+  function runWithUnsent(): Harness {
+    const h = createHarness();
+    createAndJoin(h);
+    startRun(h);
+    runSteps(h, 10);
+    const session = h.host.coop.session!;
+    while (session.producedUpTo === session.sentUpTo) runFrames(h, 1);
+    return h;
+  }
+
+  it('sends the flushed batch before the pause', () => {
+    const h = runWithUnsent();
+    const session = h.host.coop.session!;
+    const unsent = session.producedUpTo - session.sentUpTo;
+    const sent = record(h, 0);
+    h.host.coop.pause();
+    h.pump();
+    expect(sent.map((m) => m.data?.kind)).toEqual(['cmds', 'pause']);
+    const [cmds, pause] = sent.map((m) => m.data) as unknown as [
+      { from: number; list: unknown[] },
+      { step: number },
+    ];
+    expect(cmds.list).toHaveLength(unsent);
+    expect(pause.step).toBe(cmds.from + unsent);
+    expect(h.guest.coop.session!.view(h.now).pausedBy).toEqual([0]);
+  });
+
+  it('sends the flushed batch before over', () => {
+    const h = runWithUnsent();
+    const sent = record(h, 0);
+    h.host.coop.endRun();
+    h.pump();
+    expect(sent.map((m) => (m.kind === 'fwd' ? m.data!.kind : m.kind))).toEqual(['cmds', 'over']);
+  });
+
+  it("answers the relay's alive when its own is at least 1 s old, and not otherwise", () => {
+    const h = createHarness();
+    createAndJoin(h);
+    h.now = 5000;
+    h.host.coop.tick();
+    h.pump();
+    const sent = record(h, 0);
+    // The page's own alive left 500 ms ago: no answer.
+    h.now = 5500;
+    h.beat();
+    expect(sent.filter((m) => m.kind === 'alive')).toHaveLength(0);
+    // 1600 ms after its own (no clock tick in between, as in a hidden tab): one answer.
+    h.now = 6600;
+    h.beat();
+    expect(sent.filter((m) => m.kind === 'alive')).toHaveLength(1);
+  });
+
+  it("does not answer the relay's alive on the friend menu after a refused join", () => {
+    const h = createHarness();
+    h.host.coop.createRoom();
+    h.pump();
+    const code = h.host.coop.view().code!;
+    h.guest.coop.joinRoom(code === 'ZZZZ' ? 'YYYY' : 'ZZZZ');
+    h.pump();
+    expect(h.guest.coop.view()).toMatchObject({
+      role: null,
+      notice: 'notFound',
+      connection: 'open',
+    });
+    const sent = record(h, 1);
+    for (let n = 0; n < 10; n += 1) {
+      h.now += 1600;
+      h.beat();
+    }
+    expect(sent.filter((m) => m.kind === 'alive')).toHaveLength(0);
   });
 });

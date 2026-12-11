@@ -26,7 +26,8 @@
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "balance": "node lab/cli.mjs",
-    "relay": "node relay/cli.mjs"
+    "relay": "node relay/cli.mjs",
+    "relay:worker": "wrangler dev --config relay/wrangler.jsonc --var RELAY_MODE:local --port 8787"
   },
   "dependencies": {
     "phaser": "^4.2.1"
