@@ -196,6 +196,18 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
     closeRoom(room);
   }
 
+  /** Frees every seat held past `now` (the others hear `left`) and closes rooms left empty. */
+  function expireHeld(now: number): void {
+    for (const room of [...live]) {
+      room.seats.forEach((seat, player) => {
+        if (seat.heldUntil === null || now < seat.heldUntil) return;
+        seat.heldUntil = null;
+        for (const other of others(room, null)) send(other, { kind: 'left', player });
+      });
+      prune(room);
+    }
+  }
+
   /** Forgets `room` and its held seats (its code is free again). */
   function closeRoom(room: Room): void {
     if (byCode.get(room.code) === room) byCode.delete(room.code);
@@ -346,6 +358,8 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
         return;
       case 'create': {
         if (room !== undefined) break;
+        // Rooms whose held seats expired since the last tick do not count against the limit.
+        expireHeld(now);
         if (live.size >= MAX_ROOMS) {
           gone(conn, now);
           return;
@@ -436,14 +450,7 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
       for (const [conn, record] of [...open]) {
         if (byConn.has(conn) && now - record.lastHeard >= SILENCE_MS) gone(conn, now);
       }
-      for (const room of [...live]) {
-        room.seats.forEach((seat, player) => {
-          if (seat.heldUntil === null || now < seat.heldUntil) return;
-          seat.heldUntil = null;
-          for (const other of others(room, null)) send(other, { kind: 'left', player });
-        });
-        prune(room);
-      }
+      expireHeld(now);
     },
     size() {
       return live.size;

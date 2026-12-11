@@ -478,6 +478,30 @@ describe('relay limits', () => {
     expect(rooms.size()).toBe(MAX_ROOMS);
   });
 
+  it('does not count rooms whose held seats expired before a create, without a tick between', () => {
+    let seed = 1;
+    const rooms = createRooms((n) => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed % n;
+    });
+    // 25 rooms in a run, each with its only seat held from 1 s on (until 61 s).
+    for (let i = 0; i < MAX_ROOMS; i += 1) {
+      const host = conn();
+      rooms.open(host, 0);
+      say(rooms, host, { kind: 'create', version: V });
+      say(rooms, host, { kind: 'begin' });
+      rooms.close(host, 1000);
+    }
+    expect(rooms.size()).toBe(MAX_ROOMS);
+    // A quiet spell: no frame and no tick until 62 s.
+    const late = conn();
+    rooms.open(late, 62000);
+    say(rooms, late, { kind: 'create', version: V }, 62000);
+    expect(late.closed).toBe(false);
+    expect(late.inbox[0]).toMatchObject({ kind: 'created' });
+    expect(rooms.size()).toBe(1);
+  });
+
   it('closes the 61st frame within one second, not 61 frames spread over more', () => {
     const rooms = table();
     const fast = conn();
