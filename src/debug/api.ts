@@ -517,6 +517,8 @@ export interface DrawnFrame {
   readonly weaponKeys: readonly { readonly key: string; readonly count: number }[];
   /** Pickups other than gems on screen, by key: `{ 'pickup.chest': n }`; empty outside scene `game`. */
   readonly pickups: Readonly<Record<string, number>>;
+  /** Glyph's rune tiles drawn: 4 while Glyph lives, 0 without it (specs/024-bosses-streak-glyph contracts/debug-api.md). */
+  readonly runes: number;
   /** One per revive ring drawn, `share` = revive / 180 (specs/022-coop-revive-four contracts/debug-api.md). */
   readonly reviveRings: readonly { readonly player: number; readonly share: number }[];
   /** The tags drawn above other players' heroes (specs/022-coop-revive-four contracts/debug-api.md). */
@@ -530,6 +532,7 @@ export const EMPTY_DRAWN: DrawnFrame = Object.freeze({
   healthBarFlash: false,
   weaponKeys: Object.freeze([]),
   pickups: Object.freeze({}),
+  runes: 0,
   reviveRings: Object.freeze([]),
   tags: Object.freeze([]),
 });
@@ -822,6 +825,7 @@ export function freezeDrawn(drawn: DrawnFrame): DrawnFrame {
     healthBarFlash: drawn.healthBarFlash,
     weaponKeys: Object.freeze(drawn.weaponKeys.map((w) => Object.freeze({ ...w }))),
     pickups: Object.freeze({ ...drawn.pickups }),
+    runes: drawn.runes,
     reviveRings: Object.freeze(drawn.reviveRings.map((r) => Object.freeze({ ...r }))),
     tags: Object.freeze(drawn.tags.map((t) => Object.freeze({ ...t }))),
   });

@@ -1,17 +1,24 @@
 import type Phaser from 'phaser';
 import {
+  BEAM_STYLE,
   BOSS_EYES,
   BOSS_HUD_STYLE,
   DANGER_RED,
   EFFECT_STYLE,
+  GLYPH_VIOLET,
   TEXT_STYLE,
+  VISUALS,
   WARNING_STYLE,
 } from '../assets/manifest';
+import { STRIKE_TICKS } from '../core/balance';
 import { isBossKind } from '../core/enemies';
-import type { BossKind, Enemy, RunState } from '../core/types';
+import type { Boss, BossKind, Enemy, RunState, Warning } from '../core/types';
 import type { BossHudSnapshot } from '../debug/api';
 import { bossPose } from '../render/bossPose';
+import { RUNE_COUNT, type RuneThrow, runeTiles } from '../render/runeTiles';
+import { addCharacter } from '../render/visuals';
 import {
+  beamQuad,
   burnAlpha,
   pathLength,
   pathMiddle,
@@ -59,12 +66,22 @@ export const NO_BOSS_HUD: BossHudView = { banner: null, bar: null, arrow: null }
  */
 export class BossLayer {
   readonly floor: Phaser.GameObjects.Graphics;
+  /** Glyph's four rune tiles, over the characters (specs/024-bosses-streak-glyph research.md R12). */
+  readonly runes: Phaser.GameObjects.Image[];
+  /** Rune tiles drawn in the last frame, for `drawn().runes`. */
+  runesDrawn = 0;
+  private runesPlaced = 0;
+  /** Each Glyph's last Runes attack and last Beam lane by boss id: the view's memory for the strike. */
+  private readonly thrown = new Map<number, { runes: RuneThrow | null; beam: Warning | null }>();
   private hud!: Phaser.GameObjects.Graphics;
   private nameText!: Phaser.GameObjects.Text;
   private bannerText!: Phaser.GameObjects.Text;
 
   constructor(scene: Phaser.Scene) {
     this.floor = scene.add.graphics();
+    this.runes = Array.from({ length: RUNE_COUNT }, () =>
+      addCharacter(scene, 'boss.glyphRune').setVisible(false),
+    );
   }
 
   /** Creates the boss HUD's objects for the interface camera and returns them. */
@@ -96,6 +113,13 @@ export class BossLayer {
   draw(state: RunState, at: number, lights: PlacedLight[]): void {
     const g = this.floor;
     g.clear();
+    // Rune tiles placed by `pose` this frame stay; the others hide (no Glyph alive).
+    for (let i = this.runesPlaced; i < this.runes.length; i++) this.runes[i]!.setVisible(false);
+    this.runesDrawn = this.runesPlaced;
+    this.runesPlaced = 0;
+    for (const id of this.thrown.keys()) {
+      if (!state.bosses.some((boss) => boss.id === id)) this.thrown.delete(id);
+    }
     // Burning paths, flickering, under the warnings (specs/024-bosses-streak-glyph research.md R12).
     for (const burn of state.burns) {
       g.fillStyle(DANGER_RED, burnAlpha(Math.floor(at)));
@@ -154,6 +178,7 @@ export class BossLayer {
     const warning = state.warnings.find((w) => w.boss === boss.id) ?? null;
     const pose = bossPose(boss, at, warning);
     image.setPosition(image.x + pose.dx, image.y + pose.dy);
+    if (enemy.kind === 'glyph') this.glyph(image, boss, state, at, air, lights);
     if (!pose.eyes) return;
     const glow = EFFECT_STYLE.attackWarn;
     const pulse = warningPulse(at);
@@ -166,6 +191,76 @@ export class BossLayer {
       air.fillStyle(glow.core, pulse);
       air.fillRect(x - glow.size / 2, y - glow.size / 2, glow.size, glow.size);
       lights.push({ x, y, color: DANGER_RED, ...WARNING_STYLE.eyeLight });
+    }
+  }
+
+  /**
+   * Glyph's look beyond its sprite (specs/024-bosses-streak-glyph research.md R12): its four rune
+   * tiles around its drawn middle (flying to the Runes circles during the warning and back during the
+   * strike), its eye glowing violet with a light of the pool during a Beam warning, and the beam (a
+   * white core in a violet halo) along the remembered lane during the Beam strike.
+   */
+  private glyph(
+    image: Phaser.GameObjects.Image,
+    boss: Boss,
+    state: RunState,
+    at: number,
+    air: Phaser.GameObjects.Graphics,
+    lights: PlacedLight[],
+  ): void {
+    const memory = this.thrown.get(boss.id) ?? { runes: null, beam: null };
+    this.thrown.set(boss.id, memory);
+    const runes = state.warnings.filter((w) => w.boss === boss.id && w.attack === 'runes');
+    const first = runes[0];
+    if (first !== undefined && memory.runes?.start !== first.start) {
+      memory.runes = {
+        start: first.start,
+        land: first.land,
+        centres: runes.map((w) => ({ x: w.x, y: w.y })),
+      };
+    }
+    const beam = state.warnings.find((w) => w.boss === boss.id && w.attack === 'beam');
+    if (beam !== undefined) memory.beam = beam;
+
+    // The tiles circle the art's middle, which bobs with the image.
+    const visual = VISUALS['boss.glyph'];
+    const middle = {
+      x: image.x,
+      y: image.y - (visual.anchor?.y ?? 0) + (visual.frameHeight ?? visual.frameSize) / 2,
+    };
+    const tiles = runeTiles(middle, at, memory.runes);
+    tiles.forEach((tile, i) => {
+      const rune = this.runes[i];
+      rune?.setPosition(tile.x, tile.y).setVisible(true);
+    });
+    this.runesPlaced = Math.min(this.runes.length, tiles.length);
+
+    const pulse = warningPulse(at);
+    if (beam !== undefined && boss.phase === 'warn') {
+      const glow = BEAM_STYLE.eyeGlow;
+      for (const eye of BOSS_EYES.glyph) {
+        const x = image.x + eye.x;
+        const y = image.y + eye.y;
+        air.fillStyle(GLYPH_VIOLET, 0.6 * pulse);
+        air.fillRect(x - glow.haloSize / 2, y - glow.haloSize / 2, glow.haloSize, glow.haloSize);
+        air.fillStyle(glow.core, pulse);
+        air.fillRect(x - glow.size / 2, y - glow.size / 2, glow.size, glow.size);
+        lights.push({ x, y, color: GLYPH_VIOLET, ...BEAM_STYLE.eyeLight });
+      }
+    }
+    const lane = memory.beam;
+    if (
+      boss.phase === 'strike' &&
+      lane !== null &&
+      lane.land <= state.tick &&
+      // A step(ticks) that skips a whole Beam warning leaves the previous Beam's lane remembered.
+      lane.land === boss.phaseEnd - STRIKE_TICKS &&
+      (boss.attack === 'beam' || boss.attack === 'runes+beam')
+    ) {
+      air.fillStyle(BEAM_STYLE.halo, BEAM_STYLE.haloAlpha * pulse);
+      fillQuad(air, beamQuad(lane, lane.halfWidth ?? 0));
+      air.fillStyle(BEAM_STYLE.core, 1);
+      fillQuad(air, beamQuad(lane, BEAM_STYLE.coreHalfWidth));
     }
   }
 

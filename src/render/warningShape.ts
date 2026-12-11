@@ -69,6 +69,14 @@ function laneCorners(warning: Warning, share: number): Quad {
   );
 }
 
+/**
+ * The four corners of a lane warning's whole length at half width `w` (Glyph's beam core and halo,
+ * specs/024-bosses-streak-glyph research.md R12).
+ */
+export function beamQuad(warning: Warning, w: number): Quad {
+  return corners(warning.x, warning.y, warning.angle ?? 0, warning.length ?? 0, w);
+}
+
 /** The total length of a path area's three lanes. */
 export function pathLength(area: PathArea): number {
   return pathLanes(area).reduce((sum, lane) => sum + lane.length, 0);

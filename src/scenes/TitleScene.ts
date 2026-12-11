@@ -141,6 +141,7 @@ export class TitleScene extends Phaser.Scene {
       characters,
       icons: [],
       healthBarFlash: false,
+      runes: 0,
       weaponKeys: [],
       pickups: {},
       reviveRings: [],

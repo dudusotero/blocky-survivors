@@ -41,7 +41,10 @@ export function addVisual(scene: Phaser.Scene, key: ShapeKey, x: number, y: numb
  * of the manifest's anchor (specs/013-pixel-art research.md R2, R3): placed at the middle of the
  * entity square's bottom edge, the feet rest on that edge. Frames are set by the caller.
  */
-export function addCharacter(scene: Phaser.Scene, key: CharacterKey): Phaser.GameObjects.Image {
+export function addCharacter(
+  scene: Phaser.Scene,
+  key: CharacterKey | 'boss.glyphRune',
+): Phaser.GameObjects.Image {
   const visual: SpriteVisual = VISUALS[key];
   const height = visual.frameHeight ?? visual.frameSize;
   const anchor = visual.anchor ?? { x: visual.frameSize / 2, y: height };

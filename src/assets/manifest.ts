@@ -33,6 +33,11 @@ export interface SpriteVisual {
    * (specs/024-bosses-streak-glyph research.md R12); the anchor is then the frame's centre.
    */
   readonly rotate?: true;
+  /**
+   * Floats (Glyph, specs/024-bosses-streak-glyph research.md R12): never mirrored, its image bobs
+   * `FLOAT_BOB` px over `FLOAT_PERIOD_TICKS` run ticks (view only).
+   */
+  readonly float?: true;
   /** Feet point in art pixels (centre and lowest opaque row of `idle/0`), the origin of every frame. */
   readonly anchor?: { readonly x: number; readonly y: number };
   readonly walk?: { readonly frames: readonly string[] };
@@ -98,7 +103,7 @@ function bossStill(
   width: number,
   height: number,
   anchor: { readonly x: number; readonly y: number },
-  extra: Pick<SpriteVisual, 'rotate' | 'shadow'>,
+  extra: Pick<SpriteVisual, 'rotate' | 'shadow' | 'float'>,
 ): SpriteVisual {
   return {
     kind: 'sprite',
@@ -142,8 +147,10 @@ export const VISUALS = {
   // Streak (PR #167's art, facing east): one still frame turned about its centre, never mirrored; it
   // flies, so it has no shadow (specs/024-bosses-streak-glyph research.md R12).
   'boss.streak': bossStill('streak', 96, 64, { x: 48, y: 32 }, { rotate: true }),
-  // Glyph (PR #167's art, facing south): anchor by the cast's rule; its float and runes come in T020.
-  'boss.glyph': bossStill('glyph', 72, 96, { x: 37.5, y: 91 }, { shadow: 40 }),
+  // Glyph (PR #167's art, facing south): anchor by the cast's rule; it floats, never mirrored, and
+  // its four rune tiles circle it (specs/024-bosses-streak-glyph research.md R12).
+  'boss.glyph': bossStill('glyph', 72, 96, { x: 37.5, y: 91 }, { shadow: 40, float: true }),
+  'boss.glyphRune': bossStill('glyph-rune', 21, 21, { x: 10.5, y: 10.5 }, {}),
   // A soft oval under each character's feet, scaled to the character's `shadow` width.
   'shadow.character': { kind: 'ellipse', color: 0x000000, size: 16, height: 6, alpha: 0.35 },
   'projectile.bolt': { kind: 'rect', color: 0xeef6ff, size: 8 },
@@ -305,10 +312,30 @@ export const BOSS_EYES = {
     { x: 3, y: -48 },
     { x: 14, y: -50 },
   ],
-  // Streak and Glyph never warn a Charge.
+  // Streak has no eye cue; Glyph's one eye glows violet before a Beam (measured on `glyph`).
   streak: [],
-  glyph: [],
+  glyph: [{ x: 0, y: -44 }],
 } as const satisfies Record<BossKind, readonly { x: number; y: number }[]>;
+
+/** Streak's orange (specs/024-bosses-streak-glyph research.md R12): hue 29°, outside the red band. */
+export const STREAK_ORANGE = 0xff9a3a;
+
+/** Glyph's violet (specs/024-bosses-streak-glyph research.md R12): the beam's halo and the eye's light. */
+export const GLYPH_VIOLET = 0x9a6bff;
+
+/**
+ * Glyph's Beam as drawn (specs/024-bosses-streak-glyph research.md R12): a white core and a violet
+ * halo along the lane during the strike, their half widths in world units; the eye's glow and light
+ * during the Beam warning.
+ */
+export const BEAM_STYLE = {
+  core: 0xffffff,
+  coreHalfWidth: 6,
+  halo: GLYPH_VIOLET,
+  haloAlpha: 0.55,
+  eyeGlow: { core: 0xf0e8ff, size: 4, haloSize: 12 },
+  eyeLight: { radius: 60, intensity: 1.4 },
+} as const;
 
 /** Tint colors of characters (specs/013-pixel-art research.md R5). */
 export const TINTS = {

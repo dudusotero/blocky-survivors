@@ -42,7 +42,7 @@ export function runWithBoss(
     round: options.round ?? 1,
     maxHealth: health,
     target: 0,
-    attack: options.attack ?? (kind === 'streak' ? 'path' : 'charge'),
+    attack: options.attack ?? (kind === 'streak' ? 'path' : kind === 'glyph' ? 'runes' : 'charge'),
     attacks: options.attacks ?? 0,
     phase: 'walk',
     phaseEnd: state.tick,

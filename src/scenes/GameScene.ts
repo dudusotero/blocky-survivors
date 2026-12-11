@@ -80,6 +80,7 @@ import {
   createCharacterMemory,
   type DrawnCharacter,
   enemyKey,
+  floatOffset,
   heroKey,
   IDLE_FPS,
   realTimeIdleFrame,
@@ -874,6 +875,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       ...this.entourageDrones,
       ...this.satellites.objects,
       ...this.lodestars.objects,
+      ...this.bossLayer.runes,
       this.effectsLayer.airFx,
       this.reviveRingGraphics,
       ...this.tagTexts,
@@ -972,14 +974,18 @@ export class GameScene extends Phaser.Scene implements GameSession {
     half: number,
     drawn: DrawnCharacter | undefined,
     frame?: string,
+    at: number = this.state.tick,
   ): void {
     const visual = VISUALS[sprite.key];
     const feet = y + half;
     // A rotating sprite (Streak) flies: drawn at the body's centre, turned, never mirrored and with
     // no shadow (specs/024-bosses-streak-glyph research.md R12).
     const rotate = visual.rotate === true;
+    // A floating sprite (Glyph) bobs with the run's interpolated time `at`, as its rune tiles move,
+    // so it holds whenever the run does.
+    const bob = visual.float === true ? floatOffset(at) : 0;
     sprite.image
-      .setPosition(x, rotate ? y : feet)
+      .setPosition(x, rotate ? y : feet + bob)
       .setFrame(frame ?? (drawn === undefined ? visual.still : shownFrame(visual, drawn)))
       .setFlipX(rotate ? false : (drawn?.flipX ?? false))
       .setAngle(rotate ? (drawn?.angle ?? 0) : 0)
@@ -1966,6 +1972,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       reviveRings: this.drawnRings,
       tags: this.drawnTags,
       pickups: { 'pickup.chest': this.chests.objects.filter((o) => o.visible).length },
+      runes: this.bossLayer.runesDrawn,
       weaponKeys: countWeaponKeys([
         ['projectile.bolt', this.bolts.objects],
         ['effect.pulse', this.pulses],
@@ -2397,9 +2404,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.enemyPools[kind].sync(this.enemiesByKind[kind], (sprite, enemy) => {
         const { x, y } = interpolate(enemy, alpha);
         const drawn = this.characterMemory.enemies.get(enemy.id);
-        this.placeCharacter(sprite, enemy.id, x, y, half, drawn);
+        const at = state.tick - 1 + alpha;
+        this.placeCharacter(sprite, enemy.id, x, y, half, drawn, undefined, at);
         if (isBossKind(kind)) {
-          const at = state.tick - 1 + alpha;
           this.bossLayer.pose(sprite.image, enemy, state, at, this.effectsLayer.airFx, heroLights);
         }
       });
