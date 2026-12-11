@@ -974,14 +974,16 @@ export class GameScene extends Phaser.Scene implements GameSession {
     half: number,
     drawn: DrawnCharacter | undefined,
     frame?: string,
+    at: number = this.state.tick,
   ): void {
     const visual = VISUALS[sprite.key];
     const feet = y + half;
     // A rotating sprite (Streak) flies: drawn at the body's centre, turned, never mirrored and with
     // no shadow (specs/024-bosses-streak-glyph research.md R12).
     const rotate = visual.rotate === true;
-    // A floating sprite (Glyph) bobs with the run tick, so it holds whenever the run does.
-    const bob = visual.float === true ? floatOffset(this.state.tick) : 0;
+    // A floating sprite (Glyph) bobs with the run's interpolated time `at`, as its rune tiles move,
+    // so it holds whenever the run does.
+    const bob = visual.float === true ? floatOffset(at) : 0;
     sprite.image
       .setPosition(x, rotate ? y : feet + bob)
       .setFrame(frame ?? (drawn === undefined ? visual.still : shownFrame(visual, drawn)))
@@ -2402,9 +2404,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.enemyPools[kind].sync(this.enemiesByKind[kind], (sprite, enemy) => {
         const { x, y } = interpolate(enemy, alpha);
         const drawn = this.characterMemory.enemies.get(enemy.id);
-        this.placeCharacter(sprite, enemy.id, x, y, half, drawn);
+        const at = state.tick - 1 + alpha;
+        this.placeCharacter(sprite, enemy.id, x, y, half, drawn, undefined, at);
         if (isBossKind(kind)) {
-          const at = state.tick - 1 + alpha;
           this.bossLayer.pose(sprite.image, enemy, state, at, this.effectsLayer.airFx, heroLights);
         }
       });

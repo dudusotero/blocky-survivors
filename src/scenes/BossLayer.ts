@@ -10,6 +10,7 @@ import {
   VISUALS,
   WARNING_STYLE,
 } from '../assets/manifest';
+import { STRIKE_TICKS } from '../core/balance';
 import { isBossKind } from '../core/enemies';
 import type { Boss, BossKind, Enemy, RunState, Warning } from '../core/types';
 import type { BossHudSnapshot } from '../debug/api';
@@ -252,6 +253,8 @@ export class BossLayer {
       boss.phase === 'strike' &&
       lane !== null &&
       lane.land <= state.tick &&
+      // A step(ticks) that skips a whole Beam warning leaves the previous Beam's lane remembered.
+      lane.land === boss.phaseEnd - STRIKE_TICKS &&
       (boss.attack === 'beam' || boss.attack === 'runes+beam')
     ) {
       air.fillStyle(BEAM_STYLE.halo, BEAM_STYLE.haloAlpha * pulse);

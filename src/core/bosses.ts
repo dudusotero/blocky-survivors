@@ -112,7 +112,8 @@ export function bossHealth(kind: BossKind, round: number, living: number): numbe
 
 /**
  * The move of a boss of `kind` after `attacks` moves (024 research.md R3): Streak always marks a
- * path; Anvil alternates Charge, Slam and Glyph Runes, Beam, each starting with the first. Pairs
+ * path; Anvil alternates Charge and Slam, starting with Charge; Glyph alternates Runes and Beam,
+ * starting with Runes. Pairs
  * from round 2 come with T024 (slice 3); until then every round alternates as round 1.
  */
 export function moveAt(kind: BossKind, _round: number, attacks: number): BossMove {
