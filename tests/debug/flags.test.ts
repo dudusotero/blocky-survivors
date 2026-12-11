@@ -8,7 +8,7 @@ describe('url flags', () => {
       seed: undefined,
       invulnerable: false,
       build: [],
-      firstBossDue: undefined,
+      firstBoss: undefined,
       down: [],
     });
   });
@@ -19,7 +19,7 @@ describe('url flags', () => {
       seed: 42,
       invulnerable: false,
       build: [],
-      firstBossDue: undefined,
+      firstBoss: undefined,
       down: [],
     });
   });
@@ -30,7 +30,7 @@ describe('url flags', () => {
       seed: 4294967295,
       invulnerable: false,
       build: [],
-      firstBossDue: undefined,
+      firstBoss: undefined,
       down: [],
     });
   });
@@ -107,11 +107,17 @@ describe('url flags', () => {
     ]);
   });
 
-  it('read ?boss=anvil only together with debug mode, ignoring other values (specs/019-bosses-anvil)', () => {
-    expect(readUrlFlags('?debug=1&boss=anvil').firstBossDue).toBe(600);
-    expect(readUrlFlags('?boss=anvil').firstBossDue).toBeUndefined();
-    expect(readUrlFlags('?debug=1&boss=streak').firstBossDue).toBeUndefined();
-    expect(readUrlFlags('?debug=1&boss=Anvil').firstBossDue).toBeUndefined();
+  it('read ?boss=<kind>[:<round>] only together with debug mode, ignoring other values (specs/024-bosses-streak-glyph)', () => {
+    const boss = (search: string) => readUrlFlags(search).firstBoss;
+    expect(boss('?debug=1&boss=anvil')).toEqual({ due: 600, kind: 'anvil', round: 1 });
+    expect(boss('?debug=1&boss=streak')).toEqual({ due: 600, kind: 'streak', round: 1 });
+    expect(boss('?debug=1&boss=glyph:2')).toEqual({ due: 600, kind: 'glyph', round: 2 });
+    expect(boss('?debug=1&boss=anvil:9')).toEqual({ due: 600, kind: 'anvil', round: 9 });
+    for (const bad of ['glyph:0', 'glyph:10', 'boss:2', 'Anvil', 'streak:', 'streak:1.5', '']) {
+      expect(boss(`?debug=1&boss=${bad}`)).toBeUndefined();
+    }
+    expect(boss('?boss=anvil')).toBeUndefined();
+    expect(boss('?boss=streak:2')).toBeUndefined();
   });
 
   it('read ?room=<code> with or without debug mode, upper-cased, ignoring invalid codes (specs/021-online-coop)', () => {

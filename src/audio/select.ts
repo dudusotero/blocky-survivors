@@ -30,6 +30,8 @@ export const EVENT_SOUNDS: Readonly<Record<GameEventKind, SoundKey>> = Object.fr
   attackWarn: 'sound.attackWarn',
   attackImpact: 'sound.attackImpact',
   attackHit: 'sound.hurt',
+  // A burning path's hit comes with `hurt`, as an attack's hit does (specs/024-bosses-streak-glyph).
+  burnHit: 'sound.hurt',
   bossDefeat: 'sound.defeat',
   chest: 'sound.levelUp',
   // A revived hero is back with the level-up sound (specs/022-coop-revive-four FR-001).

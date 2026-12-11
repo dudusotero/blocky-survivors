@@ -244,12 +244,15 @@ describe('Pulse and a boss (specs/019-bosses-anvil research.md R7)', () => {
       id,
       kind: 'anvil',
       cycle: 1,
+      round: 1,
       maxHealth: 600,
       target: 0,
       attack: 'charge',
+      attacks: 0,
       phase: 'walk',
       phaseEnd: Number.MAX_SAFE_INTEGER,
       rushTo: null,
+      dash: null,
     });
     // Brick stands still while Anvil overlaps it, so only the Pulse could move it on x.
     state.players[0]!.x = -100;

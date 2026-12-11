@@ -35,11 +35,11 @@ function count(state: RunState, kind: string, player?: number): number {
     .reduce((sum, e) => sum + e.count, 0);
 }
 
-describe('Charge and Slam areas and warning times at cycles 1 to 5 (FR-003, FR-004)', () => {
-  for (let cycle = 1; cycle <= 5; cycle++) {
+describe('Charge and Slam areas and warning times at rounds 1 to 5 (FR-003, FR-004)', () => {
+  for (let round = 1; round <= 5; round++) {
     for (const attack of ['charge', 'slam'] as const) {
-      it(`${attack} at cycle ${cycle}`, () => {
-        const { state } = runWithBoss({ attack, cycle });
+      it(`${attack} at round ${round}`, () => {
+        const { state } = runWithBoss({ attack, round });
         const brick = state.players[0]!;
         brick.x = 150;
         brick.y = 0;
@@ -85,9 +85,9 @@ function escape(
   attack: BossAttack,
   start: { x: number; y: number },
   move: { x: number; y: number },
-  cycle = 1,
+  round = 1,
 ): { overlapped: boolean; hit: number } {
-  const { state } = runWithBoss({ attack, cycle });
+  const { state } = runWithBoss({ attack, round });
   const brick = state.players[0]!;
   brick.x = start.x;
   brick.y = start.y;
@@ -109,24 +109,24 @@ function escape(
 }
 
 describe('Brick escapes every warning walking out after the reaction margin (SC-002)', () => {
-  for (let cycle = 1; cycle <= 5; cycle++) {
-    it(`walks sideways out of a Charge lane and away from a Slam's centre at cycle ${cycle}`, () => {
+  for (let round = 1; round <= 5; round++) {
+    it(`walks sideways out of a Charge lane and away from a Slam's centre at round ${round}`, () => {
       // A lane of 300 from (0, 0) along +x: Brick at (150, 0) is its midpoint; out by −y or +y.
-      expect(escape('charge', { x: 150, y: 0 }, { x: 0, y: 127 }, cycle)).toEqual({
+      expect(escape('charge', { x: 150, y: 0 }, { x: 0, y: 127 }, round)).toEqual({
         overlapped: false,
         hit: 0,
       });
       // A diagonal lane: Brick at (150, 150) is its midpoint; out across it.
-      expect(escape('charge', { x: 150, y: 150 }, { x: -127, y: 127 }, cycle)).toEqual({
+      expect(escape('charge', { x: 150, y: 150 }, { x: -127, y: 127 }, round)).toEqual({
         overlapped: false,
         hit: 0,
       });
       // A Slam centred on Brick: out along an axis and diagonally.
-      expect(escape('slam', { x: 0, y: 0 }, { x: 127, y: 0 }, cycle)).toEqual({
+      expect(escape('slam', { x: 0, y: 0 }, { x: 127, y: 0 }, round)).toEqual({
         overlapped: false,
         hit: 0,
       });
-      expect(escape('slam', { x: 0, y: 0 }, { x: -127, y: -127 }, cycle)).toEqual({
+      expect(escape('slam', { x: 0, y: 0 }, { x: -127, y: -127 }, round)).toEqual({
         overlapped: false,
         hit: 0,
       });
@@ -153,6 +153,8 @@ function landingSlam(hero: 'dash' | 'brick'): RunState {
     angle: null,
     length: null,
     halfWidth: null,
+    side: null,
+    points: null,
     start: state.tick - WARN_TICKS,
     land: state.tick,
   });

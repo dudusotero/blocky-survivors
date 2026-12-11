@@ -48,6 +48,7 @@ import {
   type Card,
   EMPTY_COMMAND,
   type Enemy,
+  type FirstBoss,
   type Gem,
   type EnemyKind,
   type HeroKind,
@@ -185,7 +186,7 @@ import { OfferPanel } from './OfferPanel';
 import { openOptions, type OptionsClosedData } from './OptionsScene';
 import { TitleScene } from './TitleScene';
 import type { Coop } from '../net/coop';
-import type { RunSetup } from '../net/protocol';
+import { type RunSetup, setupFirstBoss } from '../net/protocol';
 import type { LockstepSession, PlayerStatus } from '../net/session';
 import {
   PLAYER_TAG,
@@ -216,8 +217,8 @@ export interface GameOptions {
   readonly invulnerable: boolean;
   /** Test mode only (`?build=`): items every player gets at the start of every run. */
   readonly build: readonly StartItem[];
-  /** Test mode only (`?boss=anvil`): the tick the first boss of every run is due at. */
-  readonly firstBossDue: number | undefined;
+  /** Test mode only (`?boss=<kind>[:<round>]`): the first boss of every run, due at 0:10. */
+  readonly firstBoss: FirstBoss | undefined;
   /** Test mode only (`?down=`): players whose hero starts down in a room's runs this page starts. */
   readonly down: readonly number[];
 }
@@ -587,6 +588,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
     chip: [],
     slab: [],
     anvil: [],
+    streak: [],
+    glyph: [],
   };
   private bolts!: VisualPool;
   /** Rivetstorm's rivets: Bolt entities with `rivet` set, drawn as long bars (specs/018-fusions). */
@@ -1012,16 +1015,14 @@ export class GameScene extends Phaser.Scene implements GameSession {
               invulnerable: setup.invulnerable,
               startItems: setup.build,
               down: setup.down,
-              ...(setup.firstBossDue !== undefined ? { firstBossDue: setup.firstBossDue } : {}),
+              firstBoss: setupFirstBoss(setup),
             })
           : createRun({
               seed: this.options.seed ?? randomSeed(),
               heroes: this.runHeroes(),
               invulnerable: this.options.debug && this.options.invulnerable,
               startItems: this.options.debug ? this.options.build : [],
-              ...(this.options.debug && this.options.firstBossDue !== undefined
-                ? { firstBossDue: this.options.firstBossDue }
-                : {}),
+              firstBoss: this.options.debug ? this.options.firstBoss : undefined,
             });
     // Nothing of the previous run may read as started in this one (R15).
     this.effects.reset(this.state);

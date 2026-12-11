@@ -894,7 +894,12 @@ describe('debug API (contracts/debug-api.md)', () => {
 describe('bosses in the snapshot (specs/019-bosses-anvil/contracts/debug-api.md)', () => {
   it('reports the schedule, the boss, its warnings, chests, the count and each offer source', () => {
     const session = fakeSession(4);
-    session.state = createRun({ seed: 4, heroes: ['dash'], invulnerable: true, firstBossDue: 600 });
+    session.state = createRun({
+      seed: 4,
+      heroes: ['dash'],
+      invulnerable: true,
+      firstBoss: { due: 600, kind: 'anvil', round: 1 },
+    });
     const api = createDebugApi(
       () => 'game',
       () => session,

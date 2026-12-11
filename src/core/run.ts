@@ -1,5 +1,5 @@
-import { BOSS_INTERVAL_TICKS, MERGE_INTERVAL, MOVE_AXIS_MAX, SPAWN_FIRST_TICK } from './balance';
-import { firstBoss, stepBosses, updateBossSchedule, updateChests } from './bosses';
+import { MERGE_INTERVAL, MOVE_AXIS_MAX, SPAWN_FIRST_TICK } from './balance';
+import { firstBoss, stepBosses, stepBurns, updateBossSchedule, updateChests } from './bosses';
 import {
   applyContactDamage,
   applyRegeneration,
@@ -87,7 +87,8 @@ export function createRun(config: RunConfig): RunState {
     merges: [],
     bosses: [],
     warnings: [],
-    bossNext: firstBoss(config.firstBossDue ?? BOSS_INTERVAL_TICKS),
+    burns: [],
+    bossNext: firstBoss(config),
     chests: [],
     bossesDefeated: 0,
   };
@@ -210,6 +211,7 @@ export function stepRun(state: RunState, commands: readonly InputCommand[]): boo
   spawnEnemies(state);
   moveEnemies(state);
   stepBosses(state);
+  stepBurns(state);
   recycleEnemies(state);
   resolveCollisions(state);
   updateBolts(state);

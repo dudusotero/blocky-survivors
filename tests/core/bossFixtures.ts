@@ -1,9 +1,10 @@
 import { createRun } from '../../src/core/run';
-import type { Boss, BossAttack, Enemy, HeroKind, RunState } from '../../src/core/types';
+import type { Boss, BossKind, BossMove, Enemy, HeroKind, RunState } from '../../src/core/types';
 
 /**
  * A run with one hand-placed boss and no regular spawns (specs/019-bosses-anvil tests): the boss's
- * body is an Anvil at (x, y) with `health`, its record in `walk` ready to attack at once.
+ * body is a boss of `kind` (Anvil by default) at (x, y) with `health`, its record in `walk` ready to
+ * attack at once with `attack` after `attacks` moves.
  */
 export function runWithBoss(
   options: {
@@ -11,8 +12,11 @@ export function runWithBoss(
     x?: number;
     y?: number;
     health?: number;
-    attack?: BossAttack;
+    kind?: BossKind;
+    attack?: BossMove;
+    attacks?: number;
     cycle?: number;
+    round?: number;
     tick?: number;
     invulnerable?: boolean;
   } = {},
@@ -29,17 +33,21 @@ export function runWithBoss(
   const x = options.x ?? 0;
   const y = options.y ?? 0;
   const health = options.health ?? 1e9;
-  const body: Enemy = { id, kind: 'anvil', x, y, px: x, py: y, health };
+  const kind = options.kind ?? 'anvil';
+  const body: Enemy = { id, kind, x, y, px: x, py: y, health };
   const boss: Boss = {
     id,
-    kind: 'anvil',
+    kind,
     cycle: options.cycle ?? 1,
+    round: options.round ?? 1,
     maxHealth: health,
     target: 0,
-    attack: options.attack ?? 'charge',
+    attack: options.attack ?? (kind === 'streak' ? 'path' : 'charge'),
+    attacks: options.attacks ?? 0,
     phase: 'walk',
     phaseEnd: state.tick,
     rushTo: null,
+    dash: null,
   };
   state.enemies.push(body);
   state.bosses.push(boss);

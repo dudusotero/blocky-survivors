@@ -1,22 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ANVIL_BASE_HEALTH,
-  ANVIL_HEALTH_GROWTH,
+  BOSS_BASE_HEALTH,
+  BOSS_HEALTH_GROWTH,
   BOSS_SPAWN_INTERVAL_FACTOR,
   SPAWN_HALF,
 } from '../../src/core/balance';
-import { attackPause, bossHealth } from '../../src/core/bosses';
+import { attackPause, bossHealth, firstBoss, kindOf, roundOf } from '../../src/core/bosses';
 import { defeatEnemy } from '../../src/core/combat';
 import { hashState } from '../../src/core/hash';
 import { nextFloat, nextInt } from '../../src/core/rng';
 import { createRun, stepRun } from '../../src/core/run';
-import type { InputCommand, RunState } from '../../src/core/types';
+import type { FirstBoss, InputCommand, RunState } from '../../src/core/types';
 import { waveAt } from '../../src/core/waves';
 import { walkToGems } from './scripts';
 
 /** The boss schedule and Anvil's arrival (specs/019-bosses-anvil SC-001, US1 scenario 1). */
 
 const STILL: InputCommand = { moveX: 0, moveY: 0 };
+/** Test mode's `?boss=anvil`: Anvil in round 1 due at 0:10. */
+const ANVIL_AT_600: FirstBoss = { due: 600, kind: 'anvil', round: 1 };
 const SIDES = ['top', 'right', 'bottom', 'left'] as const;
 
 /** Steps `state` (no input, every offer answered with card 0) until it has processed tick `tick`. */
@@ -84,7 +86,12 @@ describe('schedule and arrival (FR-001)', () => {
   });
 
   it('holds the second alarm while the first boss lives and starts it on the step after its defeat', () => {
-    const state = createRun({ seed: 3, heroes: ['dash'], invulnerable: true, firstBossDue: 600 });
+    const state = createRun({
+      seed: 3,
+      heroes: ['dash'],
+      invulnerable: true,
+      firstBoss: ANVIL_AT_600,
+    });
     state.nextSpawnTick = Number.MAX_SAFE_INTEGER;
     stepThrough(state, 600);
     expect(state.bosses).toHaveLength(1);
@@ -99,7 +106,12 @@ describe('schedule and arrival (FR-001)', () => {
   });
 
   it('keeps the first boss due at the test mode tick and later bosses on the schedule', () => {
-    const state = createRun({ seed: 3, heroes: ['dash'], invulnerable: true, firstBossDue: 600 });
+    const state = createRun({
+      seed: 3,
+      heroes: ['dash'],
+      invulnerable: true,
+      firstBoss: ANVIL_AT_600,
+    });
     expect(state.bossNext).toMatchObject({ cycle: 1, due: 600 });
     stepThrough(state, 600);
     expect(state.bosses).toHaveLength(1);
@@ -107,32 +119,70 @@ describe('schedule and arrival (FR-001)', () => {
   });
 });
 
-describe('health and pause (FR-002, FR-003)', () => {
-  it('gives Anvil base × (1 + growth × (n − 1)) × living heroes at arrival', () => {
+describe('health and pause by round (024 FR-001, US3 scenario 1, SC-001)', () => {
+  it('gives base × (1 + 1.5 × (r − 1)) × living heroes at arrival', () => {
     const state = createRun({
       seed: 5,
       heroes: ['dash', 'brick'],
       invulnerable: true,
-      firstBossDue: 600,
+      firstBoss: ANVIL_AT_600,
     });
     stepThrough(state, 600);
-    expect(state.bosses[0]!.maxHealth).toBe(ANVIL_BASE_HEALTH * 2);
-    for (const n of [1, 2]) {
-      expect(bossHealth('anvil', n, 2)).toBe(
-        ANVIL_BASE_HEALTH * (1 + ANVIL_HEALTH_GROWTH * (n - 1)) * 2,
-      );
+    expect(state.bosses[0]!.maxHealth).toBe(BOSS_BASE_HEALTH.anvil * 2);
+    for (const kind of ['anvil', 'streak', 'glyph'] as const) {
+      for (const round of [1, 2, 3]) {
+        expect(bossHealth(kind, round, 2)).toBe(
+          BOSS_BASE_HEALTH[kind] * (1 + BOSS_HEALTH_GROWTH * (round - 1)) * 2,
+        );
+      }
     }
-    expect(bossHealth('anvil', 2, 1)).toBe((ANVIL_BASE_HEALTH * 3) / 2);
+    // The 12:00 Anvil (n = 4, round 2) keeps today's 225 with one hero.
+    expect(roundOf(4)).toBe(2);
+    expect(bossHealth('anvil', roundOf(4), 1)).toBe(225);
   });
 
-  it('pauses 120, 100, 80, 60 and 60 ticks at cycles 1 to 5', () => {
+  it('pauses 120, 100, 80, 60 and 60 ticks in rounds 1 to 5', () => {
     expect([1, 2, 3, 4, 5].map(attackPause)).toEqual([120, 100, 80, 60, 60]);
+  });
+
+  it('gives rounds 1, 1, 1, 2, 2, 2, 3 to bosses 1 to 7 and Streak to the 6:00 boss', () => {
+    expect([1, 2, 3, 4, 5, 6, 7].map(roundOf)).toEqual([1, 1, 1, 2, 2, 2, 3]);
+    expect([kindOf(1), kindOf(2), kindOf(4), kindOf(5)]).toEqual([
+      'anvil',
+      'streak',
+      'anvil',
+      'streak',
+    ]);
+  });
+
+  it('makes only the first boss the test kind and round: boss 2 is Streak in round 1 at 21600', () => {
+    expect(firstBoss({ firstBoss: { due: 600, kind: 'glyph', round: 2 } })).toMatchObject({
+      kind: 'glyph',
+      cycle: 1,
+      round: 2,
+      due: 600,
+    });
+    const state = createRun({
+      seed: 3,
+      heroes: ['dash'],
+      invulnerable: true,
+      firstBoss: { due: 600, kind: 'anvil', round: 2 },
+    });
+    stepThrough(state, 600);
+    expect(state.bosses[0]).toMatchObject({ kind: 'anvil', cycle: 1, round: 2 });
+    expect(state.bosses[0]!.maxHealth).toBe(225);
+    expect(state.bossNext).toMatchObject({ kind: 'streak', cycle: 2, round: 1, due: 21600 });
   });
 });
 
 describe('regular enemies while a boss lives (FR-001)', () => {
   it('spawns at half rate: two spawns are twice the wave interval apart', () => {
-    const state = createRun({ seed: 9, heroes: ['dash'], invulnerable: true, firstBossDue: 600 });
+    const state = createRun({
+      seed: 9,
+      heroes: ['dash'],
+      invulnerable: true,
+      firstBoss: ANVIL_AT_600,
+    });
     stepThrough(state, 600);
     expect(state.bosses).toHaveLength(1);
     const spawns: number[] = [];
@@ -150,7 +200,12 @@ describe('regular enemies while a boss lives (FR-001)', () => {
   });
 
   it('recycles a boss beyond 1400 units to the spawn square, keeping its health', () => {
-    const state = createRun({ seed: 9, heroes: ['dash'], invulnerable: true, firstBossDue: 600 });
+    const state = createRun({
+      seed: 9,
+      heroes: ['dash'],
+      invulnerable: true,
+      firstBoss: ANVIL_AT_600,
+    });
     stepThrough(state, 600);
     const body = state.enemies[anvilIndex(state)]!;
     body.health = 321;
@@ -172,7 +227,7 @@ describe('determinism with a boss fight (FR-006)', () => {
         seed: 77,
         heroes: ['brick'],
         invulnerable: false,
-        firstBossDue: 600,
+        firstBoss: ANVIL_AT_600,
         startItems: [{ item: 'bolt', level: 8 }],
       });
       const hashes: number[] = [];

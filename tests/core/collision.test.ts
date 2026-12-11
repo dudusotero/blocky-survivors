@@ -402,12 +402,15 @@ describe('a boss among bodies (specs/019-bosses-anvil research.md R7, R12)', () 
       id: anvil.id,
       kind: 'anvil',
       cycle: 1,
+      round: 1,
       maxHealth: 600,
       target: 0,
       attack: 'charge',
+      attacks: 0,
       phase: 'walk',
       phaseEnd: 0,
       rushTo: null,
+      dash: null,
     });
     return { state, anvil };
   }
@@ -436,12 +439,15 @@ describe('a boss among bodies (specs/019-bosses-anvil research.md R7, R12)', () 
       id: anvil.id,
       kind: 'anvil',
       cycle: 1,
+      round: 1,
       maxHealth: 600,
       target: 0,
       attack: 'charge',
+      attacks: 0,
       phase: 'walk',
       phaseEnd: 0,
       rushTo: null,
+      dash: null,
     });
     expect(crowdFactor(state, state.players[0]!, MOVE_AXIS_MAX, 0)).toBe(1);
     addEnemy(state, 'cube', 0, 24);

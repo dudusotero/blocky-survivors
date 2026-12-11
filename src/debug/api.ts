@@ -9,6 +9,7 @@ import { xpToNext } from '../core/stats';
 import type {
   BossAttack,
   BossKind,
+  BossMove,
   BossPhase,
   BossSide,
   Card,
@@ -19,6 +20,7 @@ import type {
   PassiveKind,
   RegularKind,
   SlotWeapon,
+  WarningShape,
 } from '../core/types';
 import { type WeaponSummary, weaponSummary } from '../core/weapons';
 import type { Counts } from '../render/effects/budget';
@@ -85,38 +87,54 @@ export interface RunSnapshot {
    * (specs/019-bosses-anvil contracts/debug-api.md).
    */
   readonly enemiesByKind: Readonly<Record<RegularKind, number>>;
-  /** Living bosses in id order (specs/019-bosses-anvil contracts/debug-api.md). */
+  /**
+   * Living bosses in id order (specs/019-bosses-anvil and specs/024-bosses-streak-glyph
+   * contracts/debug-api.md).
+   */
   readonly bosses: readonly {
     readonly id: number;
     readonly kind: BossKind;
     readonly cycle: number;
+    readonly round: number;
     readonly x: number;
     readonly y: number;
     readonly health: number;
     readonly maxHealth: number;
     readonly target: number;
-    readonly attack: BossAttack;
+    readonly attack: BossMove;
+    readonly attacks: number;
     readonly phase: BossPhase;
     readonly phaseEnd: number;
   }[];
-  /** Locked warning areas in start order; the fields of the other shape are null. */
+  /** Locked warning areas in start order; the fields of the other shapes are null. */
   readonly warnings: readonly {
     readonly boss: number;
     readonly attack: BossAttack;
-    readonly shape: 'circle' | 'lane';
+    readonly shape: WarningShape;
     readonly x: number;
     readonly y: number;
     readonly radius: number | null;
     readonly angle: number | null;
     readonly length: number | null;
     readonly halfWidth: number | null;
+    readonly side: 1 | -1 | null;
+    /** Path only: the four points from Streak's end to the far end. */
+    readonly points: readonly { readonly x: number; readonly y: number }[] | null;
     readonly start: number;
     readonly land: number;
+  }[];
+  /** Burning Streak paths in land order. */
+  readonly burns: readonly {
+    readonly boss: number;
+    readonly points: readonly { readonly x: number; readonly y: number }[];
+    readonly halfWidth: number;
+    readonly end: number;
   }[];
   /** The next boss of the schedule; the alarm fields are null until its alarm starts. */
   readonly bossNext: {
     readonly kind: BossKind;
     readonly cycle: number;
+    readonly round: number;
     readonly due: number;
     readonly alarm: number | null;
     readonly arrive: number | null;
@@ -604,21 +622,41 @@ function runSnapshot(session: GameSession): RunSnapshot {
           id: boss.id,
           kind: boss.kind,
           cycle: boss.cycle,
+          round: boss.round,
           x: body?.x ?? 0,
           y: body?.y ?? 0,
           health: body?.health ?? 0,
           maxHealth: boss.maxHealth,
           target: boss.target,
           attack: boss.attack,
+          attacks: boss.attacks,
           phase: boss.phase,
           phaseEnd: boss.phaseEnd,
         });
       }),
     ),
-    warnings: Object.freeze(state.warnings.map((warning) => Object.freeze({ ...warning }))),
+    warnings: Object.freeze(
+      state.warnings.map((warning) =>
+        Object.freeze({
+          ...warning,
+          points: warning.points === null ? null : freezePoints(warning.points),
+        }),
+      ),
+    ),
+    burns: Object.freeze(
+      state.burns.map((burn) =>
+        Object.freeze({
+          boss: burn.boss,
+          points: freezePoints(burn.points),
+          halfWidth: burn.halfWidth,
+          end: burn.end,
+        }),
+      ),
+    ),
     bossNext: Object.freeze({
       kind: state.bossNext.kind,
       cycle: state.bossNext.cycle,
+      round: state.bossNext.round,
       due: state.bossNext.due,
       alarm: state.bossNext.alarm,
       arrive: state.bossNext.arrive,
@@ -849,4 +887,11 @@ export function installDebugApi(
 /** Key of the active scene drawn last, that is, on top. */
 export function topSceneKey(game: Phaser.Game): string | undefined {
   return game.scene.getScenes(true, true)[0]?.scene.key;
+}
+
+/** Frozen copies of `points`. */
+function freezePoints(
+  points: readonly { readonly x: number; readonly y: number }[],
+): readonly { readonly x: number; readonly y: number }[] {
+  return Object.freeze(points.map((point) => Object.freeze({ x: point.x, y: point.y })));
 }

@@ -142,6 +142,8 @@ describe('the bot leaves boss warnings first (specs/019-bosses-anvil research.md
     angle: null,
     length: null,
     halfWidth: null,
+    side: null,
+    points: null,
     start: 0,
     land: 66,
   } as const;

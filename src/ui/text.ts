@@ -213,7 +213,11 @@ export function coopNoticeText(
 }
 
 /** Each boss's name, as the boss health bar and the alarm banner show it (specs/019-bosses-anvil). */
-const BOSS_NAMES: Readonly<Record<BossKind, string>> = { anvil: 'ANVIL' };
+const BOSS_NAMES: Readonly<Record<BossKind, string>> = {
+  anvil: 'ANVIL',
+  streak: 'STREAK',
+  glyph: 'GLYPH',
+};
 
 /** The name of a boss: "ANVIL". */
 export function bossName(kind: BossKind): string {

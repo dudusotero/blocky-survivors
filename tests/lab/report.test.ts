@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ANVIL_BASE_HEALTH } from '../../src/core/balance';
+import { BOSS_BASE_HEALTH } from '../../src/core/balance';
 import type { HeroKind } from '../../src/core/types';
 import type { RunRow } from '../../lab/play';
 import {
@@ -348,7 +348,7 @@ describe('Bosses table and Boss targets (specs/019-bosses-anvil contracts/lab-cl
     ];
     const s = summarizeBosses('dash', rows);
     expect(s).toMatchObject({ runs: 4, met: 5, defeated: 2, defeatMedian: 50 });
-    expect(s.benchEstimate).toBeCloseTo(ANVIL_BASE_HEALTH / 3);
+    expect(s.benchEstimate).toBeCloseTo(BOSS_BASE_HEALTH.anvil / 3);
     // Attack damage over every run, the one that never met the boss included.
     expect(s.attackDamageMedian).toBe(60);
   });

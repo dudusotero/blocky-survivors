@@ -1,6 +1,7 @@
 import { MOVE_AXIS_MAX, OFFER_SIZE } from '../core/balance';
+import { BOSS_KINDS } from '../core/enemies';
 import { HERO_KINDS } from '../core/heroes';
-import type { HeroKind, InputCommand, StartItem } from '../core/types';
+import type { BossKind, FirstBoss, HeroKind, InputCommand, StartItem } from '../core/types';
 import { parseBuild, TEST_BOSS_DUE } from '../debug/flags';
 
 // The wire protocol of online co-op (specs/021-online-coop/contracts/relay-protocol.md). Every
@@ -37,7 +38,13 @@ export interface RunSetup {
   readonly seed: number;
   readonly heroes: readonly HeroKind[];
   readonly build: readonly StartItem[];
+  /**
+   * Test mode (`?boss=<kind>[:<round>]` on the host, specs/024-bosses-streak-glyph research.md R11):
+   * the first boss's due tick, kind and round, all three or none.
+   */
   readonly firstBossDue?: number;
+  readonly firstBossKind?: BossKind;
+  readonly firstBossRound?: number;
   readonly invulnerable: boolean;
   readonly down: readonly number[];
   /**
@@ -155,7 +162,8 @@ function commandToWire(command: InputCommand): WireCommand {
 function peerToWire(message: PeerMessage): Record<string, unknown> {
   switch (message.kind) {
     case 'start': {
-      const { seed, heroes, build, firstBossDue, invulnerable, down, present } = message.setup;
+      const { seed, heroes, build, invulnerable, down, present } = message.setup;
+      const { firstBossDue, firstBossKind, firstBossRound } = message.setup;
       const wire: Record<string, unknown> = {
         kind: 'start',
         seed,
@@ -166,6 +174,8 @@ function peerToWire(message: PeerMessage): Record<string, unknown> {
         present,
       };
       if (firstBossDue !== undefined) wire.firstBossDue = firstBossDue;
+      if (firstBossKind !== undefined) wire.firstBossKind = firstBossKind;
+      if (firstBossRound !== undefined) wire.firstBossRound = firstBossRound;
       return wire;
     }
     case 'cmds':
@@ -250,14 +260,21 @@ function parseBuildList(value: unknown): StartItem[] | null {
 
 function parseSetup(value: Fields): RunSetup | null {
   const required = ['kind', 'seed', 'heroes', 'build', 'invulnerable', 'down', 'present'];
-  if (!hasFields(value, required, ['firstBossDue'])) return null;
-  const { seed, heroes, firstBossDue, invulnerable, down } = value;
+  if (!hasFields(value, required, ['firstBossDue', 'firstBossKind', 'firstBossRound'])) return null;
+  const { seed, heroes, firstBossDue, firstBossKind, firstBossRound, invulnerable, down } = value;
   if (!isIntIn(seed, 0, U32_LIMIT)) return null;
   if (!Array.isArray(heroes) || heroes.length < 2 || heroes.length > MAX_PLAYERS) return null;
   if (!heroes.every(isHero)) return null;
   const build = parseBuildList(value.build);
   if (build === null) return null;
-  if (firstBossDue !== undefined && firstBossDue !== TEST_BOSS_DUE) return null;
+  // The test-mode first boss: all three fields or none (research.md R11).
+  const testBoss = firstBossDue !== undefined;
+  if ((firstBossKind !== undefined) !== testBoss || (firstBossRound !== undefined) !== testBoss) {
+    return null;
+  }
+  if (testBoss && firstBossDue !== TEST_BOSS_DUE) return null;
+  const bossKind = BOSS_KINDS.find((kind) => kind === firstBossKind);
+  if (testBoss && (bossKind === undefined || !isIntIn(firstBossRound, 1, 10))) return null;
   if (typeof invulnerable !== 'boolean') return null;
   // Distinct ids of the run, never every player (data-model.md `RunSetup.down`).
   if (!Array.isArray(down) || down.length >= heroes.length) return null;
@@ -278,7 +295,22 @@ function parseSetup(value: Fields): RunSetup | null {
     down: [...(down as number[])],
     present: [...(present as number[])],
   };
-  return firstBossDue === undefined ? setup : { ...setup, firstBossDue: TEST_BOSS_DUE };
+  if (!testBoss || bossKind === undefined) return setup;
+  return {
+    ...setup,
+    firstBossDue: TEST_BOSS_DUE,
+    firstBossKind: bossKind,
+    firstBossRound: firstBossRound as number,
+  };
+}
+
+/** The run's test-mode first boss from `setup`, or undefined (research.md R11). */
+export function setupFirstBoss(setup: RunSetup): FirstBoss | undefined {
+  const { firstBossDue, firstBossKind, firstBossRound } = setup;
+  if (firstBossDue === undefined || firstBossKind === undefined || firstBossRound === undefined) {
+    return undefined;
+  }
+  return { due: firstBossDue, kind: firstBossKind, round: firstBossRound };
 }
 
 function isPlayer(value: unknown): value is number {

@@ -1,3 +1,5 @@
+import type { BossKind, EnemyKind } from '../core/types';
+
 /**
  * Asset manifest. Every entity is drawn from a visual key, never from colors or sizes written in
  * scenes. A key maps to a flat shape or to pixel art in one of the atlases of `src/assets/sprites/`
@@ -22,8 +24,15 @@ export interface SpriteVisual {
   readonly texture: 'characters' | 'icons' | 'bosses';
   /** Frame shown without an animation. */
   readonly still: string;
-  /** Side of every frame of this entry, in art pixels. */
+  /** Side of every frame of this entry, in art pixels; its width when `frameHeight` is given. */
   readonly frameSize: number;
+  /** Height of every frame, in art pixels; `frameSize` when left out. */
+  readonly frameHeight?: number;
+  /**
+   * Drawn at the body's centre and rotated toward its movement instead of mirrored
+   * (specs/024-bosses-streak-glyph research.md R12); the anchor is then the frame's centre.
+   */
+  readonly rotate?: true;
   /** Feet point in art pixels (centre and lowest opaque row of `idle/0`), the origin of every frame. */
   readonly anchor?: { readonly x: number; readonly y: number };
   readonly walk?: { readonly frames: readonly string[] };
@@ -80,6 +89,28 @@ function boss(
   return { ...character(name, frameSize, anchor, shadow), texture: 'bosses' };
 }
 
+/**
+ * A boss of the `bosses` atlas drawn from one still frame of `width` × `height` art pixels, with no
+ * walk or idle frames (specs/024-bosses-streak-glyph research.md R12).
+ */
+function bossStill(
+  name: string,
+  width: number,
+  height: number,
+  anchor: { readonly x: number; readonly y: number },
+  extra: Pick<SpriteVisual, 'rotate' | 'shadow'>,
+): SpriteVisual {
+  return {
+    kind: 'sprite',
+    texture: 'bosses',
+    still: name,
+    frameSize: width,
+    frameHeight: height,
+    anchor,
+    ...extra,
+  };
+}
+
 /** Side of every icon of the `icons` atlas, drawn at that size in CSS pixels. */
 export const ICON_SIZE = 32;
 
@@ -108,6 +139,11 @@ export const VISUALS = {
   'enemy.slab': character('slab', 64, { x: 33.5, y: 57 }, 48),
   // Anvil (PR #127's art): anchor and shadow measured on `anvil/idle/0` by spec 013 R3's rule.
   'boss.anvil': boss('anvil', 88, { x: 43, y: 80 }, 52),
+  // Streak (PR #167's art, facing east): one still frame turned about its centre, never mirrored; it
+  // flies, so it has no shadow (specs/024-bosses-streak-glyph research.md R12).
+  'boss.streak': bossStill('streak', 96, 64, { x: 48, y: 32 }, { rotate: true }),
+  // Glyph (PR #167's art, facing south): anchor by the cast's rule; its float and runes come in T020.
+  'boss.glyph': bossStill('glyph', 72, 96, { x: 37.5, y: 91 }, { shadow: 40 }),
   // A soft oval under each character's feet, scaled to the character's `shadow` width.
   'shadow.character': { kind: 'ellipse', color: 0x000000, size: 16, height: 6, alpha: 0.35 },
   'projectile.bolt': { kind: 'rect', color: 0xeef6ff, size: 8 },
@@ -218,7 +254,9 @@ export type IconKey = Extract<VisualKey, `icon.${string}`>;
 
 /** Keys drawn as characters: the heroes and enemies of the `characters` atlas, the bosses of `bosses`. */
 export type CharacterKey =
-  `hero.${'dash' | 'brick' | 'orbit'}` | `enemy.${'cube' | 'chip' | 'slab'}` | 'boss.anvil';
+  | `hero.${'dash' | 'brick' | 'orbit'}`
+  | `enemy.${'cube' | 'chip' | 'slab'}`
+  | `boss.${'anvil' | 'streak' | 'glyph'}`;
 
 /**
  * The danger red of every boss attack warning (specs/019-bosses-anvil research.md R11): hue 0°,
@@ -267,7 +305,10 @@ export const BOSS_EYES = {
     { x: 3, y: -48 },
     { x: 14, y: -50 },
   ],
-} as const;
+  // Streak and Glyph never warn a Charge.
+  streak: [],
+  glyph: [],
+} as const satisfies Record<BossKind, readonly { x: number; y: number }[]>;
 
 /** Tint colors of characters (specs/013-pixel-art research.md R5). */
 export const TINTS = {
@@ -391,7 +432,10 @@ export const SHATTER_COLORS = {
   slab: [0x8ea0b8, 0xff3d9a],
   // Anvil's iron and its glowing seams.
   anvil: [0x7a8494, 0xffb347],
-} as const satisfies Record<'cube' | 'chip' | 'slab' | 'anvil', readonly [number, number]>;
+  // Streak's orange shard and its pale edge; Glyph's violet prism and its light facets.
+  streak: [0xff9a3a, 0xffd9a8],
+  glyph: [0x9a6bff, 0xd8c8ff],
+} as const satisfies Record<EnemyKind, readonly [number, number]>;
 
 /** Font and colors of interface text (CSS values, as Phaser text styles take them). */
 export const TEXT_STYLE = {

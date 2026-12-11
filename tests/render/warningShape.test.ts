@@ -20,6 +20,8 @@ const slam: Warning = {
   angle: null,
   length: null,
   halfWidth: null,
+  side: null,
+  points: null,
   start: 1000,
   land: 1066,
 };

@@ -139,6 +139,8 @@ describe('boss attack effects (specs/019-bosses-anvil research.md R17, FR-004)',
     angle: null,
     length: null,
     halfWidth: null,
+    side: null,
+    points: null,
     start,
     land,
   });

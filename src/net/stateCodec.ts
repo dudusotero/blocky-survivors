@@ -70,7 +70,16 @@ export function decodeState(text: string, players?: number): RunState | null {
   if (!Array.isArray(list) || list.length < 1) return null;
   if (players !== undefined && list.length !== players) return null;
   if (!list.every((player, id) => isObject(player) && player.id === id)) return null;
-  for (const key of ['enemies', 'bolts', 'gems', 'bosses', 'warnings', 'chests', 'events']) {
+  for (const key of [
+    'enemies',
+    'bolts',
+    'gems',
+    'bosses',
+    'warnings',
+    'burns',
+    'chests',
+    'events',
+  ]) {
     if (!Array.isArray(value[key])) return null;
   }
   const rng = value.rng;

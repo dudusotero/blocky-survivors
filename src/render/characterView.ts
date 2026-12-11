@@ -1,5 +1,6 @@
 import { type CharacterKey, type SpriteVisual, VISUALS } from '../assets/manifest';
 import { TICKS_PER_SECOND } from '../core/balance';
+import { isBossKind } from '../core/enemies';
 import type { EnemyKind, HeroKind } from '../core/types';
 
 /**
@@ -203,7 +204,7 @@ export function heroKey(hero: HeroKind): CharacterKey {
 }
 
 export function enemyKey(kind: EnemyKind): CharacterKey {
-  return kind === 'anvil' ? 'boss.anvil' : `enemy.${kind}`;
+  return isBossKind(kind) ? `boss.${kind}` : `enemy.${kind}`;
 }
 
 /** Ticks an enemy shows the `hit` tint after a health drop. */

@@ -75,6 +75,8 @@ describe('overlapsWarning and laneEnd', () => {
     angle: TURN / 4,
     length: 300,
     halfWidth: 30,
+    side: null,
+    points: null,
     start: 0,
     land: 66,
   };
