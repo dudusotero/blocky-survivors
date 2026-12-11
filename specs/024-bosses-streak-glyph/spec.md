@@ -10,7 +10,7 @@
 
 ## Changes to earlier specs
 
-This feature changes these statements of spec 019; everything else in specs 001 to 023 stays as written.
+This feature changes these statements of spec 019 (and the two of specs 013 and 017 in the last bullet); everything else in specs 001 to 023 stays as written.
 
 - **Schedule** (spec 019 FR-001, "in this feature every boss is Anvil"): the n-th boss's kind follows the order Anvil, Streak, Glyph, repeating; its due tick stays n × 10800 (FR-001).
 - **Health growth and pauses** (spec 019 FR-002 and FR-003; `ANVIL_HEALTH_GROWTH` 0.5 per cycle in `src/core/balance.ts`): health and the pause before each attack grow by round (three bosses) instead of by cycle; the 3:00 Anvil keeps its 90 health and 120-tick pause, and the 12:00 Anvil keeps the 225 health it has today (FR-001).
@@ -19,6 +19,7 @@ This feature changes these statements of spec 019; everything else in specs 001 
 - **Sound** (spec 019's 14 sound keys): four new keys bring the count to 18 (FR-006).
 - **Balance lab** (spec 019 FR-007): the bot also leaves burning paths, and the boss table covers the 6:00 Streak and the 9:00 Glyph with targets of their own (FR-008).
 - **Test mode** (spec 019 FR-008, `?boss=anvil`): `?boss=` also takes `streak` and `glyph` and an optional round; the snapshot gains the round, the path, burning paths and rune tiles (FR-007).
+- **Effects and drawn characters** (spec 017 FR-005 and FR-007, spec 013's debug contract): Streak's afterimages are trails within the caps, `effects.started` gains `streakDash`, and `drawn().characters` gains `angle` (FR-003, FR-007).
 
 ## Clarifications
 
