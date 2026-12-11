@@ -45,7 +45,7 @@ describe('US1: create a room and start a run together', () => {
     const h = createHarness();
     const code = createAndJoin(h);
     expect(code).toMatch(/^[A-Z]{4}$/);
-    expect(h.host.coop.view().players.map((p) => p.present)).toEqual([true, true]);
+    expect(h.host.coop.view().players.map((p) => p.present)).toEqual([true, true, false, false]);
     expect(startRun(h, ['brick', 'orbit'], { seed: 7 })).toBe(true);
     for (const me of [h.host, h.guest]) {
       expect(me.state!.seed).toBe(7);
@@ -69,7 +69,7 @@ describe('US1: create a room and start a run together', () => {
     h.guest.coop.joinRoom(flags.room!);
     h.pump();
     expect(h.guest.coop.view()).toMatchObject({ code, role: 'guest' });
-    expect(h.host.coop.view().players.map((p) => p.present)).toEqual([true, true]);
+    expect(h.host.coop.view().players.map((p) => p.present)).toEqual([true, true, false, false]);
   });
 
   it('AS3: an unknown code gives the notice notFound and no room', () => {
@@ -80,7 +80,7 @@ describe('US1: create a room and start a run together', () => {
     h.guest.coop.joinRoom(unknown);
     h.pump();
     expect(h.guest.coop.view()).toMatchObject({ code: null, role: null, notice: 'notFound' });
-    expect(h.host.coop.view().players[1].present).toBe(false);
+    expect(h.host.coop.view().players[1]!.present).toBe(false);
   });
 });
 
@@ -191,10 +191,10 @@ describe('US3: going down, leaving and losing the connection', () => {
     expect(host.tick).toBeGreaterThan(tick + 30);
     expect(host.players[1]!.health).toBe(0);
     expect(host.players[0]!.health).toBeGreaterThan(0);
-    expect(h.host.coop.sessionView()!.friendGone).toBe(true);
+    expect(h.host.coop.sessionView()!.status).toEqual(['here', 'left']);
     // The room stays open for a new guest.
     expect(h.host.coop.view()).toMatchObject({ roomOpen: true });
-    expect(h.host.coop.view().players[1].present).toBe(false);
+    expect(h.host.coop.view().players[1]!.present).toBe(false);
   });
 
   it('AS2: the host leaves: the guest gets closed, stays connected and plays on alone', () => {
@@ -210,7 +210,7 @@ describe('US3: going down, leaving and losing the connection', () => {
     expect(guest.phase).toBe('running');
     expect(guest.tick).toBeGreaterThan(tick + 30);
     expect(guest.players[0]!.health).toBe(0);
-    expect(h.guest.coop.sessionView()!.friendGone).toBe(true);
+    expect(h.guest.coop.sessionView()!.status).toEqual(['left', 'here']);
   });
 
   it.each(['host', 'guest'] as const)(
@@ -231,8 +231,8 @@ describe('US3: going down, leaving and losing the connection', () => {
       h.now += 10_000;
       runFrames(h, 10);
       expect(h.host.state!.tick).toBe(tick);
-      expect(h.host.coop.sessionView()!.friendGone).toBe(false);
-      expect(h.guest.coop.sessionView()!.friendGone).toBe(false);
+      expect(h.host.coop.sessionView()!.status).toEqual(['here', 'here']);
+      expect(h.guest.coop.sessionView()!.status).toEqual(['here', 'here']);
       pause(h, who, false);
       runSteps(h, 30);
       align(h);
@@ -256,14 +256,17 @@ describe('US4: the same run on both screens', () => {
         const view = me.coop.sessionView()!;
         expect(view.desync).toBeNull();
         if (view.hashCheck !== null) {
-          expect(view.hashCheck.local).toBe(view.hashCheck.remote);
+          expect(view.hashCheck.remote.map((r) => r.hash)).toEqual([view.hashCheck.local]);
           if (!seen.includes(view.hashCheck.tick)) seen.push(view.hashCheck.tick);
         }
       }
     }
     expect(h.host.state!.tick).toBeGreaterThanOrEqual(3600);
     expect(seen.length).toBeGreaterThanOrEqual(59);
-    expect(h.host.coop.sessionView()!.hashCheck).toEqual(h.guest.coop.sessionView()!.hashCheck);
+    const [hostCheck, guestCheck] = [h.host, h.guest].map(
+      (me) => me.coop.sessionView()!.hashCheck!,
+    );
+    expect([hostCheck!.tick, hostCheck!.local]).toEqual([guestCheck!.tick, guestCheck!.local]);
   });
 
   it('AS2: the two cores drift apart: both sessions end as desync at the next compared tick', () => {

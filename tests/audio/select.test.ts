@@ -204,3 +204,10 @@ describe('boss sounds (specs/019-bosses-anvil research.md R17, FR-004)', () => {
     expect(SOUNDS['sound.attackWarn'].duration).toBeCloseTo(66 / 60);
   });
 });
+
+describe('revive sound (specs/022-coop-revive-four FR-001)', () => {
+  it('starts the level-up sound for a revive', () => {
+    const event: GameEvent = { kind: 'revive', player: 1, enemy: null, count: 1 };
+    expect(selectSounds([event], createVoices(), 0)).toEqual(['sound.levelUp']);
+  });
+});

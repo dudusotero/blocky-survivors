@@ -32,6 +32,8 @@ export const EVENT_SOUNDS: Readonly<Record<GameEventKind, SoundKey>> = Object.fr
   attackHit: 'sound.hurt',
   bossDefeat: 'sound.defeat',
   chest: 'sound.levelUp',
+  // A revived hero is back with the level-up sound (specs/022-coop-revive-four FR-001).
+  revive: 'sound.levelUp',
 });
 
 /**

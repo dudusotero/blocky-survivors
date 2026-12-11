@@ -66,6 +66,7 @@ const gameOptions = {
   invulnerable: flags.invulnerable,
   build: flags.build,
   firstBossDue: flags.firstBossDue,
+  down: flags.down,
 };
 const gameScene = new GameScene(gameOptions, sound, effects, coop);
 // A room link (`?room=<code>`) opens the friend menu joining that room once the select has loaded.
@@ -92,6 +93,9 @@ game.events.on(Phaser.Core.Events.HIDDEN, () => sound.stopAll());
 // A room's run that starts while this page is hidden holds the shared pause at once (FR-005).
 game.events.on(Phaser.Core.Events.HIDDEN, () => coop?.setPageHidden(true));
 game.events.on(Phaser.Core.Events.VISIBLE, () => coop?.setPageHidden(false));
+// The page's keep-alive to the relay, also while paused, waiting or hidden (a timer keeps running,
+// throttled, in a hidden tab; specs/022-coop-revive-four research.md R6, R10).
+if (coop !== null) setInterval(() => coop.tick(), 250);
 
 if (flags.debug) {
   installDebugApi(
@@ -108,7 +112,8 @@ if (flags.debug) {
     },
     effects,
     {
-      room: () => (coop === null ? null : roomSnapshot(coop.view(), coop.sessionView())),
+      room: () =>
+        coop === null ? null : roomSnapshot(coop.view(), coop.sessionView(), coop.roster()),
       screen: () => roomScene.roomScreen(),
     },
   );

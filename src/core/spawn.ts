@@ -45,7 +45,9 @@ function spawnPoint(
  * `group` enemies of the wave in force (`waveAt(tick)`), stopping at `ENEMY_CAP`. For each enemy
  * the RNG draws, in this fixed order, its kind (`drawKind`) and then its own spawn point on the
  * perimeter of the spawn square around a random living player. Then schedules the next spawn
- * `interval` ticks later (`interval × BOSS_SPAWN_INTERVAL_FACTOR` while a boss lives). At the cap the
+ * `floor(base × 2 / (L + 1))` ticks later, at least 1, where `base` is the wave's `interval`
+ * (`× BOSS_SPAWN_INTERVAL_FACTOR` while a boss lives) and `L` the living heroes at the start of this
+ * step: `base` itself with one living hero (specs/022-coop-revive-four FR-003, research.md R3). At the cap the
  * spawn waits and is retried every tick; with no living player nothing is drawn. Bosses never count
  * toward the cap (specs/019-bosses-anvil research.md R3).
  */
@@ -72,8 +74,8 @@ export function spawnEnemies(state: RunState): void {
     });
     state.nextId += 1;
   }
-  state.nextSpawnTick =
-    state.tick + (bosses > 0 ? wave.interval * BOSS_SPAWN_INTERVAL_FACTOR : wave.interval);
+  const base = bosses > 0 ? wave.interval * BOSS_SPAWN_INTERVAL_FACTOR : wave.interval;
+  state.nextSpawnTick = state.tick + Math.max(1, Math.floor((base * 2) / (living.length + 1)));
 }
 
 /**

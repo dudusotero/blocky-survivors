@@ -5,12 +5,12 @@ import type { PeerMessage } from '../../src/net/protocol';
 import {
   createSession,
   INPUT_DELAY,
-  SILENCE_MS,
   WAITING_MS,
   type LockstepSession,
 } from '../../src/net/session';
 
-// specs/021-online-coop SC-002, data-model.md "Lockstep session", research.md R3 to R7.
+// specs/021-online-coop SC-002, data-model.md "Lockstep session", research.md R3 to R7, with
+// specs/022-coop-revive-four SC-002 (two to four players, the relay deciding who is gone).
 
 interface Side {
   readonly session: LockstepSession;
@@ -23,10 +23,12 @@ interface Side {
   axes: (step: number) => number;
 }
 
-function side(local: 0 | 1, axes: (step: number) => number): Side {
+const HEROES = ['orbit', 'dash', 'brick', 'dash'] as const;
+
+function side(local: number, axes: (step: number) => number, count = 2): Side {
   return {
-    session: createSession(local, 0),
-    state: createRun({ seed: 11, heroes: ['orbit', 'dash'], invulnerable: false }),
+    session: createSession(local, count, 0),
+    state: createRun({ seed: 11, heroes: HEROES.slice(0, count), invulnerable: false }),
     taken: [],
     outbox: [],
     axes,
@@ -51,9 +53,34 @@ function frame(me: Side, now: number): boolean {
 }
 
 function deliver(from: Side, to: Side, now: number): boolean[] {
-  const results = from.outbox.map((message) => to.session.receive(message, now));
+  const results = from.outbox.map((message) =>
+    to.session.receive(from.session.local, message, now),
+  );
   from.outbox.length = 0;
   return results;
+}
+
+/** Delivers every side's outbox to every other side (as the relay's broadcast does). */
+function broadcast(sides: readonly Side[], now: number): void {
+  for (const from of sides) {
+    for (const message of from.outbox) {
+      for (const to of sides) {
+        if (to !== from) expect(to.session.receive(from.session.local, message, now)).toBe(true);
+      }
+    }
+    from.outbox.length = 0;
+  }
+}
+
+/** Runs frames on every side, broadcasting after each, until each has run `steps` steps. */
+function playAll(sides: readonly Side[], steps: number, onFrame?: (n: number) => void): void {
+  let now = 0;
+  for (let n = 0; n < steps * 4 && sides.some((me) => me.taken.length < steps); n += 1) {
+    onFrame?.(n);
+    now += 16;
+    for (const me of sides) frame(me, now);
+    broadcast(sides, now);
+  }
 }
 
 /** Runs frames on both sides (delivering after each) until both have run `steps` steps. */
@@ -167,20 +194,20 @@ describe('lockstep session', () => {
     play(a, b, 12);
     // B's commands stop arriving: B is gone for the relay.
     b.outbox.length = 0;
-    a.session.friendLeft();
+    a.session.playerGone(1);
     const first = b.session.nextStep + INPUT_DELAY;
     for (let n = 0; n < 30; n += 1) frame(a, 0);
-    expect(a.session.view(0).friendGone).toBe(true);
+    expect(a.session.view(0).status).toEqual(['here', 'gone']);
     expect(a.taken.length).toBeGreaterThan(first + 5);
     expect(a.taken[first - 1]![1]).toEqual({ moveX: 20, moveY: 0 });
     for (const commands of a.taken.slice(first)) {
       expect(commands[1]).toEqual({ moveX: 0, moveY: 0, giveUp: true });
     }
     // A later message from B changes nothing, even a malformed one.
-    expect(a.session.receive({ kind: 'cmds', from: 999, list: [{ moveX: 1, moveY: 1 }] }, 0)).toBe(
-      true,
-    );
-    expect(a.session.receive({ kind: 'pause', step: 5 }, 0)).toBe(true);
+    expect(
+      a.session.receive(1, { kind: 'cmds', from: 999, list: [{ moveX: 1, moveY: 1 }] }, 0),
+    ).toBe(true);
+    expect(a.session.receive(1, { kind: 'pause', step: 5 }, 0)).toBe(true);
     expect(a.session.view(0).pausedBy).toEqual([]);
     expect(a.session.view(0).ended).toBeNull();
   });
@@ -192,59 +219,11 @@ describe('lockstep session', () => {
     b.outbox.push(b.session.pause()!);
     deliver(b, a, 0);
     expect(a.session.view(0).pausedBy).toEqual([1]);
-    a.session.friendLeft();
+    a.session.playerGone(1);
     expect(a.session.view(0).pausedBy).toEqual([]);
     const before = a.taken.length;
     for (let n = 0; n < 10; n += 1) frame(a, 0);
     expect(a.taken.length).toBe(before + 10);
-  });
-
-  it('counts 5 s of silence only while no pause is held', () => {
-    const a = side(0, () => 0);
-    expect(a.session.receive({ kind: 'pause', step: INPUT_DELAY }, 0)).toBe(true);
-    a.session.tick(60_000);
-    expect(a.session.view(60_000).friendGone).toBe(false);
-    expect(a.session.receive({ kind: 'resume' }, 60_000)).toBe(true);
-    a.session.tick(60_000 + SILENCE_MS - 1);
-    expect(a.session.view(0).friendGone).toBe(false);
-    a.session.tick(60_000 + SILENCE_MS);
-    expect(a.session.view(0).friendGone).toBe(true);
-  });
-
-  it('sends nothing more once the friend is gone by silence, so the friend counts it gone too', () => {
-    const a = side(0, () => 1);
-    const b = side(1, () => 1);
-    let now = play(a, b, 10);
-    // A hears nothing from B for 5 s (B's messages are lost) and counts B gone.
-    for (const end = now + SILENCE_MS; now < end;) {
-      now += 16;
-      a.session.tick(now);
-      frame(a, now);
-      b.outbox.length = 0;
-    }
-    expect(a.session.view(now).friendGone).toBe(true);
-    a.outbox.length = 0;
-    // A plays on alone, pauses and resumes: nothing goes out to B any more.
-    const before = a.taken.length;
-    for (let n = 0; n < 70; n += 1) {
-      now += 16;
-      a.session.tick(now);
-      frame(a, now);
-    }
-    expect(a.taken.length).toBe(before + 70);
-    expect(a.session.pause()).toBeNull();
-    expect(a.session.resume(now)).toBeNull();
-    expect(a.outbox).toEqual([]);
-    // B therefore hears nothing from A either and counts A gone after 5 s.
-    const quiet = now;
-    for (; now < quiet + SILENCE_MS; now += 16) {
-      b.session.tick(now);
-      frame(b, now);
-      deliver(a, b, now);
-    }
-    b.session.tick(now);
-    expect(b.session.view(now).friendGone).toBe(true);
-    expect(b.session.view(now).ended).toBeNull();
   });
 
   it('ends as desync when the hashes of a compared tick differ', () => {
@@ -265,15 +244,15 @@ describe('lockstep session', () => {
 
   it('ends as connectionLost on a message that breaks the step order', () => {
     const a = side(0, () => 0);
-    expect(a.session.receive({ kind: 'cmds', from: 7, list: [{ moveX: 0, moveY: 0 }] }, 0)).toBe(
+    expect(a.session.receive(1, { kind: 'cmds', from: 7, list: [{ moveX: 0, moveY: 0 }] }, 0)).toBe(
       false,
     );
     expect(a.session.view(0).ended).toBe('connectionLost');
     const b = side(1, () => 0);
-    expect(b.session.receive({ kind: 'pause', step: 3 }, 0)).toBe(false);
+    expect(b.session.receive(0, { kind: 'pause', step: 3 }, 0)).toBe(false);
     expect(b.session.view(0).ended).toBe('connectionLost');
     const c = side(0, () => 0);
-    expect(c.session.receive({ kind: 'hash', tick: 600, hash: 1 }, 0)).toBe(false);
+    expect(c.session.receive(1, { kind: 'hash', tick: 600, hash: 1 }, 0)).toBe(false);
     expect(c.session.view(0).ended).toBe('connectionLost');
   });
 
@@ -292,5 +271,67 @@ describe('lockstep session', () => {
     expect(deliver(a, b, 0)).toEqual([true, true]);
     expect(a.session.produce({ moveX: 1, moveY: 0 })).toBeNull();
     expect(a.session.ready(0)).toBe(false);
+  });
+});
+
+describe('lockstep session of three and four players (specs/022-coop-revive-four SC-002)', () => {
+  it.each([3, 4])('%i sessions fed the same messages run the same commands and states', (count) => {
+    const sides = Array.from({ length: count }, (_, id) =>
+      side(id, (step) => ((step * (id + 3)) % 255) - 127, count),
+    );
+    playAll(sides, 200);
+    for (const me of sides.slice(1)) {
+      expect(me.taken.slice(0, 200)).toEqual(sides[0]!.taken.slice(0, 200));
+      expect(me.taken[0]).toHaveLength(count);
+    }
+    const check = sides[0]!.session.view(0).hashCheck!;
+    expect(check.tick).toBe(180);
+    expect(check.remote.map((r) => r.id)).toEqual([1, 2, 3].slice(0, count - 1));
+    expect(check.remote.every((r) => r.hash === check.local)).toBe(true);
+  });
+
+  it("substitutes a gone player's give-up from the same step on every session", () => {
+    const sides = [0, 1, 2, 3].map((id) => side(id, () => 5 + id, 4));
+    playAll(sides, 30);
+    // Player 2's messages stop: everything it sent was delivered, then the relay says gone.
+    const gone = sides[2]!;
+    const rest = [sides[0]!, sides[1]!, sides[3]!];
+    for (const me of rest) me.session.playerGone(2);
+    let now = 10_000;
+    for (let n = 0; n < 60; n += 1) {
+      now += 16;
+      for (const me of rest) frame(me, now);
+      broadcast(rest, now);
+    }
+    const first = gone.session.sentUpTo;
+    for (const me of rest) {
+      expect(me.session.view(now).status).toEqual(['here', 'here', 'gone', 'here']);
+      expect(me.taken[first - 1]![2]).toEqual({ moveX: 7, moveY: 0 });
+      expect(me.taken[first]![2]).toEqual({ moveX: 0, moveY: 0, giveUp: true });
+      expect(me.taken).toEqual(rest[0]!.taken);
+    }
+  });
+
+  it("ends a gone player's pause at once on every session", () => {
+    const sides = [0, 1, 2].map((id) => side(id, () => 0, 3));
+    playAll(sides, 10);
+    sides[1]!.outbox.push(sides[1]!.session.pause()!);
+    broadcast(sides, 0);
+    expect(sides[0]!.session.view(0).pausedBy).toEqual([1]);
+    for (const me of [sides[0]!, sides[2]!]) me.session.playerGone(1);
+    expect(sides[0]!.session.view(0).pausedBy).toEqual([]);
+    expect(sides[2]!.session.view(0).pausedBy).toEqual([]);
+  });
+
+  it('ends as desync on a mismatch with any one player, and waits for every missing player', () => {
+    const sides = [0, 1, 2].map((id) => side(id, () => 0, 3));
+    playAll(sides, 70);
+    sides[2]!.state.kills += 1;
+    playAll(sides, 130);
+    for (const me of sides)
+      expect(me.session.view(0)).toMatchObject({ desync: 120, ended: 'desync' });
+    const lone = side(0, () => 0, 3);
+    for (let n = 0; n < 10; n += 1) frame(lone, 0);
+    expect(lone.session.view(0).waitingFor).toEqual([1, 2]);
   });
 });

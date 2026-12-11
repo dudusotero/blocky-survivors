@@ -139,7 +139,10 @@ describe('partial give-up (specs/021-online-coop FR-006)', () => {
 });
 
 describe('two-player determinism (specs/021-online-coop SC-001)', () => {
-  /** Two walkers, a boss at tick 600 and player 1 leaving at tick 900. */
+  /**
+   * Two walkers, a boss at tick 600 and player 1 leaving at tick 900: from then on its commands are
+   * give-ups, as the lockstep session substitutes for a player who left (specs/022-coop-revive-four).
+   */
   function play(): { hash: number; offers: number; bosses: boolean; state: RunState } {
     const state = createRun({
       seed: 4242,
@@ -150,11 +153,12 @@ describe('two-player determinism (specs/021-online-coop SC-001)', () => {
     let offers = 0;
     let bosses = false;
     let steps = 0;
+    let left = false;
     while (state.tick < 1200 && state.phase === 'running' && steps < 5000) {
       if (state.players.some((player) => player.offer !== null)) offers += 1;
       if (state.bosses.length > 0) bosses = true;
-      const leave = state.tick === 900 && state.players[1]!.health > 0;
-      stepRun(state, [walker(state, 0), leave ? GIVE_UP : walker(state, 1)]);
+      left ||= state.tick === 900;
+      stepRun(state, [walker(state, 0), left ? GIVE_UP : walker(state, 1)]);
       steps += 1;
     }
     return { hash: hashState(state), offers, bosses, state };

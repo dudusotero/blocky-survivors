@@ -6,16 +6,18 @@ import type { RunSetup } from '../../src/net/protocol';
 import type { MoveInput } from '../../src/net/session';
 import type { Connect, SocketHandlers } from '../../src/net/socket';
 
-// Two browsers in one test (specs/021-online-coop research.md R15): two coop services linked
-// through the pure relay room table with in-memory connections (no sockets), a manual clock, and
-// two cores stepped from each coop's runnable steps. Messages travel through one FIFO queue that
-// `pump` empties, so delivery order is the order things were sent.
+// Two to four browsers in one test (specs/021-online-coop research.md R15, specs/022-coop-revive-four
+// research.md R15): coop services linked through the pure relay room table with in-memory
+// connections (no sockets), a manual clock shared by the pages and the relay, and one core per
+// browser stepped from its coop's runnable steps. Messages travel through one FIFO queue that `pump`
+// empties, so delivery order is the order things were sent.
 
 export const VERSION = 'test';
 /** Milliseconds per frame of the manual clock. */
 export const FRAME_MS = 16;
 
-export type Who = 'host' | 'guest';
+/** A browser by role (`host` is browser 0, `guest` browser 1) or by index. */
+export type Who = 'host' | 'guest' | number;
 
 export interface Browser {
   readonly coop: Coop;
@@ -33,15 +35,27 @@ export interface Browser {
 
 export interface Harness {
   readonly rooms: Rooms;
+  /** Every browser; index 0 creates rooms. */
+  readonly browsers: readonly Browser[];
   readonly host: Browser;
   readonly guest: Browser;
   /** The manual clock, in milliseconds. */
   now: number;
   /** Delivers every queued message, including those sent while delivering. */
   pump(): void;
+  /** Moves the clock on by `ms` and lets the relay count silence, then delivers. */
+  tickRelay(ms: number): void;
 }
 
-export function createHarness(): Harness {
+/** The browser `who` of `h`. */
+export function browserOf(h: Harness, who: Who): Browser {
+  const index = who === 'host' ? 0 : who === 'guest' ? 1 : who;
+  const me = h.browsers[index];
+  if (me === undefined) throw new Error(`no browser ${String(who)}`);
+  return me;
+}
+
+export function createHarness(count = 2): Harness {
   const queue: (() => void)[] = [];
   let next = 0;
   const rooms = createRooms(() => {
@@ -71,7 +85,7 @@ export function createHarness(): Harness {
         },
       };
       queue.push(() => {
-        rooms.open(conn);
+        rooms.open(conn, harness.now);
         if (open) handlers.onOpen();
       });
       me.drop = () => {
@@ -82,7 +96,7 @@ export function createHarness(): Harness {
       };
       return {
         send(text) {
-          if (open) queue.push(() => rooms.receive(conn, text));
+          if (open) queue.push(() => rooms.receive(conn, text, harness.now));
         },
         close() {
           if (!open) return;
@@ -101,48 +115,63 @@ export function createHarness(): Harness {
     return me;
   }
 
+  const browsers: Browser[] = [];
   const harness: Harness = {
     rooms,
+    browsers,
     host: undefined as unknown as Browser,
     guest: undefined as unknown as Browser,
     now: 0,
     pump() {
       for (let n = 0; n < 100_000 && queue.length > 0; n += 1) queue.shift()!();
     },
+    tickRelay(ms) {
+      harness.now += ms;
+      rooms.tick(harness.now);
+      harness.pump();
+    },
   };
-  (harness as { host: Browser }).host = browser();
-  (harness as { guest: Browser }).guest = browser();
+  for (let i = 0; i < count; i += 1) browsers.push(browser());
+  (harness as { host: Browser }).host = browsers[0]!;
+  (harness as { guest: Browser }).guest = browsers[1]!;
   return harness;
 }
 
-/** The host creates a room and the guest joins it (by `code` if given); returns the room code. */
+/**
+ * The host creates a room and every other browser joins it, in order (by `code` if given); returns
+ * the room code the last one sees.
+ */
 export function createAndJoin(h: Harness, code?: string): string | null {
   h.host.coop.createRoom();
   h.pump();
   const created = h.host.coop.view().code;
-  h.guest.coop.joinRoom(code ?? created ?? '');
-  h.pump();
-  return h.guest.coop.view().code;
+  for (const me of h.browsers.slice(1)) {
+    me.coop.joinRoom(code ?? created ?? '');
+    h.pump();
+  }
+  return h.browsers[h.browsers.length - 1]!.coop.view().code;
 }
 
-/** Both pick their heroes and the host starts; both browsers create their cores. */
+const DEFAULT_HEROES: readonly HeroKind[] = ['dash', 'orbit', 'brick', 'dash'];
+
+/** Every browser picks its hero and the host starts; every browser creates its core. */
 export function startRun(
   h: Harness,
-  heroes: readonly [HeroKind, HeroKind] = ['dash', 'orbit'],
+  heroes: readonly HeroKind[] = DEFAULT_HEROES.slice(0, h.browsers.length),
   setup: Partial<RunSetup> = {},
 ): boolean {
-  h.host.coop.pick(heroes[0]);
-  h.guest.coop.pick(heroes[1]);
+  h.browsers.forEach((me, i) => me.coop.pick(heroes[i]!));
   h.pump();
   const started = h.host.coop.start({
     seed: 1,
-    heroes: [heroes[0], heroes[1]],
+    heroes: [...heroes],
     build: [],
     invulnerable: false,
+    down: [],
     ...setup,
   });
   h.pump();
-  for (const me of [h.host, h.guest]) syncRun(me);
+  for (const me of h.browsers) syncRun(me);
   return started;
 }
 
@@ -151,8 +180,8 @@ function syncRun(me: Browser): void {
   const view = me.coop.view();
   if (view.runs === me.runs || view.setup === null) return;
   me.runs = view.runs;
-  const { seed, heroes, build, firstBossDue, invulnerable } = view.setup;
-  me.state = createRun({ seed, heroes, invulnerable, startItems: build, firstBossDue });
+  const { seed, heroes, build, firstBossDue, invulnerable, down } = view.setup;
+  me.state = createRun({ seed, heroes, invulnerable, startItems: build, firstBossDue, down });
   me.taken.length = 0;
 }
 
@@ -171,19 +200,18 @@ function frame(h: Harness, me: Browser): void {
   me.coop.send(session.produce(me.axes));
 }
 
-/** Runs `frames` frames on both browsers, delivering after each. */
+/** Runs `frames` frames on every browser, delivering after each. */
 export function runFrames(h: Harness, frames: number): void {
   for (let n = 0; n < frames; n += 1) {
     h.now += FRAME_MS;
-    frame(h, h.host);
-    frame(h, h.guest);
+    for (const me of h.browsers) frame(h, me);
     h.pump();
   }
 }
 
 /** Runs frames until every browser with a live session has run `steps` more steps (or stalls). */
 export function runSteps(h: Harness, steps: number): void {
-  const live = [h.host, h.guest].filter(
+  const live = h.browsers.filter(
     (me) => me.coop.session !== null && me.coop.session.view(h.now).ended === null,
   );
   const goal = live.map((me) => me.coop.session!.nextStep + steps);
@@ -195,24 +223,24 @@ export function runSteps(h: Harness, steps: number): void {
 
 /** `who` presses card `index` of its offer. */
 export function chooseCard(h: Harness, who: Who, index: number, autoBreather = false): void {
-  h[who].coop.session?.choose(index, autoBreather);
+  browserOf(h, who).coop.session?.choose(index, autoBreather);
 }
 
 /** `who` pauses (or resumes with `on` false). */
 export function pause(h: Harness, who: Who, on = true): void {
-  if (on) h[who].coop.pause();
-  else h[who].coop.resume();
+  if (on) browserOf(h, who).coop.pause();
+  else browserOf(h, who).coop.resume();
   h.pump();
 }
 
 /** `who` confirms Leave. */
 export function leave(h: Harness, who: Who): void {
-  h[who].coop.leave();
+  browserOf(h, who).coop.leave();
   h.pump();
 }
 
 /** `who`'s connection breaks. */
 export function dropConnection(h: Harness, who: Who): void {
-  h[who].drop?.();
+  browserOf(h, who).drop?.();
   h.pump();
 }

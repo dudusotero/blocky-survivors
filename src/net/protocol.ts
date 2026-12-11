@@ -23,13 +23,21 @@ const STEP_LIMIT = 2 ** 31;
 const U32_LIMIT = 2 ** 32;
 const CODE_PATTERN = /^[ABCDEFGHJKLMNPQRSTUVWXYZ]{4}$/;
 
-/** What both browsers create a co-op run from (data-model.md "RunSetup"); index = player id. */
+/** Most players of a room (specs/022-coop-revive-four FR-002); ids 0 to 3. */
+export const MAX_PLAYERS = 4;
+
+/**
+ * What every browser creates a co-op run from (data-model.md "RunSetup"); index = player id, 2 to
+ * `MAX_PLAYERS` heroes. `down` (test mode, specs/022-coop-revive-four research.md R12) lists the
+ * players whose hero starts down: distinct ids of the run, never all of them; empty when unused.
+ */
 export interface RunSetup {
   readonly seed: number;
-  readonly heroes: readonly [HeroKind, HeroKind];
+  readonly heroes: readonly HeroKind[];
   readonly build: readonly StartItem[];
   readonly firstBossDue?: number;
   readonly invulnerable: boolean;
+  readonly down: readonly number[];
 }
 
 /** Browser ↔ browser messages, carried inside the relay's `fwd`. */
@@ -42,26 +50,57 @@ export type PeerMessage =
   | { readonly kind: 'resume' }
   | { readonly kind: 'hash'; readonly tick: number; readonly hash: number };
 
-/** Browser → relay messages. */
+/**
+ * Browser → relay messages (specs/022-coop-revive-four contracts/relay-protocol.md): `begin` (host,
+ * right before its `start`) and `over` (a run ended) set the room's phase; `alive` is the page's
+ * keep-alive; `join.seat` names the seat a rejoining page held.
+ */
 export type ClientMessage =
   | { readonly kind: 'create'; readonly version: string }
-  | { readonly kind: 'join'; readonly code: string; readonly version: string }
+  | {
+      readonly kind: 'join';
+      readonly code: string;
+      readonly version: string;
+      readonly seat?: number;
+    }
   | { readonly kind: 'leave' }
+  | { readonly kind: 'begin' }
+  | { readonly kind: 'over' }
+  | { readonly kind: 'alive' }
   | { readonly kind: 'fwd'; readonly data: PeerMessage };
 
 /** Reasons of a relay `error`. */
-export type RelayError = 'notFound' | 'full' | 'version' | 'tooLarge' | 'bad';
+export type RelayError = 'notFound' | 'full' | 'version' | 'started' | 'ended' | 'tooLarge' | 'bad';
 
-/** Relay → browser messages. */
+/**
+ * Relay → browser messages. `joined.present` lists the ids in the room, the joiner's included;
+ * `arrived`, `gone` and `left` name a player; `fwd.from` is the sender's id.
+ */
 export type RelayMessage =
-  | { readonly kind: 'created'; readonly code: string }
-  | { readonly kind: 'joined'; readonly code: string; readonly player: 1 }
-  | { readonly kind: 'left' }
+  | { readonly kind: 'created'; readonly code: string; readonly player: 0 }
+  | {
+      readonly kind: 'joined';
+      readonly code: string;
+      readonly player: number;
+      readonly present: readonly number[];
+    }
+  | { readonly kind: 'arrived'; readonly player: number }
+  | { readonly kind: 'gone'; readonly player: number }
+  | { readonly kind: 'left'; readonly player: number }
   | { readonly kind: 'closed' }
-  | { readonly kind: 'fwd'; readonly data: PeerMessage }
+  | { readonly kind: 'alive' }
+  | { readonly kind: 'fwd'; readonly from: number; readonly data: PeerMessage }
   | { readonly kind: 'error'; readonly reason: RelayError };
 
-const RELAY_ERRORS: readonly string[] = ['notFound', 'full', 'version', 'tooLarge', 'bad'];
+const RELAY_ERRORS: readonly string[] = [
+  'notFound',
+  'full',
+  'version',
+  'started',
+  'ended',
+  'tooLarge',
+  'bad',
+];
 
 /** Whether `code` is a valid room code. */
 export function isRoomCode(code: unknown): code is string {
@@ -93,13 +132,14 @@ function commandToWire(command: InputCommand): WireCommand {
 function peerToWire(message: PeerMessage): Record<string, unknown> {
   switch (message.kind) {
     case 'start': {
-      const { seed, heroes, build, firstBossDue, invulnerable } = message.setup;
+      const { seed, heroes, build, firstBossDue, invulnerable, down } = message.setup;
       const wire: Record<string, unknown> = {
         kind: 'start',
         seed,
         heroes,
         build: build.map(({ item, level }) => ({ item, level })),
         invulnerable,
+        down,
       };
       if (firstBossDue !== undefined) wire.firstBossDue = firstBossDue;
       return wire;
@@ -121,7 +161,7 @@ export function encode(message: ClientMessage): string {
 /** The text frame of a relay message (what the relay sends; used by tests and the harness). */
 export function encodeRelay(message: RelayMessage): string {
   if (message.kind === 'fwd')
-    return JSON.stringify({ kind: 'fwd', data: peerToWire(message.data) });
+    return JSON.stringify({ kind: 'fwd', from: message.from, data: peerToWire(message.data) });
   return JSON.stringify(message);
 }
 
@@ -185,19 +225,32 @@ function parseBuildList(value: unknown): StartItem[] | null {
 }
 
 function parseSetup(value: Fields): RunSetup | null {
-  const required = ['kind', 'seed', 'heroes', 'build', 'invulnerable'];
+  const required = ['kind', 'seed', 'heroes', 'build', 'invulnerable', 'down'];
   if (!hasFields(value, required, ['firstBossDue'])) return null;
-  const { seed, heroes, firstBossDue, invulnerable } = value;
+  const { seed, heroes, firstBossDue, invulnerable, down } = value;
   if (!isIntIn(seed, 0, U32_LIMIT)) return null;
-  if (!Array.isArray(heroes) || heroes.length !== 2) return null;
-  const [host, guest] = heroes as unknown[];
-  if (!isHero(host) || !isHero(guest)) return null;
+  if (!Array.isArray(heroes) || heroes.length < 2 || heroes.length > MAX_PLAYERS) return null;
+  if (!heroes.every(isHero)) return null;
   const build = parseBuildList(value.build);
   if (build === null) return null;
   if (firstBossDue !== undefined && firstBossDue !== TEST_BOSS_DUE) return null;
   if (typeof invulnerable !== 'boolean') return null;
-  const setup: RunSetup = { seed, heroes: [host, guest], build, invulnerable };
+  // Distinct ids of the run, never every player (data-model.md `RunSetup.down`).
+  if (!Array.isArray(down) || down.length >= heroes.length) return null;
+  if (!down.every((id) => isIntIn(id, 0, heroes.length))) return null;
+  if (new Set(down).size !== down.length) return null;
+  const setup: RunSetup = {
+    seed,
+    heroes: [...(heroes as HeroKind[])],
+    build,
+    invulnerable,
+    down: [...(down as number[])],
+  };
   return firstBossDue === undefined ? setup : { ...setup, firstBossDue: TEST_BOSS_DUE };
+}
+
+function isPlayer(value: unknown): value is number {
+  return isIntIn(value, 0, MAX_PLAYERS);
 }
 
 /**
@@ -266,19 +319,32 @@ export function parseRelayMessage(text: string, expectedFrom?: number): RelayMes
   if (!isObject(value)) return null;
   switch (value.kind) {
     case 'created':
-      return hasFields(value, ['kind', 'code']) && isRoomCode(value.code)
-        ? { kind: 'created', code: value.code }
-        : null;
-    case 'joined':
       return hasFields(value, ['kind', 'code', 'player']) &&
         isRoomCode(value.code) &&
-        value.player === 1
-        ? { kind: 'joined', code: value.code, player: 1 }
+        value.player === 0
+        ? { kind: 'created', code: value.code, player: 0 }
         : null;
+    case 'joined': {
+      if (!hasFields(value, ['kind', 'code', 'player', 'present'])) return null;
+      const { code, player, present } = value;
+      if (!isRoomCode(code) || !isPlayer(player) || player === 0) return null;
+      if (!Array.isArray(present) || present.length < 2 || present.length > MAX_PLAYERS) {
+        return null;
+      }
+      if (!present.every(isPlayer) || new Set(present).size !== present.length) return null;
+      if (!present.includes(player) || !present.includes(0)) return null;
+      return { kind: 'joined', code, player, present: [...(present as number[])] };
+    }
+    case 'arrived':
+    case 'gone':
     case 'left':
-      return hasFields(value, ['kind']) ? { kind: 'left' } : null;
+      return hasFields(value, ['kind', 'player']) && isPlayer(value.player)
+        ? { kind: value.kind, player: value.player }
+        : null;
     case 'closed':
       return hasFields(value, ['kind']) ? { kind: 'closed' } : null;
+    case 'alive':
+      return hasFields(value, ['kind']) ? { kind: 'alive' } : null;
     case 'error':
       return hasFields(value, ['kind', 'reason']) &&
         typeof value.reason === 'string' &&
@@ -286,9 +352,9 @@ export function parseRelayMessage(text: string, expectedFrom?: number): RelayMes
         ? { kind: 'error', reason: value.reason as RelayError }
         : null;
     case 'fwd': {
-      if (!hasFields(value, ['kind', 'data'])) return null;
+      if (!hasFields(value, ['kind', 'from', 'data']) || !isPlayer(value.from)) return null;
       const data = parsePeerMessage(value.data, expectedFrom);
-      return data === null ? null : { kind: 'fwd', data };
+      return data === null ? null : { kind: 'fwd', from: value.from, data };
     }
     default:
       return null;

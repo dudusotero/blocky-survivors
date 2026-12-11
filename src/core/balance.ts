@@ -322,3 +322,13 @@ export const WARN_MIN_TICKS = 42;
 
 /** Half side of a boss chest. */
 export const CHEST_HALF = 12;
+
+/** Revive progress that brings a down hero back: 3 s (specs/022-coop-revive-four FR-001). */
+export const REVIVE_TICKS = 180;
+/**
+ * A living hero whose centre is within this distance of a down hero's centre, inclusive, compared
+ * on squared distances, revives it: the base pickup radius.
+ */
+export const REVIVE_RADIUS = PICKUP_RADIUS;
+/** Share of its max health a revived hero comes back with: half (exact in binary). */
+export const REVIVE_HEALTH_SHARE = 0.5;

@@ -3,23 +3,28 @@ import { EMPTY_COMMAND, type InputCommand, type RunState } from '../core/types';
 import { HASH_INTERVAL, type PeerMessage } from './protocol';
 
 // The lockstep session of one co-op run (specs/021-online-coop data-model.md "Lockstep session",
-// research.md R3 to R7). Steps are numbered per call of `stepRun` (ordinary ticks and decision
-// steps alike); a step runs only when both players' commands for it are held. Pure: no engine, no
-// page, no clock (time comes in as `now`, in milliseconds), so it runs in unit tests.
+// research.md R3 to R7; specs/022-coop-revive-four data-model.md "Lockstep session", research.md
+// R7). Steps are numbered per call of `stepRun` (ordinary ticks and decision steps alike); a step
+// runs only when every player's command for it is held, a give-up standing in for a player the relay
+// said is gone or left. Pure: no engine, no page, no clock (time comes in as `now`, in
+// milliseconds), so it runs in unit tests.
 
 /** Input delay in steps (data-model.md `LockstepSession.delay`). */
 export const INPUT_DELAY = 6;
-/** The "Waiting for your friend…" line shows after this long without the friend's command. */
+/** The "Waiting for your friend…" line shows after this long without a player's command. */
 export const WAITING_MS = 1000;
-/** The friend counts as gone after this long without a message while no pause is held. */
-export const SILENCE_MS = 5000;
 
-/** Hash ticks may run at most this far ahead of the local tick (the friend is at most 6 steps ahead). */
+/** Hash ticks may run at most this far ahead of the local tick (others are at most 6 steps ahead). */
 const HASH_AHEAD = HASH_INTERVAL;
+/** Compared hash ticks are kept this long behind the local tick for late remote hashes. */
+const HASH_KEEP = 10 * HASH_INTERVAL;
 const GONE_COMMAND: InputCommand = Object.freeze({ moveX: 0, moveY: 0, giveUp: true });
 
 /** Why a session ended on its own (the run itself ends through the core). */
 export type SessionEnd = 'desync' | 'connectionLost';
+
+/** Whether a player is in the run, gone (the relay lost them) or left (chose Leave). */
+export type PlayerStatus = 'here' | 'gone' | 'left';
 
 /** The local movement axes of one step. */
 export interface MoveInput {
@@ -27,22 +32,25 @@ export interface MoveInput {
   readonly moveY: number;
 }
 
-/** The last compared pair of hashes. */
+/** The last compared hashes: the local one and every other player's that had arrived for the tick. */
 export interface HashCheck {
   readonly tick: number;
   readonly local: number;
-  readonly remote: number;
+  readonly remote: readonly { readonly id: number; readonly hash: number }[];
 }
 
 /** What the screens show (data-model.md "Operations" `view`). */
 export interface SessionView {
-  /** True after `WAITING_MS` of waiting for the friend's command. */
+  /** True after `WAITING_MS` of waiting for another player's command. */
   readonly waiting: boolean;
-  /** True while the next step waits for the friend's command, for any duration. */
+  /** The players whose command for the next step is missing, in id order (empty when not stalled). */
+  readonly waitingFor: readonly number[];
+  /** True while the next step waits for another player's command, for any duration. */
   readonly stalled: boolean;
   /** Players holding a pause, in id order. */
   readonly pausedBy: readonly number[];
-  readonly friendGone: boolean;
+  /** Each player's status by id (the local player is always `here`). */
+  readonly status: readonly PlayerStatus[];
   readonly hashCheck: HashCheck | null;
   /** First tick whose hashes differed, or null. */
   readonly desync: number | null;
@@ -54,20 +62,19 @@ export interface SessionView {
 type CmdsMessage = Extract<PeerMessage, { kind: 'cmds' }>;
 
 export interface LockstepSession {
-  /** This browser's player id (host 0, guest 1). */
-  readonly local: 0 | 1;
+  /** This browser's player id (0 is the host). */
+  readonly local: number;
+  /** Players of the run, 2 to 4. */
+  readonly count: number;
   readonly delay: number;
   /** Next step this browser runs. */
   readonly nextStep: number;
   /** First step without a local command sent. */
   readonly sentUpTo: number;
-  /** Next step expected from the friend. */
-  readonly remoteNext: number;
   /**
    * Fills the local horizon back to `nextStep + delay` (nothing while a local pause is held or once
    * the session is closed): one command per step, the input axes plus a pending card choice once.
-   * Returns the batch to send, or null when nothing was produced or the friend is gone (nothing
-   * goes to a gone friend, so they count this browser gone too, research.md R5).
+   * Returns the batch to send, or null when nothing was produced.
    */
   produce(input: MoveInput): CmdsMessage | null;
   /** Stores a card choice (and the auto-pick flag) for the next produced command. */
@@ -78,54 +85,64 @@ export interface LockstepSession {
   take(): InputCommand[];
   /** After each `stepRun`: on an ordinary tick reaching a multiple of 60, the local hash message. */
   afterTick(state: RunState): PeerMessage | null;
-  /** Applies a parsed friend message; false (and the session ends as Connection lost) if invalid. */
-  receive(message: PeerMessage, now: number): boolean;
-  /** Holds a pause from the first unsent step; the message to send, or null if already held or the friend is gone. */
-  pause(): PeerMessage | null;
-  /** Releases the local pause; the message to send, or null if none was held or the friend is gone. */
-  resume(now: number): PeerMessage | null;
   /**
-   * Leave confirmed: the give-up command for `sentUpTo`, sent at once (null to a gone friend); then
-   * the session is closed.
+   * Applies a parsed message from player `from`; false (and the session ends as Connection lost) if
+   * it breaks the step order. Messages from a gone or left player are ignored.
    */
+  receive(from: number, message: PeerMessage, now: number): boolean;
+  /** Holds a pause from the first unsent step; the message to send, or null if already held. */
+  pause(): PeerMessage | null;
+  /** Releases the local pause; the message to send, or null if none was held. */
+  resume(now: number): PeerMessage | null;
+  /** Leave confirmed: the give-up command for `sentUpTo`, sent at once; then the session is closed. */
   leave(): CmdsMessage | null;
-  /** The relay said `left` or `closed` during the run. */
-  friendLeft(): void;
-  /** Counts the friend's silence (only while no pause is held). */
-  tick(now: number): void;
+  /**
+   * The relay said player `id` is gone (its connection closed or went silent): its give-up stands
+   * in from the first step its command is missing, its pause ends at once, its hashes are dropped.
+   */
+  playerGone(id: number): void;
+  /** The relay said player `id` left (Leave): as `playerGone`, for good. */
+  playerLeft(id: number): void;
   /** Ends the session (the coop service calls it when its socket closes). */
   end(reason: SessionEnd): void;
   view(now: number): SessionView;
 }
 
-/** A new session for player `local`, at clock time `now`; steps 0 to delay-1 hold empty commands. */
-export function createSession(local: 0 | 1, now: number): LockstepSession {
-  const friend = 1 - local;
+/**
+ * A new session for player `local` of `count` players, at clock time `now`; steps 0 to delay-1 hold
+ * empty commands for every player.
+ */
+export function createSession(local: number, count: number, now: number): LockstepSession {
+  void now;
   const commands = new Map<number, (InputCommand | undefined)[]>();
   for (let step = 0; step < INPUT_DELAY; step += 1) {
-    commands.set(step, [EMPTY_COMMAND, EMPTY_COMMAND]);
+    commands.set(
+      step,
+      Array.from({ length: count }, () => EMPTY_COMMAND),
+    );
   }
   const pauses = new Map<number, number>();
-  const hashes = new Map<number, { local?: number; remote?: number }>();
+  /** Hashes by tick, then by player (the local one included). */
+  const hashes = new Map<number, Map<number, number>>();
+  const status: PlayerStatus[] = Array.from({ length: count }, () => 'here');
+  const remoteNext: number[] = Array.from({ length: count }, () => INPUT_DELAY);
+  const lastRemoteHashTick: number[] = Array.from({ length: count }, () => 0);
   let nextStep = 0;
   let sentUpTo = INPUT_DELAY;
-  let remoteNext = INPUT_DELAY;
   let pendingChoice: { choice: number; autoBreather: boolean } | null = null;
   /** Step whose local command carries the choice not applied yet, or -1. */
   let choiceStep = -1;
   let chosen = false;
-  let lastHeard = now;
   let waitingSince: number | null = null;
-  let friendGone = false;
+  let waitingFor: number[] = [];
   let hashCheck: HashCheck | null = null;
   let desync: number | null = null;
   let ended: SessionEnd | null = null;
   let closed = false;
   let lastTick = 0;
-  let lastRemoteHashTick = 0;
 
   function hold(step: number, player: number, command: InputCommand): void {
-    const entry = commands.get(step) ?? [undefined, undefined];
+    const entry = commands.get(step) ?? Array.from({ length: count }, () => undefined);
     entry[player] = command;
     commands.set(step, entry);
   }
@@ -135,34 +152,40 @@ export function createSession(local: 0 | 1, now: number): LockstepSession {
     return false;
   }
 
+  /** Compares every hash known for `tick` with the local one; a difference ends the session. */
   function compare(tick: number): void {
     const entry = hashes.get(tick);
-    if (entry?.local === undefined || entry.remote === undefined) return;
-    hashCheck = { tick, local: entry.local, remote: entry.remote };
-    for (const held of [...hashes.keys()]) if (held <= tick) hashes.delete(held);
-    if (entry.local !== entry.remote) {
-      desync = tick;
+    const localHash = entry?.get(local);
+    if (entry === undefined || localHash === undefined) return;
+    const remote = [...entry]
+      .filter(([id]) => id !== local && status[id] === 'here')
+      .sort(([a], [b]) => a - b)
+      .map(([id, hash]) => ({ id, hash }));
+    if (remote.length === 0) return;
+    if (hashCheck === null || tick >= hashCheck.tick)
+      hashCheck = { tick, local: localHash, remote };
+    if (remote.some(({ hash }) => hash !== localHash)) {
+      desync ??= tick;
       ended ??= 'desync';
     }
   }
 
-  function goGone(): void {
-    friendGone = true;
-    pauses.delete(friend);
-    hashes.clear();
+  function goAway(id: number, next: PlayerStatus): void {
+    if (id === local || id < 0 || id >= count || status[id] === 'left') return;
+    status[id] = next;
+    pauses.delete(id);
+    for (const entry of hashes.values()) entry.delete(id);
   }
 
   return {
     local,
+    count,
     delay: INPUT_DELAY,
     get nextStep() {
       return nextStep;
     },
     get sentUpTo() {
       return sentUpTo;
-    },
-    get remoteNext() {
-      return remoteNext;
     },
 
     produce(input) {
@@ -181,7 +204,7 @@ export function createSession(local: 0 | 1, now: number): LockstepSession {
         list.push(command);
         sentUpTo += 1;
       }
-      return list.length === 0 || friendGone ? null : { kind: 'cmds', from, list };
+      return list.length === 0 ? null : { kind: 'cmds', from, list };
     },
 
     choose(choice, autoBreather) {
@@ -194,21 +217,26 @@ export function createSession(local: 0 | 1, now: number): LockstepSession {
       for (const step of pauses.values()) {
         if (nextStep >= step) {
           waitingSince = null;
+          waitingFor = [];
           return false;
         }
       }
       const entry = commands.get(nextStep);
       if (entry?.[local] === undefined) return false;
-      if (entry[friend] === undefined) {
-        if (friendGone) {
-          // From the first step the gone friend's command is missing: their give-up (research.md R5).
-          entry[friend] = GONE_COMMAND;
-        } else {
-          waitingSince ??= now;
-          return false;
-        }
+      const missing: number[] = [];
+      for (let id = 0; id < count; id += 1) {
+        if (entry[id] !== undefined) continue;
+        // From the first step a gone or left player's command is missing: their give-up (R7).
+        if (status[id] !== 'here') entry[id] = GONE_COMMAND;
+        else missing.push(id);
+      }
+      if (missing.length > 0) {
+        waitingSince ??= now;
+        waitingFor = missing;
+        return false;
       }
       waitingSince = null;
+      waitingFor = [];
       return true;
     },
 
@@ -220,44 +248,46 @@ export function createSession(local: 0 | 1, now: number): LockstepSession {
         chosen = pendingChoice !== null;
       }
       nextStep += 1;
-      return [entry[0] ?? EMPTY_COMMAND, entry[1] ?? EMPTY_COMMAND];
+      return Array.from({ length: count }, (_, id) => entry[id] ?? EMPTY_COMMAND);
     },
 
     afterTick(state) {
       if (state.tick === lastTick) return null;
       lastTick = state.tick;
-      if (state.tick % HASH_INTERVAL !== 0 || friendGone || ended !== null) return null;
+      if (state.tick % HASH_INTERVAL !== 0 || ended !== null) return null;
       const hash = hashState(state);
-      const entry = hashes.get(state.tick) ?? {};
-      entry.local = hash;
+      const entry = hashes.get(state.tick) ?? new Map<number, number>();
+      entry.set(local, hash);
       hashes.set(state.tick, entry);
+      for (const held of [...hashes.keys()]) if (held < state.tick - HASH_KEEP) hashes.delete(held);
       compare(state.tick);
       return { kind: 'hash', tick: state.tick, hash };
     },
 
-    receive(message, now) {
-      if (friendGone || closed || ended !== null) return true;
-      lastHeard = now;
+    receive(from, message) {
+      if (closed || ended !== null) return true;
+      if (from === local || from < 0 || from >= count) return fail('connectionLost');
+      if (status[from] !== 'here') return true;
       switch (message.kind) {
         case 'cmds':
-          if (message.from !== remoteNext) return fail('connectionLost');
-          message.list.forEach((command, i) => hold(message.from + i, friend, command));
-          remoteNext += message.list.length;
+          if (message.from !== remoteNext[from]) return fail('connectionLost');
+          message.list.forEach((command, i) => hold(message.from + i, from, command));
+          remoteNext[from] = message.from + message.list.length;
           return true;
         case 'pause':
-          if (message.step !== remoteNext) return fail('connectionLost');
-          pauses.set(friend, message.step);
+          if (message.step !== remoteNext[from]) return fail('connectionLost');
+          pauses.set(from, message.step);
           return true;
         case 'resume':
-          pauses.delete(friend);
+          pauses.delete(from);
           return true;
         case 'hash': {
-          if (message.tick <= lastRemoteHashTick || message.tick > lastTick + HASH_AHEAD) {
+          if (message.tick <= lastRemoteHashTick[from]! || message.tick > lastTick + HASH_AHEAD) {
             return fail('connectionLost');
           }
-          lastRemoteHashTick = message.tick;
-          const entry = hashes.get(message.tick) ?? {};
-          entry.remote = message.hash;
+          lastRemoteHashTick[from] = message.tick;
+          const entry = hashes.get(message.tick) ?? new Map<number, number>();
+          entry.set(from, message.hash);
           hashes.set(message.tick, entry);
           compare(message.tick);
           return true;
@@ -271,14 +301,13 @@ export function createSession(local: 0 | 1, now: number): LockstepSession {
     pause() {
       if (closed || ended !== null || pauses.has(local)) return null;
       pauses.set(local, sentUpTo);
-      return friendGone ? null : { kind: 'pause', step: sentUpTo };
+      return { kind: 'pause', step: sentUpTo };
     },
 
-    resume(now) {
+    resume() {
       if (closed || ended !== null || !pauses.has(local)) return null;
       pauses.delete(local);
-      lastHeard = now;
-      return friendGone ? null : { kind: 'resume' };
+      return { kind: 'resume' };
     },
 
     leave() {
@@ -288,20 +317,15 @@ export function createSession(local: 0 | 1, now: number): LockstepSession {
       hold(sentUpTo, local, command);
       const from = sentUpTo;
       sentUpTo += 1;
-      return friendGone ? null : { kind: 'cmds', from, list: [command] };
+      return { kind: 'cmds', from, list: [command] };
     },
 
-    friendLeft() {
-      if (!friendGone) goGone();
+    playerGone(id) {
+      if (status[id] === 'here') goAway(id, 'gone');
     },
 
-    tick(now) {
-      if (friendGone || closed || ended !== null) return;
-      if (pauses.size > 0) {
-        lastHeard = now;
-        return;
-      }
-      if (now - lastHeard >= SILENCE_MS) goGone();
+    playerLeft(id) {
+      goAway(id, 'left');
     },
 
     end(reason) {
@@ -309,11 +333,13 @@ export function createSession(local: 0 | 1, now: number): LockstepSession {
     },
 
     view(now) {
+      const stalled = waitingSince !== null;
       return {
-        waiting: waitingSince !== null && now - waitingSince >= WAITING_MS,
-        stalled: waitingSince !== null,
+        waiting: stalled && now - waitingSince! >= WAITING_MS,
+        waitingFor: stalled ? [...waitingFor] : [],
+        stalled,
         pausedBy: [...pauses.keys()].sort((a, b) => a - b),
-        friendGone,
+        status: [...status],
         hashCheck,
         desync,
         chosen,

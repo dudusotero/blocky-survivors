@@ -14,6 +14,7 @@ import { mergeGems, updateGems } from './gems';
 import { HERO_STATS } from './heroes';
 import { applyChoices, drawOffers, giveItem, startBuild } from './offers';
 import { createRng } from './rng';
+import { updateReviving } from './revive';
 import { recycleEnemies, spawnEnemies } from './spawn';
 import {
   EMPTY_COMMAND,
@@ -29,9 +30,16 @@ import { topLevel } from './items';
  * A fresh run: one player per entry of `config.heroes` (id = index) at (0, 0) at level 1, its build
  * holding the hero's own weapon at level 1 in weapon slot 1 and then `config.startItems` (an item
  * already held gets the given level; a level outside 1..top or a full slot kind is skipped), with
- * full health; no enemies, tick 0. Every player has the same fields whatever its hero.
+ * full health; no enemies, tick 0. Every player has the same fields whatever its hero. Test mode's
+ * `config.down` starts those players down (health 0, not away), unless it lists every player
+ * (specs/022-coop-revive-four research.md R12).
  */
 export function createRun(config: RunConfig): RunState {
+  const count = config.heroes.length;
+  const down = new Set(
+    (config.down ?? []).filter((id) => Number.isInteger(id) && id >= 0 && id < count),
+  );
+  const startsDown = down.size < count ? down : new Set<number>();
   const players: Player[] = config.heroes.map((hero, id) => {
     const build = startBuild(hero, HERO_STATS[hero].weapon);
     for (const { item, level } of config.startItems ?? []) {
@@ -48,7 +56,7 @@ export function createRun(config: RunConfig): RunState {
       py: 0,
       crowd: 1,
       facing: { x: 1, y: 0 },
-      health: maxHealth({ hero, build }),
+      health: startsDown.has(id) ? 0 : maxHealth({ hero, build }),
       level: 1,
       xp: 0,
       build,
@@ -57,6 +65,8 @@ export function createRun(config: RunConfig): RunState {
       autoBreather: false,
       chestsOwed: 0,
       offerSource: null,
+      revive: 0,
+      away: false,
     };
   });
   return {
@@ -129,6 +139,9 @@ function copyPreviousPositions(state: RunState): void {
  * step order):
  *
  * 1. Once the run is over nothing changes, choices and give-up requests included.
+ * 1b. With more than one player, every step (give-up, decision or ordinary) first marks each
+ *    player whose command has `giveUp: true` away (revive progress 0) and every other player not
+ *    away (specs/022-coop-revive-four research.md R2).
  * 2. When every living player's command has `giveUp: true` the call is a give-up step: every
  *    pending offer is cleared, the run ends with `endReason = 'gaveUp'` and the only event is
  *    `gameOver`; the tick and every other field stay as they were. With one player this is the
@@ -143,7 +156,9 @@ function copyPreviousPositions(state: RunState): void {
  *    player's auto-pick setting on (specs/014-auto-pick-breather data-model.md, step order).
  * 4. Otherwise an ordinary tick; after the tick count rises, a merge pass joins ripe waiting gems
  *    when the count is a multiple of `MERGE_INTERVAL` (specs/015-merging-gems data-model.md, step
- *    order); when every hero's health reaches zero the run ends with `endReason = 'died'`.
+ *    order); with more than one player, down heroes gather revive progress after contact damage and
+ *    regeneration (`updateReviving`, specs/022-coop-revive-four research.md R1), so a decision step
+ *    leaves it as it is; when every hero's health reaches zero the run ends with `endReason = 'died'`.
  *
  * Returns whether this call replaced `state.events` (and `state.merges` with them): true after a tick, a give-up step, a partial
  * give-up or a decision step that applied a choice; false when the run is over or a decision step had no valid choice (the
@@ -151,6 +166,12 @@ function copyPreviousPositions(state: RunState): void {
  */
 export function stepRun(state: RunState, commands: readonly InputCommand[]): boolean {
   if (state.phase === 'over') return false;
+  if (state.players.length > 1) {
+    for (const player of state.players) {
+      player.away = commands[player.id]?.giveUp === true;
+      if (player.away) player.revive = 0;
+    }
+  }
   const living = state.players.filter((player) => player.health > 0);
   const askers = living.filter((player) => commands[player.id]?.giveUp === true);
   if (askers.length > 0 && askers.length === living.length) {
@@ -195,6 +216,7 @@ export function stepRun(state: RunState, commands: readonly InputCommand[]): boo
   fireWeapons(state);
   applyContactDamage(state);
   applyRegeneration(state);
+  updateReviving(state);
   updateGems(state);
   updateChests(state);
   state.tick += 1;

@@ -24,7 +24,7 @@ import { type WeaponSummary, weaponSummary } from '../core/weapons';
 import type { Counts } from '../render/effects/budget';
 import { createEffects, type Effects, type StartedKey } from '../render/effects/service';
 import type { CoopView } from '../net/coop';
-import { INPUT_DELAY, type SessionView } from '../net/session';
+import { INPUT_DELAY, type PlayerStatus, type SessionView } from '../net/session';
 import type { GameSession } from '../scenes/GameScene';
 import type { PauseRow } from '../ui/pauseLayout';
 
@@ -304,28 +304,33 @@ export interface DebugSnapshot {
   readonly roomScreen: RoomScreenSnapshot | null;
 }
 
-/** The room this browser is in (specs/021-online-coop/contracts/debug-api.md). */
+/**
+ * The room this browser is in (specs/021-online-coop/contracts/debug-api.md, changed by
+ * specs/022-coop-revive-four/contracts/debug-api.md).
+ */
 export interface RoomSnapshot {
   readonly code: string | null;
   readonly link: string | null;
   readonly role: 'host' | 'guest';
-  readonly localPlayer: 0 | 1;
+  readonly localPlayer: number;
   readonly connection: 'connecting' | 'open' | 'closed';
+  /** The run's players (in a run) or the seated players (on the room screen), by id. */
   readonly players: readonly {
-    readonly id: 0 | 1;
+    readonly id: number;
+    readonly tag: string;
     readonly hero: HeroKind | null;
-    readonly present: boolean;
+    readonly status: PlayerStatus;
   }[];
   readonly inputDelay: number;
-  /** The run waits for the friend's commands (any duration). */
+  /** The run waits for another player's commands (any duration). */
   readonly waiting: boolean;
   /** Player ids holding the shared pause. */
   readonly pausedBy: readonly number[];
-  readonly friendGone: boolean;
+  /** The last compared hashes: the local one and every other present player's. */
   readonly hashCheck: {
     readonly tick: number;
     readonly local: number;
-    readonly remote: number;
+    readonly remote: readonly { readonly id: number; readonly hash: number }[];
   } | null;
   /** Tick of the first hash mismatch, or null. */
   readonly desync: number | null;
@@ -351,7 +356,8 @@ export interface RoomScreenSnapshot {
   readonly cards: readonly {
     readonly hero: HeroKind;
     readonly rect: Rect;
-    readonly tags: readonly ('You' | 'Friend')[];
+    /** "P1" to "P4" of each player who picked this hero, and "You" for the local one. */
+    readonly tags: readonly string[];
   }[];
 }
 
@@ -365,8 +371,15 @@ export interface RoomSource {
 
 const NO_ROOM: RoomSource = { room: () => null, screen: () => null };
 
-/** The room from the coop service's view and its run's session view; null outside a room. */
-export function roomSnapshot(view: CoopView, session: SessionView | null): RoomSnapshot | null {
+/**
+ * The room from the coop service's view, its roster (the run's players with their status, or the
+ * seated players) and its run's session view; null outside a room.
+ */
+export function roomSnapshot(
+  view: CoopView,
+  session: SessionView | null,
+  roster: RoomSnapshot['players'],
+): RoomSnapshot | null {
   if (view.role === null) return null;
   return {
     code: view.code,
@@ -374,11 +387,10 @@ export function roomSnapshot(view: CoopView, session: SessionView | null): RoomS
     role: view.role,
     localPlayer: view.local,
     connection: view.connection,
-    players: view.players.map(({ id, hero, present }) => ({ id, hero, present })),
+    players: roster.map(({ id, tag, hero, status }) => ({ id, tag, hero, status })),
     inputDelay: INPUT_DELAY,
     waiting: session?.stalled ?? false,
     pausedBy: session?.pausedBy ?? [],
-    friendGone: session?.friendGone ?? false,
     hashCheck: session?.hashCheck ?? null,
     desync: session?.desync ?? null,
   };
@@ -699,7 +711,13 @@ function freezeRoom(room: RoomSnapshot): RoomSnapshot {
     ...room,
     players: Object.freeze(room.players.map((p) => Object.freeze({ ...p }))),
     pausedBy: Object.freeze([...room.pausedBy]),
-    hashCheck: room.hashCheck === null ? null : Object.freeze({ ...room.hashCheck }),
+    hashCheck:
+      room.hashCheck === null
+        ? null
+        : Object.freeze({
+            ...room.hashCheck,
+            remote: Object.freeze(room.hashCheck.remote.map((r) => Object.freeze({ ...r }))),
+          }),
   });
 }
 

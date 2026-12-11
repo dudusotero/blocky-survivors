@@ -115,7 +115,9 @@ describe('resultsLayout', () => {
   // specs/021-online-coop FR-006, FR-007: the co-op results (Back to room, Leave room) and the Out
   // of sync screen, at the four sizes of spec 010 FR-006.
   it.each([
-    ['co-op results', COOP_RESULT_ROWS],
+    ['co-op results of four players (specs/022-coop-revive-four FR-002)', COOP_RESULT_ROWS],
+    ['co-op results of three players', COOP_RESULT_ROWS - 1],
+    ['co-op results of two players', COOP_RESULT_ROWS - 2],
     ['Out of sync', OUT_OF_SYNC_ROWS],
   ] as const)('fits the %s inside each required screen, nothing overlapping', (_name, rows) => {
     // "Back to room" at 24 px bold plus padding is the widest co-op button.

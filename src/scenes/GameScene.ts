@@ -210,6 +210,8 @@ export interface GameOptions {
   readonly build: readonly StartItem[];
   /** Test mode only (`?boss=anvil`): the tick the first boss of every run is due at. */
   readonly firstBossDue: number | undefined;
+  /** Test mode only (`?down=`): players whose hero starts down in a room's runs this page starts. */
+  readonly down: readonly number[];
 }
 
 /** The running game as the debug API sees it: the run state and exact pause and step control. */

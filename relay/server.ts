@@ -1,8 +1,10 @@
 // The local relay's WebSocket adapter (specs/021-online-coop research.md R1): one `ws` server per
 // loopback address, so nothing outside this machine can reach it, each frame handed to the pure
-// room table. It prints one start-up line and nothing about rooms, messages or addresses.
+// room table. Every second it pings every connection (a pong counts as heard), sends each one the
+// relay's `alive` and lets the room table count silence (specs/022-coop-revive-four research.md R6).
+// It prints one start-up line and nothing about rooms, messages or addresses.
 import { randomInt } from 'node:crypto';
-import { WebSocketServer, type RawData } from 'ws';
+import { WebSocketServer, type RawData, type WebSocket } from 'ws';
 import { createRooms, type Connection } from './rooms';
 
 /** Default port of `pnpm relay`. */
@@ -10,6 +12,9 @@ export const RELAY_PORT = 8787;
 /** Hard cap on a frame: a larger one closes the connection; the 1 KB rule is the room table's. */
 const MAX_PAYLOAD = 4096;
 const HOSTS = ['127.0.0.1', '::1'];
+/** Ping, `alive` and silence check period. */
+const BEAT_MS = 1000;
+const ALIVE = JSON.stringify({ kind: 'alive' });
 
 /** The port from `--port <n>`, `RELAY_PORT` without it, or an error message. */
 export function parsePort(args: readonly string[]): number | string {
@@ -46,6 +51,7 @@ export async function startRelay(port: number): Promise<() => void> {
   );
   const live = servers.filter((server): server is WebSocketServer => server !== null);
   if (live.length === 0) throw new Error(`The relay could not listen on port ${port}.`);
+  const sockets = new Set<WebSocket>();
   for (const server of live) {
     server.on('error', () => {});
     server.on('connection', (socket) => {
@@ -53,14 +59,30 @@ export async function startRelay(port: number): Promise<() => void> {
         send: (message) => socket.send(message),
         close: () => socket.close(),
       };
-      rooms.open(conn);
-      socket.on('message', (data, isBinary) => rooms.receive(conn, isBinary ? '' : text(data)));
-      socket.on('close', () => rooms.close(conn));
+      sockets.add(socket);
+      rooms.open(conn, Date.now());
+      socket.on('message', (data, isBinary) =>
+        rooms.receive(conn, isBinary ? '' : text(data), Date.now()),
+      );
+      socket.on('pong', () => rooms.heard(conn, Date.now()));
+      socket.on('close', () => {
+        sockets.delete(socket);
+        rooms.close(conn);
+      });
       socket.on('error', () => {});
     });
   }
+  const beat = setInterval(() => {
+    for (const socket of sockets) {
+      if (socket.readyState !== socket.OPEN) continue;
+      socket.ping();
+      socket.send(ALIVE);
+    }
+    rooms.tick(Date.now());
+  }, BEAT_MS);
   process.stdout.write(`Relay listening on ws://localhost:${port}\n`);
   return () => {
+    clearInterval(beat);
     for (const server of live) {
       for (const client of server.clients) client.terminate();
       server.close();

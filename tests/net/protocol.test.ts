@@ -8,13 +8,20 @@ import {
   type RelayMessage,
 } from '../../src/net/protocol';
 
-// specs/021-online-coop/contracts/relay-protocol.md and research.md R6.
+// specs/021-online-coop/contracts/relay-protocol.md and research.md R6, with the changes of
+// specs/022-coop-revive-four/contracts/relay-protocol.md (four players, `fwd.from`, `down`).
 
 const PEER: readonly PeerMessage[] = [
   { kind: 'pick', hero: 'orbit' },
   {
     kind: 'start',
-    setup: { seed: 4294967295, heroes: ['dash', 'brick'], build: [], invulnerable: false },
+    setup: {
+      seed: 4294967295,
+      heroes: ['dash', 'brick'],
+      build: [],
+      invulnerable: false,
+      down: [],
+    },
   },
   {
     kind: 'start',
@@ -27,6 +34,17 @@ const PEER: readonly PeerMessage[] = [
       ],
       firstBossDue: 600,
       invulnerable: true,
+      down: [1],
+    },
+  },
+  {
+    kind: 'start',
+    setup: {
+      seed: 7,
+      heroes: ['dash', 'brick', 'orbit', 'dash'],
+      build: [],
+      invulnerable: false,
+      down: [3, 0, 2],
     },
   },
   { kind: 'back' },
@@ -45,10 +63,16 @@ const PEER: readonly PeerMessage[] = [
 ];
 
 const RELAY: readonly RelayMessage[] = [
-  { kind: 'created', code: 'ABCD' },
-  { kind: 'joined', code: 'ZYXW', player: 1 },
-  { kind: 'left' },
+  { kind: 'created', code: 'ABCD', player: 0 },
+  { kind: 'joined', code: 'ZYXW', player: 1, present: [0, 1] },
+  { kind: 'joined', code: 'ZYXW', player: 3, present: [0, 2, 3] },
+  { kind: 'arrived', player: 2 },
+  { kind: 'gone', player: 3 },
+  { kind: 'left', player: 1 },
   { kind: 'closed' },
+  { kind: 'alive' },
+  { kind: 'error', reason: 'started' },
+  { kind: 'error', reason: 'ended' },
   { kind: 'error', reason: 'notFound' },
   { kind: 'error', reason: 'full' },
   { kind: 'error', reason: 'version' },
@@ -59,17 +83,17 @@ const RELAY: readonly RelayMessage[] = [
 /** The relay forwards a `fwd` frame unchanged in content: what the friend's browser parses. */
 function relayed(message: PeerMessage): string {
   const sent = JSON.parse(encode({ kind: 'fwd', data: message })) as { data: unknown };
-  return JSON.stringify({ kind: 'fwd', data: sent.data });
+  return JSON.stringify({ kind: 'fwd', from: 2, data: sent.data });
 }
 
-/** A `fwd` frame holding `data` as written. */
-function fwd(data: unknown): string {
-  return JSON.stringify({ kind: 'fwd', data });
+/** A `fwd` frame from player 1 holding `data` as written. */
+function fwd(data: unknown, from: unknown = 1): string {
+  return JSON.stringify({ kind: 'fwd', from, data });
 }
 
 describe('round trips', () => {
   it.each(PEER.map((message) => [message.kind, message] as const))('peer %s', (_kind, message) => {
-    expect(parseRelayMessage(relayed(message))).toEqual({ kind: 'fwd', data: message });
+    expect(parseRelayMessage(relayed(message))).toEqual({ kind: 'fwd', from: 2, data: message });
   });
 
   it.each(RELAY.map((message) => [message.kind, message] as const))(
@@ -89,7 +113,16 @@ describe('round trips', () => {
       code: 'ABCD',
       version: '1',
     });
+    expect(JSON.parse(encode({ kind: 'join', code: 'ABCD', version: '1', seat: 2 }))).toEqual({
+      kind: 'join',
+      code: 'ABCD',
+      version: '1',
+      seat: 2,
+    });
     expect(JSON.parse(encode({ kind: 'leave' }))).toEqual({ kind: 'leave' });
+    for (const kind of ['begin', 'over', 'alive'] as const) {
+      expect(JSON.parse(encode({ kind }))).toEqual({ kind });
+    }
     const cmds = JSON.parse(
       encode({
         kind: 'fwd',
@@ -111,12 +144,12 @@ describe('round trips', () => {
         { moveX: -127, moveY: 127 },
       ],
     };
-    expect(parseRelayMessage(relayed(message))).toEqual({ kind: 'fwd', data: message });
+    expect(parseRelayMessage(relayed(message))).toEqual({ kind: 'fwd', from: 2, data: message });
   });
 
   it('turns -0 axes into 0', () => {
     const parsed = parseRelayMessage(
-      '{"kind":"fwd","data":{"kind":"cmds","from":0,"list":[{"x":-0,"y":0}]}}',
+      '{"kind":"fwd","from":1,"data":{"kind":"cmds","from":0,"list":[{"x":-0,"y":0}]}}',
     );
     expect(
       parsed?.kind === 'fwd' &&
@@ -135,10 +168,22 @@ describe('rejections', () => {
     ['an array', '[]'],
     ['an unknown relay kind', '{"kind":"hello"}'],
     ['an unknown peer kind', fwd({ kind: 'teleport' })],
-    ['an extra relay field', '{"kind":"left","why":"x"}'],
-    ['a missing relay field', '{"kind":"created"}'],
-    ['a bad code', '{"kind":"created","code":"ABIO"}'],
-    ['a joined player other than 1', '{"kind":"joined","code":"ABCD","player":0}'],
+    ['an extra relay field', '{"kind":"left","player":1,"why":"x"}'],
+    ['a missing relay field', '{"kind":"created","player":0}'],
+    ['a bad code', '{"kind":"created","code":"ABIO","player":0}'],
+    ['a joined player 0', '{"kind":"joined","code":"ABCD","player":0,"present":[0,1]}'],
+    ['a joined player 4', '{"kind":"joined","code":"ABCD","player":4,"present":[0,4]}'],
+    ['a joined player not present', '{"kind":"joined","code":"ABCD","player":2,"present":[0,1]}'],
+    [
+      'a present list without the host',
+      '{"kind":"joined","code":"ABCD","player":1,"present":[1,2]}',
+    ],
+    ['a repeated present id', '{"kind":"joined","code":"ABCD","player":1,"present":[0,1,1]}'],
+    ['a left without a player', '{"kind":"left"}'],
+    ['a gone player out of range', '{"kind":"gone","player":4}'],
+    ['a fwd without from', JSON.stringify({ kind: 'fwd', data: { kind: 'back' } })],
+    ['a fwd from out of range', fwd({ kind: 'back' }, 4)],
+    ['a fwd from a string', fwd({ kind: 'back' }, '1')],
     ['an unknown error reason', '{"kind":"error","reason":"nope"}'],
     ['an extra peer field', fwd({ kind: 'back', x: 1 })],
     ['a missing peer field', fwd({ kind: 'pause' })],
@@ -164,11 +209,18 @@ describe('rejections', () => {
     ['an unknown hero pick', fwd({ kind: 'pick', hero: 'wizard' })],
     [
       'an unknown hero in start',
-      fwd({ kind: 'start', seed: 1, heroes: ['dash', 'x'], build: [], invulnerable: false }),
+      fwd({
+        kind: 'start',
+        seed: 1,
+        heroes: ['dash', 'x'],
+        build: [],
+        invulnerable: false,
+        down: [],
+      }),
     ],
     [
       'one hero in start',
-      fwd({ kind: 'start', seed: 1, heroes: ['dash'], build: [], invulnerable: false }),
+      fwd({ kind: 'start', seed: 1, heroes: ['dash'], build: [], invulnerable: false, down: [] }),
     ],
     [
       'a seed over 32 bits',
@@ -178,6 +230,7 @@ describe('rejections', () => {
         heroes: ['dash', 'dash'],
         build: [],
         invulnerable: false,
+        down: [],
       }),
     ],
     [
@@ -191,6 +244,7 @@ describe('rejections', () => {
           { item: 'pulse', level: 2 },
         ],
         invulnerable: false,
+        down: [],
       }),
     ],
     [
@@ -201,6 +255,7 @@ describe('rejections', () => {
         heroes: ['dash', 'dash'],
         build: [{ item: 'pulse', level: 99 }],
         invulnerable: false,
+        down: [],
       }),
     ],
     [
@@ -212,11 +267,67 @@ describe('rejections', () => {
         build: [],
         firstBossDue: 60,
         invulnerable: false,
+        down: [],
+      }),
+    ],
+    [
+      'five heroes in start',
+      fwd({
+        kind: 'start',
+        seed: 1,
+        heroes: ['dash', 'dash', 'dash', 'dash', 'dash'],
+        build: [],
+        invulnerable: false,
+        down: [],
+      }),
+    ],
+    [
+      'a start without down',
+      fwd({ kind: 'start', seed: 1, heroes: ['dash', 'dash'], build: [], invulnerable: false }),
+    ],
+    [
+      'a down listing every player',
+      fwd({
+        kind: 'start',
+        seed: 1,
+        heroes: ['dash', 'dash'],
+        build: [],
+        invulnerable: false,
+        down: [0, 1],
+      }),
+    ],
+    [
+      'a down id outside the run',
+      fwd({
+        kind: 'start',
+        seed: 1,
+        heroes: ['dash', 'dash', 'dash'],
+        build: [],
+        invulnerable: false,
+        down: [3],
+      }),
+    ],
+    [
+      'a repeated down id',
+      fwd({
+        kind: 'start',
+        seed: 1,
+        heroes: ['dash', 'dash', 'dash'],
+        build: [],
+        invulnerable: false,
+        down: [1, 1],
       }),
     ],
     [
       'a non-boolean invulnerable',
-      fwd({ kind: 'start', seed: 1, heroes: ['dash', 'dash'], build: [], invulnerable: 1 }),
+      fwd({
+        kind: 'start',
+        seed: 1,
+        heroes: ['dash', 'dash'],
+        build: [],
+        invulnerable: 1,
+        down: [],
+      }),
     ],
   ])('%s', (_name, text) => {
     expect(parseRelayMessage(text)).toBeNull();

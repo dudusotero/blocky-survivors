@@ -102,7 +102,8 @@ describe('room screen layout', () => {
       expect(contains(card.rect, card.name.rect)).toBe(true);
       expect(contains(card.rect, card.tags.rect)).toBe(true);
       checkText(card.name, HERO_TEXT[card.hero].name);
-      checkText(card.tags, `${COOP_TEXT.you} · ${COOP_TEXT.friend}`);
+      // Every player on one hero: four tags and You (specs/022-coop-revive-four FR-002).
+      checkText(card.tags, `P1 ${COOP_TEXT.you} P2 P3 P4`);
       const art = {
         x: card.heroX - card.heroBox / 2,
         y: card.heroY - card.heroBox / 2,

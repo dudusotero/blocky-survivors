@@ -98,7 +98,7 @@ export const COOP_TEXT = {
   waitingForChoice: 'Waiting for your friend to choose…',
   friendPaused: 'Your friend paused',
   friendLeft: 'Your friend left',
-  youAreDown: 'You are down. Watching your friend.',
+  youAreDown: 'You are down. A friend can revive you.',
   leaveHeading: 'Leave this run?',
   leaveHint: 'Y to leave · N or Esc to go back',
   backToRoom: 'Back to room',
@@ -113,6 +113,41 @@ export const COOP_TEXT = {
   resumeHint: 'Press P, Esc, Enter or Space, or tap to resume · O options · M mute · Q leave',
   /** Keys of the friend's pause screen. */
   friendPausedHint: 'Q to leave',
+  /** A join while the room's run is on (specs/022-coop-revive-four FR-002). */
+  runStarted: 'The run has already started.',
+  /** A rejoin after the run ended (specs/022-coop-revive-four FR-005). */
+  runEnded: 'The run has ended.',
+} as const;
+
+/** "Player 3" for player id 2 (specs/022-coop-revive-four "Lines about other players"). */
+export function playerName(id: number): string {
+  return `Player ${id + 1}`;
+}
+
+/**
+ * The lines that name another player (specs/022-coop-revive-four "Lines about other players"): with
+ * two players spec 021's "your friend" wording, with more the player's name or "your friends".
+ * `players` is the run's (or room's) player count.
+ */
+export const COOP_LINES = {
+  /** "Your friend paused" or "Player 3 paused". */
+  paused: (players: number, id: number): string =>
+    players <= 2 ? COOP_TEXT.friendPaused : `${playerName(id)} paused`,
+  /** "Your friend left" or "Player 3 left". */
+  left: (players: number, id: number): string =>
+    players <= 2 ? COOP_TEXT.friendLeft : `${playerName(id)} left`,
+  /** The run waits for other players' commands. */
+  waiting: (players: number): string =>
+    players <= 2 ? COOP_TEXT.waitingForFriend : 'Waiting for your friends…',
+  /** The run waits for other players' choices. */
+  waitingForChoice: (players: number): string =>
+    players <= 2 ? COOP_TEXT.waitingForChoice : 'Waiting for your friends to choose…',
+  /** Host on the room screen: what Start still needs. */
+  pickHeroes: (players: number): string =>
+    players <= 2 ? COOP_TEXT.pickHeroes : 'Every player picks a hero',
+  /** Host with players still on the last run's results. */
+  waitingForReturn: (players: number): string =>
+    players <= 2 ? COOP_TEXT.waitingForReturn : 'Waiting for your friends to come back',
 } as const;
 
 /** A player's row on the co-op results: "Brick · Level 5". */
@@ -127,9 +162,13 @@ export function roomCodeLabel(code: string): string {
 
 /** Why a room ended or was refused, as the friend menu or the select shows it. */
 export function coopNoticeText(
-  notice: 'notFound' | 'full' | 'version' | 'closed' | 'connectionLost',
+  notice: 'notFound' | 'full' | 'version' | 'started' | 'ended' | 'closed' | 'connectionLost',
 ): string {
   switch (notice) {
+    case 'started':
+      return COOP_TEXT.runStarted;
+    case 'ended':
+      return COOP_TEXT.runEnded;
     case 'notFound':
       return COOP_TEXT.roomNotFound;
     case 'full':

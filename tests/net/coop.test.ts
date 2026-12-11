@@ -25,7 +25,7 @@ describe('coop service', () => {
     h.guest.coop.joinRoom(view.code!);
     h.pump();
     expect(h.guest.coop.view().code).toBe(view.code);
-    expect(h.host.coop.view().players[1].present).toBe(true);
+    expect(h.host.coop.view().players[1]!.present).toBe(true);
   });
 
   it('forgets the room after Connection lost, so a new room can be created (PR #151 review)', () => {
@@ -36,7 +36,7 @@ describe('coop service', () => {
     dropConnection(h, 'host');
     const lost = h.host.coop.view();
     expect(lost).toMatchObject({ code: null, role: null, notice: 'connectionLost' });
-    expect(lost.players.map((seat) => seat.present)).toEqual([false, false]);
+    expect(lost.players.map((seat) => seat.present)).toEqual([false, false, false, false]);
     expect(h.host.coop.session).toBeNull();
     h.host.coop.clearNotice();
     h.host.coop.createRoom();
@@ -64,15 +64,21 @@ describe('coop service', () => {
     createAndJoin(h);
     expect(startRun(h)).toBe(true);
     runSteps(h, 20);
-    const setup = { seed: 2, heroes: ['dash', 'orbit'] as const, build: [], invulnerable: false };
+    const setup = {
+      seed: 2,
+      heroes: ['dash', 'orbit'] as const,
+      build: [],
+      invulnerable: false,
+      down: [],
+    };
     h.host.coop.back();
     h.pump();
-    expect(h.host.coop.view().friendInRoom).toBe(false);
+    expect(h.host.coop.view().inRoom[1]).toBe(false);
     expect(h.host.coop.start({ ...setup, heroes: [...setup.heroes] })).toBe(false);
     expect(h.guest.coop.view().runs).toBe(1);
     h.guest.coop.back();
     h.pump();
-    expect(h.host.coop.view().friendInRoom).toBe(true);
+    expect(h.host.coop.view().inRoom[1]).toBe(true);
     expect(h.host.coop.start({ ...setup, heroes: [...setup.heroes] })).toBe(true);
     h.pump();
     expect(h.guest.coop.view().runs).toBe(2);
@@ -93,7 +99,7 @@ describe('coop service', () => {
       h.host.coop.send(session.produce({ moveX: 0, moveY: 0 }));
       h.pump();
     }
-    expect(h.host.coop.sessionView()).toMatchObject({ pausedBy: [1], friendGone: false });
+    expect(h.host.coop.sessionView()).toMatchObject({ pausedBy: [1], status: ['here', 'here'] });
     h.guest.coop.setPageHidden(false);
     h.guest.coop.resume();
     h.pump();
