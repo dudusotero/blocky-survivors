@@ -42,9 +42,9 @@ description: "Tasks for online co-op (spec 021, issue #5)"
 
 ### Core rules (Risk: high, `src/core`)
 
-- [ ] T004 [P] Shared experience in `src/core/gems.ts`: on collection, with more than one player every living player runs `gainXp` v times in id order, else only the target as today (data-model.md "Shared experience"; research.md R8). Risk: high
-- [ ] T005 [P] Partial give-up in `src/core/run.ts`: `living`/`askers` per data-model.md "Step order of `stepRun`" steps 2–4 (all living askers end the run as today; some askers are downed with offers and owed offers dropped and `dropFallenTiles`, then the step continues); update the `stepRun` doc comment. Risk: high
-- [ ] T006 Core tests in `tests/core/coop.test.ts` (SC-001): two-player shared experience (an Orbit and a Dash, with and without Fast Learner; a down hero gains none); a give-up from one of two living players downs it, drops its offers and the next tick runs; one from every living player ends with `endReason` `'gaveUp'`; a give-up from a down player is ignored; the same seed, heroes and commands give the same hash in a two-player run with an offer, a boss (`firstBossDue` 600) and a leave; `tests/core/bench.test.ts` `PINNED` still passes unchanged. Risk: high
+- [X] T004 [P] Shared experience in `src/core/gems.ts`: on collection, with more than one player every living player runs `gainXp` v times in id order, else only the target as today (data-model.md "Shared experience"; research.md R8). Risk: high
+- [X] T005 [P] Partial give-up in `src/core/run.ts`: `living`/`askers` per data-model.md "Step order of `stepRun`" steps 2–4 (all living askers end the run as today; some askers are downed with offers and owed offers dropped and `dropFallenTiles`, then the step continues); update the `stepRun` doc comment. Risk: high
+- [X] T006 Core tests in `tests/core/coop.test.ts` (SC-001): two-player shared experience (an Orbit and a Dash, with and without Fast Learner; a down hero gains none); a give-up from one of two living players downs it, drops its offers and the next tick runs; one from every living player ends with `endReason` `'gaveUp'`; a give-up from a down player is ignored; the same seed, heroes and commands give the same hash in a two-player run with an offer, a boss (`firstBossDue` 600) and a leave; `tests/core/bench.test.ts` `PINNED` still passes unchanged. Risk: high
 
 ### Netcode and relay (Risk: high)
 
