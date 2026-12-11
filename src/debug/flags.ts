@@ -41,6 +41,11 @@ export interface UrlFlags {
    * dropped. Empty without it.
    */
   readonly down: readonly number[];
+  /**
+   * `?opening=1`, honoured only with `?debug=1` (specs/025-title-opening/contracts/debug-api.md): the
+   * opening starts at once when the select is first shown in the page load.
+   */
+  readonly opening: boolean;
 }
 
 /** Tick the first boss is due at with `?boss=<kind>`: 0:10, its alarm from 0:05. */
@@ -124,5 +129,6 @@ export function readUrlFlags(search: string): UrlFlags {
     firstBoss: debug ? parseBoss(params.get('boss') ?? '') : undefined,
     room: ROOM_CODE.test(rawRoom) ? rawRoom : undefined,
     down: debug ? parseDown(params.get('down') ?? '') : [],
+    opening: debug && params.get('opening') === '1',
   };
 }

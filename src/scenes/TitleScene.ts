@@ -13,11 +13,13 @@ import type { DrawnCharacterEntry, DrawnFrame } from '../debug/api';
 import { IDLE_FPS, realTimeIdleFrame } from '../render/characterView';
 import { addCharacter, heroVisual } from '../render/visuals';
 import { cardAt, type CardRect } from '../ui/offerLayout';
+import { advanceIdle, createIdle, IDLE_MS, restartIdle } from '../ui/openingIdle';
 import { rectContains, type ButtonRect } from '../ui/optionsLayout';
 import { selectLayout, unionRect, type Measure, type Rect } from '../ui/selectLayout';
 import type { Coop } from '../net/coop';
 import { COOP_TEXT, coopNoticeText, HERO_TEXT, TEXT } from '../ui/text';
 import { GameScene, TOUCH_SEEN, type GameStartData } from './GameScene';
+import { OpeningScene } from './OpeningScene';
 import { openOptions, type OptionsClosedData } from './OptionsScene';
 import { RoomScene } from './RoomScene';
 
@@ -25,6 +27,17 @@ import { RoomScene } from './RoomScene';
 export interface TitleStartData {
   readonly highlight?: HeroKind;
 }
+
+/** The page's test-mode flags the select's opening follows (specs/025-title-opening R4, R12). */
+export interface TitleOpeningFlags {
+  /** `?debug=1`: test mode. */
+  readonly debug: boolean;
+  /** `?debug=1&opening=1`: the opening starts at once on the first select of the page load. */
+  readonly opening: boolean;
+}
+
+/** Whether the select was already created in this page load (`?opening=1` acts on the first only). */
+let openedAtLoad = false;
 
 const HIGHLIGHT_WIDTH = 4;
 const KEY = Phaser.Input.Keyboard.KeyCodes;
@@ -82,10 +95,30 @@ export class TitleScene extends Phaser.Scene {
   /** A room code from the page URL, joined once the atlases are loaded (`?room=<code>`). */
   private joinOnLoad: string | null;
 
-  constructor(coop: Coop | null = null, joinOnLoad?: string) {
+  private readonly openingFlags: TitleOpeningFlags;
+  /** Time without input on the shown select (specs/025-title-opening research.md R4). */
+  private readonly idle = createIdle();
+  /** Starts the opening when the select is shown and nothing else is starting; null otherwise. */
+  private startOpening: (() => void) | null = null;
+
+  constructor(
+    coop: Coop | null = null,
+    joinOnLoad?: string,
+    openingFlags: TitleOpeningFlags = { debug: false, opening: false },
+  ) {
     super(TitleScene.KEY);
     this.coop = coop;
     this.joinOnLoad = joinOnLoad ?? null;
+    this.openingFlags = openingFlags;
+  }
+
+  /**
+   * Whether the idle count may start the opening. For now only in test mode with `?opening=1`: the
+   * opening draws nothing yet, so normal play never shows it (specs/025-title-opening tasks.md T012;
+   * T019 opens it to normal play).
+   */
+  private idleStartsOpening(): boolean {
+    return this.openingFlags.debug && this.openingFlags.opening;
   }
 
   init(data: TitleStartData): void {
@@ -149,11 +182,16 @@ export class TitleScene extends Phaser.Scene {
     };
   }
 
-  /** Each hero plays its idle animation on the scene's clock (specs/013-pixel-art research.md R8). */
-  override update(time: number): void {
+  /**
+   * Each hero plays its idle animation on the scene's clock (specs/013-pixel-art research.md R8);
+   * the idle count advances by the frame's time and starts the opening when due. A paused select
+   * gets no update, so time under Options or the opening never counts.
+   */
+  override update(time: number, delta: number): void {
     this.heroImages.forEach((image, i) => {
       image.setFrame(realTimeIdleFrame(VISUALS[heroVisual(HERO_KINDS[i]!)], time));
     });
+    if (advanceIdle(this.idle, delta) && this.idleStartsOpening()) this.startOpening?.();
   }
 
   /** The select's drawn layout and highlight, read by the debug API in test mode. */
@@ -162,6 +200,9 @@ export class TitleScene extends Phaser.Scene {
   }
 
   create(): void {
+    // `?debug=1&opening=1` starts the opening at once on the first create of the page load only.
+    const openAtOnce = this.idleStartsOpening() && !openedAtLoad;
+    openedAtLoad = true;
     // A room link joins that room at once: the friend menu opens joining it (FR-001).
     const join = this.joinOnLoad;
     this.joinOnLoad = null;
@@ -170,8 +211,9 @@ export class TitleScene extends Phaser.Scene {
       return;
     }
     // The clock of KeyboardEvent.timeStamp: a key pressed before this moment never acts here.
-    // Raised when Options closes, so the key that closed it never acts here.
+    // Raised when Options or the opening closes, so the input that closed it never acts here.
     let ignoreKeysBefore = performance.now();
+    restartIdle(this.idle);
     const title = this.add.text(0, 0, TEXT.title, textStyle(32, TEXT_STYLE.color, true));
     title.setOrigin(0.5, 1);
     // Why the last room ended (Connection lost, The room was closed, Could not rejoin, The run has
@@ -345,18 +387,26 @@ export class TitleScene extends Phaser.Scene {
     showHighlight();
     const onResize = (size: Phaser.Structs.Size): void => layout(size.width, size.height);
     this.scale.on(Phaser.Scale.Events.RESIZE, onResize);
-    // Back from Options: keys older than its close and any press from before it are dropped.
+    // Back from Options or the opening: input older than its close and any press from before it
+    // are dropped, and the idle count starts again.
     const onResume = (_sys: Phaser.Scenes.Systems, data?: OptionsClosedData): void => {
       ignoreKeysBefore = Math.max(ignoreKeysBefore, data?.closedAt ?? performance.now());
       press = null;
       optionsPress = null;
+      friendPress = null;
+      restartIdle(this.idle);
     };
     this.events.on(Phaser.Scenes.Events.RESUME, onResume);
+    // A page shown again counts from 0 (the game loop, and so the count, stops while it is hidden).
+    const onVisible = (): void => restartIdle(this.idle);
+    this.game.events.on(Phaser.Core.Events.VISIBLE, onVisible);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.scale.off(Phaser.Scale.Events.RESIZE, onResize);
       this.events.off(Phaser.Scenes.Events.RESUME, onResume);
+      this.game.events.off(Phaser.Core.Events.VISIBLE, onVisible);
       this.snapshot = null;
       this.heroImages = [];
+      this.startOpening = null;
     });
 
     let started = false;
@@ -379,12 +429,28 @@ export class TitleScene extends Phaser.Scene {
       optionsPress = null;
       openOptions(this, 'title');
     };
+    // The opening plays over the paused select, which gets no input or update until it resumes
+    // (specs/025-title-opening research.md R1).
+    this.startOpening = (): void => {
+      if (started) return;
+      restartIdle(this.idle);
+      press = null;
+      optionsPress = null;
+      friendPress = null;
+      this.scene.pause();
+      this.scene.launch(OpeningScene.KEY);
+      this.scene.bringToTop(OpeningScene.KEY);
+    };
+    // `?debug=1&opening=1`: the first select of the page load starts the opening on its first frame.
+    if (openAtOnce) this.idle.elapsedMs = IDLE_MS;
 
     const handledKeys = new WeakSet<KeyboardEvent>();
     this.input.keyboard?.on(Phaser.Input.Keyboard.Events.ANY_KEY_DOWN, (event: KeyboardEvent) => {
       // A held key (auto-repeat) or a key pressed before the select appeared, for example Enter
       // still held from the game-over screen or replayed from Phaser's queue, never acts.
       // An event Phaser replays from its queue when several land in a frame acts only once.
+      // Every key, also one the select ignores, counts as input for the idle count.
+      restartIdle(this.idle);
       if (event.repeat || event.timeStamp < ignoreKeysBefore || handledKeys.has(event)) return;
       handledKeys.add(event);
       const code = event.keyCode;
@@ -406,6 +472,9 @@ export class TitleScene extends Phaser.Scene {
     // A card is chosen only by the same pointer going down and up on it inside the select, so a
     // finger already down when the select appeared never chooses.
     this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
+      restartIdle(this.idle);
+      // The press that closed Options or the opening never acts here (research.md R2).
+      if (pointer.downTime < ignoreKeysBefore) return;
       // A touch is the first sign of a touch screen: the run then shows its pause button.
       if (pointer.wasTouch) this.registry.set(TOUCH_SEEN, true);
       optionsPress = rectContains(optionsRect, pointer.x, pointer.y) ? pointer.id : null;
@@ -437,6 +506,7 @@ export class TitleScene extends Phaser.Scene {
       if (pointer.wasCanceled) return;
       if (cardAt(rects, pointer.x, pointer.y) === pressed.index) start(pressed.index);
     };
+    this.input.on(Phaser.Input.Events.POINTER_MOVE, () => restartIdle(this.idle));
     this.input.on(Phaser.Input.Events.POINTER_UP, onUp);
     this.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, onUp);
   }

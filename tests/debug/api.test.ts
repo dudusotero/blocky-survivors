@@ -126,6 +126,32 @@ describe('debug API (contracts/debug-api.md)', () => {
     expect(() => api.step(1)).toThrow();
   });
 
+  it('reports the opening on every scene, not playing before any opening (spec 025)', () => {
+    const api = createDebugApi(
+      () => 'title',
+      () => null,
+      7,
+      createSound(fakePlayer(), createSoundSettingsStore(null)),
+    );
+    const { opening } = api.snapshot();
+    expect(opening).toEqual({ playing: false, shot: null, time: null, music: 'off' });
+    expect(Object.isFrozen(opening)).toBe(true);
+    const status = { playing: true, shot: 'chase' as const, time: 14.2, music: 'silent' as const };
+    const during = createDebugApi(
+      () => 'opening',
+      () => null,
+      7,
+      createSound(fakePlayer(), createSoundSettingsStore(null)),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      () => status,
+    ).snapshot();
+    expect(during).toMatchObject({ scene: 'opening', select: null, opening: status });
+    expect(during.opening).not.toBe(status);
+  });
+
   it('steps a paused run exactly and reports its seed, phase and hash', () => {
     const session = fakeSession(12345);
     const api = createDebugApi(

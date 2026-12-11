@@ -10,6 +10,7 @@ describe('url flags', () => {
       build: [],
       firstBoss: undefined,
       down: [],
+      opening: false,
     });
   });
 
@@ -21,6 +22,7 @@ describe('url flags', () => {
       build: [],
       firstBoss: undefined,
       down: [],
+      opening: false,
     });
   });
 
@@ -32,6 +34,7 @@ describe('url flags', () => {
       build: [],
       firstBoss: undefined,
       down: [],
+      opening: false,
     });
   });
 
@@ -133,5 +136,12 @@ describe('url flags', () => {
     expect(readUrlFlags('?debug=1&down=1').down).toEqual([1]);
     expect(readUrlFlags('?debug=1&down=2,1,2,7,x,0').down).toEqual([2, 1, 0]);
     expect(readUrlFlags('?down=1').down).toEqual([]);
+  });
+
+  it('read the opening flag only in debug mode (spec 025)', () => {
+    expect(readUrlFlags('?debug=1&opening=1').opening).toBe(true);
+    expect(readUrlFlags('?opening=1').opening).toBe(false);
+    expect(readUrlFlags('?debug=1&opening=true').opening).toBe(false);
+    expect(readUrlFlags('?debug=1').opening).toBe(false);
   });
 });
