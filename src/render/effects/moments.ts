@@ -11,7 +11,7 @@ import { isBossKind } from '../../core/enemies';
 import type { BossKind, RunState, Warning } from '../../core/types';
 import { warningCentre } from '../warningShape';
 import { gemVisual } from '../gems';
-import type { Detector, Effect, EffectsEngine, EffectsFrame } from './engine';
+import type { Detector, Effect, EffectsEngine, EffectsFrame, EngineMemory } from './engine';
 import type { TrailPool } from './particles';
 
 /**
@@ -203,6 +203,19 @@ export function impactCentres(warning: Warning): { x: number; y: number }[] {
  * landing also starts `streakDash`, one trail following Streak's dash in `STREAK_ORANGE`. Warnings
  * removed before they land (their boss defeated) start nothing.
  */
+/**
+ * The landing boss's kind: its body's, or, when it was defeated in the step it landed, its kind on the
+ * previous tick, else the step's `attackImpact` event's boss kind, so the halo stays its own colour.
+ */
+function landingKind(state: RunState, memory: EngineMemory, id: number): BossKind {
+  const kind = state.enemies.find((e) => e.id === id)?.kind ?? memory.enemies.get(id)?.kind;
+  if (kind !== undefined && isBossKind(kind)) return kind;
+  const event = state.events.find((e) => e.kind === 'attackImpact' && e.enemy !== null);
+  return event?.enemy !== undefined && event.enemy !== null && isBossKind(event.enemy)
+    ? event.enemy
+    : 'anvil';
+}
+
 export const detectBossAttacks: Detector = (state, memory, start) => {
   const seen = (
     list: readonly { boss: number; start: number }[],
@@ -230,7 +243,7 @@ export const detectBossAttacks: Detector = (state, memory, start) => {
       (w) => w.boss === warning.boss && w.start === warning.start,
     );
     const body = state.enemies.find((e) => e.id === warning.boss);
-    const kind = body !== undefined && isBossKind(body.kind) ? body.kind : 'anvil';
+    const kind = landingKind(state, memory, warning.boss);
     const style = EFFECT_STYLE.attackImpact;
     const colors = [style.core, IMPACT_HALO[kind]];
     const centres = landing.flatMap(impactCentres);

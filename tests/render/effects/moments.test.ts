@@ -321,6 +321,23 @@ describe('impacts and afterimages by kind (specs/024-bosses-streak-glyph researc
     expect(fx.frame(75, 0).trails.get(streakTrailSource(body.id))).toBeUndefined();
   });
 
+  it("keeps the boss's own halo when it is defeated in the step its attack lands", () => {
+    const circles = [0, 1, 2, 3].map((i) => area('runes', { x: i * 100 }));
+    const alive = land('glyph', circles).bursts[0]!.colors;
+    const anvil = land('anvil', [area('slam', {})]).bursts[0]!.colors;
+    const { service, fx, state } = setup();
+    state.enemies.push({ ...enemy(500, 'glyph'), x: 0, y: 0, px: 0, py: 0 });
+    state.warnings.push(...circles.map((w) => ({ ...w, boss: 500 })));
+    at(fx, state, 10);
+    state.warnings.length = 0;
+    state.enemies.length = 0;
+    at(fx, state, 77);
+    const impact = fx.frame(77, 0).effects.find((e) => e.kind === 'attackImpact');
+    expect(service.started.attackImpact).toBe(1);
+    expect(impact?.colors).toEqual(alive);
+    expect(impact?.colors).not.toEqual(anvil);
+  });
+
   it('starts no afterimages and no impact when Streak dies before land', () => {
     const { service, fx, state } = setup();
     state.enemies.push({ ...enemy(500, 'streak'), x: 0, y: 0, px: 0, py: 0 });
