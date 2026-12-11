@@ -19,6 +19,11 @@ export interface RunConfig {
    * is due instead of `BOSS_INTERVAL_TICKS`. Later bosses keep the schedule.
    */
   readonly firstBossDue?: number;
+  /**
+   * Test mode only (`?down=`, specs/022-coop-revive-four research.md R12): players whose hero starts
+   * down (health 0, not away). Ids outside the run are dropped; ignored when it lists every player.
+   */
+  readonly down?: readonly number[];
 }
 
 /** One item of `RunConfig.startItems`. */
@@ -264,6 +269,17 @@ export interface Player {
   chestsOwed: number;
   /** Source of the pending `offer`: a level-up or a boss chest; null without an offer. */
   offerSource: OfferSource | null;
+  /**
+   * Revive progress in ticks, 0..`REVIVE_TICKS` (specs/022-coop-revive-four FR-001): gathered by a
+   * down, not away hero while a living hero is near; 0 for a living or away hero. Part of the hash.
+   */
+  revive: number;
+  /**
+   * A give-up request came from this player in a run with more than one player and no command
+   * without give-up since (specs/022-coop-revive-four Key Entities "Away"); an away hero cannot be
+   * revived. Always false with one player. Part of the hash.
+   */
+  away: boolean;
 }
 
 /** An enemy the Satellites hit, which they cannot hit again before tick `until`. */
@@ -436,7 +452,8 @@ export type GameEventKind =
   | 'attackImpact'
   | 'bossDefeat'
   | 'attackHit'
-  | 'chest';
+  | 'chest'
+  | 'revive';
 
 /** One kind of moment in a step: one entry per distinct (kind, player, enemy), with its count. */
 export interface GameEvent {

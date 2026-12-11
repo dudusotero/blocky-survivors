@@ -25,7 +25,7 @@ describe('coop service', () => {
     h.guest.coop.joinRoom(view.code!);
     h.pump();
     expect(h.guest.coop.view().code).toBe(view.code);
-    expect(h.host.coop.view().players[1].present).toBe(true);
+    expect(h.host.coop.view().players[1]!.present).toBe(true);
   });
 
   it('forgets the room after Connection lost, so a new room can be created (PR #151 review)', () => {
@@ -36,7 +36,7 @@ describe('coop service', () => {
     dropConnection(h, 'host');
     const lost = h.host.coop.view();
     expect(lost).toMatchObject({ code: null, role: null, notice: 'connectionLost' });
-    expect(lost.players.map((seat) => seat.present)).toEqual([false, false]);
+    expect(lost.players.map((seat) => seat.present)).toEqual([false, false, false, false]);
     expect(h.host.coop.session).toBeNull();
     h.host.coop.clearNotice();
     h.host.coop.createRoom();
@@ -64,15 +64,21 @@ describe('coop service', () => {
     createAndJoin(h);
     expect(startRun(h)).toBe(true);
     runSteps(h, 20);
-    const setup = { seed: 2, heroes: ['dash', 'orbit'] as const, build: [], invulnerable: false };
+    const setup = {
+      seed: 2,
+      heroes: ['dash', 'orbit'] as const,
+      build: [],
+      invulnerable: false,
+      down: [],
+    };
     h.host.coop.back();
     h.pump();
-    expect(h.host.coop.view().friendInRoom).toBe(false);
+    expect(h.host.coop.view().inRoom[1]).toBe(false);
     expect(h.host.coop.start({ ...setup, heroes: [...setup.heroes] })).toBe(false);
     expect(h.guest.coop.view().runs).toBe(1);
     h.guest.coop.back();
     h.pump();
-    expect(h.host.coop.view().friendInRoom).toBe(true);
+    expect(h.host.coop.view().inRoom[1]).toBe(true);
     expect(h.host.coop.start({ ...setup, heroes: [...setup.heroes] })).toBe(true);
     h.pump();
     expect(h.guest.coop.view().runs).toBe(2);
@@ -93,12 +99,121 @@ describe('coop service', () => {
       h.host.coop.send(session.produce({ moveX: 0, moveY: 0 }));
       h.pump();
     }
-    expect(h.host.coop.sessionView()).toMatchObject({ pausedBy: [1], friendGone: false });
+    expect(h.host.coop.sessionView()).toMatchObject({ pausedBy: [1], status: ['here', 'here'] });
     h.guest.coop.setPageHidden(false);
     h.guest.coop.resume();
     h.pump();
     runFrames(h, 30);
     expect(h.host.coop.sessionView()!.pausedBy).toEqual([]);
     expect(h.guest.state!.tick).toBeGreaterThan(0);
+  });
+
+  it('seats four players with tags, starts only once every present player picked (specs/022-coop-revive-four T013)', () => {
+    const h = createHarness(4);
+    createAndJoin(h);
+    expect(h.browsers.map((b) => b.coop.view().local)).toEqual([0, 1, 2, 3]);
+    expect(h.browsers[3]!.coop.view().players.map((p) => [p.tag, p.present])).toEqual([
+      ['P1', true],
+      ['P2', true],
+      ['P3', true],
+      ['P4', true],
+    ]);
+    h.browsers
+      .slice(0, 3)
+      .forEach((b, i) => b.coop.pick((['dash', 'orbit', 'brick'] as const)[i]!));
+    h.pump();
+    expect(h.host.coop.canStart()).toBe(false);
+    h.browsers[3]!.coop.pick('dash');
+    h.pump();
+    expect(h.host.coop.canStart()).toBe(true);
+    expect(h.browsers[2]!.coop.view().players.map((p) => p.hero)).toEqual([
+      'dash',
+      'orbit',
+      'brick',
+      'dash',
+    ]);
+  });
+
+  it('sends begin before the run and over when it ends: a join is refused only during the run', () => {
+    const h = createHarness(3);
+    h.host.coop.createRoom();
+    h.pump();
+    const code = h.host.coop.view().code!;
+    h.browsers[1]!.coop.joinRoom(code);
+    h.pump();
+    startRun(h, ['dash', 'orbit']);
+    h.browsers[2]!.coop.joinRoom(code);
+    h.pump();
+    expect(h.browsers[2]!.coop.view()).toMatchObject({ role: null, notice: 'started' });
+    h.browsers[2]!.coop.clearNotice();
+    h.host.coop.endRun();
+    h.pump();
+    h.browsers[2]!.coop.joinRoom(code);
+    h.pump();
+    expect(h.browsers[2]!.coop.view()).toMatchObject({ role: 'guest', local: 2 });
+  });
+
+  it('leaves with Run already started when its join lands just before the begin (no frozen run)', () => {
+    const h = createHarness(3);
+    h.host.coop.createRoom();
+    h.pump();
+    const code = h.host.coop.view().code!;
+    h.browsers[1]!.coop.joinRoom(code);
+    h.browsers[2]!.coop.joinRoom(code === 'ZZZZ' ? 'YYYY' : 'ZZZZ');
+    h.pump();
+    expect(h.browsers[2]!.coop.view()).toMatchObject({ role: null, notice: 'notFound' });
+    h.browsers[2]!.coop.clearNotice();
+    h.host.coop.pick('dash');
+    h.browsers[1]!.coop.pick('orbit');
+    h.pump();
+    // Browser 2's socket is open: its join reaches the relay before the host's begin and start.
+    h.browsers[2]!.coop.joinRoom(code);
+    expect(
+      h.host.coop.start({
+        seed: 1,
+        heroes: ['dash', 'orbit'],
+        build: [],
+        invulnerable: false,
+        down: [],
+      }),
+    ).toBe(true);
+    h.pump();
+    expect(h.browsers[2]!.coop.view()).toMatchObject({ role: null, notice: 'started', runs: 0 });
+    expect(h.browsers[2]!.coop.session).toBeNull();
+    // Its seat is free again, so the host's next run can start.
+    expect(h.host.coop.view().players[2]!.present).toBe(false);
+    h.host.coop.back();
+    h.browsers[1]!.coop.back();
+    h.pump();
+    expect(h.host.coop.canStart()).toBe(true);
+  });
+
+  it('sends alive once a second from tick(), which keeps a quiet page present on the relay', () => {
+    const h = createHarness();
+    createAndJoin(h);
+    // Neither page sends anything but its keep-alive for 10 s: nobody is gone.
+    for (let n = 0; n < 40; n += 1) {
+      h.now += 250;
+      for (const b of h.browsers) b.coop.tick();
+      h.tickRelay(0);
+    }
+    expect(h.host.coop.view().players[1]!.present).toBe(true);
+    // The guest stops its timer: 5 s later the relay counts it gone and the host sees it leave.
+    for (let n = 0; n < 24; n += 1) {
+      h.now += 250;
+      h.host.coop.tick();
+      h.tickRelay(0);
+    }
+    expect(h.host.coop.view().players[1]!.present).toBe(false);
+  });
+
+  it("routes each forwarded message by its sender's id", () => {
+    const h = createHarness(3);
+    createAndJoin(h);
+    h.browsers[2]!.coop.pick('brick');
+    h.pump();
+    expect(h.host.coop.view().players[2]!.hero).toBe('brick');
+    expect(h.browsers[1]!.coop.view().players[2]!.hero).toBe('brick');
+    expect(h.browsers[1]!.coop.view().players[0]!.hero).toBeNull();
   });
 });

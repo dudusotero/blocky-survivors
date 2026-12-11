@@ -33,6 +33,12 @@ export interface UrlFlags {
    * for an invalid code.
    */
   readonly room: string | undefined;
+  /**
+   * `?down=<ids>`, honoured only with `?debug=1` (specs/022-coop-revive-four/contracts/debug-api.md):
+   * player ids 0 to 3 whose hero starts down in a room's runs started by this page; duplicates
+   * dropped. Empty without it.
+   */
+  readonly down: readonly number[];
 }
 
 /** Tick the first boss is due at with `?boss=anvil`: 0:10, its alarm from 0:05. */
@@ -75,6 +81,17 @@ export function parseBuild(raw: string): StartItem[] {
   return items;
 }
 
+/** Player ids 0 to 3 from `1,2`; anything else is dropped, and so are duplicates. */
+function parseDown(raw: string): number[] {
+  const ids: number[] = [];
+  for (const entry of raw.split(',')) {
+    if (!/^[0-3]$/.test(entry.trim())) continue;
+    const id = Number(entry.trim());
+    if (!ids.includes(id)) ids.push(id);
+  }
+  return ids;
+}
+
 export function readUrlFlags(search: string): UrlFlags {
   const params = new URLSearchParams(search);
   const rawSeed = params.get('seed');
@@ -92,5 +109,6 @@ export function readUrlFlags(search: string): UrlFlags {
     build: debug && rawBuild !== null ? parseBuild(rawBuild) : [],
     firstBossDue: debug && params.get('boss') === 'anvil' ? TEST_BOSS_DUE : undefined,
     room: ROOM_CODE.test(rawRoom) ? rawRoom : undefined,
+    down: debug ? parseDown(params.get('down') ?? '') : [],
   };
 }

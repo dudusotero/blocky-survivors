@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { HERO_KINDS } from '../../src/core/heroes';
-import { menuLayout, roomLayout, type Rect, type TextBox } from '../../src/ui/roomLayout';
+import {
+  menuLayout,
+  roomCardTags,
+  roomLayout,
+  type Rect,
+  type TextBox,
+} from '../../src/ui/roomLayout';
+import type { HeroKind } from '../../src/core/types';
 import { COOP_TEXT, HERO_TEXT, roomCodeLabel } from '../../src/ui/text';
 
 // specs/021-online-coop T022: the friend menu and the room screen fit at the four sizes of spec 010
@@ -102,7 +109,8 @@ describe('room screen layout', () => {
       expect(contains(card.rect, card.name.rect)).toBe(true);
       expect(contains(card.rect, card.tags.rect)).toBe(true);
       checkText(card.name, HERO_TEXT[card.hero].name);
-      checkText(card.tags, `${COOP_TEXT.you} · ${COOP_TEXT.friend}`);
+      // Every player on one hero: four tags and You (specs/022-coop-revive-four FR-002).
+      checkText(card.tags, `P1 ${COOP_TEXT.you} P2 P3 P4`);
       const art = {
         x: card.heroX - card.heroBox / 2,
         y: card.heroY - card.heroBox / 2,
@@ -119,5 +127,21 @@ describe('room screen layout', () => {
     expect(portrait[0]!.x).toBe(portrait[1]!.x);
     const landscape = roomLayout(844, 390).cards.map((card) => card.rect);
     expect(landscape[0]!.y).toBe(landscape[1]!.y);
+  });
+});
+
+describe('room card tags (specs/022-coop-revive-four T024)', () => {
+  const seat = (id: number, hero: HeroKind | null, present = true) => ({
+    id,
+    tag: `P${id + 1}`,
+    hero,
+    present,
+  });
+
+  it('lists the tag of each present player who picked the hero, with You after the local one', () => {
+    const players = [seat(0, 'dash'), seat(1, 'orbit'), seat(2, 'dash'), seat(3, 'dash', false)];
+    expect(roomCardTags(players, 2, 'dash')).toEqual(['P1', 'P3', COOP_TEXT.you]);
+    expect(roomCardTags(players, 2, 'orbit')).toEqual(['P2']);
+    expect(roomCardTags(players, 2, 'brick')).toEqual([]);
   });
 });

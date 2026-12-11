@@ -9,6 +9,7 @@ describe('url flags', () => {
       invulnerable: false,
       build: [],
       firstBossDue: undefined,
+      down: [],
     });
   });
 
@@ -19,6 +20,7 @@ describe('url flags', () => {
       invulnerable: false,
       build: [],
       firstBossDue: undefined,
+      down: [],
     });
   });
 
@@ -29,6 +31,7 @@ describe('url flags', () => {
       invulnerable: false,
       build: [],
       firstBossDue: undefined,
+      down: [],
     });
   });
 
@@ -118,5 +121,11 @@ describe('url flags', () => {
       expect(readUrlFlags(`?room=${bad}`).room).toBeUndefined();
     }
     expect(readUrlFlags('').room).toBeUndefined();
+  });
+
+  it('read ?down only together with debug mode (specs/022-coop-revive-four)', () => {
+    expect(readUrlFlags('?debug=1&down=1').down).toEqual([1]);
+    expect(readUrlFlags('?debug=1&down=2,1,2,7,x,0').down).toEqual([2, 1, 0]);
+    expect(readUrlFlags('?down=1').down).toEqual([]);
   });
 });

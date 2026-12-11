@@ -242,6 +242,8 @@ describe('debug API (contracts/debug-api.md)', () => {
           },
           offer: null,
           autoBreather: false,
+          revive: 0,
+          away: false,
         },
       ],
     });
@@ -1002,6 +1004,8 @@ describe('drawn() (specs/013-pixel-art/contracts/debug-api.md)', () => {
       healthBarFlash: false,
       weaponKeys: [],
       pickups: {},
+      reviveRings: [],
+      tags: [],
     });
     const entry: DrawnCharacterEntry = {
       key: 'enemy.chip',
@@ -1023,6 +1027,8 @@ describe('drawn() (specs/013-pixel-art/contracts/debug-api.md)', () => {
       healthBarFlash: false,
       weaponKeys: [{ key: 'weapon.rivet', count: 9 }],
       pickups: { 'pickup.chest': 1 },
+      reviveRings: [{ player: 1, share: 0.5 }],
+      tags: [{ player: 1, text: 'P2' }],
     };
     const drawn = createDebugApi(
       () => 'game',
@@ -1255,7 +1261,8 @@ describe('debug API in a room (specs/021-online-coop T026)', () => {
     const session = fakeSession(7);
     session.paused = false;
     const rooms: RoomSource = {
-      room: () => roomSnapshot(h.guest.coop.view(), h.guest.coop.sessionView()),
+      room: () =>
+        roomSnapshot(h.guest.coop.view(), h.guest.coop.sessionView(), h.guest.coop.roster()),
       screen: () => null,
     };
     const api = createDebugApi(
@@ -1276,14 +1283,14 @@ describe('debug API in a room (specs/021-online-coop T026)', () => {
       inputDelay: 6,
       waiting: false,
       pausedBy: [],
-      friendGone: false,
       desync: null,
     });
+    expect(room).not.toHaveProperty('friendGone');
     expect(room.code).toMatch(/^[A-Z]{4}$/);
     expect(room.link).toBe(`http://localhost/?room=${room.code}`);
     expect(room.players).toEqual([
-      { id: 0, hero: 'dash', present: true },
-      { id: 1, hero: 'orbit', present: true },
+      { id: 0, tag: 'P1', hero: 'dash', status: 'here' },
+      { id: 1, tag: 'P2', hero: 'orbit', status: 'here' },
     ]);
     expect(Object.isFrozen(room) && Object.isFrozen(room.players)).toBe(true);
     api.pause();
@@ -1307,10 +1314,16 @@ describe('debug API in a room (specs/021-online-coop T026)', () => {
       notice: 'Room not found',
       buttons: [{ name: 'create', rect: { x: 16, y: 300, width: 358, height: 56 }, enabled: true }],
       field: { x: 16, y: 372, width: 202, height: 56 },
-      cards: [],
+      cards: [
+        {
+          hero: 'dash',
+          rect: { x: 16, y: 500, width: 100, height: 80 },
+          tags: ['P1', 'P3', 'You'],
+        },
+      ],
     };
     const rooms: RoomSource = {
-      room: () => roomSnapshot(h.host.coop.view(), h.host.coop.sessionView()),
+      room: () => roomSnapshot(h.host.coop.view(), h.host.coop.sessionView(), h.host.coop.roster()),
       screen: () => screen,
     };
     const api = createDebugApi(
@@ -1326,6 +1339,7 @@ describe('debug API in a room (specs/021-online-coop T026)', () => {
     expect(api.snapshot().room).toBeNull();
     expect(api.snapshot().roomScreen).toEqual(screen);
     expect(Object.isFrozen(api.snapshot().roomScreen!.buttons[0]!.rect)).toBe(true);
+    expect(Object.isFrozen(api.snapshot().roomScreen!.cards[0]!.tags)).toBe(true);
     scene = 'title';
     expect(api.snapshot().roomScreen).toBeNull();
   });

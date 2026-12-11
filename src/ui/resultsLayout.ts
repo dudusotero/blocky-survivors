@@ -5,11 +5,13 @@ import type { CardRect } from './offerLayout';
  * (specs/019-bosses-anvil FR-005), best time.
  */
 export const RESULT_ROWS = 6;
+/** Rows of a co-op run's results before the players' rows: time survived, enemies and bosses defeated. */
+export const COOP_SUMMARY_ROWS = 3;
 /**
- * Rows of a co-op run's results (specs/021-online-coop FR-006): time survived, enemies defeated,
- * bosses defeated, then each player's hero and level; no best time.
+ * Most rows of a co-op run's results (specs/021-online-coop FR-006, specs/022-coop-revive-four
+ * FR-002): the summary rows, then each player's tag, hero and level, up to four; no best time.
  */
-export const COOP_RESULT_ROWS = 5;
+export const COOP_RESULT_ROWS = COOP_SUMMARY_ROWS + 4;
 /** Rows the Out of sync screen keeps for its line, which may wrap to two lines on a phone (FR-007). */
 export const OUT_OF_SYNC_ROWS = 2;
 /** Space kept free around the results screen, in CSS pixels. */
@@ -30,6 +32,10 @@ const BUTTON_GAP = 16;
 /** Gaps on a short screen (a phone in landscape with the browser's bars shown). */
 const COMPACT_HEADING_GAP = 0;
 const COMPACT_BUTTONS_GAP = 12;
+/** Gap between the two columns of rows when one column is too tall (a phone in landscape). */
+const COLUMN_GAP = 24;
+/** Narrowest column of rows: a label and a "Orbit · Level 12" value at 20 px. */
+const COLUMN_MIN_WIDTH = 240;
 /** Least space kept above and below the results screen when the screen is shorter still. */
 export const RESULTS_COMPACT_MARGIN = 8;
 
@@ -57,7 +63,9 @@ export interface ResultsLayout {
  * screen, the rows and gaps tighten (rows `RESULTS_COMPACT_ROW_HEIGHT` apart, no gap under the
  * heading, and the margin shrinks from 16 to `RESULTS_COMPACT_MARGIN` (8 px), less only when even that
  * does not fit, the block staying centred so the spare space is shared above and below) so the
- * buttons keep their full height on screen down to about 260 px.
+ * buttons keep their full height on screen down to about 260 px. When even the compact rows are too
+ * tall (the seven rows of a four-player co-op run on a phone in landscape) and the screen is wide
+ * enough, the rows split into two columns side by side, the first ⌈rowCount / 2⌉ on the left.
  */
 export function resultsLayout(
   width: number,
@@ -77,21 +85,35 @@ export function resultsLayout(
   const rowHeight = compact ? RESULTS_COMPACT_ROW_HEIGHT : RESULTS_ROW_HEIGHT;
   const headingGap = compact ? COMPACT_HEADING_GAP : HEADING_GAP;
   const buttonsGap = compact ? COMPACT_BUTTONS_GAP : BUTTONS_GAP;
-  const rowsHeight = rowCount * rowHeight;
+  const compactFree = height - 2 * RESULTS_COMPACT_MARGIN;
+  const twoColumns =
+    compact &&
+    headOf(rowHeight, headingGap, buttonsGap) + RESULTS_BUTTON_HEIGHT > compactFree &&
+    width - 2 * RESULTS_MARGIN >= 2 * COLUMN_MIN_WIDTH + COLUMN_GAP;
+  const perColumn = twoColumns ? Math.ceil(rowCount / 2) : rowCount;
+  const rowsHeight = perColumn * rowHeight;
   const total = stacked
     ? stackedHeight
-    : headOf(rowHeight, headingGap, buttonsGap) + RESULTS_BUTTON_HEIGHT;
+    : RESULTS_HEADING_HEIGHT + headingGap + rowsHeight + buttonsGap + RESULTS_BUTTON_HEIGHT;
   // Compact, the block is centred and may touch the edges, so the buttons stay on screen.
   const top = Math.max(compact ? 0 : RESULTS_MARGIN, Math.round((height - total) / 2));
   const cx = Math.round(width / 2);
 
   const heading = { x: cx, y: top + RESULTS_HEADING_HEIGHT / 2 };
   const rowsTop = top + RESULTS_HEADING_HEIGHT + headingGap;
-  const rows = Array.from({ length: rowCount }, (_, i) => ({
-    labelX: left,
-    valueX: left + blockWidth,
-    y: rowsTop + i * rowHeight + rowHeight / 2,
-  }));
+  const columnWidth = twoColumns
+    ? Math.min(ROWS_MAX_WIDTH, Math.floor((width - 2 * RESULTS_MARGIN - COLUMN_GAP) / 2))
+    : blockWidth;
+  const columnsLeft = twoColumns ? Math.round((width - (2 * columnWidth + COLUMN_GAP)) / 2) : left;
+  const rows = Array.from({ length: rowCount }, (_, i) => {
+    const column = Math.floor(i / perColumn);
+    const labelX = columnsLeft + column * (columnWidth + COLUMN_GAP);
+    return {
+      labelX,
+      valueX: labelX + columnWidth,
+      y: rowsTop + (i % perColumn) * rowHeight + rowHeight / 2,
+    };
+  });
 
   const buttonsTop = rowsTop + rowsHeight + buttonsGap;
   let buttons: [CardRect, CardRect];

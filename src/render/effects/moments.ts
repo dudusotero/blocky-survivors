@@ -104,13 +104,19 @@ function endGoneGemTrails(previous: ReadonlyMap<number, number>, trails: TrailPo
 /**
  * `levelUpBeam`: a player's level rose. While the run holds on an offer the beam waits, and starts
  * on the first tick processed with no offer left (after the choice); an auto-picked Breather level-up
- * holds nothing, so its beam starts at once.
+ * holds nothing, so its beam starts at once. A revived hero gets the same beam (specs/022-coop-revive-four
+ * FR-001, from the step's `revive` event).
  */
 export const detectLevelUps: Detector = (state, memory, start) => {
   for (const player of state.players) {
     const before = memory.levels[player.id];
     if (before === undefined || player.level <= before) continue;
     if (!memory.pendingBeams.includes(player.id)) memory.pendingBeams.push(player.id);
+  }
+  for (const event of state.events) {
+    if (event.kind === 'revive' && !memory.pendingBeams.includes(event.player)) {
+      memory.pendingBeams.push(event.player);
+    }
   }
   if (memory.pendingBeams.length === 0) return;
   if (state.players.some((player) => player.offer !== null)) return;

@@ -114,6 +114,20 @@ describe('shared moments (specs/017-power-glow US2, FR-003)', () => {
   });
 });
 
+describe('revive beam (specs/022-coop-revive-four FR-001)', () => {
+  it('starts a level-up beam on a revived hero', () => {
+    const { service, fx, state } = setup();
+    at(fx, state, 1);
+    expect(service.started.levelUpBeam).toBe(0);
+    state.events = [{ kind: 'revive', player: 0, enemy: null, count: 1 }];
+    at(fx, state, 2);
+    expect(service.started.levelUpBeam).toBe(1);
+    state.events = [];
+    at(fx, state, 3);
+    expect(service.started.levelUpBeam).toBe(1);
+  });
+});
+
 describe('boss attack effects (specs/019-bosses-anvil research.md R17, FR-004)', () => {
   const slam = (start: number, land: number): Warning => ({
     boss: 99,

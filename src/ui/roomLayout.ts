@@ -1,6 +1,7 @@
 import { HERO_KINDS } from '../core/heroes';
 import type { HeroKind } from '../core/types';
 import { MENU_BUTTON_HEIGHT, MENU_MARGIN, type ButtonRect } from './optionsLayout';
+import { COOP_TEXT } from './text';
 
 // Pure layout of the friend menu and the room screen (specs/021-online-coop research.md R10): every
 // rectangle from the screen size, in CSS px with a top-left origin. Unit-tested at 1280×720,
@@ -9,6 +10,25 @@ import { MENU_BUTTON_HEIGHT, MENU_MARGIN, type ButtonRect } from './optionsLayou
 
 /** A rectangle in CSS px with a top-left origin. */
 export type Rect = ButtonRect;
+
+/**
+ * The tags of a hero card: "P1" to "P4" for each present player who picked `kind`, in id order, with
+ * "You" right after the local player's tag (specs/022-coop-revive-four FR-002).
+ */
+export function roomCardTags(
+  players: readonly {
+    readonly id: number;
+    readonly tag: string;
+    readonly hero: HeroKind | null;
+    readonly present: boolean;
+  }[],
+  local: number,
+  kind: HeroKind,
+): string[] {
+  return players
+    .filter((p) => p.present && p.hero === kind)
+    .flatMap((p) => (p.id === local ? [p.tag, COOP_TEXT.you] : [p.tag]));
+}
 
 /** A line of text: its box (the text is centred in it, or starts at its left when `left`) and size. */
 export interface TextBox {
@@ -131,7 +151,7 @@ export interface RoomCard {
   readonly heroBox: number;
   /** The hero's name, left-aligned in its box. */
   readonly name: TextBox;
-  /** The "You · Friend" tags line, left-aligned in its box. */
+  /** The "P1 You P2 P3 P4" tags line, left-aligned in its box (12 px on a narrow card). */
   readonly tags: TextBox;
 }
 
@@ -152,6 +172,8 @@ export interface RoomLayout {
 /** Card padding and the art box. */
 const CARD_PADDING = 8;
 const HERO_ART = 40;
+/** Below this text width a card's tags line is 12 px, so four tags and You fit (a phone in landscape). */
+const NARROW_TAGS = 140;
 
 function roomCard(hero: HeroKind, rect: Rect): RoomCard {
   const x = rect.x + CARD_PADDING;
@@ -166,7 +188,10 @@ function roomCard(hero: HeroKind, rect: Rect): RoomCard {
     heroY,
     heroBox: HERO_ART,
     name: { rect: { x: textX, y: nameTop, width: textWidth, height: LINE }, size: 18 },
-    tags: { rect: { x: textX, y: nameTop + LINE, width: textWidth, height: LINE }, size: 14 },
+    tags: {
+      rect: { x: textX, y: nameTop + LINE, width: textWidth, height: LINE },
+      size: textWidth < NARROW_TAGS ? 12 : 14,
+    },
   };
 }
 

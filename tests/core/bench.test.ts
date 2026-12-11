@@ -4,7 +4,7 @@ import { createBench } from '../../src/core/bench';
 import { hashState } from '../../src/core/hash';
 import { HERO_KINDS } from '../../src/core/heroes';
 import { createRun, stepRun } from '../../src/core/run';
-import { EMPTY_COMMAND, type HeroKind } from '../../src/core/types';
+import { EMPTY_COMMAND, type HeroKind, type Player, type RunState } from '../../src/core/types';
 
 describe('createBench (specs/008-balance-lab/research.md R4)', () => {
   it('places the dummies on the circle of BENCH_RADIUS with ids from nextId', () => {
@@ -79,12 +79,30 @@ describe('ordinary runs keep their hashes (the bench adds no state)', () => {
   // shot `splash`, all at their defaults; without them the hashes equal the previous pins) and for
   // bosses (specs/019-bosses-anvil data-model.md: the run state gains `bosses`, `warnings`,
   // `bossNext`, `chests` and `bossesDefeated`, every player `chestsOwed` and `offerSource`; without
-  // them the hashes equal the previous pins); an ordinary run must not change.
+  // them the hashes equal the previous pins) and for reviving (specs/022-coop-revive-four research.md
+  // R4: every player gains `revive` and `away`; without them the hashes equal the previous pins,
+  // `PINNED_BEFORE_022`); an ordinary run must not change.
   const PINNED: Record<HeroKind, { start: number; after600: number }> = {
+    dash: { start: 1584973580, after600: 168107897 },
+    brick: { start: 2451331364, after600: 3728345315 },
+    orbit: { start: 2896522060, after600: 1132455827 },
+  };
+  const PINNED_BEFORE_022: Record<HeroKind, { start: number; after600: number }> = {
     dash: { start: 692534092, after600: 2261502153 },
     brick: { start: 1066971572, after600: 1811790083 },
     orbit: { start: 2062550796, after600: 3105123475 },
   };
+
+  /** The hash of `state` without the fields spec 022 added to every player. */
+  function hashBefore022(state: RunState): number {
+    const players = state.players.map((player) => {
+      const rest: Partial<Player> = { ...player };
+      delete rest.revive;
+      delete rest.away;
+      return rest;
+    });
+    return hashState({ ...state, players } as unknown as RunState);
+  }
 
   it('gives the same hash at the start and after 600 still ticks for every hero', () => {
     const hashes = Object.fromEntries(
@@ -96,5 +114,17 @@ describe('ordinary runs keep their hashes (the bench adds no state)', () => {
       }),
     );
     expect(hashes).toEqual(PINNED);
+  });
+
+  it('plays single-player runs exactly as before spec 022 (the new fields stripped)', () => {
+    const hashes = Object.fromEntries(
+      HERO_KINDS.map((hero) => {
+        const state = createRun({ seed: 7, heroes: [hero], invulnerable: false });
+        const start = hashBefore022(state);
+        for (let tick = 0; tick < 600; tick += 1) stepRun(state, [EMPTY_COMMAND]);
+        return [hero, { start, after600: hashBefore022(state) }];
+      }),
+    );
+    expect(hashes).toEqual(PINNED_BEFORE_022);
   });
 });

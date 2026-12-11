@@ -8,8 +8,15 @@ import type { RunSetup } from '../net/protocol';
 import { addCharacter, heroVisual } from '../render/visuals';
 import { rectContains } from '../ui/optionsLayout';
 import { codeFromInput } from '../ui/roomCode';
-import { menuLayout, rectAt, roomLayout, type Rect, type TextBox } from '../ui/roomLayout';
-import { COOP_TEXT, coopNoticeText, HERO_TEXT, roomCodeLabel } from '../ui/text';
+import {
+  menuLayout,
+  rectAt,
+  roomCardTags,
+  roomLayout,
+  type Rect,
+  type TextBox,
+} from '../ui/roomLayout';
+import { COOP_LINES, COOP_TEXT, coopNoticeText, HERO_TEXT, roomCodeLabel } from '../ui/text';
 import { GameScene, TOUCH_SEEN, type GameOptions, type GameStartData } from './GameScene';
 import { TitleScene } from './TitleScene';
 
@@ -53,6 +60,11 @@ function textStyle(
   };
 }
 
+/** The tags of a hero card in the room `v` (specs/022-coop-revive-four FR-002). */
+function cardTags(v: CoopView, kind: HeroKind): string[] {
+  return roomCardTags(v.players, v.local, kind);
+}
+
 /** Unsigned 32-bit seed from the browser's random source; the core only ever receives the seed. */
 function randomSeed(): number {
   return crypto.getRandomValues(new Uint32Array(1))[0] ?? 0;
@@ -64,7 +76,8 @@ function randomSeed(): number {
  * **Menu**: Create room, a code field (an HTML input placed over the layout's field, so a phone
  * raises its keyboard) with Join room, Back and a notice line; Enter joins the typed code or
  * creates a room, Escape goes back. **Room**: the code with Copy link, the three hero cards with
- * each player's pick tagged You or Friend, a status line, Start (host only, Enter) and Leave
+ * each player's pick tagged P1 to P4 (and You for this page's player, specs/022-coop-revive-four
+ * FR-002), a status line, Start (host only, Enter) and Leave
  * (Escape); the arrows or A/D pick. The host's Start builds the run setup from its own flags
  * (research.md R9); every browser starts the run when the coop service reports it started.
  */
@@ -198,7 +211,7 @@ export class RoomScene extends Phaser.Scene {
     const view = (): CoopView => coop.view();
     let mode: 'menu' | 'room' = view().role === null ? 'menu' : 'room';
     let screen = { width: this.scale.width, height: this.scale.height };
-    let highlight = Math.max(0, HERO_KINDS.indexOf(view().players[view().local].hero ?? 'dash'));
+    let highlight = Math.max(0, HERO_KINDS.indexOf(view().players[view().local]?.hero ?? 'dash'));
 
     const placeButton = (b: Button, rect: Rect): void => {
       b.rect = rect;
@@ -250,25 +263,28 @@ export class RoomScene extends Phaser.Scene {
       draw();
     };
 
+    /**
+     * The run's setup from the host's flags (research.md R9): one hero per seat up to the highest
+     * present one (a seat emptied on the room screen counts as a player who left at once, with a
+     * placeholder hero); `?down` ids of the run, ignored when they name every player.
+     */
     const hostSetup = (v: CoopView): RunSetup | null => {
-      const [host, guest] = v.players;
-      if (host.hero === null || guest.hero === null) return null;
-      const { debug, seed, build, firstBossDue, invulnerable } = this.options;
+      const last = v.players.reduce((top, p) => (p.present ? p.id : top), -1);
+      const seats = v.players.slice(0, last + 1);
+      if (seats.some((p) => p.present && p.hero === null)) return null;
+      const heroes = seats.map((p) => (p.present ? p.hero! : HERO_KINDS[0]!));
+      const { debug, seed, build, firstBossDue, invulnerable, down } = this.options;
+      const runDown = debug ? down.filter((id) => id < heroes.length) : [];
       return {
         seed: seed ?? randomSeed(),
-        heroes: [host.hero, guest.hero],
+        heroes,
         build: debug ? build : [],
         ...(debug && firstBossDue !== undefined ? { firstBossDue } : {}),
         invulnerable: debug && invulnerable,
+        down: runDown.length < heroes.length ? runDown : [],
       };
     };
-    const startEnabled = (v: CoopView): boolean =>
-      v.role === 'host' &&
-      v.connection === 'open' &&
-      v.players[1].present &&
-      v.friendInRoom &&
-      v.players[0].hero !== null &&
-      v.players[1].hero !== null;
+    const startEnabled = (): boolean => coop.canStart();
 
     const toTitle = (): void => {
       if (leaving) return;
@@ -324,7 +340,11 @@ export class RoomScene extends Phaser.Scene {
       fieldBack.setVisible(menu);
       notice.setVisible(menu);
       const shownNotice =
-        v.notice === 'notFound' || v.notice === 'full' || v.notice === 'version'
+        v.notice === 'notFound' ||
+        v.notice === 'full' ||
+        v.notice === 'version' ||
+        v.notice === 'started' ||
+        v.notice === 'ended'
           ? coopNoticeText(v.notice)
           : '';
       notice.setText(shownNotice);
@@ -341,21 +361,22 @@ export class RoomScene extends Phaser.Scene {
       hint.setVisible(
         !menu && hint.getData('shown') === true && this.registry.get(TOUCH_SEEN) !== true,
       );
-      const friendHere = v.players[1].present;
+      const present = v.players.filter((p) => p.present);
+      const away = present.some((p) => p.id !== v.local && !v.inRoom[p.id]);
       status.setText(
         !host
-          ? v.players[v.local].hero === null
-            ? COOP_TEXT.pickHeroes
+          ? v.players[v.local]?.hero === null
+            ? COOP_LINES.pickHeroes(present.length)
             : COOP_TEXT.waitingForHost
-          : !friendHere
+          : present.length < 2
             ? COOP_TEXT.waitingForJoin
-            : !v.friendInRoom
-              ? COOP_TEXT.waitingForReturn
-              : startEnabled(v)
+            : away
+              ? COOP_LINES.waitingForReturn(present.length)
+              : startEnabled()
                 ? ''
-                : COOP_TEXT.pickHeroes,
+                : COOP_LINES.pickHeroes(present.length),
       );
-      buttons.start.enabled = startEnabled(v);
+      buttons.start.enabled = startEnabled();
       buttons.copy.label.setText(
         copiedAt !== null && this.time.now - copiedAt < COPIED_MS
           ? COOP_TEXT.linkCopied
@@ -364,16 +385,11 @@ export class RoomScene extends Phaser.Scene {
       buttons.create.enabled = v.connection !== 'connecting';
       buttons.join.enabled = v.connection !== 'connecting';
       for (const b of Object.values(buttons)) b.back.setAlpha(b.enabled ? 1 : 0.5);
-      const own = v.players[v.local].hero;
-      const friend = v.players[v.local === 0 ? 1 : 0].hero;
+      const own = v.players[v.local]?.hero ?? null;
       cards.forEach((card, i) => {
         const kind = HERO_KINDS[i]!;
-        const tags = [
-          ...(own === kind ? [COOP_TEXT.you] : []),
-          ...(friend === kind ? [COOP_TEXT.friend] : []),
-        ];
         for (const part of [card.back, card.hero, card.name, card.tags]) part.setVisible(!menu);
-        card.tags.setText(tags.join(' · '));
+        card.tags.setText(cardTags(v, kind).join(' '));
         if (own === kind) card.back.setStrokeStyle(HIGHLIGHT_WIDTH, UI_COLORS.cardHighlight);
         else card.back.setStrokeStyle();
       });
@@ -385,8 +401,6 @@ export class RoomScene extends Phaser.Scene {
       const names = menu
         ? menuButtons
         : roomButtons.filter((n) => n !== 'start' || v.role === 'host');
-      const own = v.players[v.local].hero;
-      const friend = v.players[v.local === 0 ? 1 : 0].hero;
       this.snapshot = {
         screen: menu ? 'menu' : 'room',
         width: screen.width,
@@ -406,10 +420,7 @@ export class RoomScene extends Phaser.Scene {
               return {
                 hero: kind,
                 rect: { ...card.rect },
-                tags: [
-                  ...(own === kind ? (['You'] as const) : []),
-                  ...(friend === kind ? (['Friend'] as const) : []),
-                ],
+                tags: cardTags(v, kind),
               };
             }),
       };
