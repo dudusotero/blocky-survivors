@@ -6,9 +6,8 @@ import type { Boss } from '../core/types';
  * image, never its body. Before a Charge it shakes (±1 px every 2 ticks) and its eyes glow; before
  * a Slam it rises up to `SLAM_RISE` px over the warning and drops back at the impact, a little
  * below its rest for `SLAM_DROP_TICKS`. Before a Charge+Slam pair it does both at once (spec 024
-research.md R3): it shakes with glowing eyes while it rises, and drops at the impact. Other warned
-moves keep the rest pose. Pure, so it holds
- * whenever the run holds.
+ * research.md R3): it shakes with glowing eyes while it rises, and drops at the impact. Other warned
+ * moves keep the rest pose. Pure, so it holds whenever the run holds.
  */
 
 /** Highest rise before a Slam, in world units. */

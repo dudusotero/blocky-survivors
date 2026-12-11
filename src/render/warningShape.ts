@@ -190,10 +190,20 @@ export function warningPulse(tick: number): number {
   return 0.8 + 0.2 * Math.cos(phase * 2 * Math.PI);
 }
 
-/** Run ticks of one flicker step of a burning path. */
-export const BURN_FLICKER_TICKS = 6;
+/**
+ * Run ticks of one flicker step of a burning path: 12, so one light-dark cycle takes 24 ticks
+ * (2.5 cycles a second), under the 3 flashes a second of WCAG 2.3.1.
+ */
+export const BURN_FLICKER_TICKS = 12;
 
-/** A burning path's fill alpha at run tick `tick`: 0.55 and 0.75 by turns every 6 ticks. */
-export function burnAlpha(tick: number): number {
+/** A burning path's fill alpha under Reduce effects: steady, between the two flicker steps. */
+export const BURN_STEADY_ALPHA = 0.65;
+
+/**
+ * A burning path's fill alpha at run tick `tick`: 0.55 and 0.75 by turns every
+ * `BURN_FLICKER_TICKS` ticks, or a steady `BURN_STEADY_ALPHA` under Reduce effects.
+ */
+export function burnAlpha(tick: number, reduce = false): number {
+  if (reduce) return BURN_STEADY_ALPHA;
   return Math.floor(tick / BURN_FLICKER_TICKS) % 2 === 0 ? 0.55 : 0.75;
 }
