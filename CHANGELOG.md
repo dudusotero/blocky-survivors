@@ -2,6 +2,39 @@
 
 All notable changes to Blocky Survivors, newest first.
 
+## v0.24.0
+
+The game now opens on its animated opening instead of the character select. The opening ends on a title screen that waits for you, and the title screen shows the version and links to the project and to the author on GitHub.
+
+**Play it in the browser:** https://blocky-survivors.dudusotero.workers.dev
+
+### Opening first, then a title screen
+
+- When the page loads, the opening plays at once (about 29 seconds). Press any key, tap or click to skip it: you land on the title screen, the opening's last shot held still, with the game's name, the three heroes and "Tap or press a key to play". If the page is hidden during the opening, it comes back on the title screen, silent (#191, #203).
+- On the title screen, a key press, tap or click shows the character select with nothing picked, so a run still starts within three inputs. Each input does one step only: key repeats and releases never carry on to the next screen, and M does not change mute on the opening or the title screen (#203, #204).
+- After 15 seconds on the title screen with no key, press or mouse movement, the opening plays again. Its theme plays once the page has had an input; the very first opening is silent, because the browser does not allow sound before one (#203).
+- The select never starts the opening: coming back from a run, Options or a room works as before. A co-op invite link (`?room=<code>`) still goes straight to the room, with no opening or title screen. With `?debug=1` the page still opens on the select (#203).
+- Reduce effects works in the opening as before: its flashes and shake stay off (#204).
+
+### Version and links
+
+- The title screen shows the version you are playing and two links along its bottom edge: "Source on GitHub" (the project) and "by Eduardo Sotero" (the author's GitHub page). Each opens in a new tab and the title screen stays; the next click or tap elsewhere shows the select. A link opens when a press that starts on it is released on it, so dragging off it opens nothing (#204).
+- Each link has a touch area of at least 44 px. Where the row does not fit beside the prompt, the prompt moves above it, a little higher on small portrait phones, in the opening too, so nothing jumps. The title screen was checked at 1280×720, 390×844, 844×390 and 360×640 (#204).
+- No game rules changed (nothing under `src/core/`) and nothing new is saved in the browser (#203, #204).
+
+### Known limits
+
+- Web QA played both PRs in Chromium only, on a computer, with keyboard and mouse at 1280×720 and touch emulation at 390×844 (and 844×390 and 360×640 for layout). It could not check WebKit (Safari), a real phone (touch feel, the links opening in a phone's browser, a real tab switch), the frame rate on a real GPU, or whether the theme sounds right to a person: it only read the music state (#203, #204).
+- The check that a hidden page lands on the title screen ran in a full Chromium started for it; the default headless shell never reports a hidden page, so that run proves nothing (#203).
+- The links were tried with the popup blocker on, in full Chromium (mouse and emulated touch). The owner can open them on a phone from the PR preview (#204).
+- Reduce effects was turned on by writing its saved setting and reloading, not through the Options screen. The saved-data keys after an opening, the title screen and the select were not compared (#204).
+
+### Under the hood
+
+- Spec 028 (`specs/028-opening-first/`) ships its plan, tasks and contracts with the feature. The opening and the title screen are two phases of one scene (`OpeningScene`), and the atlases load through a helper shared with the select (#203).
+- Test mode: `snapshot().titleScreen` is the title screen as drawn (size, `name` and `prompt` rectangles, `version`, `links` with their addresses and touch rectangles), null when it is not shown. `?debug=1&opening=1` follows the new start and plain `?debug=1` opens on the select (#203, #204).
+- README and `CLAUDE.md` describe the new start of the page, what each address opens on and `snapshot().titleScreen`; the README Roadmap moves this feature to Done (#204).
+
 ## v0.23.0
 
 Co-op players can now talk with quick chat: a button and eight preset messages, in a run and on the room screen. Each message shows as a short bubble over the sender's hero.
