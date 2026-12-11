@@ -22,6 +22,8 @@ Allowed origins: `https://blocky-survivors.dudusotero.workers.dev`, `https://pr-
 | 100 open connections | the next connection is refused (Worker: `503`; `pnpm relay`: closed at once) |
 | 25 open rooms | a `create` closes that connection |
 | 60 frames from one connection in any one second | the 61st closes that connection |
+| a text frame of more than 262,144 characters (always over the 256 KB state limit) | closes that connection before the frame is read |
+| a binary frame (Worker; `pnpm relay` answers `bad`) | closes that connection |
 
 A connection closed by a limit is gone as any closed connection is (spec 022 FR-004 and FR-005: during a run its seat is held 60 s). The page shows "Connection lost" as for any closed connection; there is no message of its own.
 
