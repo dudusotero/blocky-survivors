@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { SHATTER_COLORS, STREAK_ORANGE } from '../../../src/assets/manifest';
+import { DANGER_RED, SHATTER_COLORS, STREAK_ORANGE } from '../../../src/assets/manifest';
 import { createRun } from '../../../src/core/run';
 import type { Enemy, EnemyKind, Gem, RunState, Warning } from '../../../src/core/types';
 import { EffectsEngine } from '../../../src/render/effects/engine';
 import {
   gemTrailSource,
+  IMPACT_FRAGMENTS,
+  IMPACT_MORE_FRAGMENTS,
   registerMoments,
   streakTrailSource,
 } from '../../../src/render/effects/moments';
@@ -266,7 +268,13 @@ describe('impacts and afterimages by kind (specs/024-bosses-streak-glyph researc
     const circles = [0, 1, 2, 3].map((i) => area('runes', { x: i * 100 }));
     const { service, bursts } = land('glyph', circles);
     expect(bursts.map((b) => b.x)).toEqual([0, 100, 200, 300]);
-    expect(service.started).toMatchObject({ attackImpact: 1, flash: 1, shake: 1 });
+    expect(bursts.map((b) => b.particles)).toEqual([
+      IMPACT_FRAGMENTS,
+      IMPACT_MORE_FRAGMENTS,
+      IMPACT_MORE_FRAGMENTS,
+      IMPACT_MORE_FRAGMENTS,
+    ]);
+    expect(service.started).toMatchObject({ attackImpact: 1, flash: 1, shake: 1, streakDash: 0 });
   });
 
   it("bursts at a path's three segment midpoints", () => {
@@ -276,6 +284,8 @@ describe('impacts and afterimages by kind (specs/024-bosses-streak-glyph researc
       [100, 80],
       [180, 160],
     ]);
+    expect(bursts[0]!.colors).toContain(STREAK_ORANGE);
+    expect(bursts[0]!.colors).not.toContain(DANGER_RED);
     expect(service.started).toMatchObject({ attackImpact: 1, flash: 1, shake: 1 });
   });
 
@@ -293,7 +303,13 @@ describe('impacts and afterimages by kind (specs/024-bosses-streak-glyph researc
       [150, 0],
       [0, 0],
     ]);
-    expect(service.started).toMatchObject({ attackWarn: 1, attackImpact: 1, flash: 1, shake: 1 });
+    expect(service.started).toMatchObject({
+      attackWarn: 1,
+      attackImpact: 1,
+      flash: 1,
+      shake: 1,
+      streakDash: 0,
+    });
   });
 
   it('starts no flash and no shake under Reduce effects', () => {

@@ -161,6 +161,8 @@ describe('health and pause by round (024 FR-001, US3 scenario 1, SC-001)', () =>
     const state = createRun({ seed: 5, heroes: ['dash'], invulnerable: true });
     const arrivals: [string, number, number][] = [];
     while (arrivals.length < 4) {
+      if (state.tick > 43300)
+        throw new Error(`only ${arrivals.length} bosses by tick ${state.tick}`);
       state.nextSpawnTick = Number.MAX_SAFE_INTEGER;
       stepRun(state, [STILL]);
       const boss = state.bosses[0];
@@ -213,6 +215,8 @@ describe('regular enemies while a boss lives (FR-001)', () => {
     const spawns: number[] = [];
     let last = state.nextSpawnTick;
     while (spawns.length < 3) {
+      if (state.tick > 100000)
+        throw new Error(`only ${spawns.length} spawns by tick ${state.tick}`);
       const tick = state.tick;
       stepRun(state, [STILL]);
       if (state.nextSpawnTick !== last) {
@@ -330,6 +334,27 @@ describe("Glyph's float and body (024 FR-004, research.md R8, US2 scenario 2, SC
     // It floated away at 1.2 per tick only: no push out of Dash's body.
     expect(body.x).toBeCloseTo(10 + 30 * 1.2, 9);
     expect(body.y).toBe(0);
+  });
+
+  it('keeps its target between two heroes until the other is nearer by more than 40', () => {
+    const { state, boss, body } = runWithBoss({ heroes: ['dash', 'brick'], kind: 'glyph' });
+    boss.phaseEnd = Number.MAX_SAFE_INTEGER;
+    const [first, second] = state.players;
+    first!.x = -140;
+    first!.y = 0;
+    second!.x = 150;
+    second!.y = 0;
+    const targets: number[] = [];
+    let farthest = body.x;
+    for (let i = 0; i < 25; i++) {
+      stepRun(state, [STILL, STILL]);
+      targets.push(boss.target);
+      farthest = Math.max(farthest, body.x);
+    }
+    // It flees the first hero in a straight line past the midpoint (x = 5) instead of turning back.
+    expect(targets.slice(0, 21)).toEqual(Array.from({ length: 21 }, () => first!.id));
+    expect(farthest).toBeGreaterThan(25);
+    expect(targets.at(-1)).toBe(second!.id);
   });
 });
 

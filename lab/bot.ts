@@ -8,6 +8,7 @@ import {
 import { ENEMY_STATS } from '../src/core/enemies';
 import { HERO_STATS } from '../src/core/heroes';
 import { createRng, nextInt } from '../src/core/rng';
+import { heroSpeed } from '../src/core/stats';
 import { turnCosSin } from '../src/core/trig';
 import type {
   Burn,
@@ -31,6 +32,8 @@ export type PickPolicy = 'random' | 'first' | ItemKind;
 export const BOT_GAP = 5;
 /** The bot recomputes its move every this many ticks and holds it in between. */
 export const BOT_DELAY = 2;
+/** Ticks ahead over which a flee or gem move is dropped when it would enter a burning path. */
+export const BOT_BURN_LOOKAHEAD = 4;
 
 /** Seed of the bot's own pick generator, separate from the run's generator. */
 export function pickSeed(seed: number): number {
@@ -123,8 +126,10 @@ function onBurn(burn: Burn, player: Pick<Player, 'x' | 'y'>, half: number): bool
  * R14; a path by its nearest overlapped lane), else out of any burning path it overlaps, sideways
  * (specs/024-bosses-streak-glyph research.md R14), else flee from the enemies within `BOT_GAP` of
  * the hero's body, otherwise walk to the nearest boss chest, otherwise to the nearest gem,
- * otherwise stand; the move is recomputed on even ticks and scaled to the full axis range. Offers
- * are answered in the same step by `pick`.
+ * otherwise stand; a flee or chest or gem move whose next `BOT_BURN_LOOKAHEAD` ticks would enter a
+ * burning path is dropped, so the bot stands instead of walking back into a burn. The move is
+ * recomputed on even ticks and scaled to the full axis range. Offers are answered in the same step
+ * by `pick`.
  */
 export function createBot(hero: HeroKind, seed: number, pick: PickPolicy): Bot {
   const pickRng = createRng(pickSeed(seed));
@@ -187,8 +192,20 @@ export function createBot(hero: HeroKind, seed: number, pick: PickPolicy): Bot {
       }
     }
     const length = Math.sqrt(toX * toX + toY * toY);
-    moveX = length > 0 ? Math.round((toX / length) * 127) : 0;
-    moveY = length > 0 ? Math.round((toY / length) * 127) : 0;
+    if (warning === undefined && burn === undefined && length > 0 && state.burns.length > 0) {
+      const step = heroSpeed(player) / length;
+      for (let t = 1; t <= BOT_BURN_LOOKAHEAD; t += 1) {
+        const ahead = { x: player.x + toX * step * t, y: player.y + toY * step * t };
+        if (state.burns.some((b) => onBurn(b, ahead, heroHalf))) {
+          toX = 0;
+          toY = 0;
+          break;
+        }
+      }
+    }
+    const kept = Math.sqrt(toX * toX + toY * toY);
+    moveX = kept > 0 ? Math.round((toX / kept) * 127) : 0;
+    moveY = kept > 0 ? Math.round((toY / kept) * 127) : 0;
   }
 
   return {

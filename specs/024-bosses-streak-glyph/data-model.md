@@ -54,7 +54,7 @@ A Runes attack is four circle warnings (radius 56) with the same `boss`, `attack
 | `angle`, `side`, `length`, `halfWidth`, `points` | as the path warning | the burning area |
 | `end` | number | last tick it burns: `land + STREAK_BURN_TICKS` (150) |
 
-Burns on ticks `land + 1` to `end`; removed when `end < tick` or when its boss is defeated. At most one per Streak.
+Burns on ticks `land + 1` to `end`; removed when `end < tick` or when its boss is defeated. At most one per Streak in rounds 1 to 3; from round 4 (pause 60) the next path lands on the tick the previous one burns its last, so for that one tick a Streak has two.
 
 ### BossSchedule (`state.bossNext`)
 
@@ -76,7 +76,7 @@ Gains `burns: Burn[]`.
 
 | Name | Value | Rule |
 |---|---|---|
-| `BOSS_BASE_HEALTH` | `{ anvil: 90, streak: 60, glyph: 120 }` | replaces `ANVIL_BASE_HEALTH`; streak and glyph tunable (FR-008) |
+| `BOSS_BASE_HEALTH` | `{ anvil: 90, streak: 75, glyph: 160 }` | replaces `ANVIL_BASE_HEALTH`; streak and glyph tunable (FR-008) |
 | `BOSS_HEALTH_GROWTH` | 1.5 | per round; replaces `ANVIL_HEALTH_GROWTH` |
 | `STREAK_HALF`, `STREAK_SPEED`, `STREAK_CONTACT_DAMAGE` | 24, 2.4, 2 | FR-002 |
 | `STREAK_NEAR`, `STREAK_FAR` | 160, 200 | its band |

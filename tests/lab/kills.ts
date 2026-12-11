@@ -44,9 +44,9 @@ export function bandKills(hero: HeroKind): { median: number; ticks: number[] } {
  */
 export function bandBossTime(hero: HeroKind): { median: number; met: number } {
   const times = bandRuns(hero).flatMap((row) =>
-    row.bossTime === undefined
+    row.bossTimes.anvil === undefined
       ? []
-      : [row.bossTime === null ? Infinity : row.bossTime / TICKS_PER_SECOND],
+      : [row.bossTimes.anvil === null ? Infinity : row.bossTimes.anvil / TICKS_PER_SECOND],
   );
   return { median: median(times), met: times.length };
 }

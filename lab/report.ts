@@ -1,6 +1,6 @@
 import { BOSS_BASE_HEALTH, TICKS_PER_SECOND } from '../src/core/balance';
 import { WEAPON_KINDS } from '../src/core/items';
-import type { FusedKind, HeroKind, ItemKind, WeaponKind } from '../src/core/types';
+import type { BossKind, FusedKind, HeroKind, ItemKind, WeaponKind } from '../src/core/types';
 import { BOT_DELAY, BOT_GAP, type PickPolicy } from './bot';
 import type { RunRow } from './play';
 
@@ -91,6 +91,22 @@ const FUSED_MAX = 1.25;
 /** specs/019-bosses-anvil FR-007 (a): each hero's median 3:00 defeat time, in seconds. */
 const BOSS_MIN_SECONDS = 30;
 const BOSS_MAX_SECONDS = 60;
+/**
+ * specs/024-bosses-streak-glyph FR-008 (c): the 6:00 Streak median within 12-60 s (Streak is a fast
+ * boss) and the 9:00 Glyph median within 20-60 s.
+ */
+const LATE_BOSS_MIN_SECONDS: Readonly<Record<BossKind, number>> = {
+  anvil: 30,
+  streak: 12,
+  glyph: 20,
+};
+const LATE_BOSS_MAX_SECONDS = 60;
+const BOSS_ORDER: readonly BossKind[] = ['anvil', 'streak', 'glyph'];
+const BOSS_NAMES: Readonly<Record<BossKind, string>> = {
+  anvil: 'Anvil',
+  streak: 'Streak',
+  glyph: 'Glyph',
+};
 
 /** Median; of an even count, the mean of the two middle values. */
 export function median(values: readonly number[]): number {
@@ -372,27 +388,46 @@ export function fusionTargetsLine(bench: readonly BenchRow[], fused: readonly Fu
   );
 }
 
-/** One hero's line of the Bosses table (specs/019-bosses-anvil contracts/lab-cli.md). */
+/** One round 1 boss kind's fights of one hero (specs/024-bosses-streak-glyph contracts/lab-cli.md). */
+export interface BossFights {
+  /** Median seconds from arrival to defeat; Infinity when an undefeated boss is the median; NaN over no fights. */
+  readonly median: number;
+  /** Fights the median read. */
+  readonly fights: number;
+  /** Fights the cap ended before 60 s, left out of the median. */
+  readonly cut: number;
+}
+
+/** One hero's line of the Bosses table (specs/024-bosses-streak-glyph contracts/lab-cli.md). */
 export interface BossSummary {
   readonly hero: HeroKind;
   readonly runs: number;
   readonly met: number;
   readonly defeated: number;
-  /** Median seconds from the 3:00 arrival to defeat; Infinity when an undefeated boss is the median. */
-  readonly defeatMedian: number;
-  /** Median of the base health over the bench dps of the build held at the 3:00 arrival, in seconds. */
+  /** The 3:00 Anvil, the 6:00 Streak and the 9:00 Glyph. */
+  readonly kinds: Readonly<Record<BossKind, BossFights>>;
+  /** Median of the Anvil base health over the bench dps of the build held at the 3:00 arrival, in seconds. */
   readonly benchEstimate: number;
+  /** Median health lost per run to attack hits and burning paths. */
   readonly attackDamageMedian: number;
+}
+
+function bossFights(rows: readonly RunRow[], kind: BossKind): BossFights {
+  const times = rows.flatMap((row) => {
+    const time = row.bossTimes[kind];
+    if (time === undefined) return [];
+    return [time === null ? Infinity : time / TICKS_PER_SECOND];
+  });
+  return {
+    median: median(times),
+    fights: times.length,
+    cut: rows.filter((row) => row.bossCuts[kind]).length,
+  };
 }
 
 export function summarizeBosses(hero: HeroKind, rows: readonly RunRow[]): BossSummary {
   const own = rows.filter((row) => row.hero === hero);
-  const atBoss = own.filter((row) => row.bossTime !== undefined);
-  const times = atBoss.map((row) =>
-    row.bossTime === null || row.bossTime === undefined
-      ? Infinity
-      : row.bossTime / TICKS_PER_SECOND,
-  );
+  const atBoss = own.filter((row) => row.bossTimes.anvil !== undefined);
   const estimates = atBoss.flatMap((row) =>
     row.bossDps === null ? [] : [row.bossDps > 0 ? BOSS_BASE_HEALTH.anvil / row.bossDps : Infinity],
   );
@@ -401,24 +436,59 @@ export function summarizeBosses(hero: HeroKind, rows: readonly RunRow[]): BossSu
     runs: own.length,
     met: own.reduce((sum, row) => sum + row.bossesMet, 0),
     defeated: own.reduce((sum, row) => sum + row.bossesDefeated, 0),
-    defeatMedian: median(times),
+    kinds: {
+      anvil: bossFights(own, 'anvil'),
+      streak: bossFights(own, 'streak'),
+      glyph: bossFights(own, 'glyph'),
+    },
     benchEstimate: median(estimates),
-    attackDamageMedian: median(own.map((row) => row.attackDamage)),
+    attackDamageMedian: median(own.map((row) => row.attackDamage + row.burnDamage)),
   };
 }
 
 function seconds(value: number): string {
-  if (Number.isNaN(value)) return '-';
+  if (Number.isNaN(value)) return '–';
   return value === Infinity ? `>${BOSS_MAX_SECONDS}` : value.toFixed(1);
 }
 
-/** FR-007 (a): every hero's median 3:00 defeat lies within 30-60 s (an undefeated median is outside). */
+/** A Bosses table cell: the median, then how many fights it read and how many the cap cut. */
+function fightsCell(f: BossFights): string {
+  if (f.fights === 0) return '–';
+  return `${seconds(f.median)} (${f.fights}${f.cut > 0 ? `, ${f.cut} cut` : ''})`;
+}
+
+function within(value: number, min: number, max: number): boolean {
+  return value >= min && value <= max;
+}
+
+/**
+ * specs/019-bosses-anvil FR-007 (a): every hero's median 3:00 Anvil defeat lies within 30-60 s;
+ * specs/024-bosses-streak-glyph FR-008 (c): every hero's median 6:00 Streak defeat lies within
+ * 12-60 s and median 9:00 Glyph defeat within 20-60 s. An undefeated median, or one over no fights, is outside.
+ */
 export function bossTargetsLine(summaries: readonly BossSummary[]): string {
-  const inside = summaries.every(
-    (s) => s.defeatMedian >= BOSS_MIN_SECONDS && s.defeatMedian <= BOSS_MAX_SECONDS,
+  const aInside = summaries.every((s) =>
+    within(s.kinds.anvil.median, BOSS_MIN_SECONDS, BOSS_MAX_SECONDS),
   );
-  const parts = summaries.map((s) => `${s.hero} ${seconds(s.defeatMedian)}`).join(', ');
-  return `Boss targets: (a) median 3:00 defeat within ${BOSS_MIN_SECONDS}-${BOSS_MAX_SECONDS} s: ${parts} (${where(inside)}). Result: ${inside ? 'PASS' : 'FAIL'}`;
+  const aParts = summaries.map((s) => `${s.hero} ${seconds(s.kinds.anvil.median)}`).join(', ');
+  const late: readonly BossKind[] = BOSS_ORDER.filter((kind) => kind !== 'anvil');
+  const outside = summaries.flatMap((s) =>
+    late
+      .filter(
+        (kind) => !within(s.kinds[kind].median, LATE_BOSS_MIN_SECONDS[kind], LATE_BOSS_MAX_SECONDS),
+      )
+      .map((kind) => `${s.hero} ${BOSS_NAMES[kind]}`),
+  );
+  const cParts = summaries
+    .map((s) => `${s.hero} ${late.map((kind) => seconds(s.kinds[kind].median)).join('/')}`)
+    .join(', ');
+  const cWhere = outside.length === 0 ? 'inside' : `${outside.join(', ')} outside`;
+  const pass = aInside && outside.length === 0;
+  return (
+    `Boss targets: (a) median 3:00 Anvil defeat within ${BOSS_MIN_SECONDS}-${BOSS_MAX_SECONDS} s: ${aParts} (${where(aInside)}); ` +
+    `(c) median 6:00 Streak defeat within ${LATE_BOSS_MIN_SECONDS.streak}-${LATE_BOSS_MAX_SECONDS} s and 9:00 Glyph within ${LATE_BOSS_MIN_SECONDS.glyph}-${LATE_BOSS_MAX_SECONDS} s: ${cParts} (${cWhere}). ` +
+    `Result: ${pass ? 'PASS' : 'FAIL'}`
+  );
 }
 
 function seedRange(seeds: readonly number[]): string {
@@ -465,12 +535,13 @@ export function renderReport(
     '',
     '### Bosses',
     '',
-    '| Hero | Runs | Met | Defeated | Median 3:00 defeat (s) | Bench estimate (s) | Median attack damage |',
-    '|---|---|---|---|---|---|---|',
+    '| Hero | Runs | Met | Defeated | 3:00 Anvil (s) | 6:00 Streak (s) | 9:00 Glyph (s) | Anvil bench estimate (s) | Median attack + burn damage |',
+    '|---|---|---|---|---|---|---|---|---|',
   );
   for (const b of bosses) {
+    const cells = BOSS_ORDER.map((kind) => fightsCell(b.kinds[kind])).join(' | ');
     lines.push(
-      `| ${b.hero} | ${b.runs} | ${b.met} | ${b.defeated} | ${seconds(b.defeatMedian)} | ${seconds(b.benchEstimate)} | ${wholeOrOne(b.attackDamageMedian)} |`,
+      `| ${b.hero} | ${b.runs} | ${b.met} | ${b.defeated} | ${cells} | ${seconds(b.benchEstimate)} | ${wholeOrOne(b.attackDamageMedian)} |`,
     );
   }
   lines.push('', bossTargetsLine(bosses));

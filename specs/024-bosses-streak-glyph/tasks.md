@@ -109,12 +109,12 @@ description: "Task list for bosses (part 2): Streak and Glyph, then the three re
 
 **Independent Test**: tests/lab/report.test.ts; `pnpm balance`; quickstart.md A5, B4.
 
-- [ ] T030 [US4] Lab measures per research.md R15 in lab/play.ts: `RunRow.bossTimes` per kind for the bosses of cycles 1 to 3 (`undefined` when the hero did not live at arrival or the cap ended the fight before 60 s; `null` when undefeated after 60 s or the hero fell), `cut` counts, `burnDamage` from `burnHit`; spec 019's fields kept for the Anvil bench estimate
-- [ ] T031 [US4] Bosses table and `Boss targets` line ((a) and (c)) per contracts/lab-cli.md in lab/report.ts and lab/main.ts; tests in tests/lab/report.test.ts on fixed rows (a cut fight left out and counted, `>60` and `–` printed, (c) failing on one hero's Glyph)
-- [ ] T032 [US4] Run the full `pnpm balance` before tuning and save the per-hero table, Bosses table, band, spread and damage bench for the PR description
-- [ ] T033 [US4] Tune per research.md R15: sweep `BOSS_BASE_HEALTH.streak` and `.glyph` in src/core/balance.ts in the full lab (not the bench), reading Band, Spread and Boss targets on each run; pick values with all PASS, preferring lower health; put the sweep table in the PR; if no values make (a), (b) and (c) hold, stop and escalate to the Coordinator with the report (FR-008); update literals in tests/core/bosses.test.ts — Risk: high (balance numbers of the game loop)
-- [ ] T034 [US4] Run the full `pnpm balance` after tuning; confirm the `Boss targets`, band and spread lines read PASS and `tests/lab/*.test.ts` and tests/core/balance.test.ts pass (SC-006)
-- [ ] T035 Web QA frame measure per quickstart.md B4 (SC-005, the review's route to the 6:00 Streak's first warning); if it fails, look for unbounded work in src/scenes/BossLayer.ts and src/render/effects and re-run
+- [x] T030 [US4] Lab measures per research.md R15 in lab/play.ts: `RunRow.bossTimes` per kind for the bosses of cycles 1 to 3 (`undefined` when the hero did not live at arrival or the cap ended the fight before 60 s; `null` when undefeated after 60 s or the hero fell), `cut` counts, `burnDamage` from `burnHit`; spec 019's fields kept for the Anvil bench estimate
+- [x] T031 [US4] Bosses table and `Boss targets` line ((a) and (c)) per contracts/lab-cli.md in lab/report.ts and lab/main.ts; tests in tests/lab/report.test.ts on fixed rows (a cut fight left out and counted, `>60` and `–` printed, (c) failing on one hero's Glyph)
+- [x] T032 [US4] Run the full `pnpm balance` before tuning and save the per-hero table, Bosses table, band, spread and damage bench for the PR description
+- [x] T033 [US4] Tune per research.md R15: sweep `BOSS_BASE_HEALTH.streak` and `.glyph` in src/core/balance.ts in the full lab (not the bench), reading Band, Spread and Boss targets on each run; pick values with all PASS, preferring lower health; put the sweep table in the PR; if no values make (a), (b) and (c) hold, stop and escalate to the Coordinator with the report (FR-008); update literals in tests/core/bosses.test.ts — Risk: high (balance numbers of the game loop)
+- [x] T034 [US4] Run the full `pnpm balance` after tuning; confirm the `Boss targets`, band and spread lines read PASS and `tests/lab/*.test.ts` and tests/core/balance.test.ts pass (SC-006)
+- [x] T035 Web QA frame measure per quickstart.md B4 (SC-005, the review's route to the 6:00 Streak's first warning); if it fails, look for unbounded work in src/scenes/BossLayer.ts and src/render/effects and re-run
 
 **Checkpoint**: quickstart A5, B4; the PR pastes before and after tables.
 
@@ -122,8 +122,8 @@ description: "Task list for bosses (part 2): Streak and Glyph, then the three re
 
 ## Phase 7: Docs (slice 4)
 
-- [ ] T036 [P] (visible) Update README.md: Streak and Glyph with their attacks, burning paths, the return rounds and pairs in "How to play", the Roadmap moving #83 from Next to Done (FR-008)
-- [ ] T037 [P] Update CLAUDE.md: the 024 contracts in the contract lists, `?boss=<kind>[:<round>]` with `streak` and `glyph`, the new snapshot fields (`round`, `attacks`, moves, path `points` and `side`, `burns`, `drawn().runes`, `angle`), 18 sound keys and `streakDash`
+- [x] T036 [P] (visible) Update README.md: Streak and Glyph with their attacks, burning paths, the return rounds and pairs in "How to play", the Roadmap moving #83 from Next to Done (FR-008)
+- [x] T037 [P] Update CLAUDE.md: the 024 contracts in the contract lists, `?boss=<kind>[:<round>]` with `streak` and `glyph`, the new snapshot fields (`round`, `attacks`, moves, path `points` and `side`, `burns`, `drawn().runes`, `angle`), 18 sound keys and `streakDash`
 
 **Checkpoint (slice 4 PR)**: README and CLAUDE.md current.
 

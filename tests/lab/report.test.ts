@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BOSS_BASE_HEALTH } from '../../src/core/balance';
-import type { HeroKind } from '../../src/core/types';
+import type { BossKind, HeroKind } from '../../src/core/types';
 import type { RunRow } from '../../lab/play';
 import {
   bandChecks,
@@ -34,8 +34,10 @@ function row(hero: HeroKind, seed: number, minutes: number, kills5: number, leve
     ticks5: Math.min(ticks, 18000),
     bossesMet: 0,
     bossesDefeated: 0,
-    bossTime: undefined,
+    bossTimes: { anvil: undefined, streak: undefined, glyph: undefined },
+    bossCuts: { anvil: false, streak: false, glyph: false },
     attackDamage: 0,
+    burnDamage: 0,
     buildAtBoss: null,
     bossDps: null,
   };
@@ -234,12 +236,12 @@ describe('renderReport (contracts/lab-cli.md)', () => {
         '',
         '### Bosses',
         '',
-        '| Hero | Runs | Met | Defeated | Median 3:00 defeat (s) | Bench estimate (s) | Median attack damage |',
-        '|---|---|---|---|---|---|---|',
-        '| dash | 2 | 0 | 0 | - | - | 0 |',
-        '| brick | 2 | 0 | 0 | - | - | 0 |',
+        '| Hero | Runs | Met | Defeated | 3:00 Anvil (s) | 6:00 Streak (s) | 9:00 Glyph (s) | Anvil bench estimate (s) | Median attack + burn damage |',
+        '|---|---|---|---|---|---|---|---|---|',
+        '| dash | 2 | 0 | 0 | – | – | – | – | 0 |',
+        '| brick | 2 | 0 | 0 | – | – | – | – | 0 |',
         '',
-        'Boss targets: (a) median 3:00 defeat within 30-60 s: dash -, brick - (outside). Result: FAIL',
+        'Boss targets: (a) median 3:00 Anvil defeat within 30-60 s: dash –, brick – (outside); (c) median 6:00 Streak defeat within 12-60 s and 9:00 Glyph within 20-60 s: dash –/–, brick –/– (dash Streak, dash Glyph, brick Streak, brick Glyph outside). Result: FAIL',
         '',
         '## Damage bench (damage per second, 30 s; own hero, no passive items)',
         '',
@@ -325,52 +327,124 @@ describe('fused forms in the report (specs/018-fusions contracts/lab-cli.md)', (
   });
 });
 
-describe('Bosses table and Boss targets (specs/019-bosses-anvil contracts/lab-cli.md)', () => {
-  /** A run that met the 3:00 boss and took `seconds` to defeat it (null: not defeated). */
-  function fight(hero: HeroKind, seed: number, seconds: number | null, damage = 0): RunRow {
+describe('Bosses table and Boss targets (specs/024-bosses-streak-glyph contracts/lab-cli.md)', () => {
+  type Times = Partial<Record<BossKind, number | null>>;
+  /**
+   * A run that met the round 1 bosses in `times` and took those seconds to defeat each (null: not
+   * defeated); `cut` names the kinds whose fight the cap ended before 60 s.
+   */
+  function fight(
+    hero: HeroKind,
+    seed: number,
+    times: Times,
+    damage = 0,
+    cut: readonly BossKind[] = [],
+  ): RunRow {
+    const kinds = ['anvil', 'streak', 'glyph'] as const;
+    const met = kinds.filter((k) => times[k] !== undefined || cut.includes(k));
+    const at = (k: BossKind) => {
+      const t = times[k];
+      return t === undefined ? undefined : t === null ? null : t * 60;
+    };
     return {
       ...row(hero, seed, 10, 750),
-      bossesMet: seconds === null ? 1 : 2,
-      bossesDefeated: seconds === null ? 0 : 1,
-      bossTime: seconds === null ? null : seconds * 60,
+      bossesMet: met.length,
+      bossesDefeated: kinds.filter((k) => typeof times[k] === 'number').length,
+      bossTimes: { anvil: at('anvil'), streak: at('streak'), glyph: at('glyph') },
+      bossCuts: {
+        anvil: cut.includes('anvil'),
+        streak: cut.includes('streak'),
+        glyph: cut.includes('glyph'),
+      },
       attackDamage: damage,
-      buildAtBoss: [{ item: 'bolt', level: 4 }],
-      bossDps: 3,
+      burnDamage: damage / 2,
+      buildAtBoss: times.anvil === undefined ? null : [{ item: 'bolt', level: 4 }],
+      bossDps: times.anvil === undefined ? null : 3,
     };
   }
 
-  it('summarizes met, defeated, the median defeat time, the bench estimate and attack damage', () => {
+  it('summarizes met, defeated, each median, the Anvil bench estimate and attack plus burn damage', () => {
     const rows = [
-      fight('dash', 1, 40, 120),
-      fight('dash', 2, 50, 0),
-      fight('dash', 3, null, 240),
+      fight('dash', 1, { anvil: 40, streak: 25, glyph: 30 }, 120),
+      fight('dash', 2, { anvil: 50, streak: 35 }, 0),
+      fight('dash', 3, { anvil: null }, 240),
       row('dash', 4, 2, 100),
     ];
     const s = summarizeBosses('dash', rows);
-    expect(s).toMatchObject({ runs: 4, met: 5, defeated: 2, defeatMedian: 50 });
+    expect(s).toMatchObject({ runs: 4, met: 6, defeated: 5 });
+    expect(s.kinds.anvil).toEqual({ median: 50, fights: 3, cut: 0 });
+    expect(s.kinds.streak).toEqual({ median: 30, fights: 2, cut: 0 });
+    expect(s.kinds.glyph).toEqual({ median: 30, fights: 1, cut: 0 });
     expect(s.benchEstimate).toBeCloseTo(BOSS_BASE_HEALTH.anvil / 3);
-    // Attack damage over every run, the one that never met the boss included.
-    expect(s.attackDamageMedian).toBe(60);
+    // Attack plus burn damage over every run, the one that never met a boss included: 0, 0, 180, 360.
+    expect(s.attackDamageMedian).toBe(90);
+  });
+
+  it('leaves a cut fight out of the median and counts it in the table', () => {
+    const rows = [
+      fight('orbit', 1, { anvil: 40, streak: 30, glyph: 45 }),
+      fight('orbit', 2, { anvil: 40, streak: 30 }, 0, ['glyph']),
+      fight('orbit', 3, { anvil: 40, streak: 30, glyph: 25 }),
+    ];
+    const s = summarizeBosses('orbit', rows);
+    expect(s.kinds.glyph).toEqual({ median: 35, fights: 2, cut: 1 });
+    const report = renderReport(
+      {
+        seeds: [1, 2, 3],
+        capMinutes: 10,
+        heroes: ['orbit'],
+        pick: 'random',
+        threads: 1,
+        bench: false,
+      },
+      rows,
+      null,
+    );
+    expect(report).toContain(
+      '| orbit | 3 | 9 | 8 | 40.0 (3) | 30.0 (3) | 35.0 (2, 1 cut) | 30.0 | 0 |',
+    );
   });
 
   it('counts an undefeated boss as above 60 s and prints >60 when it is the median', () => {
-    const rows = [fight('brick', 1, 40), fight('brick', 2, null), fight('brick', 3, null)];
+    const rows = [
+      fight('brick', 1, { anvil: 40, streak: 30, glyph: 30 }),
+      fight('brick', 2, { anvil: null, streak: 30, glyph: 30 }),
+      fight('brick', 3, { anvil: null, streak: 30, glyph: 30 }),
+    ];
     const s = summarizeBosses('brick', rows);
-    expect(s.defeatMedian).toBe(Infinity);
+    expect(s.kinds.anvil.median).toBe(Infinity);
     expect(bossTargetsLine([s])).toBe(
-      'Boss targets: (a) median 3:00 defeat within 30-60 s: brick >60 (outside). Result: FAIL',
+      'Boss targets: (a) median 3:00 Anvil defeat within 30-60 s: brick >60 (outside); (c) median 6:00 Streak defeat within 12-60 s and 9:00 Glyph within 20-60 s: brick 30.0/30.0 (inside). Result: FAIL',
     );
   });
 
-  it('passes when every hero is within 30-60 s and fails below 30 s', () => {
+  it('lets the fast Streak pass from 12 s while Glyph still needs 20 s', () => {
+    const rows = [
+      summarizeBosses('dash', [fight('dash', 1, { anvil: 30, streak: 12, glyph: 15 })]),
+    ];
+    expect(bossTargetsLine(rows)).toMatch(
+      /dash 12\.0\/15\.0 \(dash Glyph outside\)\. Result: FAIL$/,
+    );
+  });
+
+  it("passes when every median is inside and fails on one hero's Glyph", () => {
     const pass = [
-      summarizeBosses('dash', [fight('dash', 1, 30)]),
-      summarizeBosses('orbit', [fight('orbit', 1, 60)]),
+      summarizeBosses('dash', [fight('dash', 1, { anvil: 30, streak: 20, glyph: 60 })]),
+      summarizeBosses('orbit', [fight('orbit', 1, { anvil: 60, streak: 45, glyph: 21.5 })]),
     ];
     expect(bossTargetsLine(pass)).toBe(
-      'Boss targets: (a) median 3:00 defeat within 30-60 s: dash 30.0, orbit 60.0 (inside). Result: PASS',
+      'Boss targets: (a) median 3:00 Anvil defeat within 30-60 s: dash 30.0, orbit 60.0 (inside); (c) median 6:00 Streak defeat within 12-60 s and 9:00 Glyph within 20-60 s: dash 20.0/60.0, orbit 45.0/21.5 (inside). Result: PASS',
     );
-    const fast = [summarizeBosses('dash', [fight('dash', 1, 29.5)])];
-    expect(bossTargetsLine(fast)).toMatch(/dash 29\.5 \(outside\)\. Result: FAIL$/);
+    const glyph = [
+      summarizeBosses('dash', [fight('dash', 1, { anvil: 30, streak: 20, glyph: 40 })]),
+      summarizeBosses('brick', [fight('brick', 1, { anvil: 40, streak: 30, glyph: null })]),
+    ];
+    expect(bossTargetsLine(glyph)).toMatch(
+      /brick 30\.0\/>60 \(brick Glyph outside\)\. Result: FAIL$/,
+    );
+    const fast = [
+      summarizeBosses('dash', [fight('dash', 1, { anvil: 29.5, streak: 25, glyph: 25 })]),
+    ];
+    expect(bossTargetsLine(fast)).toMatch(/dash 29\.5 \(outside\); .* \(inside\)\. Result: FAIL$/);
   });
 });

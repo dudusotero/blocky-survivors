@@ -18,6 +18,7 @@ import {
   CHARGE_MIN_LENGTH,
   GLYPH_FAR,
   GLYPH_NEAR,
+  GLYPH_RETARGET,
   RUNES_RADIUS,
   RUNES_SPREAD,
   SLAM_RADIUS,
@@ -203,6 +204,24 @@ function nearestLiving(state: RunState, x: number, y: number): Player | undefine
     }
   }
   return best;
+}
+
+/**
+ * The hero `boss` walks for this tick: the nearest living one, except that Glyph keeps its current
+ * target while that hero lives unless the nearest is nearer by more than `GLYPH_RETARGET` units.
+ */
+function walkTarget(state: RunState, boss: Boss, body: Enemy): Player | undefined {
+  const nearest = nearestLiving(state, body.x, body.y);
+  if (boss.kind !== 'glyph' || nearest === undefined || nearest.id === boss.target) return nearest;
+  const current = state.players.find((p) => p.id === boss.target && p.health > 0);
+  if (current === undefined) return nearest;
+  const cx = current.x - body.x;
+  const cy = current.y - body.y;
+  const nx = nearest.x - body.x;
+  const ny = nearest.y - body.y;
+  const toCurrent = Math.sqrt(cx * cx + cy * cy);
+  const toNearest = Math.sqrt(nx * nx + ny * ny);
+  return toCurrent - toNearest > GLYPH_RETARGET ? nearest : current;
 }
 
 /** A warning with every shape's fields: the given ones set, the others null. */
@@ -458,7 +477,7 @@ function walk(body: Enemy, target: Player): void {
 function stepBoss(state: RunState, boss: Boss, body: Enemy): void {
   const tick = state.tick;
   if (boss.phase === 'walk') {
-    const target = nearestLiving(state, body.x, body.y);
+    const target = walkTarget(state, boss, body);
     if (target === undefined) return;
     boss.target = target.id;
     const dx = target.x - body.x;

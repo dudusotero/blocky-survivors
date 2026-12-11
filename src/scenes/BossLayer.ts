@@ -17,7 +17,7 @@ import type { Boss, BossKind, Enemy, RunState, Warning } from '../core/types';
 import type { BossHudSnapshot } from '../debug/api';
 import { bossPose } from '../render/bossPose';
 import { RUNE_COUNT, type RuneThrow, runeTiles } from '../render/runeTiles';
-import { addCharacter } from '../render/visuals';
+import { addCharacter, TINT_MODE_ADD } from '../render/visuals';
 import {
   beamQuad,
   burnAlpha,
@@ -48,6 +48,8 @@ function fillQuad(g: Phaser.GameObjects.Graphics, quad: Quad): void {
 
 /** Fading copies of Streak's sprite drawn during its dash (research.md R12). */
 const AFTERIMAGES = 4;
+/** The afterimages' depth: under every character, whose depth is its feet's world y (`GameScene.ts`). */
+const AFTERIMAGE_DEPTH = -1e9;
 
 /** The danger red as a CSS colour, for the banner text. */
 const DANGER_CSS = `#${DANGER_RED.toString(16).padStart(6, '0')}`;
@@ -98,7 +100,11 @@ export class BossLayer {
       addCharacter(scene, 'boss.glyphRune').setVisible(false),
     );
     this.afterimages = Array.from({ length: AFTERIMAGES }, () =>
-      addCharacter(scene, 'boss.streak').setTint(STREAK_ORANGE).setVisible(false),
+      addCharacter(scene, 'boss.streak')
+        .setTint(STREAK_ORANGE)
+        .setTintMode(TINT_MODE_ADD)
+        .setDepth(AFTERIMAGE_DEPTH)
+        .setVisible(false),
     );
   }
 
