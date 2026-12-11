@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { type SpriteVisual, TEXT_STYLE, VISUALS } from '../../assets/manifest';
 import type { DrawnCharacterEntry } from '../../debug/api';
+import type { Rect } from '../../ui/selectLayout';
 import { addCharacter } from '../visuals';
 import type { Pose, ShapePose, TextPose } from './poses';
 
@@ -129,6 +130,14 @@ export class OpeningDrawing {
       });
     });
     return entries;
+  }
+
+  /** The shot's texts as drawn, in pose order: on the logo shot the name, then the prompt. */
+  textRects(): Rect[] {
+    return this.texts.map((t) => {
+      const { x, y, width, height } = t.getBounds();
+      return { x, y, width, height };
+    });
   }
 
   /** Removes the shot's objects. */

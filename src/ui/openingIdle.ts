@@ -1,9 +1,9 @@
 /**
- * The select's idle count (specs/025-title-opening research.md R4, data-model.md `Idle count`): the
- * opening is due after `IDLE_MS` of frame time without input on the select.
+ * The title screen's idle count (specs/028-opening-first research.md R6, data-model.md `Idle count`):
+ * the opening is due again after `IDLE_MS` of frame time without input on the title screen.
  */
 
-/** Milliseconds without input on the select before the opening starts. */
+/** Milliseconds without input on the title screen before the opening plays again. */
 export const IDLE_MS = 15000;
 
 export interface Idle {
@@ -14,7 +14,7 @@ export function createIdle(): Idle {
   return { elapsedMs: 0 };
 }
 
-/** Counts from 0 again (an input, the select shown or resumed, the page visible again). */
+/** Counts from 0 again (an input, the title screen shown, the page visible again). */
 export function restartIdle(idle: Idle): void {
   idle.elapsedMs = 0;
 }

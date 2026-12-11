@@ -1,6 +1,6 @@
 /**
  * The opening theme's loader (specs/025-title-opening research.md R8; data-model.md `Theme.state`):
- * the bytes are fetched at most once per page load, after the select is first shown, and decoded
+ * the bytes are fetched at most once per page load, once the first opening has started, and decoded
  * once the page's audio context exists (right after the first input, or at the next opening start).
  * Any failure leaves the theme silent, without throwing or logging.
  */
