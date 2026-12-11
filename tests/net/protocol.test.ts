@@ -102,6 +102,18 @@ describe('round trips', () => {
     });
   });
 
+  it('keeps a diagonal keyboard command at 127 on both axes', () => {
+    const message: PeerMessage = {
+      kind: 'cmds',
+      from: 0,
+      list: [
+        { moveX: 127, moveY: 127 },
+        { moveX: -127, moveY: 127 },
+      ],
+    };
+    expect(parseRelayMessage(relayed(message))).toEqual({ kind: 'fwd', data: message });
+  });
+
   it('turns -0 axes into 0', () => {
     const parsed = parseRelayMessage(
       '{"kind":"fwd","data":{"kind":"cmds","from":0,"list":[{"x":-0,"y":0}]}}',
@@ -133,7 +145,6 @@ describe('rejections', () => {
     ['a string axis', cmd({ x: '1', y: 0 })],
     ['a fractional axis', cmd({ x: 0.5, y: 0 })],
     ['an out-of-range axis', cmd({ x: 128, y: 0 })],
-    ['an axis length over 127', cmd({ x: 127, y: 1 })],
     ['a missing axis', cmd({ x: 0 })],
     ['an extra command field', cmd({ x: 0, y: 0, z: 1 })],
     ['choice 3', cmd({ x: 0, y: 0, c: 3 })],

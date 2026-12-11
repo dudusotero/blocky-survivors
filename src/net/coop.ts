@@ -93,7 +93,8 @@ export function createCoop(
   const queue: string[] = [];
   let code: string | null = null;
   let role: 'host' | 'guest' | null = null;
-  let joining = false;
+  /** A create or join is on its way to the relay (cleared by created, joined, error or a lost socket). */
+  let pending = false;
   let players: [CoopSeat, CoopSeat] = [...EMPTY_SEATS];
   let roomOpen = false;
   let notice: CoopNotice | null = null;
@@ -113,7 +114,7 @@ export function createCoop(
   function resetRoom(): void {
     code = null;
     role = null;
-    joining = false;
+    pending = false;
     players = [...EMPTY_SEATS];
     roomOpen = false;
     setup = null;
@@ -132,6 +133,7 @@ export function createCoop(
     session?.end('connectionLost');
     notice = 'connectionLost';
     closeSocket();
+    pending = false;
   }
 
   function sendClient(message: ClientMessage): void {
@@ -191,14 +193,15 @@ export function createCoop(
     }
     switch (message.kind) {
       case 'created':
+        pending = false;
         code = message.code;
         role = 'host';
         roomOpen = true;
         seat(0, { present: true });
         return;
       case 'joined':
-        if (joining) {
-          joining = false;
+        if (pending) {
+          pending = false;
           code = message.code;
           role = 'guest';
           roomOpen = true;
@@ -222,7 +225,7 @@ export function createCoop(
         return;
       case 'error':
         if (message.reason === 'tooLarge' || message.reason === 'bad') return lose();
-        joining = false;
+        pending = false;
         notice = message.reason;
         return;
       case 'fwd':
@@ -250,18 +253,19 @@ export function createCoop(
       return session;
     },
     createRoom() {
-      if (role !== null || joining) return;
+      if (role !== null || pending) return;
       notice = null;
+      pending = true;
       sendClient({ kind: 'create', version });
     },
     joinRoom(roomCode) {
-      if (role !== null || joining) return;
+      if (role !== null || pending) return;
       if (!isRoomCode(roomCode)) {
         notice = 'notFound';
         return;
       }
       notice = null;
-      joining = true;
+      pending = true;
       sendClient({ kind: 'join', code: roomCode, version });
     },
     pick(hero) {

@@ -64,7 +64,8 @@ export interface LockstepSession {
   /**
    * Fills the local horizon back to `nextStep + delay` (nothing while a local pause is held or once
    * the session is closed): one command per step, the input axes plus a pending card choice once.
-   * Returns the batch to send, or null when nothing was produced.
+   * Returns the batch to send, or null when nothing was produced or the friend is gone (nothing
+   * goes to a gone friend, so they count this browser gone too, research.md R5).
    */
   produce(input: MoveInput): CmdsMessage | null;
   /** Stores a card choice (and the auto-pick flag) for the next produced command. */
@@ -77,11 +78,14 @@ export interface LockstepSession {
   afterTick(state: RunState): PeerMessage | null;
   /** Applies a parsed friend message; false (and the session ends as Connection lost) if invalid. */
   receive(message: PeerMessage, now: number): boolean;
-  /** Holds a pause from the first unsent step; the message to send, or null if already held. */
+  /** Holds a pause from the first unsent step; the message to send, or null if already held or the friend is gone. */
   pause(): PeerMessage | null;
-  /** Releases the local pause; the message to send, or null if none was held. */
+  /** Releases the local pause; the message to send, or null if none was held or the friend is gone. */
   resume(now: number): PeerMessage | null;
-  /** Leave confirmed: the give-up command for `sentUpTo`, sent at once; then the session is closed. */
+  /**
+   * Leave confirmed: the give-up command for `sentUpTo`, sent at once (null to a gone friend); then
+   * the session is closed.
+   */
   leave(): CmdsMessage | null;
   /** The relay said `left` or `closed` during the run. */
   friendLeft(): void;
@@ -175,7 +179,7 @@ export function createSession(local: 0 | 1, now: number): LockstepSession {
         list.push(command);
         sentUpTo += 1;
       }
-      return list.length === 0 ? null : { kind: 'cmds', from, list };
+      return list.length === 0 || friendGone ? null : { kind: 'cmds', from, list };
     },
 
     choose(choice, autoBreather) {
@@ -265,14 +269,14 @@ export function createSession(local: 0 | 1, now: number): LockstepSession {
     pause() {
       if (closed || ended !== null || pauses.has(local)) return null;
       pauses.set(local, sentUpTo);
-      return { kind: 'pause', step: sentUpTo };
+      return friendGone ? null : { kind: 'pause', step: sentUpTo };
     },
 
     resume(now) {
       if (closed || ended !== null || !pauses.has(local)) return null;
       pauses.delete(local);
       lastHeard = now;
-      return { kind: 'resume' };
+      return friendGone ? null : { kind: 'resume' };
     },
 
     leave() {
@@ -282,7 +286,7 @@ export function createSession(local: 0 | 1, now: number): LockstepSession {
       hold(sentUpTo, local, command);
       const from = sentUpTo;
       sentUpTo += 1;
-      return { kind: 'cmds', from, list: [command] };
+      return friendGone ? null : { kind: 'cmds', from, list: [command] };
     },
 
     friendLeft() {

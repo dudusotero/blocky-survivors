@@ -211,6 +211,42 @@ describe('lockstep session', () => {
     expect(a.session.view(0).friendGone).toBe(true);
   });
 
+  it('sends nothing more once the friend is gone by silence, so the friend counts it gone too', () => {
+    const a = side(0, () => 1);
+    const b = side(1, () => 1);
+    let now = play(a, b, 10);
+    // A hears nothing from B for 5 s (B's messages are lost) and counts B gone.
+    for (const end = now + SILENCE_MS; now < end;) {
+      now += 16;
+      a.session.tick(now);
+      frame(a, now);
+      b.outbox.length = 0;
+    }
+    expect(a.session.view(now).friendGone).toBe(true);
+    a.outbox.length = 0;
+    // A plays on alone, pauses and resumes: nothing goes out to B any more.
+    const before = a.taken.length;
+    for (let n = 0; n < 70; n += 1) {
+      now += 16;
+      a.session.tick(now);
+      frame(a, now);
+    }
+    expect(a.taken.length).toBe(before + 70);
+    expect(a.session.pause()).toBeNull();
+    expect(a.session.resume(now)).toBeNull();
+    expect(a.outbox).toEqual([]);
+    // B therefore hears nothing from A either and counts A gone after 5 s.
+    const quiet = now;
+    for (; now < quiet + SILENCE_MS; now += 16) {
+      b.session.tick(now);
+      frame(b, now);
+      deliver(a, b, now);
+    }
+    b.session.tick(now);
+    expect(b.session.view(now).friendGone).toBe(true);
+    expect(b.session.view(now).ended).toBeNull();
+  });
+
   it('ends as desync when the hashes of a compared tick differ', () => {
     const a = side(0, () => 0);
     const b = side(1, () => 0);

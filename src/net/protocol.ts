@@ -154,7 +154,6 @@ function parseCommand(value: unknown): InputCommand | null {
   const { x, y, c, g, a } = value;
   if (!isIntIn(x, -MOVE_AXIS_MAX, MOVE_AXIS_MAX + 1)) return null;
   if (!isIntIn(y, -MOVE_AXIS_MAX, MOVE_AXIS_MAX + 1)) return null;
-  if (x * x + y * y > MOVE_AXIS_MAX * MOVE_AXIS_MAX) return null;
   if (c !== undefined && !isIntIn(c, 0, OFFER_SIZE)) return null;
   if (g !== undefined && g !== 1) return null;
   if (a !== undefined && a !== 1) return null;
