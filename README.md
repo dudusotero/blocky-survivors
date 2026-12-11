@@ -38,7 +38,7 @@ A hero whose health runs out is down: it stays where it fell, faded, inside a ri
 
 If your connection drops, or you reload the page, during a run, the page shows "Connection lost. Rejoining…" with the seconds left and takes your seat back by itself: within 60 seconds you are back in the same run, your hero down where it fell and waiting for a friend to revive it, while the others saw "Player 3 lost the connection" and then "Player 3 is back". After 60 seconds the seat is given up and the others play on. The games check every second that they are still identical; if they ever drift apart, the run ends on every screen with "Out of sync".
 
-Co-op works on the public site: two to four players on their own phones or computers, anywhere on the internet, share a room code or link and play together. It goes through a relay, a tiny server that forwards the players' inputs (and, for a rejoin, the run once to the returning player), admits only pages of this game and stores and logs nothing; it is deployed with each release of the game. To try co-op on one computer, run `pnpm relay` (or `pnpm relay:worker`, the relay as it runs online) next to `pnpm dev` (or `pnpm preview`) and open the game in two to four browser windows.
+Co-op goes through a relay, a tiny server that forwards the players' inputs (and, for a rejoin, the run once to the returning player), admits only pages of this game and stores and logs nothing. From the release that ships the relay onward, two to four players can play co-op on the public site by room code or link. To try co-op on one computer, run `pnpm relay` (or `pnpm relay:worker`, the relay as it runs online) next to `pnpm dev` (or `pnpm preview`) and open the game in two to four browser windows.
 
 ## Heroes
 
@@ -99,7 +99,7 @@ Done:
 - Pulse's area visibly grows when it gets bigger, so a Wide Grid pick shows.
 - Online co-op with a friend through a room code or link.
 - Co-op for up to four players, reviving a downed friend, and rejoining a run after a dropped connection or a reload.
-- Co-op on the public site: the relay is online, so friends play together from their own phones or computers.
+- The co-op relay deployed with each release, so co-op works on the public site from the release that ships it.
 
 Next, in the order the team builds them:
 
