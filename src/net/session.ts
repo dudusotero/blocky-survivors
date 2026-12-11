@@ -103,6 +103,14 @@ export interface LockstepSession {
   playerGone(id: number): void;
   /** The relay said player `id` left (Leave): as `playerGone`, for good. */
   playerLeft(id: number): void;
+  /**
+   * Player `id` took its seat back and plays again from `step` (the namer's `rejoinAt`,
+   * specs/022-coop-revive-four research.md R8): give-ups stand in before `step`, its commands from
+   * `step` on are waited for.
+   */
+  playerBack(id: number, step: number): void;
+  /** Each player's rejoin step, or null (data-model.md "Lockstep session" `backAt`). */
+  readonly backAt: readonly (number | null)[];
   /** Ends the session (the coop service calls it when its socket closes). */
   end(reason: SessionEnd): void;
   view(now: number): SessionView;
@@ -113,22 +121,56 @@ export interface LockstepSession {
  * empty commands for every player.
  */
 export function createSession(local: number, count: number, now: number): LockstepSession {
+  return makeSession(local, count, now, null);
+}
+
+/**
+ * The session of a page that rejoined a run (specs/022-coop-revive-four research.md R8 step 5):
+ * it starts at `step` (the state it got is the run before that step, at `tick`), holds no prefilled
+ * commands, takes each other player's first batch as that player's start whatever its `from` and
+ * drops commands for steps before `step`; players not in `present` are gone.
+ */
+export function createRejoinSession(
+  local: number,
+  count: number,
+  step: number,
+  present: readonly number[],
+  now: number,
+  tick = 0,
+): LockstepSession {
+  return makeSession(local, count, now, { step, present, tick });
+}
+
+function makeSession(
+  local: number,
+  count: number,
+  now: number,
+  rejoin: { step: number; present: readonly number[]; tick: number } | null,
+): LockstepSession {
   void now;
   const commands = new Map<number, (InputCommand | undefined)[]>();
-  for (let step = 0; step < INPUT_DELAY; step += 1) {
-    commands.set(
-      step,
-      Array.from({ length: count }, () => EMPTY_COMMAND),
-    );
+  if (rejoin === null) {
+    for (let step = 0; step < INPUT_DELAY; step += 1) {
+      commands.set(
+        step,
+        Array.from({ length: count }, () => EMPTY_COMMAND),
+      );
+    }
   }
   const pauses = new Map<number, number>();
   /** Hashes by tick, then by player (the local one included). */
   const hashes = new Map<number, Map<number, number>>();
-  const status: PlayerStatus[] = Array.from({ length: count }, () => 'here');
-  const remoteNext: number[] = Array.from({ length: count }, () => INPUT_DELAY);
+  const status: PlayerStatus[] = Array.from({ length: count }, (_, id) =>
+    rejoin === null || id === local || rejoin.present.includes(id) ? 'here' : 'gone',
+  );
+  /** Next step expected from each player; -1: its first batch is taken whatever its `from`. */
+  const remoteNext: number[] = Array.from({ length: count }, () =>
+    rejoin === null ? INPUT_DELAY : -1,
+  );
+  const backAt: (number | null)[] = Array.from({ length: count }, () => null);
   const lastRemoteHashTick: number[] = Array.from({ length: count }, () => 0);
-  let nextStep = 0;
-  let sentUpTo = INPUT_DELAY;
+  let nextStep = rejoin?.step ?? 0;
+  let sentUpTo = rejoin?.step ?? INPUT_DELAY;
   let pendingChoice: { choice: number; autoBreather: boolean } | null = null;
   /** Step whose local command carries the choice not applied yet, or -1. */
   let choiceStep = -1;
@@ -139,7 +181,7 @@ export function createSession(local: number, count: number, now: number): Lockst
   let desync: number | null = null;
   let ended: SessionEnd | null = null;
   let closed = false;
-  let lastTick = 0;
+  let lastTick = rejoin?.tick ?? 0;
 
   function hold(step: number, player: number, command: InputCommand): void {
     const entry = commands.get(step) ?? Array.from({ length: count }, () => undefined);
@@ -173,6 +215,7 @@ export function createSession(local: number, count: number, now: number): Lockst
   function goAway(id: number, next: PlayerStatus): void {
     if (id === local || id < 0 || id >= count || status[id] === 'left') return;
     status[id] = next;
+    backAt[id] = null;
     pauses.delete(id);
     for (const entry of hashes.values()) entry.delete(id);
   }
@@ -226,8 +269,10 @@ export function createSession(local: number, count: number, now: number): Lockst
       const missing: number[] = [];
       for (let id = 0; id < count; id += 1) {
         if (entry[id] !== undefined) continue;
-        // From the first step a gone or left player's command is missing: their give-up (R7).
-        if (status[id] !== 'here') entry[id] = GONE_COMMAND;
+        // From the first step a gone or left player's command is missing: their give-up (R7), until
+        // the step it rejoins at (specs/022-coop-revive-four research.md R8).
+        const back = backAt[id] ?? null;
+        if (back !== null ? nextStep < back : status[id] !== 'here') entry[id] = GONE_COMMAND;
         else missing.push(id);
       }
       if (missing.length > 0) {
@@ -269,13 +314,21 @@ export function createSession(local: number, count: number, now: number): Lockst
       if (from === local || from < 0 || from >= count) return fail('connectionLost');
       if (status[from] !== 'here') return true;
       switch (message.kind) {
-        case 'cmds':
-          if (message.from !== remoteNext[from]) return fail('connectionLost');
-          message.list.forEach((command, i) => hold(message.from + i, from, command));
+        case 'cmds': {
+          const expected = remoteNext[from]!;
+          if (expected >= 0 && message.from !== expected) return fail('connectionLost');
+          message.list.forEach((command, i) => {
+            // A rejoined session drops what came before its first step.
+            if (message.from + i >= nextStep || expected >= 0)
+              hold(message.from + i, from, command);
+          });
           remoteNext[from] = message.from + message.list.length;
           return true;
+        }
         case 'pause':
-          if (message.step !== remoteNext[from]) return fail('connectionLost');
+          if (remoteNext[from]! >= 0 && message.step !== remoteNext[from]) {
+            return fail('connectionLost');
+          }
           pauses.set(from, message.step);
           return true;
         case 'resume':
@@ -326,6 +379,17 @@ export function createSession(local: number, count: number, now: number): Lockst
 
     playerLeft(id) {
       goAway(id, 'left');
+    },
+
+    playerBack(id, step) {
+      if (id === local || id < 0 || id >= count || status[id] === 'left') return;
+      status[id] = 'here';
+      backAt[id] = step;
+      remoteNext[id] = step;
+    },
+
+    get backAt() {
+      return [...backAt];
     },
 
     end(reason) {

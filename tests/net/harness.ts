@@ -31,6 +31,12 @@ export interface Browser {
   axes: MoveInput;
   /** Drops the current socket as if the network broke. */
   drop: (() => void) | null;
+  /** The relay's side of the current socket, or null. */
+  conn: Connection | null;
+  /** The page is frozen: it answers no relay ping (so the relay counts it silent). */
+  frozen: boolean;
+  /** The network is down for this page: every new socket closes at once. */
+  offline: boolean;
 }
 
 export interface Harness {
@@ -45,6 +51,11 @@ export interface Harness {
   pump(): void;
   /** Moves the clock on by `ms` and lets the relay count silence, then delivers. */
   tickRelay(ms: number): void;
+  /**
+   * The relay's beat (relay/server.ts), at most once a second of the clock: every page that is not
+   * frozen answers its ping, every page gets `alive`, the relay counts silence and held seats.
+   */
+  beat(): void;
 }
 
 /** The browser `who` of `h`. */
@@ -71,9 +82,23 @@ export function createHarness(count = 2): Harness {
       taken: [],
       axes: { moveX: 0, moveY: 0 },
       drop: null,
+      conn: null,
+      frozen: false,
+      offline: false,
     };
     const connect: Connect = (_address, handlers: SocketHandlers) => {
       let open = true;
+      if (me.offline) {
+        queue.push(() => {
+          if (open) handlers.onClose();
+        });
+        return {
+          send() {},
+          close() {
+            open = false;
+          },
+        };
+      }
       const conn: Connection = {
         send(text) {
           queue.push(() => {
@@ -84,6 +109,7 @@ export function createHarness(count = 2): Harness {
           open = false;
         },
       };
+      me.conn = conn;
       queue.push(() => {
         rooms.open(conn, harness.now);
         if (open) handlers.onOpen();
@@ -91,7 +117,7 @@ export function createHarness(count = 2): Harness {
       me.drop = () => {
         if (!open) return;
         open = false;
-        queue.push(() => rooms.close(conn));
+        queue.push(() => rooms.close(conn, harness.now));
         handlers.onClose();
       };
       return {
@@ -101,7 +127,7 @@ export function createHarness(count = 2): Harness {
         close() {
           if (!open) return;
           open = false;
-          queue.push(() => rooms.close(conn));
+          queue.push(() => rooms.close(conn, harness.now));
         },
       };
     };
@@ -116,6 +142,7 @@ export function createHarness(count = 2): Harness {
   }
 
   const browsers: Browser[] = [];
+  let lastBeat = 0;
   const harness: Harness = {
     rooms,
     browsers,
@@ -127,6 +154,17 @@ export function createHarness(count = 2): Harness {
     },
     tickRelay(ms) {
       harness.now += ms;
+      rooms.tick(harness.now);
+      harness.pump();
+    },
+    beat() {
+      if (harness.now - lastBeat < 1000) return;
+      lastBeat = harness.now;
+      for (const me of browsers) {
+        if (me.conn === null || me.frozen) continue;
+        rooms.heard(me.conn, harness.now);
+        me.conn.send(JSON.stringify({ kind: 'alive' }));
+      }
       rooms.tick(harness.now);
       harness.pump();
     },
@@ -180,6 +218,13 @@ function syncRun(me: Browser): void {
   const view = me.coop.view();
   if (view.runs === me.runs || view.setup === null) return;
   me.runs = view.runs;
+  me.taken.length = 0;
+  // A rejoin starts from the state it got, not from the setup (specs/022-coop-revive-four R8).
+  const rejoined = me.coop.takeRejoinState();
+  if (rejoined !== null) {
+    me.state = rejoined;
+    return;
+  }
   const { seed, heroes, build, firstBossDue, invulnerable, down } = view.setup;
   me.state = createRun({ seed, heroes, invulnerable, startItems: build, firstBossDue, down });
   me.taken.length = 0;
@@ -187,10 +232,12 @@ function syncRun(me: Browser): void {
 
 /** One frame of one browser: at most one runnable step, then its horizon refilled and sent. */
 function frame(h: Harness, me: Browser): void {
+  if (me.frozen) return;
+  me.coop.tick();
   syncRun(me);
   const session = me.coop.session;
   if (session === null || me.state === null) return;
-  me.coop.tick();
+  me.coop.beforeStep(me.state);
   if (session.ready(h.now)) {
     const commands = session.take();
     me.taken.push(commands);
@@ -204,6 +251,7 @@ function frame(h: Harness, me: Browser): void {
 export function runFrames(h: Harness, frames: number): void {
   for (let n = 0; n < frames; n += 1) {
     h.now += FRAME_MS;
+    h.beat();
     for (const me of h.browsers) frame(h, me);
     h.pump();
   }

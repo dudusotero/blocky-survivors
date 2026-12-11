@@ -115,6 +115,7 @@ if (flags.debug) {
       room: () =>
         coop === null ? null : roomSnapshot(coop.view(), coop.sessionView(), coop.roster()),
       screen: () => roomScene.roomScreen(),
+      drop: () => coop?.dropConnection(),
     },
   );
 }

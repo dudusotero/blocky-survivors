@@ -21,6 +21,7 @@ const PEER: readonly PeerMessage[] = [
       build: [],
       invulnerable: false,
       down: [],
+      present: [0, 1],
     },
   },
   {
@@ -35,6 +36,7 @@ const PEER: readonly PeerMessage[] = [
       firstBossDue: 600,
       invulnerable: true,
       down: [1],
+      present: [0, 1],
     },
   },
   {
@@ -45,6 +47,7 @@ const PEER: readonly PeerMessage[] = [
       build: [],
       invulnerable: false,
       down: [3, 0, 2],
+      present: [0, 2, 3],
     },
   },
   { kind: 'back' },

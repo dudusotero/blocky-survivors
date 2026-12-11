@@ -40,6 +40,11 @@ export interface RunSetup {
   readonly firstBossDue?: number;
   readonly invulnerable: boolean;
   readonly down: readonly number[];
+  /**
+   * The seats in the run, in id order (seat 0 always); a seat of `heroes` not listed was empty when
+   * the host started, so it counts as a player who left at once on every browser (PR #155 review).
+   */
+  readonly present: readonly number[];
 }
 
 /** Browser ↔ browser messages, carried inside the relay's `fwd`. */
@@ -150,7 +155,7 @@ function commandToWire(command: InputCommand): WireCommand {
 function peerToWire(message: PeerMessage): Record<string, unknown> {
   switch (message.kind) {
     case 'start': {
-      const { seed, heroes, build, firstBossDue, invulnerable, down } = message.setup;
+      const { seed, heroes, build, firstBossDue, invulnerable, down, present } = message.setup;
       const wire: Record<string, unknown> = {
         kind: 'start',
         seed,
@@ -158,6 +163,7 @@ function peerToWire(message: PeerMessage): Record<string, unknown> {
         build: build.map(({ item, level }) => ({ item, level })),
         invulnerable,
         down,
+        present,
       };
       if (firstBossDue !== undefined) wire.firstBossDue = firstBossDue;
       return wire;
@@ -243,7 +249,7 @@ function parseBuildList(value: unknown): StartItem[] | null {
 }
 
 function parseSetup(value: Fields): RunSetup | null {
-  const required = ['kind', 'seed', 'heroes', 'build', 'invulnerable', 'down'];
+  const required = ['kind', 'seed', 'heroes', 'build', 'invulnerable', 'down', 'present'];
   if (!hasFields(value, required, ['firstBossDue'])) return null;
   const { seed, heroes, firstBossDue, invulnerable, down } = value;
   if (!isIntIn(seed, 0, U32_LIMIT)) return null;
@@ -257,12 +263,20 @@ function parseSetup(value: Fields): RunSetup | null {
   if (!Array.isArray(down) || down.length >= heroes.length) return null;
   if (!down.every((id) => isIntIn(id, 0, heroes.length))) return null;
   if (new Set(down).size !== down.length) return null;
+  // Seats in the run: increasing ids of the run, seat 0 and the last one included, at least two.
+  const { present } = value;
+  if (!Array.isArray(present) || present.length < 2) return null;
+  if (!present.every((id, i) => isIntIn(id, i === 0 ? 0 : present[i - 1] + 1, heroes.length))) {
+    return null;
+  }
+  if (present[0] !== 0 || present.at(-1) !== heroes.length - 1) return null;
   const setup: RunSetup = {
     seed,
     heroes: [...(heroes as HeroKind[])],
     build,
     invulnerable,
     down: [...(down as number[])],
+    present: [...(present as number[])],
   };
   return firstBossDue === undefined ? setup : { ...setup, firstBossDue: TEST_BOSS_DUE };
 }

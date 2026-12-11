@@ -268,7 +268,7 @@ export class RoomScene extends Phaser.Scene {
      * present one (a seat emptied on the room screen counts as a player who left at once, with a
      * placeholder hero); `?down` ids of the run, ignored when they name every player.
      */
-    const hostSetup = (v: CoopView): RunSetup | null => {
+    const hostSetup = (v: CoopView): Omit<RunSetup, 'present'> | null => {
       const last = v.players.reduce((top, p) => (p.present ? p.id : top), -1);
       const seats = v.players.slice(0, last + 1);
       if (seats.some((p) => p.present && p.hero === null)) return null;
