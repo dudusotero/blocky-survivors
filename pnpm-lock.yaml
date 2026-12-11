@@ -195,6 +195,9 @@ importers:
       '@playwright/test':
         specifier: ^1.65.2
         version: 1.65.2
+      '@types/ws':
+        specifier: ^8.18.2
+        version: 8.18.2
       eslint:
         specifier: ^10.16.0
         version: 10.16.0(supports-color@10.2.2)
@@ -219,6 +222,9 @@ importers:
       wrangler:
         specifier: ^4.171.1
         version: 4.171.1(vitest@5.1.2(vite@8.4.1(esbuild@0.28.2)))
+      ws:
+        specifier: ^8.23.1
+        version: 8.23.1
 
 packages:
 
@@ -836,6 +842,9 @@ packages:
 
   '@types/node@18.19.130':
     resolution: {integrity: sha512-GRaXQx6jGfL8sKfaIDD6OupbIHBr9jv7Jnaml9tB7l4v068PAOXqfcujMMo5PhbIs6ggR1XODELqahT2R8v0fg==}
+
+  '@types/ws@8.18.2':
+    resolution: {integrity: sha512-67MQl+fpWKVTT1NYdnmo3U4sc/xPo/zQBncVnI74qmQa0z/b+1g6iYqNmGCPbxO+zz2aklb08a0oHfegiVd0/w==}
 
   '@types/yargs-parser@21.0.3':
     resolution: {integrity: sha512-I4q9QU9MQv4oEOz4tAHJtNz1cwuLxn2F3xcc2iV5WdqLPpUnj30aUuxt1mAxYTG+oe8CZMV/+6rU4S4gRDzqtQ==}
@@ -2091,6 +2100,10 @@ snapshots:
   '@types/node@18.19.130':
     dependencies:
       undici-types: 5.26.5
+
+  '@types/ws@8.18.2':
+    dependencies:
+      '@types/node': 18.19.130
 
   '@types/yargs-parser@21.0.3': {}
 

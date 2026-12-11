@@ -140,7 +140,15 @@ export function updateGems(state: RunState): void {
     const distance = Math.sqrt(dx * dx + dy * dy);
     if (distance <= GEM_SPEED + heroHalf(target) + GEM_HALF) {
       recordEvent(state, 'gem', target.id);
-      for (let i = 0; i < gem.value; i += 1) gainXp(state, target);
+      if (state.players.length > 1) {
+        // Shared experience (specs/021-online-coop research.md R8): every living hero gains it.
+        for (const player of state.players) {
+          if (player.health <= 0) continue;
+          for (let i = 0; i < gem.value; i += 1) gainXp(state, player);
+        }
+      } else {
+        for (let i = 0; i < gem.value; i += 1) gainXp(state, target);
+      }
       continue;
     }
     gem.x += (dx / distance) * GEM_SPEED;

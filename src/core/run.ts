@@ -3,6 +3,7 @@ import { firstBoss, stepBosses, updateBossSchedule, updateChests } from './bosse
 import {
   applyContactDamage,
   applyRegeneration,
+  dropFallenTiles,
   fireWeapons,
   moveEnemies,
   updateBolts,
@@ -128,9 +129,14 @@ function copyPreviousPositions(state: RunState): void {
  * step order):
  *
  * 1. Once the run is over nothing changes, choices and give-up requests included.
- * 2. When every player's command has `giveUp: true` the call is a give-up step: every pending offer
- *    is cleared, the run ends with `endReason = 'gaveUp'` and the only event is `gameOver`; the
- *    tick and every other field stay as they were. A request from only some players is ignored.
+ * 2. When every living player's command has `giveUp: true` the call is a give-up step: every
+ *    pending offer is cleared, the run ends with `endReason = 'gaveUp'` and the only event is
+ *    `gameOver`; the tick and every other field stay as they were. With one player this is the
+ *    player's own request. A request from a down player is ignored.
+ * 2b. When only some living players ask (co-op, specs/021-online-coop data-model.md, step order),
+ *    the step's events start empty and each asker is down: health 0, its offers (pending and owed)
+ *    and owed chests dropped, its fallen tiles gone. The call then goes on below as a decision step
+ *    or an ordinary tick, and returns true.
  * 3. While any player has a pending offer the call is a decision step instead: valid `choice` values
  *    are applied and nothing else changes, the tick included (specs/002-xp-levels data-model.md); a
  *    choice of Breather from a Breather-alone offer with `autoBreather: true` also turns that
@@ -139,16 +145,15 @@ function copyPreviousPositions(state: RunState): void {
  *    when the count is a multiple of `MERGE_INTERVAL` (specs/015-merging-gems data-model.md, step
  *    order); when every hero's health reaches zero the run ends with `endReason = 'died'`.
  *
- * Returns whether this call replaced `state.events` (and `state.merges` with them): true after a tick, a give-up step or a decision
- * step that applied a choice; false when the run is over or a decision step had no valid choice (the
+ * Returns whether this call replaced `state.events` (and `state.merges` with them): true after a tick, a give-up step, a partial
+ * give-up or a decision step that applied a choice; false when the run is over or a decision step had no valid choice (the
  * state is then unchanged).
  */
 export function stepRun(state: RunState, commands: readonly InputCommand[]): boolean {
   if (state.phase === 'over') return false;
-  const giveUp =
-    state.players.length > 0 &&
-    state.players.every((player) => commands[player.id]?.giveUp === true);
-  if (giveUp) {
+  const living = state.players.filter((player) => player.health > 0);
+  const askers = living.filter((player) => commands[player.id]?.giveUp === true);
+  if (askers.length > 0 && askers.length === living.length) {
     resetStepData(state);
     for (const player of state.players) {
       player.offer = null;
@@ -159,7 +164,22 @@ export function stepRun(state: RunState, commands: readonly InputCommand[]): boo
     recordEvent(state, 'gameOver', -1);
     return true;
   }
-  if (state.players.some((player) => player.offer !== null)) {
+  if (askers.length > 0) {
+    // Partial give-up (specs/021-online-coop research.md R8): the askers are down and the step goes on.
+    resetStepData(state);
+    for (const player of askers) {
+      player.health = 0;
+      player.offer = null;
+      player.offerSource = null;
+      player.offersOwed = 0;
+      player.chestsOwed = 0;
+      dropFallenTiles(player);
+    }
+    if (state.players.some((player) => player.offer !== null)) {
+      applyChoices(state, commands);
+      return true;
+    }
+  } else if (state.players.some((player) => player.offer !== null)) {
     return applyChoices(state, commands);
   }
   resetStepData(state);
