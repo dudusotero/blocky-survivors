@@ -147,7 +147,7 @@ description: "Tasks for co-op revive, four players and rejoining (spec 022, issu
 
 ### Netcode (Risk: high)
 
-- [ ] T036 [US3] Scenario tests in `tests/net/scenarios022.test.ts`: US3 AS1 (four browsers; one drops, the others play on with its hero down and `away`; it rejoins, all report the same hash at the next three compared ticks, its hero down with `away` false; then revived — the SC-001 copy-and-carry-on check through the real codec), US3 AS2 (a fresh coop with only the code takes the held seat), US3 AS3 (60 s pass: `left` on the others, `connectionLost` on the page, the run goes on). Risk: high
+- [x] T036 [US3] Scenario tests in `tests/net/scenarios022.test.ts`: US3 AS1 (four browsers; one drops, the others play on with its hero down and `away`; it rejoins, all report the same hash at the next three compared ticks, its hero down with `away` false; then revived — the SC-001 copy-and-carry-on check through the real codec), US3 AS2 (a fresh coop with only the code takes the held seat), US3 AS3 (60 s pass: `left` on the others, `connectionLost` on the page, the run goes on). Risk: high
 - [ ] T037 [US3] Rejoin start in `src/scenes/GameScene.ts` and `src/scenes/RoomScene.ts`: a matched rejoin starts `GameScene` from the decoded state and the rejoin session (no `createRun`), the camera on the local hero; a page reloaded with `?room=` that gets `joined { rejoin }` goes to the run without the room screen. Risk: high
 
 ### UI
