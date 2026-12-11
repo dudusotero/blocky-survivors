@@ -1,6 +1,6 @@
 import { partnerOf } from '../core/fusions';
 import type { Build, ItemKind, PassiveKind } from '../core/types';
-import { HUD_MARGIN, THUMB } from './hudLayout';
+import { HUD_MARGIN, LEVEL_BOTTOM, THUMB } from './hudLayout';
 import {
   MENU_BUTTON_HEIGHT,
   pauseButtons,
@@ -17,8 +17,6 @@ const LIST_GAP = 16;
 const BUTTON_GAP = 16;
 /** Bottom of the run timer under the pause button (`hudLayout`). */
 const TIMER_BOTTOM = HUD_MARGIN + THUMB + 8 + 24;
-/** Bottom of the level label top left (`hudLayout`). */
-const LEVEL_BOTTOM = 68;
 
 /**
  * List text sizes, largest first: font size, row pitch and the column width that holds the longest
