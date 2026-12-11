@@ -144,13 +144,15 @@ function forEachNearPair(grid: Grid, visit: (i: number, j: number) => void): voi
  * hero's path instead of being pushed ahead of it (an exact diagonal keeps the least penetration).
  */
 function pushOutOfHeroes(state: RunState): void {
-  // A boss rushing along its Charge or dashing along its path passes through heroes
-  // (specs/019-bosses-anvil research.md R7, specs/024-bosses-streak-glyph research.md R6).
+  // A boss rushing along its Charge or dashing along its path passes through heroes, and Glyph
+  // always floats through them (specs/019-bosses-anvil research.md R7,
+  // specs/024-bosses-streak-glyph research.md R6, R8).
   const rushing = state.bosses
     .filter(
       (boss) =>
-        boss.phase === 'strike' &&
-        (boss.attack === 'charge' || boss.attack === 'charge+slam' || boss.attack === 'path'),
+        boss.kind === 'glyph' ||
+        (boss.phase === 'strike' &&
+          (boss.attack === 'charge' || boss.attack === 'charge+slam' || boss.attack === 'path')),
     )
     .map((boss) => boss.id);
   for (const player of state.players) {

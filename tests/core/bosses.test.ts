@@ -157,6 +157,29 @@ describe('health and pause by round (024 FR-001, US3 scenario 1, SC-001)', () =>
     ]);
   });
 
+  it('brings Anvil, Streak, Glyph, Anvil at 10800, 21600, 32400, 43200 in rounds 1, 1, 1, 2', () => {
+    const state = createRun({ seed: 5, heroes: ['dash'], invulnerable: true });
+    const arrivals: [string, number, number][] = [];
+    while (arrivals.length < 4) {
+      state.nextSpawnTick = Number.MAX_SAFE_INTEGER;
+      stepRun(state, [STILL]);
+      const boss = state.bosses[0];
+      if (boss === undefined) continue;
+      arrivals.push([boss.kind, boss.round, state.tick - 1]);
+      defeatEnemy(
+        state,
+        state.enemies.findIndex((e) => e.id === boss.id),
+        0,
+      );
+    }
+    expect(arrivals).toEqual([
+      ['anvil', 1, 10800],
+      ['streak', 1, 21600],
+      ['glyph', 1, 32400],
+      ['anvil', 2, 43200],
+    ]);
+  }, 30_000);
+
   it('makes only the first boss the test kind and round: boss 2 is Streak in round 1 at 21600', () => {
     expect(firstBoss({ firstBoss: { due: 600, kind: 'glyph', round: 2 } })).toMatchObject({
       kind: 'glyph',
@@ -273,6 +296,43 @@ describe("Streak's walk and body (024 FR-002, research.md R6, SC-001)", () => {
   });
 });
 
+describe("Glyph's float and body (024 FR-004, research.md R8, US2 scenario 2, SC-001)", () => {
+  /** A Glyph at (x, 0) that will not attack, and Dash standing at the origin. */
+  function glyphAt(x: number) {
+    const run = runWithBoss({ heroes: ['dash'], kind: 'glyph', x, y: 0 });
+    run.state.players[0]!.x = 0;
+    run.state.players[0]!.y = 0;
+    run.boss.phaseEnd = Number.MAX_SAFE_INTEGER;
+    return run;
+  }
+
+  it('floats 1.2 away inside 200, toward beyond 260 and stands between', () => {
+    const moved = (x: number): [number, number] => {
+      const { state, body } = glyphAt(x);
+      stepRun(state, [STILL]);
+      return [body.x, body.y];
+    };
+    expect(moved(100)).toEqual([101.2, 0]);
+    expect(moved(300)).toEqual([298.8, 0]);
+    expect(moved(230)).toEqual([230, 0]);
+  });
+
+  it('takes no health from a hero overlapping it, records no hurt and is not pushed off it', () => {
+    const { state, body } = glyphAt(10);
+    const health = state.players[0]!.health;
+    let hurt = 0;
+    for (let i = 0; i < 30; i++) {
+      stepRun(state, [STILL]);
+      hurt += state.events.filter((e) => e.kind === 'hurt').length;
+    }
+    expect(state.players[0]!.health).toBe(health);
+    expect(hurt).toBe(0);
+    // It floated away at 1.2 per tick only: no push out of Dash's body.
+    expect(body.x).toBeCloseTo(10 + 30 * 1.2, 9);
+    expect(body.y).toBe(0);
+  });
+});
+
 describe('determinism with a boss fight (FR-006)', () => {
   it('gives the same state hash every tick for the same seed, heroes and commands', () => {
     const run = (): { hashes: number[]; events: Set<string> } => {
@@ -299,31 +359,33 @@ describe('determinism with a boss fight (FR-006)', () => {
     expect(b.hashes).toEqual(a.hashes);
   }, 30_000);
 
-  it('gives the same state hash every tick over a Streak fight (024 FR-007, `?boss=streak`)', () => {
-    const run = (): { hashes: number[]; events: Set<string>; burned: boolean } => {
-      const state = createRun({
-        seed: 78,
-        heroes: ['brick'],
-        invulnerable: false,
-        firstBoss: { due: 600, kind: 'streak', round: 1 },
-        startItems: [{ item: 'bolt', level: 8 }],
-      });
-      const hashes: number[] = [];
-      const events = new Set<string>();
-      let burned = false;
-      while (state.tick < 3000 && state.phase === 'running') {
-        stepRun(state, walkToGems(state));
-        for (const event of state.events) events.add(event.kind);
-        burned ||= state.burns.length > 0;
-        hashes.push(hashState(state));
-      }
-      return { hashes, events, burned };
-    };
-    const a = run();
-    const b = run();
-    expect(a.events).toContain('attackWarn');
-    expect(a.events).toContain('attackImpact');
-    expect(a.burned).toBe(true);
-    expect(b.hashes).toEqual(a.hashes);
-  }, 30_000);
+  for (const kind of ['streak', 'glyph'] as const) {
+    it(`gives the same state hash every tick over a ${kind} fight (024 FR-007, \`?boss=${kind}\`)`, () => {
+      const run = (): { hashes: number[]; events: Set<string>; burned: boolean } => {
+        const state = createRun({
+          seed: 78,
+          heroes: ['brick'],
+          invulnerable: false,
+          firstBoss: { due: 600, kind, round: 1 },
+          startItems: [{ item: 'bolt', level: 8 }],
+        });
+        const hashes: number[] = [];
+        const events = new Set<string>();
+        let burned = false;
+        while (state.tick < 3000 && state.phase === 'running') {
+          stepRun(state, walkToGems(state));
+          for (const event of state.events) events.add(event.kind);
+          burned ||= state.burns.length > 0;
+          hashes.push(hashState(state));
+        }
+        return { hashes, events, burned };
+      };
+      const a = run();
+      const b = run();
+      expect(a.events).toContain('attackWarn');
+      expect(a.events).toContain('attackImpact');
+      expect(a.burned).toBe(kind === 'streak');
+      expect(b.hashes).toEqual(a.hashes);
+    }, 30_000);
+  }
 });

@@ -8,12 +8,18 @@ import {
   BOSS_ALARM_TICKS,
   BOSS_BASE_HEALTH,
   BOSS_HEALTH_GROWTH,
+  BEAM_HALF_WIDTH,
+  BEAM_MIN_LENGTH,
   BOSS_INTERVAL_TICKS,
   BURN_DAMAGE,
   BURN_ENEMY_DAMAGE,
   CHARGE_HALF_WIDTH,
   CHEST_HALF,
   CHARGE_MIN_LENGTH,
+  GLYPH_FAR,
+  GLYPH_NEAR,
+  RUNES_RADIUS,
+  RUNES_SPREAD,
   SLAM_RADIUS,
   SPAWN_HALF,
   STREAK_BURN_TICKS,
@@ -32,7 +38,7 @@ import { ENEMY_STATS, isBoss } from './enemies';
 import { recordEvent } from './events';
 import { nextFloat, nextInt } from './rng';
 import { contactFactor, heroHalf } from './stats';
-import { turnAngle } from './trig';
+import { TURN, turnAngle, turnCosSin } from './trig';
 import type {
   Boss,
   BossAttack,
@@ -59,11 +65,11 @@ import type {
 /** Sides of the spawn square in the order of the alarm's side draw. */
 const SIDES: readonly BossSide[] = ['top', 'right', 'bottom', 'left'];
 
-/**
- * The kind of the n-th boss is `BOSS_ORDER[(n − 1) mod 3]` (024 research.md R1). Glyph takes the
- * third place in T019 (slice 2); until then the third boss is Anvil.
- */
-export const BOSS_ORDER: readonly BossKind[] = Object.freeze(['anvil', 'streak', 'anvil']);
+/** The kind of the n-th boss is `BOSS_ORDER[(n − 1) mod 3]` (024 research.md R1). */
+export const BOSS_ORDER: readonly BossKind[] = Object.freeze(['anvil', 'streak', 'glyph']);
+
+/** Turn offsets from θ of the three outer Runes circles: 60°, 180° and 300° (024 research.md R9). */
+const RUNES_OFFSETS: readonly number[] = Object.freeze([TURN / 6, TURN / 2, (TURN * 5) / 6]);
 
 /** The round of the n-th boss: ⌈n / 3⌉. */
 export function roundOf(n: number): number {
@@ -220,8 +226,9 @@ function warning(
 
 /**
  * The locked areas of `boss`'s current move, aimed from `body` at `target` at tick `start`
- * (019 research.md R5; 024 R5): a Slam's circle, a Charge's lane or Streak's path. Glyph's Runes and
- * Beam come with T017 (slice 2): until then its moves lock no area and it never attacks.
+ * (019 research.md R5; 024 R5, R9): a Slam's circle, a Charge's lane, Streak's path, Glyph's four
+ * Runes circles (one on the target, three at `RUNES_SPREAD` along θ + 60°, 180°, 300°) or its Beam
+ * lane (from its centre along θ, twice the distance and at least `BEAM_MIN_LENGTH`).
  */
 export function warningsFor(boss: Boss, body: Enemy, target: Player, start: number): Warning[] {
   const dx = target.x - body.x;
@@ -264,6 +271,41 @@ export function warningsFor(boss: Boss, body: Enemy, target: Player, start: numb
         halfWidth: STREAK_PATH_HALF_WIDTH,
         side,
         points: pathPoints(body.x, body.y, angle, length, side),
+      }),
+    ];
+  }
+  if (boss.attack === 'runes') {
+    const land = start + WARN_TICKS;
+    const circles = [
+      warning(boss, 'runes', start, land, {
+        shape: 'circle',
+        x: target.x,
+        y: target.y,
+        radius: RUNES_RADIUS,
+      }),
+    ];
+    for (const offset of RUNES_OFFSETS) {
+      const { cos, sin } = turnCosSin(angle + offset);
+      circles.push(
+        warning(boss, 'runes', start, land, {
+          shape: 'circle',
+          x: target.x + cos * RUNES_SPREAD,
+          y: target.y + sin * RUNES_SPREAD,
+          radius: RUNES_RADIUS,
+        }),
+      );
+    }
+    return circles;
+  }
+  if (boss.attack === 'beam') {
+    return [
+      warning(boss, 'beam', start, start + WARN_TICKS, {
+        shape: 'lane',
+        x: body.x,
+        y: body.y,
+        angle,
+        length: Math.max(BEAM_MIN_LENGTH, 2 * distance),
+        halfWidth: BEAM_HALF_WIDTH,
       }),
     ];
   }
@@ -337,7 +379,7 @@ function polylineLength(points: readonly Point[]): number {
  * One walking tick of `body` toward or around `target` (024 research.md R6): Anvil walks straight
  * at it; Streak flies toward it beyond `STREAK_FAR`, away inside `STREAK_NEAR` and clockwise on
  * screen (y downward) along `(−r.y, r.x) / d` inside the band, where r runs from the target to
- * Streak.
+ * Streak; Glyph floats away inside `GLYPH_NEAR`, toward beyond `GLYPH_FAR` and stands between (R8).
  */
 function walk(body: Enemy, target: Player): void {
   const speed = ENEMY_STATS[body.kind].speed;
@@ -358,6 +400,18 @@ function walk(body: Enemy, target: Player): void {
     } else {
       body.x += (-ry / distance) * speed;
       body.y += (rx / distance) * speed;
+    }
+    return;
+  }
+  if (body.kind === 'glyph') {
+    if (distance === 0) {
+      body.x += speed;
+    } else if (distance < GLYPH_NEAR) {
+      body.x += (rx / distance) * speed;
+      body.y += (ry / distance) * speed;
+    } else if (distance > GLYPH_FAR) {
+      body.x -= (rx / distance) * speed;
+      body.y -= (ry / distance) * speed;
     }
     return;
   }

@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { laneEnd, overlapsWarning, pathPoints } from '../../src/core/areas';
 import {
+  BEAM_HALF_WIDTH,
   BRICK_SPEED,
   CHARGE_HALF_WIDTH,
   CHARGE_MIN_LENGTH,
   FAIR_HALF_DIAGONAL,
   FAIR_REACTION_TICKS,
+  RUNES_RADIUS,
+  RUNES_SPREAD,
   SLAM_RADIUS,
   STREAK_BURN_TICKS,
   STREAK_DASH_TICKS,
@@ -493,5 +496,170 @@ describe("Streak's path lands once, dashes and burns (FR-003, US1 scenarios 1 to
     const health = state.players[0]!.health;
     stillThrough(state, state.tick + 10);
     expect(state.players[0]!.health).toBe(health);
+  });
+});
+
+/** Glyph's Runes and Beam (specs/024-bosses-streak-glyph SC-002, US2 scenarios 1 and 3). */
+
+/**
+ * A Glyph at the origin that locks `attack` at once at the hero, placed at `target`; returns the
+ * run after the tick that locked the warnings.
+ */
+function lockedGlyph(
+  options: {
+    heroes?: ['dash'] | ['brick'];
+    attack?: 'runes' | 'beam';
+    target?: { x: number; y: number };
+    round?: number;
+  } = {},
+) {
+  const run = runWithBoss({
+    heroes: options.heroes ?? ['dash'],
+    kind: 'glyph',
+    attack: options.attack ?? 'runes',
+    attacks: options.attack === 'beam' ? 1 : 0,
+    round: options.round ?? 1,
+  });
+  placeHero(run.state, options.target?.x ?? 230, options.target?.y ?? 0);
+  stepRun(run.state, [STILL]);
+  const warnings = [...run.state.warnings];
+  expect(warnings.length).toBeGreaterThan(0);
+  return { ...run, warnings };
+}
+
+describe("Glyph's Runes and Beam areas (FR-005, US2 scenario 1, R9)", () => {
+  it('locks four circles of 56: one on the target, three 150 away at θ + 60°, 180°, 300°', () => {
+    const { warnings } = lockedGlyph({ target: { x: 0, y: 230 } });
+    expect(warnings).toHaveLength(4);
+    for (const w of warnings) {
+      expect(w).toMatchObject({ attack: 'runes', shape: 'circle', radius: RUNES_RADIUS });
+      expect(w.land - w.start).toBe(WARN_TICKS);
+    }
+    // θ = 90° (straight down on screen): the outer centres at 150°, 270° and 30°.
+    const expected = [0, 1260 + 840, 1260 + 2520, 1260 + 4200].map((units, i) => {
+      if (i === 0) return { x: 0, y: 230 };
+      const { cos, sin } = turnCosSin(units);
+      return { x: RUNES_SPREAD * cos, y: 230 + RUNES_SPREAD * sin };
+    });
+    warnings.forEach((w, i) => {
+      expect(w.x).toBeCloseTo(expected[i]!.x, 9);
+      expect(w.y).toBeCloseTo(expected[i]!.y, 9);
+    });
+    expect(warnings[2]!.x).toBeCloseTo(0, 9);
+    expect(warnings[2]!.y).toBeCloseTo(80, 9);
+    expect(fairWarnTicks(RUNES_RADIUS)).toBe(61);
+    expect(fairWarnTicks(RUNES_RADIUS)).toBeLessThanOrEqual(WARN_TICKS);
+  });
+
+  it('locks a Beam lane of 24 through the target, twice its distance and at least 240', () => {
+    const far = lockedGlyph({ attack: 'beam', target: { x: 230, y: 0 } }).warnings;
+    expect(far).toEqual([
+      expect.objectContaining({
+        attack: 'beam',
+        shape: 'lane',
+        x: 0,
+        y: 0,
+        angle: 0,
+        length: 460,
+        halfWidth: BEAM_HALF_WIDTH,
+      }),
+    ]);
+    expect(far[0]!.land - far[0]!.start).toBe(WARN_TICKS);
+    expect(lockedGlyph({ attack: 'beam', target: { x: 0, y: 100 } }).warnings[0]).toMatchObject({
+      angle: 1260,
+      length: 240,
+    });
+    expect(fairWarnTicks(BEAM_HALF_WIDTH)).toBe(45);
+  });
+
+  it('alternates Runes and Beam, starting with Runes', () => {
+    const { state, warnings } = lockedGlyph({ heroes: ['brick'] });
+    expect(warnings[0]!.attack).toBe('runes');
+    let next: Warning | undefined;
+    while (next === undefined && state.tick < warnings[0]!.land + 1000) {
+      placeHero(state, 230, 0);
+      stepRun(state, [STILL]);
+      next = state.warnings.find((w) => w.land > warnings[0]!.land);
+    }
+    expect(next?.attack).toBe('beam');
+  });
+});
+
+describe('Brick walks out of every Runes circle and Beam (SC-002, R10)', () => {
+  const DIRECTIONS = Array.from({ length: 24 }, (_, i) => {
+    const { cos, sin } = turnCosSin(i * 210);
+    return { moveX: Math.round(127 * cos), moveY: Math.round(127 * sin) };
+  });
+
+  /** Whether Brick placed at `from` when the areas lock is outside all of them at `land`. */
+  function escapes(state: RunState, warnings: Warning[], from: { x: number; y: number }): boolean {
+    const land = warnings[0]!.land;
+    const start = warnings[0]!.start;
+    return DIRECTIONS.some((move) => {
+      const run = structuredClone(state);
+      placeHero(run, from.x, from.y);
+      let hit = 0;
+      while (run.tick <= land) {
+        stepRun(run, [run.tick > start + FAIR_REACTION_TICKS ? move : STILL]);
+        hit += count(run, 'attackHit', 0);
+      }
+      const brick = run.players[0]!;
+      return hit === 0 && !warnings.some((w) => overlapsWarning(w, brick.x, brick.y, 20));
+    });
+  }
+
+  for (let round = 1; round <= 5; round++) {
+    it(`escapes from every circle's centre and the beam's midpoint at round ${round}`, () => {
+      const failures: string[] = [];
+      for (let bearing = 0; bearing < TURN; bearing += 420) {
+        for (const distance of [160, 260, 400]) {
+          const { cos, sin } = turnCosSin(bearing);
+          const target = { x: distance * cos, y: distance * sin };
+          if (Math.abs(target.x) > TARGET_HALF || Math.abs(target.y) > TARGET_HALF) continue;
+          for (const attack of ['runes', 'beam'] as const) {
+            const { state, warnings } = lockedGlyph({ heroes: ['brick'], attack, target, round });
+            const centres = warnings.map((w) => {
+              if (w.shape === 'circle') return { x: w.x, y: w.y };
+              const end = laneEnd(w);
+              return { x: (w.x + end.x) / 2, y: (w.y + end.y) / 2 };
+            });
+            centres.forEach((centre, i) => {
+              if (!escapes(state, warnings, centre)) {
+                failures.push(`${attack} bearing ${bearing} distance ${distance} area ${i}`);
+              }
+            });
+          }
+        }
+      }
+      expect(failures).toEqual([]);
+    }, 120_000);
+  }
+});
+
+describe('Runes land once per hero (FR-006 hit rule, US2 scenario 3)', () => {
+  it('takes 120 × the share inside one circle or two, once, and nothing outside every circle', () => {
+    const taken = (x: number, y: number, hero: 'dash' | 'brick' = 'dash') => {
+      const { state, warnings } = lockedGlyph({ heroes: [hero], target: { x: 230, y: 0 } });
+      placeHero(state, x, y);
+      stillThrough(state, warnings[0]!.land - 1);
+      const before = state.players[0]!.health;
+      stillThrough(state, warnings[0]!.land);
+      return {
+        lost: before - state.players[0]!.health,
+        hits: count(state, 'attackHit', 0),
+        impacts: count(state, 'attackImpact'),
+      };
+    };
+    expect(taken(230, 0)).toEqual({ lost: 120, hits: 1, impacts: 1 });
+    // The circle at θ + 60° is centred 150 from the target; Brick halfway overlaps both, and its
+    // armor takes 75 (it regenerates after the hit in the same tick).
+    const { cos, sin } = turnCosSin(840);
+    expect(taken(230 + 75 * cos, 75 * sin, 'brick')).toEqual({
+      lost: 75 - 0.0625,
+      hits: 1,
+      impacts: 1,
+    });
+    // Straight up from the target the gap between the 60° and 300° circles is clear of both.
+    expect(taken(230, -110)).toEqual({ lost: 0, hits: 0, impacts: 1 });
   });
 });
