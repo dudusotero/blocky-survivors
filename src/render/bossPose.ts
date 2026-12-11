@@ -5,7 +5,8 @@ import type { Boss } from '../core/types';
  * A boss's pose cues as drawn (specs/019-bosses-anvil research.md R17): view-only offsets of its
  * image, never its body. Before a Charge it shakes (±1 px every 2 ticks) and its eyes glow; before
  * a Slam it rises up to `SLAM_RISE` px over the warning and drops back at the impact, a little
- * below its rest for `SLAM_DROP_TICKS`. Pure, so it holds whenever the run holds.
+ * below its rest for `SLAM_DROP_TICKS`. Other warned moves keep the rest pose. Pure, so it holds
+ * whenever the run holds.
  */
 
 /** Highest rise before a Slam, in world units. */
@@ -37,9 +38,12 @@ export function bossPose(
     if (boss.attack === 'charge') {
       return { dx: Math.floor(at / 2) % 2 === 0 ? -1 : 1, dy: 0, eyes: true };
     }
-    const span = warning.land - warning.start;
-    const share = span <= 0 ? 1 : Math.min(1, Math.max(0, (at - warning.start) / span));
-    return { dx: 0, dy: -SLAM_RISE * share, eyes: false };
+    if (boss.attack === 'slam') {
+      const span = warning.land - warning.start;
+      const share = span <= 0 ? 1 : Math.min(1, Math.max(0, (at - warning.start) / span));
+      return { dx: 0, dy: -SLAM_RISE * share, eyes: false };
+    }
+    return REST;
   }
   if (boss.phase === 'strike' && boss.attack === 'slam') {
     // The strike started at the land tick and lasts `STRIKE_TICKS`.

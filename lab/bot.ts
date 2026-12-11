@@ -121,10 +121,10 @@ function onBurn(burn: Burn, player: Pick<Player, 'x' | 'y'>, half: number): bool
  * The standard bot of the balance lab (research.md R2), the same for every hero: first step out of
  * any boss warning area its body overlaps by the shortest way (specs/019-bosses-anvil research.md
  * R14; a path by its nearest overlapped lane), else out of any burning path it overlaps, sideways
- * (specs/024-bosses-streak-glyph research.md R14), else flee from the enemies within `BOT_GAP` of the hero's body, otherwise walk to the
- * nearest boss chest, otherwise to the nearest gem, otherwise stand;
- * the move is recomputed on even ticks and scaled to the full axis range. Offers are answered in the
- * same step by `pick`.
+ * (specs/024-bosses-streak-glyph research.md R14), else flee from the enemies within `BOT_GAP` of
+ * the hero's body, otherwise walk to the nearest boss chest, otherwise to the nearest gem,
+ * otherwise stand; the move is recomputed on even ticks and scaled to the full axis range. Offers
+ * are answered in the same step by `pick`.
  */
 export function createBot(hero: HeroKind, seed: number, pick: PickPolicy): Bot {
   const pickRng = createRng(pickSeed(seed));
