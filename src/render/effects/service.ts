@@ -17,6 +17,8 @@ export const STARTED_KEYS = [
   'attackImpact',
   // Pulse's growth moment (specs/020-pulse-growth FR-005).
   'pulseGrowth',
+  // Streak's afterimage trail, one per dash (specs/024-bosses-streak-glyph research.md R12).
+  'streakDash',
   'flash',
   'shake',
 ] as const;

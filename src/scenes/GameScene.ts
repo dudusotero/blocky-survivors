@@ -623,6 +623,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
    */
   private readonly effects: EffectsEngine;
   private effectsLayer!: EffectsLayer;
+  /** The page's effects settings (Reduce effects), read when drawing burning paths. */
+  private readonly effectsSettings: Effects;
   /** The bosses' warnings on the floor, their pose cues and the boss HUD (specs/019-bosses-anvil). */
   private bossLayer!: BossLayer;
   /** What the boss HUD showed in the frame drawn. */
@@ -687,6 +689,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.options = options;
     this.coop = coop;
     this.gameSound = sound;
+    this.effectsSettings = effects;
     // Spark directions and jitter are view-only: their seed never reaches the core.
     this.effects = new EffectsEngine(effects, createViewRandom(randomSeed()));
     this.effects.register(detectWeaponEffects);
@@ -841,6 +844,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
       ...DRAWN_ENEMY_KINDS.flatMap((kind) => this.enemyPools[kind].objects.map((c) => c.shadow)),
     ]);
     const characters = this.add.layer([
+      // Streak's afterimages, under every character (specs/024-bosses-streak-glyph R12).
+      ...this.bossLayer.afterimages,
       ...this.heroes.map((c) => c.image),
       ...DRAWN_ENEMY_KINDS.flatMap((kind) => this.enemyPools[kind].objects.map((c) => c.image)),
     ]);
@@ -2466,7 +2471,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
 
     // Warnings are drawn at the interpolated run time, so a fill reaches its edge as the last tick
     // before it lands is drawn; each warning's light is kept like a hero's (one warning at a time).
-    this.bossLayer.draw(state, state.tick - 1 + alpha, heroLights);
+    this.bossLayer.draw(state, state.tick - 1 + alpha, heroLights, this.effectsSettings.reduce());
     this.effectsLayer.draw(this.effects, frame, heroLights, state, this.heroAt);
     this.drawCoopMarks();
     this.drawInterface();

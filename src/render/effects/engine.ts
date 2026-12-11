@@ -12,7 +12,9 @@ export type EffectKind =
   | 'emberFlare'
   | 'pulseGrid'
   /** Sparks on a hit that no `started` key counts (Hopwire's later hits, Swath's hits). */
-  | 'sparks';
+  | 'sparks'
+  /** An impact's burst at a landing's further areas, counted with its `attackImpact` (spec 024). */
+  | 'impactBurst';
 
 /** A live effect (specs/017-power-glow data-model.md Effect). */
 export interface Effect {

@@ -3,6 +3,8 @@ import { TURN } from '../../src/core/trig';
 import type { Warning } from '../../src/core/types';
 import { pathPoints } from '../../src/core/areas';
 import {
+  BURN_FLICKER_TICKS,
+  BURN_STEADY_ALPHA,
   burnAlpha,
   pathMiddle,
   warningCentre,
@@ -159,10 +161,19 @@ describe('path warning', () => {
     expect(full.parts[2]![1].x).toBeCloseTo(360, 9);
   });
 
-  it('lights the middle of the path, and a burn flickers between 0.55 and 0.75 every 6 ticks', () => {
+  it('lights the middle of the path, and a burn flickers between 0.55 and 0.75 every 12 ticks', () => {
     expect(warningCentre(path)).toEqual(pathMiddle(path));
     expect(pathMiddle(path).x).toBeCloseTo(200, 9);
     expect(pathMiddle(path).y).toBeCloseTo(60, 9);
-    expect([0, 5, 6, 11, 12].map(burnAlpha)).toEqual([0.55, 0.55, 0.75, 0.75, 0.55]);
+    expect([0, 11, 12, 23, 24].map((tick) => burnAlpha(tick))).toEqual([
+      0.55, 0.55, 0.75, 0.75, 0.55,
+    ]);
+    // At most 3 flashes a second (WCAG 2.3.1): a light-dark cycle of 2 steps takes at least 20 ticks.
+    expect(2 * BURN_FLICKER_TICKS).toBeGreaterThanOrEqual(20);
+  });
+
+  it('draws a burn at a steady alpha under Reduce effects', () => {
+    const alphas = Array.from({ length: 48 }, (_, tick) => burnAlpha(tick, true));
+    expect(new Set(alphas)).toEqual(new Set([BURN_STEADY_ALPHA]));
   });
 });

@@ -170,6 +170,11 @@ export class TrailPool {
     return this.trails.get(source);
   }
 
+  /** The sources of the live trails, as a copy, so a caller may end trails while it reads them. */
+  sources(): string[] {
+    return [...this.trails.keys()];
+  }
+
   end(source: string): void {
     this.trails.delete(source);
   }

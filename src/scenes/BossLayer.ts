@@ -6,6 +6,7 @@ import {
   DANGER_RED,
   EFFECT_STYLE,
   GLYPH_VIOLET,
+  STREAK_ORANGE,
   TEXT_STYLE,
   VISUALS,
   WARNING_STYLE,
@@ -45,6 +46,9 @@ function fillQuad(g: Phaser.GameObjects.Graphics, quad: Quad): void {
   g.fillPath();
 }
 
+/** Fading copies of Streak's sprite drawn during its dash (research.md R12). */
+const AFTERIMAGES = 4;
+
 /** The danger red as a CSS colour, for the banner text. */
 const DANGER_CSS = `#${DANGER_RED.toString(16).padStart(6, '0')}`;
 /** Length and half width of the arrow's triangle, in CSS pixels. */
@@ -71,6 +75,17 @@ export class BossLayer {
   /** Rune tiles drawn in the last frame, for `drawn().runes`. */
   runesDrawn = 0;
   private runesPlaced = 0;
+  /**
+   * Up to four fading copies of Streak's sprite at its last drawn positions during a dash
+   * (specs/024-bosses-streak-glyph research.md R12), under the characters.
+   */
+  readonly afterimages: Phaser.GameObjects.Image[];
+  private afterimagesPlaced = 0;
+  /** Each dashing Streak's drawn positions and angles, one per run tick, newest last, by boss id. */
+  private readonly dashes = new Map<
+    number,
+    { tick: number; x: number; y: number; angle: number }[]
+  >();
   /** Each Glyph's last Runes attack and last Beam lane by boss id: the view's memory for the strike. */
   private readonly thrown = new Map<number, { runes: RuneThrow | null; beam: Warning | null }>();
   private hud!: Phaser.GameObjects.Graphics;
@@ -81,6 +96,9 @@ export class BossLayer {
     this.floor = scene.add.graphics();
     this.runes = Array.from({ length: RUNE_COUNT }, () =>
       addCharacter(scene, 'boss.glyphRune').setVisible(false),
+    );
+    this.afterimages = Array.from({ length: AFTERIMAGES }, () =>
+      addCharacter(scene, 'boss.streak').setTint(STREAK_ORANGE).setVisible(false),
     );
   }
 
@@ -107,22 +125,31 @@ export class BossLayer {
 
   /**
    * Draws every burning path and every warning of `state` at run time `at` (the tick plus the
-   * frame's share of the next one) and appends one danger-red light per burn and per warning, at
-   * the area's centre, to `lights`.
+   * frame's share of the next one) and appends one danger-red light per burn and per attack (at its
+   * first area's centre, so a pair or four Runes circles stay within spec 017's 12 lights) to `lights`.
+   * Under Reduce effects (`reduce`) a burning path is drawn at a steady alpha, without flicker.
    */
-  draw(state: RunState, at: number, lights: PlacedLight[]): void {
+  draw(state: RunState, at: number, lights: PlacedLight[], reduce = false): void {
     const g = this.floor;
     g.clear();
     // Rune tiles placed by `pose` this frame stay; the others hide (no Glyph alive).
     for (let i = this.runesPlaced; i < this.runes.length; i++) this.runes[i]!.setVisible(false);
     this.runesDrawn = this.runesPlaced;
     this.runesPlaced = 0;
+    for (let i = this.afterimagesPlaced; i < this.afterimages.length; i++) {
+      this.afterimages[i]!.setVisible(false);
+    }
+    this.afterimagesPlaced = 0;
+    for (const id of this.dashes.keys()) {
+      const boss = state.bosses.find((b) => b.id === id);
+      if (boss === undefined || boss.dash === null) this.dashes.delete(id);
+    }
     for (const id of this.thrown.keys()) {
       if (!state.bosses.some((boss) => boss.id === id)) this.thrown.delete(id);
     }
-    // Burning paths, flickering, under the warnings (specs/024-bosses-streak-glyph research.md R12).
+    // Burning paths, flickering (steady under Reduce effects), under the warnings (specs/024-bosses-streak-glyph research.md R12).
     for (const burn of state.burns) {
-      g.fillStyle(DANGER_RED, burnAlpha(Math.floor(at)));
+      g.fillStyle(DANGER_RED, burnAlpha(Math.floor(at), reduce));
       for (const part of pathQuads(burn, burn.halfWidth, pathLength(burn))) fillQuad(g, part);
       const middle = pathMiddle(burn);
       lights.push({
@@ -134,6 +161,7 @@ export class BossLayer {
       });
     }
     const pulse = warningPulse(at);
+    const lit = new Set<string>();
     for (const warning of state.warnings) {
       const fill = warningFill(warning, at);
       g.fillStyle(DANGER_RED, WARNING_STYLE.fillAlpha * pulse);
@@ -148,6 +176,9 @@ export class BossLayer {
       for (const dash of warningContour(warning, at)) {
         g.lineBetween(dash.x1, dash.y1, dash.x2, dash.y2);
       }
+      const attack = `${warning.boss}:${warning.attack}`;
+      if (lit.has(attack)) continue;
+      lit.add(attack);
       const centre = warningCentre(warning);
       lights.push({
         x: centre.x,
@@ -162,7 +193,8 @@ export class BossLayer {
   /**
    * Applies the pose cues of the boss whose body is `enemy` to its placed `image` at run time `at`
    * (research.md R17): a shake and two glowing eyes (a small additive glow in `air` and a light
-   * each in `lights`) before a Charge, a rise before a Slam and a drop at its impact.
+   * each in `lights`) before a Charge, a rise before a Slam and a drop at its impact, both before a
+   * Charge+Slam pair.
    */
   pose(
     image: Phaser.GameObjects.Image,
@@ -179,6 +211,7 @@ export class BossLayer {
     const pose = bossPose(boss, at, warning);
     image.setPosition(image.x + pose.dx, image.y + pose.dy);
     if (enemy.kind === 'glyph') this.glyph(image, boss, state, at, air, lights);
+    if (enemy.kind === 'streak') this.afterimage(image, boss, at);
     if (!pose.eyes) return;
     const glow = EFFECT_STYLE.attackWarn;
     const pulse = warningPulse(at);
@@ -192,6 +225,38 @@ export class BossLayer {
       air.fillRect(x - glow.size / 2, y - glow.size / 2, glow.size, glow.size);
       lights.push({ x, y, color: DANGER_RED, ...WARNING_STYLE.eyeLight });
     }
+  }
+
+  /**
+   * Streak's afterimages during its dash (specs/024-bosses-streak-glyph research.md R12): remembers
+   * its drawn position once per run tick and places up to `AFTERIMAGES` orange copies at the last
+   * ones, the oldest the faintest.
+   */
+  private afterimage(image: Phaser.GameObjects.Image, boss: Boss, at: number): void {
+    if (boss.dash === null) {
+      this.dashes.delete(boss.id);
+      return;
+    }
+    const trail = this.dashes.get(boss.id) ?? [];
+    this.dashes.set(boss.id, trail);
+    const tick = Math.floor(at);
+    const last = trail[trail.length - 1];
+    if (last === undefined || last.tick < tick) {
+      trail.push({ tick, x: image.x, y: image.y, angle: image.angle });
+      if (trail.length > AFTERIMAGES + 1) trail.shift();
+    }
+    // The newest point is where Streak is drawn now; copies go to the ones before it.
+    const copies = trail.slice(0, -1);
+    copies.forEach((point, i) => {
+      const copy = this.afterimages[this.afterimagesPlaced];
+      if (copy === undefined) return;
+      this.afterimagesPlaced += 1;
+      copy
+        .setPosition(point.x, point.y)
+        .setAngle(point.angle)
+        .setAlpha((0.45 * (i + 1)) / copies.length)
+        .setVisible(true);
+    });
   }
 
   /**

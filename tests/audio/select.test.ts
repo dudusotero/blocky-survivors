@@ -73,11 +73,12 @@ describe('voice limit (research.md R6, FR-003)', () => {
 });
 
 describe('sound keys (specs/008-balance-lab, US5)', () => {
-  it('has 14 keys, every game event kind with its own sound (specs/019-bosses-anvil)', () => {
-    expect(SOUND_KEYS).toHaveLength(14);
+  it('has 18 keys, every sounding game event kind with its sound (specs/024-bosses-streak-glyph)', () => {
+    expect(SOUND_KEYS).toHaveLength(18);
     expect(SOUND_KEYS).toContain('sound.pulse');
     expect(EVENT_SOUNDS.pulse).toBe('sound.pulse');
-    for (const key of Object.values(EVENT_SOUNDS)) expect(SOUND_KEYS).toContain(key);
+    for (const key of Object.values(EVENT_SOUNDS))
+      if (key !== null) expect(SOUND_KEYS).toContain(key);
     expect(SOUNDS['sound.pulse'].duration).toBeCloseTo(0.08);
   });
 });
@@ -209,5 +210,48 @@ describe('revive sound (specs/022-coop-revive-four FR-001)', () => {
   it('starts the level-up sound for a revive', () => {
     const event: GameEvent = { kind: 'revive', player: 1, enemy: null, count: 1 };
     expect(selectSounds([event], createVoices(), 0)).toEqual(['sound.levelUp']);
+  });
+});
+
+describe('boss sounds by kind (specs/024-bosses-streak-glyph research.md R13, FR-006)', () => {
+  const event = (kind: 'attackWarn' | 'attackImpact', enemy: GameEvent['enemy']): GameEvent => ({
+    kind,
+    player: -1,
+    enemy,
+    count: 1,
+  });
+
+  it("starts each kind's own warning and impact; Anvil keeps its two", () => {
+    const expected = {
+      anvil: ['sound.attackWarn', 'sound.attackImpact'],
+      streak: ['sound.streakWarn', 'sound.streakImpact'],
+      glyph: ['sound.glyphWarn', 'sound.glyphImpact'],
+    } as const;
+    for (const [kind, keys] of Object.entries(expected)) {
+      const started = selectSounds(
+        [
+          event('attackWarn', kind as GameEvent['enemy']),
+          event('attackImpact', kind as GameEvent['enemy']),
+        ],
+        createVoices(),
+        0,
+      );
+      expect(started, kind).toEqual(keys);
+    }
+  });
+
+  it('plays one warning and one impact for a pair, as the core records one of each', () => {
+    // A pair's move records one attackWarn and its landing one attackImpact (tests/core/attacks.test.ts).
+    const voices = createVoices();
+    expect(selectSounds([event('attackWarn', 'glyph')], voices, 0)).toEqual(['sound.glyphWarn']);
+    expect(selectSounds([event('attackImpact', 'glyph')], voices, 1.1)).toEqual([
+      'sound.glyphImpact',
+    ]);
+  });
+
+  it('keeps a burning path silent, its hurt sound playing instead', () => {
+    const burn: GameEvent = { kind: 'burnHit', player: 0, enemy: 'streak', count: 1 };
+    const hurt: GameEvent = { kind: 'hurt', player: 0, enemy: null, count: 1 };
+    expect(selectSounds([burn, hurt], createVoices(), 0)).toEqual(['sound.hurt']);
   });
 });

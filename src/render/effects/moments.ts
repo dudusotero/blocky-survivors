@@ -1,8 +1,17 @@
-import { EFFECT_STYLE, SHATTER_COLORS, VISUALS } from '../../assets/manifest';
+import {
+  DANGER_RED,
+  EFFECT_STYLE,
+  GLYPH_VIOLET,
+  SHATTER_COLORS,
+  STREAK_ORANGE,
+  VISUALS,
+} from '../../assets/manifest';
+import { STREAK_DASH_TICKS } from '../../core/balance';
+import { isBossKind } from '../../core/enemies';
+import type { BossKind, RunState, Warning } from '../../core/types';
 import { warningCentre } from '../warningShape';
-import type { RunState } from '../../core/types';
 import { gemVisual } from '../gems';
-import type { Detector, Effect, EffectsEngine, EffectsFrame } from './engine';
+import type { Detector, Effect, EffectsEngine, EffectsFrame, EngineMemory } from './engine';
 import type { TrailPool } from './particles';
 
 /**
@@ -147,23 +156,75 @@ export const detectLevelUps: Detector = (state, memory, start) => {
 export const WARN_RING_TICKS = 14;
 /** Ticks an attack impact's burst flies and fades. */
 export const IMPACT_TICKS = 20;
-/** Fragments of an attack impact's burst, before the limits. */
+/** Fragments of an attack impact's burst at its first area, before the limits. */
 export const IMPACT_FRAGMENTS = 24;
+/** Fragments of the burst at each further area of a landing (Runes, a path, a pair). */
+export const IMPACT_MORE_FRAGMENTS = 12;
+/** Ticks Streak's afterimage trail lives: its dash. */
+export const STREAK_DASH_EFFECT_TICKS = STREAK_DASH_TICKS;
+
+/** The burst colour of each boss kind's impact (specs/024-bosses-streak-glyph research.md R13). */
+const IMPACT_HALO: Readonly<Record<BossKind, number>> = {
+  anvil: DANGER_RED,
+  streak: STREAK_ORANGE,
+  glyph: GLYPH_VIOLET,
+};
+
+/** The trail key of a boss's afterimages in the trail pool. */
+export function streakTrailSource(id: number): string {
+  return `${STREAK_TRAIL_PREFIX}${id}`;
+}
+const STREAK_TRAIL_PREFIX = 'streak:';
 
 /**
- * Boss attacks (specs/019-bosses-anvil research.md R17): `attackWarn` when a warning appears, a
- * danger-red alert ring spreading from the boss (its eye lights and pose are drawn by the scene);
- * `attackImpact` when a warning
- * that landed is gone, a danger-red burst on the area with a flash and a camera shake (neither under
- * Reduce effects). A warning removed before it lands (its boss defeated) starts nothing.
+ * The centres an impact bursts at for one landed area (specs/024-bosses-streak-glyph research.md
+ * R13): a circle's centre, a lane's midpoint, each of a path's three segment midpoints.
  */
+export function impactCentres(warning: Warning): { x: number; y: number }[] {
+  if (warning.shape === 'path' && warning.points !== null) {
+    const centres: { x: number; y: number }[] = [];
+    for (let i = 1; i < warning.points.length; i++) {
+      const a = warning.points[i - 1]!;
+      const b = warning.points[i]!;
+      centres.push({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+    }
+    return centres;
+  }
+  return [warningCentre(warning)];
+}
+
+/**
+ * Boss attacks (specs/019-bosses-anvil research.md R17; specs/024-bosses-streak-glyph R12, R13):
+ * `attackWarn` once per move when its warnings appear, a danger-red alert ring spreading from the
+ * boss (its eye lights and pose are drawn by the scene); `attackImpact` once per landing when its
+ * warnings that landed are gone, with a flash and a camera shake (neither under Reduce effects), its
+ * burst at the first area's centre and an `impactBurst` at every other area's centre (four Runes
+ * circles, a path's three segments, both areas of a pair), in the boss kind's colour. A path's
+ * landing also starts `streakDash`, one trail following Streak's dash in `STREAK_ORANGE`. Warnings
+ * removed before they land (their boss defeated) start nothing.
+ */
+/**
+ * The landing boss's kind: its body's, or, when it was defeated in the step it landed, its kind on the
+ * previous tick, else the step's `attackImpact` event's boss kind, so the halo stays its own colour.
+ */
+function landingKind(state: RunState, memory: EngineMemory, id: number): BossKind {
+  const kind = state.enemies.find((e) => e.id === id)?.kind ?? memory.enemies.get(id)?.kind;
+  if (kind !== undefined && isBossKind(kind)) return kind;
+  const event = state.events.find((e) => e.kind === 'attackImpact' && e.enemy !== null);
+  return event?.enemy !== undefined && event.enemy !== null && isBossKind(event.enemy)
+    ? event.enemy
+    : 'anvil';
+}
+
 export const detectBossAttacks: Detector = (state, memory, start) => {
   const seen = (
     list: readonly { boss: number; start: number }[],
     w: { boss: number; start: number },
   ) => list.some((o) => o.boss === w.boss && o.start === w.start);
-  for (const warning of state.warnings) {
-    if (seen(memory.warnings, warning)) continue;
+  const firstOf = (list: readonly Warning[], w: Warning, i: number) =>
+    list.findIndex((o) => o.boss === w.boss && o.start === w.start) === i;
+  state.warnings.forEach((warning, i) => {
+    if (seen(memory.warnings, warning) || !firstOf(state.warnings, warning, i)) return;
     const boss = state.enemies.find((e) => e.id === warning.boss);
     const style = EFFECT_STYLE.attackWarn;
     start({
@@ -174,30 +235,67 @@ export const detectBossAttacks: Detector = (state, memory, start) => {
       duration: WARN_RING_TICKS,
       colors: [style.core, style.halo],
     });
-  }
-  for (const warning of memory.warnings) {
-    if (warning.land >= state.tick || seen(state.warnings, warning)) continue;
-    const centre = warningCentre(warning);
+  });
+  memory.warnings.forEach((warning, i) => {
+    if (warning.land >= state.tick || seen(state.warnings, warning)) return;
+    if (!firstOf(memory.warnings, warning, i)) return;
+    const landing = memory.warnings.filter(
+      (w) => w.boss === warning.boss && w.start === warning.start,
+    );
+    const body = state.enemies.find((e) => e.id === warning.boss);
+    const kind = landingKind(state, memory, warning.boss);
     const style = EFFECT_STYLE.attackImpact;
-    start({
-      kind: 'attackImpact',
-      player: -1,
-      x: centre.x,
-      y: centre.y,
-      duration: IMPACT_TICKS,
-      colors: [style.core, style.halo],
-      burst: {
-        count: IMPACT_FRAGMENTS,
-        life: IMPACT_TICKS,
-        speed: [2, 5],
-        size: style.size,
-        spin: 0.4,
-      },
-      flash: true,
-      shake: true,
+    const colors = [style.core, IMPACT_HALO[kind]];
+    const centres = landing.flatMap(impactCentres);
+    centres.forEach((centre, n) => {
+      start({
+        kind: n === 0 ? 'attackImpact' : 'impactBurst',
+        player: -1,
+        x: centre.x,
+        y: centre.y,
+        duration: IMPACT_TICKS,
+        colors,
+        burst: {
+          count: n === 0 ? IMPACT_FRAGMENTS : IMPACT_MORE_FRAGMENTS,
+          life: IMPACT_TICKS,
+          speed: [2, 5],
+          size: style.size,
+          spin: 0.4,
+        },
+        flash: n === 0,
+        shake: n === 0,
+      });
     });
-  }
+    if (body !== undefined && landing.some((w) => w.shape === 'path')) {
+      start({
+        kind: 'streakDash',
+        player: -1,
+        x: body.x,
+        y: body.y,
+        duration: STREAK_DASH_EFFECT_TICKS,
+        colors: [STREAK_ORANGE],
+        trail: true,
+        trailSource: streakTrailSource(body.id),
+      });
+    }
+  });
 };
+
+/**
+ * Samples each dashing Streak's afterimage trail once per run tick, and ends it once the dash is over
+ * or Streak is gone.
+ */
+export function sampleStreakTrails(state: RunState, trails: TrailPool): void {
+  if (trails.live === 0) return;
+  for (const source of trails.sources()) {
+    if (!source.startsWith(STREAK_TRAIL_PREFIX)) continue;
+    const id = Number(source.slice(STREAK_TRAIL_PREFIX.length));
+    const boss = state.bosses.find((b) => b.id === id);
+    const body = state.enemies.find((e) => e.id === id);
+    if (boss === undefined || body === undefined || boss.dash === null) trails.end(source);
+    else trails.sample(source, body.x, body.y);
+  }
+}
 
 /** Registers the shared moments' detectors and the gem trail sampling with the engine. */
 export function registerMoments(engine: EffectsEngine): void {
@@ -206,6 +304,7 @@ export function registerMoments(engine: EffectsEngine): void {
   engine.register(detectGemStreaks);
   engine.register(detectLevelUps);
   engine.register((state, _memory, _start, trails) => sampleGemTrails(state, trails));
+  engine.register((state, _memory, _start, trails) => sampleStreakTrails(state, trails));
 }
 
 /** What the moments draw with: the part of a Phaser Graphics they use, so this module loads in tests. */
@@ -280,8 +379,13 @@ export function drawMoments(
     }
   }
 
+  drawStreakTrails(floor, frame, state);
   for (const effect of frame.effects) {
-    if (effect.kind === 'attackWarn' || effect.kind === 'attackImpact') {
+    if (
+      effect.kind === 'attackWarn' ||
+      effect.kind === 'attackImpact' ||
+      effect.kind === 'impactBurst'
+    ) {
       drawAttackRing(air, effect, at);
       continue;
     }
@@ -310,11 +414,37 @@ export function drawMoments(
 const ATTACK_RING = {
   attackWarn: { from: 64, to: 150, thick: 4 },
   attackImpact: { from: 40, to: 180, thick: 6 },
+  impactBurst: { from: 30, to: 120, thick: 4 },
 } as const;
+
+/** Streak's afterimage trails: orange squares fading toward their oldest point. */
+function drawStreakTrails(g: Painter, frame: EffectsFrame, state: RunState): void {
+  if (frame.trails.live === 0) return;
+  const look = EFFECT_STYLE.gemStreak;
+  for (const boss of state.bosses) {
+    const trail = frame.trails.get(streakTrailSource(boss.id));
+    if (trail === undefined) continue;
+    const points = trail.points;
+    for (let i = 0; i < points.length; i++) {
+      const p = points[i]!;
+      const fade = (i + 1) / (points.length + 1);
+      g.fillStyle(STREAK_ORANGE, 0.3 * fade);
+      square(g, p.x, p.y, look.haloSize * 2 * fade);
+      g.fillStyle(STREAK_ORANGE, 0.55 * fade);
+      square(g, p.x, p.y, look.size * 2 * (0.5 + fade));
+    }
+  }
+}
 
 /** A danger-red square ring spreading and fading over the effect's life. */
 function drawAttackRing(g: Painter, effect: Effect, at: number): void {
-  if (effect.kind !== 'attackWarn' && effect.kind !== 'attackImpact') return;
+  if (
+    effect.kind !== 'attackWarn' &&
+    effect.kind !== 'attackImpact' &&
+    effect.kind !== 'impactBurst'
+  ) {
+    return;
+  }
   const t = Math.min(1, Math.max(0, (at - effect.startTick) / effect.duration));
   const look = ATTACK_RING[effect.kind];
   const fade = 1 - t;

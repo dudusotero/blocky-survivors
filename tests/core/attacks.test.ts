@@ -20,10 +20,11 @@ import {
   WARN_MIN_TICKS,
   WARN_TICKS,
 } from '../../src/core/balance';
+import { moveAt } from '../../src/core/bosses';
 import { defeatEnemy } from '../../src/core/combat';
 import { stepRun } from '../../src/core/run';
 import { TURN, turnCosSin } from '../../src/core/trig';
-import type { BossAttack, InputCommand, RunState, Warning } from '../../src/core/types';
+import type { BossAttack, BossKind, InputCommand, RunState, Warning } from '../../src/core/types';
 import { runWithBoss } from './bossFixtures';
 
 /** Boss attacks (specs/019-bosses-anvil SC-002, US1 scenarios 2 and 3). */
@@ -320,9 +321,15 @@ function placeHero(state: RunState, x: number, y: number): void {
   hero.y = hero.py = y;
 }
 
-/** Steps `state` standing still until it has processed tick `tick`. */
+/**
+ * Steps `state` standing still until it has processed tick `tick`; fails instead of hanging when
+ * the run stops advancing (a fallen hero) before then.
+ */
 function stillThrough(state: RunState, tick: number): void {
-  while (state.tick <= tick) stepRun(state, [STILL]);
+  for (let i = 0; state.tick <= tick; i++) {
+    if (i >= 5000) throw new Error(`the run stopped at tick ${state.tick} before tick ${tick}`);
+    stepRun(state, [STILL]);
+  }
 }
 
 describe("Streak's path warning (FR-003, R5)", () => {
@@ -446,7 +453,10 @@ describe("Streak's path lands once, dashes and burns (FR-003, US1 scenarios 1 to
     placeHero(state, 60, 0);
     const lost: number[] = [];
     let burnHits = 0;
-    while (state.tick <= warning.land + STREAK_BURN_TICKS + 10) {
+    const until = warning.land + STREAK_BURN_TICKS + 10;
+    for (let i = 0; state.tick <= until; i++) {
+      // A run that stops advancing (a fallen hero) fails here instead of hanging the test.
+      if (i >= 400) throw new Error(`the run stopped at tick ${state.tick} before tick ${until}`);
       const before = state.players[0]!.health;
       stepRun(state, [STILL]);
       lost.push(before - state.players[0]!.health);
@@ -661,5 +671,183 @@ describe('Runes land once per hero (FR-006 hit rule, US2 scenario 3)', () => {
     });
     // Straight up from the target the gap between the 60° and 300° circles is clear of both.
     expect(taken(230, -110)).toEqual({ lost: 0, hits: 0, impacts: 1 });
+  });
+});
+
+/** Pairs from round 2 (specs/024-bosses-streak-glyph US3 scenarios 2 and 3, SC-002, R3, R10). */
+
+describe('moves and pairs by round (R3)', () => {
+  it('never pairs in round 1, nor Streak in any round; pairs every third move from round 2', () => {
+    const moves = (kind: BossKind, round: number) =>
+      Array.from({ length: 6 }, (_, attacks) => moveAt(kind, round, attacks));
+    expect(moves('anvil', 1)).toEqual(['charge', 'slam', 'charge', 'slam', 'charge', 'slam']);
+    expect(moves('glyph', 1)).toEqual(['runes', 'beam', 'runes', 'beam', 'runes', 'beam']);
+    for (const round of [1, 2, 5])
+      expect(new Set(moves('streak', round))).toEqual(new Set(['path']));
+    for (const round of [2, 5]) {
+      expect(moves('anvil', round)).toEqual([
+        'charge',
+        'slam',
+        'charge+slam',
+        'charge',
+        'slam',
+        'charge+slam',
+      ]);
+      expect(moves('glyph', round)).toEqual([
+        'runes',
+        'beam',
+        'runes+beam',
+        'runes',
+        'beam',
+        'runes+beam',
+      ]);
+    }
+  });
+});
+
+describe('the third attack of a round 2 Anvil and Glyph is a pair (US3 scenario 2)', () => {
+  for (const kind of ['anvil', 'glyph'] as const) {
+    it(`${kind} shows both attacks' areas with one start and one land`, () => {
+      const { state } = runWithBoss({ heroes: ['brick'], kind, round: 2, invulnerable: true });
+      const moves: Warning[][] = [];
+      while (moves.length < 3 && state.tick < 5000) {
+        placeHero(state, 230, 0);
+        stepRun(state, [STILL]);
+        const fresh = state.warnings.filter((w) => w.start === state.tick - 1);
+        if (fresh.length > 0) moves.push(fresh);
+      }
+      const attacks = moves.map((areas) => [...new Set(areas.map((w) => w.attack))]);
+      expect(attacks).toEqual(
+        kind === 'anvil'
+          ? [['charge'], ['slam'], ['charge', 'slam']]
+          : [['runes'], ['beam'], ['runes', 'beam']],
+      );
+      const pair = moves[2]!;
+      expect(pair).toHaveLength(kind === 'anvil' ? 2 : 5);
+      for (const w of pair) {
+        expect(w.start).toBe(pair[0]!.start);
+        expect(w.land).toBe(pair[0]!.start + WARN_TICKS);
+      }
+      // One alert per move and one impact per landing, the pair included.
+      let warns = 0;
+      let impacts = 0;
+      const { state: again } = runWithBoss({
+        heroes: ['brick'],
+        kind,
+        round: 2,
+        invulnerable: true,
+      });
+      while (again.tick <= pair[0]!.land) {
+        placeHero(again, 230, 0);
+        stepRun(again, [STILL]);
+        warns += count(again, 'attackWarn');
+        impacts += count(again, 'attackImpact');
+      }
+      expect({ warns, impacts }).toEqual({ warns: 3, impacts: 3 });
+    });
+  }
+
+  it('rushes Anvil along the lane after a Charge+Slam', () => {
+    const { state, body } = runWithBoss({
+      attack: 'charge+slam',
+      attacks: 2,
+      round: 2,
+      invulnerable: true,
+    });
+    placeHero(state, 150, 0);
+    stepRun(state, [STILL]);
+    const lane = state.warnings.find((w) => w.attack === 'charge')!;
+    stillThrough(state, lane.land + STRIKE_TICKS);
+    const end = laneEnd(lane);
+    expect(body.x).toBeCloseTo(end.x, 9);
+    expect(body.y).toBeCloseTo(end.y, 9);
+  });
+});
+
+/** A boss of `kind` at the origin that locks its pair at once at Brick, placed at `target`. */
+function lockedPair(kind: 'anvil' | 'glyph', target: { x: number; y: number }, round: number) {
+  const run = runWithBoss({
+    heroes: ['brick'],
+    kind,
+    attack: kind === 'anvil' ? 'charge+slam' : 'runes+beam',
+    attacks: 2,
+    round,
+  });
+  placeHero(run.state, target.x, target.y);
+  stepRun(run.state, [STILL]);
+  return { ...run, warnings: [...run.state.warnings] };
+}
+
+describe('Brick walks out of every pair (US3 scenario 3, SC-002, R10)', () => {
+  const DIRECTIONS = Array.from({ length: 24 }, (_, i) => {
+    const { cos, sin } = turnCosSin(i * 210);
+    return { moveX: Math.round(127 * cos), moveY: Math.round(127 * sin) };
+  });
+
+  /** Whether Brick placed at `from` when the pair locks is outside every area at `land`. */
+  function escapes(state: RunState, warnings: Warning[], from: { x: number; y: number }): boolean {
+    const { start, land } = warnings[0]!;
+    return DIRECTIONS.some((move) => {
+      const run = structuredClone(state);
+      placeHero(run, from.x, from.y);
+      let hit = 0;
+      while (run.tick <= land) {
+        stepRun(run, [run.tick > start + FAIR_REACTION_TICKS ? move : STILL]);
+        hit += count(run, 'attackHit', 0);
+      }
+      const brick = run.players[0]!;
+      return hit === 0 && !warnings.some((w) => overlapsWarning(w, brick.x, brick.y, 20));
+    });
+  }
+
+  for (let round = 2; round <= 5; round++) {
+    it(`escapes Charge+Slam and Runes+Beam from every area's centre at round ${round}`, () => {
+      const failures: string[] = [];
+      for (let bearing = 0; bearing < TURN; bearing += 420) {
+        for (const distance of [160, 260, 400]) {
+          const { cos, sin } = turnCosSin(bearing);
+          const target = { x: distance * cos, y: distance * sin };
+          if (Math.abs(target.x) > TARGET_HALF || Math.abs(target.y) > TARGET_HALF) continue;
+          for (const kind of ['anvil', 'glyph'] as const) {
+            const { state, warnings } = lockedPair(kind, target, round);
+            expect(new Set(warnings.map((w) => w.attack)).size).toBe(2);
+            for (const w of warnings) {
+              expect(fairWarnTicks(w.halfWidth ?? w.radius ?? 0)).toBeLessThanOrEqual(
+                w.land - w.start,
+              );
+            }
+            warnings.forEach((w, i) => {
+              const end = w.shape === 'lane' ? laneEnd(w) : w;
+              const centre = { x: (w.x + end.x) / 2, y: (w.y + end.y) / 2 };
+              if (!escapes(state, warnings, centre)) {
+                failures.push(`${kind} bearing ${bearing} distance ${distance} area ${i}`);
+              }
+            });
+          }
+        }
+      }
+      expect(failures).toEqual([]);
+    }, 240_000);
+  }
+});
+
+describe('a pair hits once per attack (FR-006 hit rule, US3)', () => {
+  it('takes 75 from Brick in both areas of Runes+Beam twice (150) and in one area once (75)', () => {
+    const taken = (x: number, y: number) => {
+      const { state, warnings } = lockedPair('glyph', { x: 230, y: 0 }, 2);
+      placeHero(state, x, y);
+      stillThrough(state, warnings[0]!.land - 1);
+      const before = state.players[0]!.health;
+      stillThrough(state, warnings[0]!.land);
+      return { lost: before - state.players[0]!.health, hits: count(state, 'attackHit', 0) };
+    };
+    // On the target: its Runes circle and the Beam through it.
+    expect(taken(230, 0)).toEqual({ lost: 150 - 0.0625, hits: 2 });
+    // The Runes circle at θ + 60°, far from the Beam's axis.
+    const { cos, sin } = turnCosSin(840);
+    expect(taken(230 + RUNES_SPREAD * cos, RUNES_SPREAD * sin)).toEqual({
+      lost: 75 - 0.0625,
+      hits: 1,
+    });
   });
 });
