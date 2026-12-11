@@ -1,8 +1,8 @@
-import { ATTACK_DAMAGE, TICKS_PER_SECOND } from '../src/core/balance';
+import { ATTACK_DAMAGE, BURN_DAMAGE, TICKS_PER_SECOND } from '../src/core/balance';
 import { isBoss } from '../src/core/enemies';
 import { createRun, stepRun } from '../src/core/run';
 import { contactFactor } from '../src/core/stats';
-import type { Enemy, HeroKind, ItemKind } from '../src/core/types';
+import type { BossKind, Enemy, HeroKind, ItemKind } from '../src/core/types';
 import { bossBenchDps } from './bench';
 import { createBot, type PickPolicy } from './bot';
 
@@ -27,12 +27,18 @@ export interface RunRow {
   /** Bosses defeated in the run. */
   readonly bossesDefeated: number;
   /**
-   * Ticks from the 3:00 boss's arrival to its defeat; null if it was not defeated before the run
-   * ended; undefined if the hero did not live at its arrival.
+   * Per kind, ticks from the arrival of the round 1 boss of that kind (cycles 1 to 3: the 3:00 Anvil,
+   * the 6:00 Streak, the 9:00 Glyph) to its defeat; null if it was not defeated before the run ended
+   * and at least 60 s had passed since its arrival, or the hero fell; undefined if the hero did not
+   * live at its arrival or the cap ended the fight before 60 s (specs/024-bosses-streak-glyph R15).
    */
-  readonly bossTime: number | null | undefined;
+  readonly bossTimes: Readonly<Record<BossKind, number | null | undefined>>;
+  /** Per kind, whether the cap ended that round 1 boss's fight before 60 s had passed. */
+  readonly bossCuts: Readonly<Record<BossKind, boolean>>;
   /** Health lost to boss attack hits: `ATTACK_DAMAGE` × the contact factor per `attackHit`. */
   readonly attackDamage: number;
+  /** Health lost to burning paths: `BURN_DAMAGE` × the contact factor per `burnHit`. */
+  readonly burnDamage: number;
   /** The build held at the 3:00 boss's arrival, in slot order (weapons, then passives); null if not met. */
   readonly buildAtBoss: readonly { readonly item: ItemKind; readonly level: number }[] | null;
   /** `bossBenchDps` of `buildAtBoss`; null if not met. */
@@ -75,9 +81,9 @@ export function runOne(hero: HeroKind, seed: number, capMinutes: number, pick: P
   let bossesMet = 0;
   let bossesDefeated = 0;
   let attackDamage = 0;
-  let firstId: number | undefined;
-  let firstArrive = 0;
-  let bossTime: number | null | undefined;
+  let burnDamage = 0;
+  /** The round 1 bosses met while the hero lived, by kind: id, arrival tick and defeat ticks. */
+  const fights = new Map<BossKind, { id: number; arrive: number; time: number | null }>();
   let buildAtBoss: RunRow['buildAtBoss'] = null;
   while (state.phase === 'running' && state.tick < cap) {
     const command = bot.next(state);
@@ -94,39 +100,58 @@ export function runOne(hero: HeroKind, seed: number, capMinutes: number, pick: P
       if (event.kind === 'attackHit' && event.player === player.id) {
         attackDamage += ATTACK_DAMAGE * contactFactor(player);
       }
+      if (event.kind === 'burnHit' && event.player === player.id) {
+        burnDamage += BURN_DAMAGE * contactFactor(player);
+      }
     }
     for (const boss of state.bosses) {
       if (seen.has(boss.id)) continue;
       seen.add(boss.id);
       if (player.health <= 0) continue;
       bossesMet += 1;
+      if (boss.cycle <= 3 && !fights.has(boss.kind)) {
+        fights.set(boss.kind, { id: boss.id, arrive: state.tick, time: null });
+      }
       if (boss.cycle === 1) {
-        firstId = boss.id;
-        firstArrive = state.tick;
-        bossTime = null;
         buildAtBoss = [...player.build.weapons, ...player.build.passives].map((slot) => ({
           item: slot.item,
           level: slot.level,
         }));
       }
     }
-    if (firstId !== undefined && bossTime === null && !state.bosses.some((b) => b.id === firstId)) {
-      bossTime = state.tick - firstArrive;
+    for (const fight of fights.values()) {
+      if (fight.time === null && !state.bosses.some((b) => b.id === fight.id)) {
+        fight.time = state.tick - fight.arrive;
+      }
     }
+  }
+  const capped = state.phase === 'running';
+  const bossTimes: Record<BossKind, number | null | undefined> = {
+    anvil: undefined,
+    streak: undefined,
+    glyph: undefined,
+  };
+  const bossCuts: Record<BossKind, boolean> = { anvil: false, streak: false, glyph: false };
+  for (const [kind, fight] of fights) {
+    const cut = fight.time === null && capped && state.tick - fight.arrive < 60 * TICKS_PER_SECOND;
+    bossCuts[kind] = cut;
+    bossTimes[kind] = cut ? undefined : fight.time;
   }
   return {
     hero,
     seed,
     ticks: state.tick,
-    capped: state.phase === 'running',
+    capped,
     level: state.players[0]!.level,
     kills5: kills5 ?? state.kills,
     damage5: damage,
     ticks5: Math.min(state.tick, FIVE_MINUTES),
     bossesMet,
     bossesDefeated,
-    bossTime,
+    bossTimes,
+    bossCuts,
     attackDamage,
+    burnDamage,
     buildAtBoss,
     bossDps: buildAtBoss === null ? null : bossBenchDps(hero, buildAtBoss),
   };
