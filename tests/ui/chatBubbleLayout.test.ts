@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { hudParts } from '../../src/ui/bossHudLayout';
-import { placeRunBubbles, type RunBubbleEntry } from '../../src/ui/chatBubbleLayout';
+import {
+  placeRoomBubbles,
+  placeRunBubbles,
+  type RunBubbleEntry,
+} from '../../src/ui/chatBubbleLayout';
 import { runChatButton } from '../../src/ui/chatLayout';
 import { hudLayout } from '../../src/ui/hudLayout';
 import type { ButtonRect } from '../../src/ui/optionsLayout';
+import { roomLayout } from '../../src/ui/roomLayout';
 
 function overlaps(a: ButtonRect, b: ButtonRect): boolean {
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
@@ -87,6 +92,52 @@ describe('run bubbles at the edge (specs/027-coop-quick-chat US3 AS2, SC-004)', 
         if (fy < 0 || fy > height)
           expect(Math.sign(cy - height / 2), label).toBe(Math.sign(fy - height / 2));
       }
+    });
+  }
+});
+
+describe('room screen bubbles (specs/027-coop-quick-chat US4 AS1, research.md R11)', () => {
+  const size = { width: 110, height: 31 };
+
+  for (const [width, height] of [
+    [1280, 720],
+    [390, 844],
+  ] as const) {
+    const room = roomLayout(width, height);
+
+    it(`stacks the bubbles of one card down from its top edge, in player id order, at ${width}×${height}`, () => {
+      const card = room.cards[1]!;
+      const placed = placeRoomBubbles(
+        [
+          { player: 2, hero: card.hero, ...size },
+          { player: 0, hero: card.hero, ...size },
+        ],
+        room.cards,
+        room.status.rect,
+      );
+      const x = card.rect.x + (card.rect.width - size.width) / 2;
+      expect(placed).toEqual([
+        { player: 0, place: 'card', rect: { x, y: card.rect.y, ...size } },
+        { player: 2, place: 'card', rect: { x, y: card.rect.y + size.height + 2, ...size } },
+      ]);
+    });
+
+    it(`puts a sender without a pick just above the status line at ${width}×${height}`, () => {
+      const status = room.status.rect;
+      const placed = placeRoomBubbles(
+        [
+          { player: 0, hero: null, ...size },
+          { player: 1, hero: null, ...size },
+          { player: 3, hero: room.cards[2]!.hero, ...size },
+        ],
+        room.cards,
+        status,
+      );
+      expect(placed.map((b) => b.place)).toEqual(['status', 'status', 'card']);
+      expect(placed[0]!.rect.y + size.height).toBe(status.y - 2);
+      expect(placed[0]!.rect.x + size.width / 2).toBe(status.x + status.width / 2);
+      for (const { rect } of placed) expect(inside(rect, width, height)).toBe(true);
+      expect(overlaps(placed[0]!.rect, placed[1]!.rect)).toBe(false);
     });
   }
 });

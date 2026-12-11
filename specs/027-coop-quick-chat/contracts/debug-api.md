@@ -12,7 +12,7 @@ type Rect = { x: number; y: number; width: number; height: number }; // CSS px
 chat: {
   open: boolean;                 // the list is open
   highlight: number | null;      // highlighted preset id 0..7, null when closed
-  button: Rect | null;           // the chat button as drawn, null while hidden (offer, pause screens, results)
+  button: Rect | null;           // the chat button as drawn, null while hidden (offer, friend's offer waiting line, pause screens, results)
   list: { id: number; text: string; rect: Rect }[] | null; // the eight items in id order, null when closed
   bubbles: {
     player: number;              // sender's player id 0..3

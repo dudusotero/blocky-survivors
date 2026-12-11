@@ -5,6 +5,7 @@ import {
   CHAT_TEXT_SIZE,
   chatItemAt,
   chatList,
+  chatTargetAt,
   runChatButton,
 } from '../../src/ui/chatLayout';
 import { hudLayout } from '../../src/ui/hudLayout';
@@ -69,11 +70,32 @@ describe('in-run chat layout (specs/027-coop-quick-chat FR-006, research.md R6)'
         }
       });
 
-      it('finds the item under a point', () => {
-        const second = items[1]!.rect;
-        expect(chatItemAt(items, second.x + 1, second.y + 1)).toBe(1);
+      it('lists the messages row by row and finds each under its corners', () => {
+        expect(items[1]!.rect.y).toBe(items[0]!.rect.y);
+        expect(items[1]!.rect.x).toBeGreaterThan(items[0]!.rect.x);
+        for (const { id, rect } of items) {
+          expect(chatItemAt(items, rect.x + 1, rect.y + 1)).toBe(id);
+          expect(chatItemAt(items, rect.x + rect.width - 1, rect.y + rect.height - 1)).toBe(id);
+        }
         expect(chatItemAt(items, button.x + 1, button.y + 1)).toBeNull();
+      });
+
+      it('presses the button, and an item only while the list is open', () => {
+        const { x, y } = items[6]!.rect;
+        expect(chatTargetAt(button, items, button.x + 1, button.y + 1)).toBe('button');
+        expect(chatTargetAt(button, items, x + 1, y + 1)).toBe(6);
+        expect(chatTargetAt(button, [], x + 1, y + 1)).toBeNull();
       });
     });
   }
+
+  it('presses the list where it covers the button on a very short screen (PR #198 review)', () => {
+    const [width, height] = [640, 248];
+    const button = runChatButton(width, height);
+    const items = chatList(width, height);
+    const fourth = items[3]!.rect;
+    expect(overlaps(button, fourth)).toBe(true);
+    expect(chatTargetAt(button, items, button.x + 10, fourth.y + 10)).toBe(3);
+    expect(chatTargetAt(button, items, button.x + 10, button.y + 10)).toBe('button');
+  });
 });

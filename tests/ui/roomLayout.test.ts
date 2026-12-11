@@ -3,10 +3,12 @@ import { HERO_KINDS } from '../../src/core/heroes';
 import {
   menuLayout,
   roomCardTags,
+  roomChatArea,
   roomLayout,
   type Rect,
   type TextBox,
 } from '../../src/ui/roomLayout';
+import { chatList } from '../../src/ui/chatLayout';
 import type { HeroKind } from '../../src/core/types';
 import { COOP_TEXT, HERO_TEXT, roomCodeLabel } from '../../src/ui/text';
 
@@ -91,6 +93,7 @@ describe('room screen layout', () => {
     const parts = [
       room.code.rect,
       room.copy,
+      room.chat,
       ...room.cards.map((card) => card.rect),
       room.status.rect,
       room.start,
@@ -98,7 +101,13 @@ describe('room screen layout', () => {
       ...(room.hint === null ? [] : [room.hint.rect]),
     ];
     checkParts(parts, width, height);
-    for (const button of [room.copy, room.start, room.leave, ...room.cards.map((c) => c.rect)]) {
+    for (const button of [
+      room.copy,
+      room.chat,
+      room.start,
+      room.leave,
+      ...room.cards.map((c) => c.rect),
+    ]) {
       checkButton(button);
     }
     checkText(room.code, roomCodeLabel('WXYZ'));
@@ -121,6 +130,24 @@ describe('room screen layout', () => {
       expect(apart(art, card.name.rect) && apart(art, card.tags.rect)).toBe(true);
     }
   });
+
+  it.each([...SIZES, [375, 548] as const])(
+    'centres the chat list over the cards, clear of the top and bottom bands, at %i×%i (specs/027-coop-quick-chat FR-003, FR-006)',
+    (width, height) => {
+      const room = roomLayout(width, height);
+      const area = roomChatArea(width, height, room);
+      const items = chatList(width, height, area).map((item) => item.rect);
+      checkParts(
+        [...items, room.code.rect, room.chat, room.copy, room.status.rect, room.start, room.leave],
+        width,
+        height,
+      );
+      for (const item of items) {
+        checkButton(item);
+        expect(contains(area, item)).toBe(true);
+      }
+    },
+  );
 
   it('stacks the cards on a portrait phone and sets them side by side otherwise', () => {
     const portrait = roomLayout(390, 844).cards.map((card) => card.rect);

@@ -366,7 +366,8 @@ export interface DebugSnapshot {
   /** The friend menu or the room screen while scene `room` is on top; null otherwise. */
   readonly roomScreen: RoomScreenSnapshot | null;
   /**
-   * The co-op chat while scene `game` shows a run in a room; null otherwise
+   * The co-op chat while scene `game` shows a run in a room or scene `room` shows the room screen;
+   * null otherwise
    * (specs/027-coop-quick-chat/contracts/debug-api.md).
    */
   readonly chat: ChatSnapshot | null;
@@ -466,6 +467,8 @@ export interface RoomSource {
   room(): RoomSnapshot | null;
   /** The friend menu or room screen as drawn, or null when scene `room` is not shown. */
   screen(): RoomScreenSnapshot | null;
+  /** The chat on the room screen as drawn, or null on the friend menu (specs/027-coop-quick-chat). */
+  chat?(): ChatSnapshot | null;
   /** Closes the relay socket as a network drop would (specs/022-coop-revive-four). */
   drop?(): void;
 }
@@ -816,7 +819,14 @@ export function createDebugApi(
     const bossHud = scene === 'game' ? (session?.bossHud() ?? null) : null;
     const hudBars = scene === 'game' ? (session?.hudBars() ?? null) : null;
     const room = rooms.room();
-    const chat = scene === 'game' && room !== null ? (session?.chatView() ?? null) : null;
+    const chat =
+      room === null
+        ? null
+        : scene === 'game'
+          ? (session?.chatView() ?? null)
+          : scene === 'room'
+            ? (rooms.chat?.() ?? null)
+            : null;
     const roomScreen = scene === 'room' ? rooms.screen() : null;
     return Object.freeze({
       scene,

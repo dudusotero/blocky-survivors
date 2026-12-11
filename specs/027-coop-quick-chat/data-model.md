@@ -66,10 +66,10 @@ Transitions, from `chatKey` (`src/ui/chatInput.ts`) and the scenes' pointer hand
 | `runChatButton(width, height)` | `{ x: width − 72, y: 112, width: 56, height: 56 }` |
 | `chatList(width, height, area)` | eight `{ id, rect }`, 44 px tall, gap 6, 4 × 2 when `width >= height` else 2 × 4; in a run `area` is the whole screen and the grid sits 16 px above its bottom, on the room screen it is centred in the cards' band |
 | `placeRunBubbles(entries, width, height, avoid)` | per entry `{ player, place: 'hero' \| 'edge', rect }` (research R8) |
-| `roomLayout(...).chat`, `roomChatArea(layout)` (with `chatList`) | the room screen's chat button and the band the list is centred in (R11) |
+| `roomLayout(...).chat`, `roomChatArea(width, height, layout)` (with `chatList`) | the room screen's chat button and the band the list is centred in (R11) |
 | `placeRoomBubbles(entries, cards, status)` | per entry `{ player, place: 'card' \| 'status', rect }` (R11) |
 
-`slotsShown` gains `chatOpen` (slots hide while the in-run list is open); `bossHudLayout(width, height, coop)` adds the chat button to `avoid` in a co-op run.
+`slotsShown` gains `chatOpen` (slots hide while the in-run list is open); `bossHudLayout(width, height, coop, chatItems)` adds the chat button to `avoid` in a co-op run, and the list's items while it is open.
 
 ## Test-mode view
 
