@@ -77,13 +77,13 @@ describe('.github/workflows/deploy.yml', () => {
     expect(on.replace(/\s+/g, ' ').trim()).toBe('on: release: types: [published]');
   });
 
-  it('deploys the relay, then builds with its address, then deploys the game', () => {
-    const relay = stepIndex(deployText, 'Deploy relay');
+  it('builds with the relay address, then deploys the relay, then deploys the game', () => {
     const build = stepIndex(deployText, 'Build');
+    const relay = stepIndex(deployText, 'Deploy relay');
     const game = stepIndex(deployText, 'Deploy');
-    expect(relay).toBeGreaterThan(stepIndex(deployText, 'Install'));
-    expect(build).toBeGreaterThan(relay);
-    expect(game).toBeGreaterThan(build);
+    expect(build).toBeGreaterThan(stepIndex(deployText, 'Install'));
+    expect(relay).toBeGreaterThan(build);
+    expect(game).toBeGreaterThan(relay);
     expect(step(deployText, 'Deploy relay')).toMatch(
       /run: pnpm exec wrangler deploy --config relay\/wrangler\.jsonc\s*$/,
     );

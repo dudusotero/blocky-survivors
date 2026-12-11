@@ -3,7 +3,7 @@
 ## `.github/workflows/deploy.yml`
 
 - Trigger: only `release: types: [published]` (unchanged).
-- Steps of the one `production` job, in order: checkout, pnpm, Node, Install, **Deploy relay** (`pnpm exec wrangler deploy --config relay/wrangler.jsonc`, env `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `WRANGLER_SEND_METRICS: 'false'`), **Build** (`pnpm build` with env `VITE_RELAY_URL: wss://blocky-survivors-relay.dudusotero.workers.dev`), **Deploy** (unchanged). A failed relay deploy stops the job, so the game is not deployed.
+- Steps of the one `production` job, in order: checkout, pnpm, Node, Install, **Build** (`pnpm build` with env `VITE_RELAY_URL: wss://blocky-survivors-relay.dudusotero.workers.dev`), **Deploy relay** (`pnpm exec wrangler deploy --config relay/wrangler.jsonc`, env `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `WRANGLER_SEND_METRICS: 'false'`), **Deploy** (unchanged). A failed build deploys nothing, and a failed relay deploy stops the job, so the game is not deployed.
 - No `--var` on any wrangler command; no new secret.
 
 ## `.github/workflows/ci.yml`

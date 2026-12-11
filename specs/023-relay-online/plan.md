@@ -6,7 +6,7 @@
 
 ## Summary
 
-The relay becomes a Cloudflare Worker, `blocky-survivors-relay`, in `relay/` beside the local relay: a thin `worker.ts` checks the `Origin` (pure `origin.ts`) and hands each WebSocket to one SQLite-class Durable Object that holds the existing pure room table in memory through a pure `hub.ts`, which runs the once-a-second keep-alive and silence check when frames arrive (no alarm). The room table gains three limits (25 rooms, 100 connections, 60 frames a second per connection), shared with `pnpm relay`. The lockstep session sends its commands in batches of 3 steps with a fixed input delay of 15 steps, flushing waiting commands before a pause notice, a Leave and the end of a run; the core and its hashes see the same commands at the same steps. A page answers the relay's `alive` so a hidden tab stays present without protocol pings. The release-gated deploy workflow deploys the relay first and then the game built with `VITE_RELAY_URL=wss://blocky-survivors-relay.dudusotero.workers.dev`; CI builds previews with the same address. Agents only ever run the Worker under `wrangler dev` (`pnpm relay:worker`).
+The relay becomes a Cloudflare Worker, `blocky-survivors-relay`, in `relay/` beside the local relay: a thin `worker.ts` checks the `Origin` (pure `origin.ts`) and hands each WebSocket to one SQLite-class Durable Object that holds the existing pure room table in memory through a pure `hub.ts`, which runs the once-a-second keep-alive and silence check when frames arrive (no alarm). The room table gains three limits (25 rooms, 100 connections, 60 frames a second per connection), shared with `pnpm relay`. The lockstep session sends its commands in batches of 3 steps with a fixed input delay of 15 steps, flushing waiting commands before a pause notice, a Leave and the end of a run; the core and its hashes see the same commands at the same steps. A page answers the relay's `alive` so a hidden tab stays present without protocol pings. The release-gated deploy workflow builds the game with `VITE_RELAY_URL=wss://blocky-survivors-relay.dudusotero.workers.dev`, deploys the relay, then the game; CI builds previews with the same address. Agents only ever run the Worker under `wrangler dev` (`pnpm relay:worker`).
 
 ## Technical Context
 
@@ -39,7 +39,7 @@ Details and alternatives in [research.md](./research.md), shapes in [data-model.
 5. **Beat on frames** (R5): `hub.ts` sends `alive` and ticks the table when a frame arrives ≥ 1 s after the last beat; no alarm, no timer.
 6. **Presence without pings** (R6): a page answers a relay `alive` when its own is ≥ 1 s old.
 7. **Batches of 3, delay 15** (R7): `produce` holds commands at once and sends every third; `flush`; `pause()` returns `[batch, pause]`; `leave()` sends unsent commands with the give-up; `endRun` flushes before `over`.
-8. **Deploy and CI** (R9): Deploy relay before Build in `deploy.yml`; `VITE_RELAY_URL` on both builds; Preview unchanged.
+8. **Deploy and CI** (R9): Build, then Deploy relay, then Deploy in `deploy.yml` (a failed build deploys nothing); `VITE_RELAY_URL` on both builds; Preview unchanged.
 9. **Config test** (R10): text and comment-stripped JSON checks, no parser dependency.
 
 ## Constitution Check
