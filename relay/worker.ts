@@ -1,6 +1,9 @@
 // The online co-op relay as a Cloudflare Worker (specs/023-relay-online data-model.md "Relay
 // Worker", research.md R1, R2): the Worker hands every WebSocket upgrade to one Durable Object,
 // which holds the shared room table (relay/rooms.ts) through the frame-driven hub (relay/hub.ts).
+// Pages from other origins get 403 before the object is reached (relay/origin.ts); when the room
+// table refuses a connection (100 open) the object answers 503 without a socket
+// (contracts/relay-worker.md "Connection").
 // Standard WebSocket API (no hibernation, so the rooms stay in memory while any socket is open),
 // no storage, no console output, no alarm or interval.
 import {
@@ -10,6 +13,7 @@ import {
   type WorkerWebSocket,
 } from 'cloudflare:workers';
 import { createHub, type Hub } from './hub';
+import { originAllowed } from './origin';
 import { createRooms, type Connection } from './rooms';
 
 interface Env {
@@ -41,6 +45,10 @@ function isUpgrade(request: Request): boolean {
 export default {
   fetch(request: Request, env: Env): Response | Promise<Response> {
     if (!isUpgrade(request)) return new Response(null, { status: 426 });
+    const mode = env.RELAY_MODE === 'local' ? 'local' : 'deployed';
+    if (!originAllowed(request.headers.get('Origin'), mode)) {
+      return new Response(null, { status: 403 });
+    }
     const rooms = env.ROOMS.get(env.ROOMS.idFromName('rooms'), { locationHint: 'enam' });
     return rooms.fetch(request);
   },
@@ -71,8 +79,8 @@ export class RelayRooms extends DurableObject<Env> {
         }
       },
     };
+    if (!this.hub.open(conn, Date.now())) return new Response(null, { status: 503 });
     server.accept();
-    this.hub.open(conn, Date.now());
     server.addEventListener('message', (event) => {
       // A binary frame is handed over as empty text, as relay/server.ts does: the table answers `bad`.
       this.hub.frame(conn, typeof event.data === 'string' ? event.data : '', Date.now());
