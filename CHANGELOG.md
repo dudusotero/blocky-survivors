@@ -2,6 +2,34 @@
 
 All notable changes to Blocky Survivors, newest first.
 
+## v0.22.0
+
+The health and experience bars now show numbers: your health out of its maximum and the experience gathered out of what the next level needs. The bars are a little bigger to make room for them.
+
+**Play it in the browser:** https://blocky-survivors.dudusotero.workers.dev
+
+### Numbers on the bars
+
+- The health bar reads, for example, `450 / 600`: the health you have left out of your maximum, which includes Sturdy Frame (Dash, with 600 health, starts a run with Sturdy Frame at level 1 at `620 / 620`; Brick has 900 and Orbit 700 before Sturdy Frame). Health is shown rounded up, and a downed hero shows `0 / max` (#170, #193).
+- The experience bar reads, for example, `3 / 9`: the experience you have gathered (whole numbers, rounded down) out of what the next level needs. It starts at `0 / 5`, goes to `0 / 9` after the first level-up (#170, #193).
+- The numbers are bold, near-white with a dark outline, centred in their bars and drawn above the fill. When a hit flashes the health bar white, the number stays readable. In a co-op run the bars show the local player (#170, #193).
+- The bars are taller to fit them: health 16 px (was 12) and experience 14 px (was 8). The level label and the build slots below them moved 10 px down. The timer and the pause button did not move; the boss name and health bar on narrow screens and the pause screen's labels moved with the HUD so nothing overlaps (#170, #189).
+- Nothing changes in the game's rules: no file under `src/core/` changed, so runs and state hashes are the same as in v0.21.0. (#189, #193).
+
+### Known limits
+
+- Web QA played both changes in Chromium only, on a computer at 1280×720 with keyboard and at 390×844 and 844×390 with touch emulation (the review of #193 also used 375×548 and 640×280). It could not check WebKit (Safari), a real phone (feel and GPU) or the frame rate (#189, #193).
+- Not checked, and a change from v0.21.0: on landscape screens about 248 to 277 px tall (268 to 277 px at 640 to 667 px wide, 248 to 257 px at 740 px and wider) the taller HUD makes the pause screen lose its side-by-side arrangement, which v0.21.0 kept there, and fall back to the centred one, where the hint can cross the hero and the build list can show no rows. The review of #189 measured this; Web QA did not look at it (about 640×272) and it is recorded in the spec 026 plan, not fixed here. A boss run on a real device and game over and restart with the new bars were not checked either (#189, #193).
+- The dark outline of the numbers reaches about 2 px into the gaps between the bars; QA did not measure it (#193).
+
+### Under the hood
+
+- Spec 026 and its plan docs (`specs/026-hud-bar-numbers/`) ship with the feature. `src/ui/hudLayout.ts` holds the new sizes and exports `HEALTH_TEXT_SIZE`, `XP_TEXT_SIZE`, `LEVEL_BOTTOM` and `SLOTS_BOTTOM`, which the boss HUD and pause layouts now use instead of hard-coded numbers; `src/ui/text.ts` formats the numbers; `GameScene` draws them (#189, #193).
+- Test mode: `snapshot().hudBars` gives each bar's drawn `text`, `fontSize` and `bar` rectangle, only while scene `game` is on top, and `run.players[i].maxHealth` gives the maximum health with Sturdy Frame. Unit tests cover the format, the layouts at five sizes and the new snapshot fields (#189, #193).
+- The README says what the two numbers mean and moves the feature from Next to Done on the Roadmap; `CLAUDE.md` lists the new debug fields and contract (#193).
+- Spec for a co-op quick chat with eight preset messages (spec 027, #171, #190): spec only, it is not in the game yet.
+- The README Roadmap adds the opening-first title flow (#191): the opening plays when the page opens, ends on a title screen and plays again while it waits. Docs only, it is not in the game yet (#192).
+
 ## v0.21.0
 
 The title screen now has an animated opening: leave the character select alone for 15 seconds and a short trailer plays over it, with its own music.
