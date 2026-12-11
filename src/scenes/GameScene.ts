@@ -80,6 +80,7 @@ import {
   createCharacterMemory,
   type DrawnCharacter,
   enemyKey,
+  floatOffset,
   heroKey,
   IDLE_FPS,
   realTimeIdleFrame,
@@ -874,6 +875,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       ...this.entourageDrones,
       ...this.satellites.objects,
       ...this.lodestars.objects,
+      ...this.bossLayer.runes,
       this.effectsLayer.airFx,
       this.reviveRingGraphics,
       ...this.tagTexts,
@@ -978,8 +980,10 @@ export class GameScene extends Phaser.Scene implements GameSession {
     // A rotating sprite (Streak) flies: drawn at the body's centre, turned, never mirrored and with
     // no shadow (specs/024-bosses-streak-glyph research.md R12).
     const rotate = visual.rotate === true;
+    // A floating sprite (Glyph) bobs with the run tick, so it holds whenever the run does.
+    const bob = visual.float === true ? floatOffset(this.state.tick) : 0;
     sprite.image
-      .setPosition(x, rotate ? y : feet)
+      .setPosition(x, rotate ? y : feet + bob)
       .setFrame(frame ?? (drawn === undefined ? visual.still : shownFrame(visual, drawn)))
       .setFlipX(rotate ? false : (drawn?.flipX ?? false))
       .setAngle(rotate ? (drawn?.angle ?? 0) : 0)
@@ -1966,6 +1970,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       reviveRings: this.drawnRings,
       tags: this.drawnTags,
       pickups: { 'pickup.chest': this.chests.objects.filter((o) => o.visible).length },
+      runes: this.bossLayer.runesDrawn,
       weaponKeys: countWeaponKeys([
         ['projectile.bolt', this.bolts.objects],
         ['effect.pulse', this.pulses],

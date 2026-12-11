@@ -19,6 +19,14 @@ export const WALK_FPS_MIN = 6;
 export const WALK_FPS_MAX = 14;
 /** An enemy turns only once the nearest hero is more than this many units to its other side. */
 export const FACING_DEAD_ZONE = 4;
+/** A floating sprite's bob (Glyph, specs/024-bosses-streak-glyph research.md R12): ±px per period. */
+export const FLOAT_BOB = 3;
+export const FLOAT_PERIOD_TICKS = 90;
+
+/** The vertical offset in px of a floating sprite's image at run time `at` (view only). */
+export function floatOffset(at: number): number {
+  return FLOAT_BOB * Math.sin((2 * Math.PI * at) / FLOAT_PERIOD_TICKS);
+}
 
 /** One character as the view remembers it (data-model.md DrawnCharacter). */
 export interface DrawnCharacter {
@@ -166,6 +174,11 @@ export function applyTick(memory: CharacterMemory, state: ViewState): void {
     const drawn = advance(memory.enemies, enemy, visual, state.tick, ticks);
     if (visual.rotate === true) {
       turnToward(drawn, enemy, state.warnings ?? []);
+      continue;
+    }
+    // A floating sprite (Glyph) faces the viewer and is never mirrored.
+    if (visual.float === true) {
+      drawn.flipX = false;
       continue;
     }
     const hero = nearestLivingHero(state.players, enemy);

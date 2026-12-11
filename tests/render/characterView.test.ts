@@ -7,6 +7,8 @@ import {
   applyTick,
   barFlash,
   createCharacterMemory,
+  FLOAT_BOB,
+  floatOffset,
   HIT_STRENGTH,
   realTimeIdleFrame,
   shownFrame,
@@ -210,6 +212,20 @@ describe('Streak turns instead of mirroring (specs/024-bosses-streak-glyph resea
     const memory = createCharacterMemory();
     applyTick(memory, state(1, [hero(0, 5, 0)], [foe(3, 100, 90)]));
     expect([memory.heroes.get(0)!.angle, memory.enemies.get(3)!.angle]).toEqual([0, 0]);
+  });
+});
+
+describe('Glyph floats and is never mirrored (specs/024-bosses-streak-glyph research.md R12)', () => {
+  it('never flips Glyph whichever side the hero is on, and bobs ±3 px over 90 ticks', () => {
+    const memory = createCharacterMemory();
+    applyTick(memory, state(1, [hero(0, -500, -500)], [foe(5, 0, 0, 'glyph')]));
+    expect(memory.enemies.get(5)!.flipX).toBe(false);
+    applyTick(memory, state(2, [hero(0, 500, 500)], [foe(5, 0, 0, 'glyph')]));
+    expect(memory.enemies.get(5)!.flipX).toBe(false);
+    expect(floatOffset(0)).toBeCloseTo(0, 10);
+    expect(floatOffset(22.5)).toBeCloseTo(FLOAT_BOB, 10);
+    expect(floatOffset(67.5)).toBeCloseTo(-FLOAT_BOB, 10);
+    expect(floatOffset(90)).toBeCloseTo(0, 10);
   });
 });
 

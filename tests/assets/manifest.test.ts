@@ -3,11 +3,14 @@ import {
   BACKGROUND_COLOR,
   BOSS_MAGENTA,
   DANGER_RED,
+  BEAM_STYLE,
   EFFECT_STYLE,
   GLOW_TEXTURE,
+  GLYPH_VIOLET,
   LIGHTING,
   SHATTER_COLORS,
   type SpriteVisual,
+  STREAK_ORANGE,
   TINTS,
   VISUALS,
 } from '../../src/assets/manifest';
@@ -128,6 +131,31 @@ describe('Streak sprite (specs/024-bosses-streak-glyph research.md R12)', () => 
   });
 });
 
+describe('Glyph sprites (specs/024-bosses-streak-glyph research.md R12)', () => {
+  it('draws Glyph from still `glyph` 72×96, anchor (37.5, 91), shadow 40, floating, and its rune from `glyph-rune` 21×21', () => {
+    expect(VISUALS['boss.glyph']).toMatchObject({
+      kind: 'sprite',
+      texture: 'bosses',
+      still: 'glyph',
+      frameSize: 72,
+      frameHeight: 96,
+      anchor: { x: 37.5, y: 91 },
+      shadow: 40,
+      float: true,
+    });
+    expect(VISUALS['boss.glyphRune']).toMatchObject({
+      kind: 'sprite',
+      texture: 'bosses',
+      still: 'glyph-rune',
+      frameSize: 21,
+      frameHeight: 21,
+    });
+    const frames = bosses.frames as Atlas['frames'];
+    expect([frames['glyph']!.frame.w, frames['glyph']!.frame.h]).toEqual([72, 96]);
+    expect([frames['glyph-rune']!.frame.w, frames['glyph-rune']!.frame.h]).toEqual([21, 21]);
+  });
+});
+
 describe('gem sizes (specs/015-merging-gems R7)', () => {
   const luminance = (color: number) =>
     0.2126 * ((color >> 16) & 0xff) + 0.7152 * ((color >> 8) & 0xff) + 0.0722 * (color & 0xff);
@@ -211,6 +239,12 @@ describe('the red band is reserved for danger (specs/019-bosses-anvil FR-004, SC
     for (const [kind, pair] of Object.entries(SHATTER_COLORS)) {
       pair.forEach((color, i) => colors.push([`shatter.${kind}.${i}`, color]));
     }
+    colors.push(
+      ['STREAK_ORANGE', STREAK_ORANGE],
+      ['GLYPH_VIOLET', GLYPH_VIOLET],
+      ['BEAM_STYLE.core', BEAM_STYLE.core],
+      ['BEAM_STYLE.eyeGlow.core', BEAM_STYLE.eyeGlow.core],
+    );
     const allowed = new Set<number>([DANGER_RED, TINTS.hurt]);
     const offenders = colors
       .filter(([, color]) => !allowed.has(color) && inBand(color))

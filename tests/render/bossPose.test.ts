@@ -10,11 +10,13 @@ describe('bossPose', () => {
     );
   });
 
-  it('keeps the rest pose over a path warning', () => {
-    expect(bossPose({ attack: 'path', phase: 'warn', phaseEnd: 160 }, 130, warning)).toEqual({
-      dx: 0,
-      dy: 0,
-      eyes: false,
-    });
+  it("keeps the rest pose over a path warning and Glyph's Runes and Beam warnings", () => {
+    for (const attack of ['path', 'runes', 'beam'] as const) {
+      expect(bossPose({ attack, phase: 'warn', phaseEnd: 160 }, 130, warning)).toEqual({
+        dx: 0,
+        dy: 0,
+        eyes: false,
+      });
+    }
   });
 });

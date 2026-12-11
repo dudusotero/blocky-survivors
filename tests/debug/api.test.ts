@@ -1054,6 +1054,7 @@ describe('drawn() (specs/013-pixel-art/contracts/debug-api.md)', () => {
       healthBarFlash: false,
       weaponKeys: [],
       pickups: {},
+      runes: 0,
       reviveRings: [],
       tags: [],
     });
@@ -1078,6 +1079,7 @@ describe('drawn() (specs/013-pixel-art/contracts/debug-api.md)', () => {
       healthBarFlash: false,
       weaponKeys: [{ key: 'weapon.rivet', count: 9 }],
       pickups: { 'pickup.chest': 1 },
+      runes: 4,
       reviveRings: [{ player: 1, share: 0.5 }],
       tags: [{ player: 1, text: 'P2' }],
     };
