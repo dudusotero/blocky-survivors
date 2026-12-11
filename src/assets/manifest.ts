@@ -1,4 +1,5 @@
 import type { BossKind, EnemyKind } from '../core/types';
+import openingTheme from './audio/opening-theme.mp3?url';
 
 /**
  * Asset manifest. Every entity is drawn from a visual key, never from colors or sizes written in
@@ -52,6 +53,12 @@ export interface SpriteVisual {
 }
 
 export type Visual = ShapeVisual | SpriteVisual;
+
+/**
+ * The opening's theme (specs/025-title-opening research.md R8): the URL of the recorded theme, fetched
+ * once after the select is shown. Original music, its source and license in `CREDITS.md`.
+ */
+export const OPENING_THEME: string = openingTheme;
 
 /** Walk frames of every character in the `characters` atlas. */
 export const WALK_FRAMES = 6;

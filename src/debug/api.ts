@@ -24,6 +24,7 @@ import type {
 } from '../core/types';
 import { type WeaponSummary, weaponSummary } from '../core/weapons';
 import type { Counts } from '../render/effects/budget';
+import type { ShotName } from '../render/opening/shots';
 import { createEffects, type Effects, type StartedKey } from '../render/effects/service';
 import type { CoopView } from '../net/coop';
 import { INPUT_DELAY, type PlayerStatus, type SessionView } from '../net/session';
@@ -326,7 +327,32 @@ export interface DebugSnapshot {
   readonly room: RoomSnapshot | null;
   /** The friend menu or the room screen while scene `room` is on top; null otherwise. */
   readonly roomScreen: RoomScreenSnapshot | null;
+  /**
+   * The opening on the title screen; present on every scene, before and after any run
+   * (specs/025-title-opening/contracts/debug-api.md).
+   */
+  readonly opening: OpeningSnapshot;
 }
+
+/** The opening as the page reports it (specs/025-title-opening/contracts/debug-api.md). */
+export interface OpeningSnapshot {
+  /** The opening scene is shown. */
+  readonly playing: boolean;
+  /** The shot playing; null when not playing. */
+  readonly shot: ShotName | null;
+  /** Seconds since the opening started; null when not playing. */
+  readonly time: number | null;
+  /** The theme: `silent` while an opening plays without it, `off` when no opening theme plays. */
+  readonly music: 'silent' | 'playing' | 'fading' | 'off';
+}
+
+/** The opening's report while none has started. */
+export const NO_OPENING: OpeningSnapshot = Object.freeze({
+  playing: false,
+  shot: null,
+  time: null,
+  music: 'off',
+});
 
 /**
  * The room this browser is in (specs/021-online-coop/contracts/debug-api.md, changed by
@@ -690,6 +716,16 @@ function runSnapshot(session: GameSession): RunSnapshot {
   });
 }
 
+/** A frozen copy of the opening's status. */
+function openingSnapshot(opening: OpeningSnapshot): OpeningSnapshot {
+  return Object.freeze({
+    playing: opening.playing,
+    shot: opening.shot,
+    time: opening.time,
+    music: opening.music,
+  });
+}
+
 function effectsSnapshot(effects: Effects): EffectsSnapshot {
   return Object.freeze({
     reduce: effects.reduce(),
@@ -724,6 +760,7 @@ export function createDebugApi(
   getDrawn: () => DrawnFrame = () => EMPTY_DRAWN,
   effects: Effects = createEffects(),
   rooms: RoomSource = NO_ROOM,
+  getOpening: () => OpeningSnapshot = () => NO_OPENING,
 ): DebugApi {
   const snapshot = (): DebugSnapshot => {
     const session = getSession();
@@ -748,6 +785,7 @@ export function createDebugApi(
       effects: effectsSnapshot(effects),
       room: room === null ? null : freezeRoom(room),
       roomScreen: roomScreen === null ? null : freezeRoomScreen(roomScreen),
+      opening: openingSnapshot(getOpening()),
     });
   };
   // In a room one browser cannot pause or step a shared run: these change nothing there.
@@ -875,6 +913,7 @@ export function installDebugApi(
   getDrawn: () => DrawnFrame = () => EMPTY_DRAWN,
   effects: Effects = createEffects(),
   rooms: RoomSource = NO_ROOM,
+  getOpening: () => OpeningSnapshot = () => NO_OPENING,
 ): DebugApi {
   const api = createDebugApi(
     getScene,
@@ -885,6 +924,7 @@ export function installDebugApi(
     getDrawn,
     effects,
     rooms,
+    getOpening,
   );
   window.__blocky = api;
   return api;

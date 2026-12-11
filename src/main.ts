@@ -16,6 +16,7 @@ import { browserStorage } from './save/bestTimes';
 import { createEffectsSettingsStore } from './save/effectsSettings';
 import { createSoundSettingsStore } from './save/soundSettings';
 import { GameScene } from './scenes/GameScene';
+import { createOpeningStatus, OpeningScene } from './scenes/OpeningScene';
 import { OptionsScene } from './scenes/OptionsScene';
 import { RoomScene } from './scenes/RoomScene';
 import { TitleScene } from './scenes/TitleScene';
@@ -33,12 +34,18 @@ const unlockAudio = (): void => player.unlock();
 for (const type of ['pointerup', 'touchend', 'click', 'keydown']) {
   window.addEventListener(type, unlockAudio, { capture: true, passive: true });
 }
-// M mutes and unmutes on every screen, except while typing in a text field (the room code).
+// The opening's status (specs/025-title-opening data-model.md), shared by its scene, the M key and
+// the debug API.
+const openingStatus = createOpeningStatus();
+// M mutes and unmutes on every screen, except while typing in a text field (the room code) and
+// while the opening plays: there M only ends the opening, like any other key (research.md R3). This
+// listener runs before Phaser's, while the opening is still playing.
 window.addEventListener('keydown', (event) => {
   if (event.code !== 'KeyM' || event.repeat || event.ctrlKey || event.metaKey || event.altKey) {
     return;
   }
   if (event.target instanceof HTMLElement && isTextEntryTarget(event.target)) return;
+  if (openingStatus.playing) return;
   sound.toggleMute();
 });
 
@@ -70,7 +77,9 @@ const gameOptions = {
 };
 const gameScene = new GameScene(gameOptions, sound, effects, coop);
 // A room link (`?room=<code>`) opens the friend menu joining that room once the select has loaded.
-const titleScene = new TitleScene(coop, flags.room);
+const titleScene = new TitleScene(coop, flags.room, { debug: flags.debug, opening: flags.opening });
+// The opening, launched by the select over itself after it has been idle (specs/025-title-opening).
+const openingScene = new OpeningScene(sound, effects, openingStatus);
 const roomScene = new RoomScene(coop, gameOptions);
 
 const game = new Phaser.Game({
@@ -85,7 +94,7 @@ const game = new Phaser.Game({
   // The light pool's size is compiled into the lighting shader (specs/017-power-glow R1).
   render: { maxLights: LIGHT_CAP },
   // Options is last, so it is drawn over the select or the paused run it opens from.
-  scene: [titleScene, gameScene, roomScene, new OptionsScene(sound, effects)],
+  scene: [titleScene, openingScene, gameScene, roomScene, new OptionsScene(sound, effects)],
 });
 
 // A hidden page is silent: whatever still plays stops at once.
@@ -124,6 +133,7 @@ if (flags.debug) {
       const top = topSceneKey(game);
       if (top === GameScene.KEY) return gameScene.drawnFrame();
       if (top === TitleScene.KEY) return titleScene.drawnFrame();
+      if (top === OpeningScene.KEY) return openingScene.drawnFrame();
       return EMPTY_DRAWN;
     },
     effects,
@@ -133,5 +143,6 @@ if (flags.debug) {
       screen: () => roomScene.roomScreen(),
       drop: () => coop?.dropConnection(),
     },
+    () => openingStatus,
   );
 }
