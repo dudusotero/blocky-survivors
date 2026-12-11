@@ -1,6 +1,7 @@
 import { HERO_KINDS } from '../core/heroes';
 import type { HeroKind } from '../core/types';
 import { MENU_BUTTON_HEIGHT, MENU_MARGIN, type ButtonRect } from './optionsLayout';
+import { COOP_TEXT } from './text';
 
 // Pure layout of the friend menu and the room screen (specs/021-online-coop research.md R10): every
 // rectangle from the screen size, in CSS px with a top-left origin. Unit-tested at 1280×720,
@@ -9,6 +10,25 @@ import { MENU_BUTTON_HEIGHT, MENU_MARGIN, type ButtonRect } from './optionsLayou
 
 /** A rectangle in CSS px with a top-left origin. */
 export type Rect = ButtonRect;
+
+/**
+ * The tags of a hero card: "P1" to "P4" for each present player who picked `kind`, in id order, with
+ * "You" right after the local player's tag (specs/022-coop-revive-four FR-002).
+ */
+export function roomCardTags(
+  players: readonly {
+    readonly id: number;
+    readonly tag: string;
+    readonly hero: HeroKind | null;
+    readonly present: boolean;
+  }[],
+  local: number,
+  kind: HeroKind,
+): string[] {
+  return players
+    .filter((p) => p.present && p.hero === kind)
+    .flatMap((p) => (p.id === local ? [p.tag, COOP_TEXT.you] : [p.tag]));
+}
 
 /** A line of text: its box (the text is centred in it, or starts at its left when `left`) and size. */
 export interface TextBox {

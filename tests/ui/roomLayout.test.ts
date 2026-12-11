@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { HERO_KINDS } from '../../src/core/heroes';
-import { menuLayout, roomLayout, type Rect, type TextBox } from '../../src/ui/roomLayout';
+import {
+  menuLayout,
+  roomCardTags,
+  roomLayout,
+  type Rect,
+  type TextBox,
+} from '../../src/ui/roomLayout';
+import type { HeroKind } from '../../src/core/types';
 import { COOP_TEXT, HERO_TEXT, roomCodeLabel } from '../../src/ui/text';
 
 // specs/021-online-coop T022: the friend menu and the room screen fit at the four sizes of spec 010
@@ -120,5 +127,21 @@ describe('room screen layout', () => {
     expect(portrait[0]!.x).toBe(portrait[1]!.x);
     const landscape = roomLayout(844, 390).cards.map((card) => card.rect);
     expect(landscape[0]!.y).toBe(landscape[1]!.y);
+  });
+});
+
+describe('room card tags (specs/022-coop-revive-four T024)', () => {
+  const seat = (id: number, hero: HeroKind | null, present = true) => ({
+    id,
+    tag: `P${id + 1}`,
+    hero,
+    present,
+  });
+
+  it('lists the tag of each present player who picked the hero, with You after the local one', () => {
+    const players = [seat(0, 'dash'), seat(1, 'orbit'), seat(2, 'dash'), seat(3, 'dash', false)];
+    expect(roomCardTags(players, 2, 'dash')).toEqual(['P1', 'P3', COOP_TEXT.you]);
+    expect(roomCardTags(players, 2, 'orbit')).toEqual(['P2']);
+    expect(roomCardTags(players, 2, 'brick')).toEqual([]);
   });
 });

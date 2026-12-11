@@ -1312,7 +1312,13 @@ describe('debug API in a room (specs/021-online-coop T026)', () => {
       notice: 'Room not found',
       buttons: [{ name: 'create', rect: { x: 16, y: 300, width: 358, height: 56 }, enabled: true }],
       field: { x: 16, y: 372, width: 202, height: 56 },
-      cards: [],
+      cards: [
+        {
+          hero: 'dash',
+          rect: { x: 16, y: 500, width: 100, height: 80 },
+          tags: ['P1', 'P3', 'You'],
+        },
+      ],
     };
     const rooms: RoomSource = {
       room: () => roomSnapshot(h.host.coop.view(), h.host.coop.sessionView(), h.host.coop.roster()),
@@ -1331,6 +1337,7 @@ describe('debug API in a room (specs/021-online-coop T026)', () => {
     expect(api.snapshot().room).toBeNull();
     expect(api.snapshot().roomScreen).toEqual(screen);
     expect(Object.isFrozen(api.snapshot().roomScreen!.buttons[0]!.rect)).toBe(true);
+    expect(Object.isFrozen(api.snapshot().roomScreen!.cards[0]!.tags)).toBe(true);
     scene = 'title';
     expect(api.snapshot().roomScreen).toBeNull();
   });

@@ -8,7 +8,14 @@ import type { RunSetup } from '../net/protocol';
 import { addCharacter, heroVisual } from '../render/visuals';
 import { rectContains } from '../ui/optionsLayout';
 import { codeFromInput } from '../ui/roomCode';
-import { menuLayout, rectAt, roomLayout, type Rect, type TextBox } from '../ui/roomLayout';
+import {
+  menuLayout,
+  rectAt,
+  roomCardTags,
+  roomLayout,
+  type Rect,
+  type TextBox,
+} from '../ui/roomLayout';
 import { COOP_LINES, COOP_TEXT, coopNoticeText, HERO_TEXT, roomCodeLabel } from '../ui/text';
 import { GameScene, TOUCH_SEEN, type GameOptions, type GameStartData } from './GameScene';
 import { TitleScene } from './TitleScene';
@@ -53,14 +60,9 @@ function textStyle(
   };
 }
 
-/**
- * The tags of a hero card: "P1" to "P4" for each present player who picked `kind`, in id order, with
- * "You" right after the local player's tag (specs/022-coop-revive-four FR-002).
- */
+/** The tags of a hero card in the room `v` (specs/022-coop-revive-four FR-002). */
 function cardTags(v: CoopView, kind: HeroKind): string[] {
-  return v.players
-    .filter((p) => p.present && p.hero === kind)
-    .flatMap((p) => (p.id === v.local ? [p.tag, COOP_TEXT.you] : [p.tag]));
+  return roomCardTags(v.players, v.local, kind);
 }
 
 /** Unsigned 32-bit seed from the browser's random source; the core only ever receives the seed. */

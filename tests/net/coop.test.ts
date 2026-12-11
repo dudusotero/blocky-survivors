@@ -107,4 +107,78 @@ describe('coop service', () => {
     expect(h.host.coop.sessionView()!.pausedBy).toEqual([]);
     expect(h.guest.state!.tick).toBeGreaterThan(0);
   });
+
+  it('seats four players with tags, starts only once every present player picked (specs/022-coop-revive-four T013)', () => {
+    const h = createHarness(4);
+    createAndJoin(h);
+    expect(h.browsers.map((b) => b.coop.view().local)).toEqual([0, 1, 2, 3]);
+    expect(h.browsers[3]!.coop.view().players.map((p) => [p.tag, p.present])).toEqual([
+      ['P1', true],
+      ['P2', true],
+      ['P3', true],
+      ['P4', true],
+    ]);
+    h.browsers
+      .slice(0, 3)
+      .forEach((b, i) => b.coop.pick((['dash', 'orbit', 'brick'] as const)[i]!));
+    h.pump();
+    expect(h.host.coop.canStart()).toBe(false);
+    h.browsers[3]!.coop.pick('dash');
+    h.pump();
+    expect(h.host.coop.canStart()).toBe(true);
+    expect(h.browsers[2]!.coop.view().players.map((p) => p.hero)).toEqual([
+      'dash',
+      'orbit',
+      'brick',
+      'dash',
+    ]);
+  });
+
+  it('sends begin before the run and over when it ends: a join is refused only during the run', () => {
+    const h = createHarness(3);
+    h.host.coop.createRoom();
+    h.pump();
+    const code = h.host.coop.view().code!;
+    h.browsers[1]!.coop.joinRoom(code);
+    h.pump();
+    startRun(h, ['dash', 'orbit']);
+    h.browsers[2]!.coop.joinRoom(code);
+    h.pump();
+    expect(h.browsers[2]!.coop.view()).toMatchObject({ role: null, notice: 'started' });
+    h.browsers[2]!.coop.clearNotice();
+    h.host.coop.endRun();
+    h.pump();
+    h.browsers[2]!.coop.joinRoom(code);
+    h.pump();
+    expect(h.browsers[2]!.coop.view()).toMatchObject({ role: 'guest', local: 2 });
+  });
+
+  it('sends alive once a second from tick(), which keeps a quiet page present on the relay', () => {
+    const h = createHarness();
+    createAndJoin(h);
+    // Neither page sends anything but its keep-alive for 10 s: nobody is gone.
+    for (let n = 0; n < 40; n += 1) {
+      h.now += 250;
+      for (const b of h.browsers) b.coop.tick();
+      h.tickRelay(0);
+    }
+    expect(h.host.coop.view().players[1]!.present).toBe(true);
+    // The guest stops its timer: 5 s later the relay counts it gone and the host sees it leave.
+    for (let n = 0; n < 24; n += 1) {
+      h.now += 250;
+      h.host.coop.tick();
+      h.tickRelay(0);
+    }
+    expect(h.host.coop.view().players[1]!.present).toBe(false);
+  });
+
+  it("routes each forwarded message by its sender's id", () => {
+    const h = createHarness(3);
+    createAndJoin(h);
+    h.browsers[2]!.coop.pick('brick');
+    h.pump();
+    expect(h.host.coop.view().players[2]!.hero).toBe('brick');
+    expect(h.browsers[1]!.coop.view().players[2]!.hero).toBe('brick');
+    expect(h.browsers[1]!.coop.view().players[0]!.hero).toBeNull();
+  });
 });
