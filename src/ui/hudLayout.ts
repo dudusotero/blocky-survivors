@@ -4,9 +4,12 @@ import type { ButtonRect } from './optionsLayout';
 export const HUD_MARGIN = 16;
 /** Side of the pause button: thumb-sized. */
 export const THUMB = 56;
-export const HEALTH_BAR_HEIGHT = 12;
+export const HEALTH_BAR_HEIGHT = 16;
 const HEALTH_BAR_MAX_WIDTH = 240;
-export const XP_BAR_HEIGHT = 8;
+export const XP_BAR_HEIGHT = 14;
+/** Font sizes of the numbers drawn over the health and experience bars (specs/026-hud-bar-numbers). */
+export const HEALTH_TEXT_SIZE = 14;
+export const XP_TEXT_SIZE = 12;
 const BAR_GAP = 4;
 /** Room the level label ("Lv 12", 16 px bold) and the run timer ("12:34", 20 px bold) take. */
 const LEVEL_LABEL_SIZE = { width: 60, height: 20 } as const;
@@ -28,6 +31,19 @@ const SLOT_LABEL_HEIGHT = 14;
 const SLOTS_GAP = 4;
 /** Slots per row: weapon slots on the first row, passive slots on the second. */
 export const SLOTS_PER_ROW = 6;
+
+/** Bottom of the level label (y 78 at every size): the pause screen's side-by-side label sits under it. */
+export const LEVEL_BOTTOM =
+  HUD_MARGIN +
+  BAR_GAP +
+  HEALTH_BAR_HEIGHT +
+  BAR_GAP +
+  XP_BAR_HEIGHT +
+  BAR_GAP +
+  LEVEL_LABEL_SIZE.height;
+/** Bottom of the build slots' second row (y 182 at every size): the boss name and bar sit under it. */
+export const SLOTS_BOTTOM =
+  LEVEL_BOTTOM + SLOTS_GAP + SLOT_PITCH_Y + SLOT_ICON + SLOT_LABEL_GAP + SLOT_LABEL_HEIGHT;
 
 /** One build slot: the icon square and, under it, the box its level ("3" or "MAX") is centred in. */
 export interface SlotRect {
@@ -73,7 +89,7 @@ export function hudLayout(width: number, height: number): HudLayout {
 /**
  * The 12 build slots, two rows of six starting `SLOTS_GAP` under `top` (the bottom of the level
  * label): weapons on the first row, passives on the second. They take the same place at every
- * screen size, x 16 to 256 and y 72 to 172, left of the timer.
+ * screen size, x 16 to 256 and y 82 to 182, left of the timer.
  */
 export function buildSlots(_width: number, _height: number, top: number): SlotRect[] {
   const slots: SlotRect[] = [];

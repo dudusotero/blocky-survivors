@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { hudLayout } from '../../src/ui/hudLayout';
+import {
+  HEALTH_TEXT_SIZE,
+  hudLayout,
+  LEVEL_BOTTOM,
+  SLOTS_BOTTOM,
+  XP_TEXT_SIZE,
+} from '../../src/ui/hudLayout';
 import type { ButtonRect } from '../../src/ui/optionsLayout';
 
 const SIZES = [
@@ -23,6 +29,28 @@ describe('hud layout', () => {
     describe(`at ${width}×${height}`, () => {
       const hud = hudLayout(width, height);
       const others = [hud.health, hud.xp, hud.level, hud.timer, hud.pause];
+
+      it('draws a 16 px health bar and a 14 px experience bar, each 2 px taller than its number', () => {
+        expect(hud.health).toEqual({ x: 16, y: 20, width: 240, height: 16 });
+        expect(hud.xp).toEqual({ x: 16, y: 40, width: 240, height: 14 });
+        expect(hud.health.height).toBeGreaterThanOrEqual(HEALTH_TEXT_SIZE + 2);
+        expect(hud.xp.height).toBeGreaterThanOrEqual(XP_TEXT_SIZE + 2);
+      });
+
+      it('puts the level label at y 58 and the slots from y 82 to 182, 10 px lower than before', () => {
+        expect(hud.level.y).toBe(58);
+        expect(LEVEL_BOTTOM).toBe(hud.level.y + hud.level.height);
+        expect(LEVEL_BOTTOM).toBe(78);
+        expect(hud.slots[0]!.icon.y).toBe(82);
+        const last = hud.slots[11]!.label;
+        expect(last.y + last.height).toBe(182);
+        expect(SLOTS_BOTTOM).toBe(182);
+      });
+
+      it('keeps the timer and pause button where they were', () => {
+        expect(hud.timer).toEqual({ x: width - 80, y: 80, width: 64, height: 24 });
+        expect(hud.pause).toEqual({ x: width - 72, y: 16, width: 56, height: 56 });
+      });
 
       it('has two rows of six 32 px build slots, 40 px across and 52 px down', () => {
         expect(hud.slots).toHaveLength(12);

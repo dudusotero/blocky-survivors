@@ -1,5 +1,5 @@
 import type { BossSide } from '../core/types';
-import { HUD_MARGIN, type HudLayout, hudLayout } from './hudLayout';
+import { HUD_MARGIN, type HudLayout, hudLayout, SLOTS_BOTTOM } from './hudLayout';
 import type { ButtonRect } from './optionsLayout';
 
 /**
@@ -17,8 +17,6 @@ const BOSS_BAR_MAX_WIDTH = 360;
 const TOP_BAND_MIN = 200;
 /** Right edge of the build slots (x 16 to 256 at every size, `buildSlots`). */
 const SLOTS_RIGHT = 256;
-/** Bottom of the build slots' second row (y 172 at every size). */
-const SLOTS_BOTTOM = 172;
 /** Gap kept between the bar and the HUD around it. */
 const GAP = 16;
 /** Name and bar rows: at the top, or under the slots. */

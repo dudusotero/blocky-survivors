@@ -9,7 +9,7 @@ import {
 } from '../../src/ui/bossHudLayout';
 import { BOSS_HUD_STYLE } from '../../src/assets/manifest';
 import { BOSS_KINDS } from '../../src/core/enemies';
-import { hudLayout } from '../../src/ui/hudLayout';
+import { hudLayout, SLOTS_BOTTOM } from '../../src/ui/hudLayout';
 import { bossName } from '../../src/ui/text';
 import type { ButtonRect } from '../../src/ui/optionsLayout';
 
@@ -119,6 +119,6 @@ describe('boss HUD layout (specs/019-bosses-anvil research.md R13, SC-005)', () 
 
   it('puts the bar at the top on wide screens and under the slots at 390×844', () => {
     expect(bossHudLayout(1280, 720).bar.y).toBe(36);
-    expect(bossHudLayout(390, 844).bar.y).toBeGreaterThan(172);
+    expect(bossHudLayout(390, 844).bar.y).toBeGreaterThan(SLOTS_BOTTOM);
   });
 });
