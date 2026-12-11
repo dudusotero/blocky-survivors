@@ -356,7 +356,7 @@ describe('batches and the relay beat (specs/023-relay-online T004)', () => {
     h.host.coop.pause();
     h.pump();
     expect(sent.map((m) => m.data?.kind)).toEqual(['cmds', 'pause']);
-    const [cmds, pause] = sent.map((m) => m.data) as [
+    const [cmds, pause] = sent.map((m) => m.data) as unknown as [
       { from: number; list: unknown[] },
       { step: number },
     ];
