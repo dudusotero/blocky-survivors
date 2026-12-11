@@ -91,8 +91,15 @@ const FUSED_MAX = 1.25;
 /** specs/019-bosses-anvil FR-007 (a): each hero's median 3:00 defeat time, in seconds. */
 const BOSS_MIN_SECONDS = 30;
 const BOSS_MAX_SECONDS = 60;
-/** specs/024-bosses-streak-glyph FR-008 (c): the 6:00 Streak and 9:00 Glyph medians. */
-const LATE_BOSS_MIN_SECONDS = 20;
+/**
+ * specs/024-bosses-streak-glyph FR-008 (c): the 6:00 Streak median within 12-60 s (Streak is a fast
+ * boss) and the 9:00 Glyph median within 20-60 s.
+ */
+const LATE_BOSS_MIN_SECONDS: Readonly<Record<BossKind, number>> = {
+  anvil: 30,
+  streak: 12,
+  glyph: 20,
+};
 const LATE_BOSS_MAX_SECONDS = 60;
 const BOSS_ORDER: readonly BossKind[] = ['anvil', 'streak', 'glyph'];
 const BOSS_NAMES: Readonly<Record<BossKind, string>> = {
@@ -456,8 +463,8 @@ function within(value: number, min: number, max: number): boolean {
 
 /**
  * specs/019-bosses-anvil FR-007 (a): every hero's median 3:00 Anvil defeat lies within 30-60 s;
- * specs/024-bosses-streak-glyph FR-008 (c): every hero's median 6:00 Streak and 9:00 Glyph defeat
- * lie within 20-60 s. An undefeated median, or one over no fights, is outside.
+ * specs/024-bosses-streak-glyph FR-008 (c): every hero's median 6:00 Streak defeat lies within
+ * 12-60 s and median 9:00 Glyph defeat within 20-60 s. An undefeated median, or one over no fights, is outside.
  */
 export function bossTargetsLine(summaries: readonly BossSummary[]): string {
   const aInside = summaries.every((s) =>
@@ -467,7 +474,9 @@ export function bossTargetsLine(summaries: readonly BossSummary[]): string {
   const late: readonly BossKind[] = BOSS_ORDER.filter((kind) => kind !== 'anvil');
   const outside = summaries.flatMap((s) =>
     late
-      .filter((kind) => !within(s.kinds[kind].median, LATE_BOSS_MIN_SECONDS, LATE_BOSS_MAX_SECONDS))
+      .filter(
+        (kind) => !within(s.kinds[kind].median, LATE_BOSS_MIN_SECONDS[kind], LATE_BOSS_MAX_SECONDS),
+      )
       .map((kind) => `${s.hero} ${BOSS_NAMES[kind]}`),
   );
   const cParts = summaries
@@ -477,7 +486,7 @@ export function bossTargetsLine(summaries: readonly BossSummary[]): string {
   const pass = aInside && outside.length === 0;
   return (
     `Boss targets: (a) median 3:00 Anvil defeat within ${BOSS_MIN_SECONDS}-${BOSS_MAX_SECONDS} s: ${aParts} (${where(aInside)}); ` +
-    `(c) median 6:00 Streak and 9:00 Glyph defeat within ${LATE_BOSS_MIN_SECONDS}-${LATE_BOSS_MAX_SECONDS} s: ${cParts} (${cWhere}). ` +
+    `(c) median 6:00 Streak defeat within ${LATE_BOSS_MIN_SECONDS.streak}-${LATE_BOSS_MAX_SECONDS} s and 9:00 Glyph within ${LATE_BOSS_MIN_SECONDS.glyph}-${LATE_BOSS_MAX_SECONDS} s: ${cParts} (${cWhere}). ` +
     `Result: ${pass ? 'PASS' : 'FAIL'}`
   );
 }

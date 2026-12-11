@@ -241,7 +241,7 @@ describe('renderReport (contracts/lab-cli.md)', () => {
         '| dash | 2 | 0 | 0 | – | – | – | – | 0 |',
         '| brick | 2 | 0 | 0 | – | – | – | – | 0 |',
         '',
-        'Boss targets: (a) median 3:00 Anvil defeat within 30-60 s: dash –, brick – (outside); (c) median 6:00 Streak and 9:00 Glyph defeat within 20-60 s: dash –/–, brick –/– (dash Streak, dash Glyph, brick Streak, brick Glyph outside). Result: FAIL',
+        'Boss targets: (a) median 3:00 Anvil defeat within 30-60 s: dash –, brick – (outside); (c) median 6:00 Streak defeat within 12-60 s and 9:00 Glyph within 20-60 s: dash –/–, brick –/– (dash Streak, dash Glyph, brick Streak, brick Glyph outside). Result: FAIL',
         '',
         '## Damage bench (damage per second, 30 s; own hero, no passive items)',
         '',
@@ -414,7 +414,16 @@ describe('Bosses table and Boss targets (specs/024-bosses-streak-glyph contracts
     const s = summarizeBosses('brick', rows);
     expect(s.kinds.anvil.median).toBe(Infinity);
     expect(bossTargetsLine([s])).toBe(
-      'Boss targets: (a) median 3:00 Anvil defeat within 30-60 s: brick >60 (outside); (c) median 6:00 Streak and 9:00 Glyph defeat within 20-60 s: brick 30.0/30.0 (inside). Result: FAIL',
+      'Boss targets: (a) median 3:00 Anvil defeat within 30-60 s: brick >60 (outside); (c) median 6:00 Streak defeat within 12-60 s and 9:00 Glyph within 20-60 s: brick 30.0/30.0 (inside). Result: FAIL',
+    );
+  });
+
+  it('lets the fast Streak pass from 12 s while Glyph still needs 20 s', () => {
+    const rows = [
+      summarizeBosses('dash', [fight('dash', 1, { anvil: 30, streak: 12, glyph: 15 })]),
+    ];
+    expect(bossTargetsLine(rows)).toMatch(
+      /dash 12\.0\/15\.0 \(dash Glyph outside\)\. Result: FAIL$/,
     );
   });
 
@@ -424,7 +433,7 @@ describe('Bosses table and Boss targets (specs/024-bosses-streak-glyph contracts
       summarizeBosses('orbit', [fight('orbit', 1, { anvil: 60, streak: 45, glyph: 21.5 })]),
     ];
     expect(bossTargetsLine(pass)).toBe(
-      'Boss targets: (a) median 3:00 Anvil defeat within 30-60 s: dash 30.0, orbit 60.0 (inside); (c) median 6:00 Streak and 9:00 Glyph defeat within 20-60 s: dash 20.0/60.0, orbit 45.0/21.5 (inside). Result: PASS',
+      'Boss targets: (a) median 3:00 Anvil defeat within 30-60 s: dash 30.0, orbit 60.0 (inside); (c) median 6:00 Streak defeat within 12-60 s and 9:00 Glyph within 20-60 s: dash 20.0/60.0, orbit 45.0/21.5 (inside). Result: PASS',
     );
     const glyph = [
       summarizeBosses('dash', [fight('dash', 1, { anvil: 30, streak: 20, glyph: 40 })]),

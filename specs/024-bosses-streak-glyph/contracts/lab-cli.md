@@ -27,7 +27,7 @@ Replaces spec 019's table:
 ## Boss targets line
 
 ```markdown
-Boss targets: (a) median 3:00 Anvil defeat within 30-60 s: dash 38.2, brick 43.5, orbit 34.6 (inside); (c) median 6:00 Streak and 9:00 Glyph defeat within 20-60 s: dash 31.0/44.5, brick 52.3/>60, orbit 27.9/40.1 (brick Glyph outside). Result: FAIL
+Boss targets: (a) median 3:00 Anvil defeat within 30-60 s: dash 38.2, brick 43.5, orbit 34.6 (inside); (c) median 6:00 Streak defeat within 12-60 s and 9:00 Glyph within 20-60 s: dash 31.0/44.5, brick 52.3/>60, orbit 27.9/40.1 (brick Glyph outside). Result: FAIL
 ```
 
 Numbers are illustrative; the report prints what the code measures. The `Targets`, `Fusion targets`, band and spread lines are unchanged.

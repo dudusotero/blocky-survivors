@@ -30,7 +30,8 @@ export interface RunRow {
    * Per kind, ticks from the arrival of the round 1 boss of that kind (cycles 1 to 3: the 3:00 Anvil,
    * the 6:00 Streak, the 9:00 Glyph) to its defeat; null if it was not defeated before the run ended
    * and at least 60 s had passed since its arrival, or the hero fell; undefined if the hero did not
-   * live at its arrival or the cap ended the fight before 60 s (specs/024-bosses-streak-glyph R15).
+   * live at its arrival or the cap ended the fight before 60 s (specs/024-bosses-streak-glyph R15); a
+   * boss alive at the cap after a full 60 s (the 9:00 Glyph at 10:00) is null.
    */
   readonly bossTimes: Readonly<Record<BossKind, number | null | undefined>>;
   /** Per kind, whether the cap ended that round 1 boss's fight before 60 s had passed. */
@@ -133,7 +134,10 @@ export function runOne(hero: HeroKind, seed: number, capMinutes: number, pick: P
   };
   const bossCuts: Record<BossKind, boolean> = { anvil: false, streak: false, glyph: false };
   for (const [kind, fight] of fights) {
-    const cut = fight.time === null && capped && state.tick - fight.arrive < 60 * TICKS_PER_SECOND;
+    // The boss arrived during the step before `arrive`, so the fight lasted one tick more than the
+    // difference: a 9:00 Glyph still alive at the 10:00 cap has had its full 60 s and counts as >60.
+    const lasted = state.tick - fight.arrive + 1;
+    const cut = fight.time === null && capped && lasted < 60 * TICKS_PER_SECOND;
     bossCuts[kind] = cut;
     bossTimes[kind] = cut ? undefined : fight.time;
   }
