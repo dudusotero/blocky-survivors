@@ -253,6 +253,31 @@ describe('US3 rejoin after a dropped connection (specs/022-coop-revive-four)', (
     for (const b of h.browsers.slice(1)) expect(b.coop.view().roomOpen).toBe(true);
   });
 
+  it('lets a reloaded host start the next run after the run ends and everyone is back in the room', () => {
+    const h = fourInRun(1);
+    const code = h.host.coop.view().code!;
+    h.host.offline = true;
+    dropConnection(h, 'host');
+    runFrames(h, 30);
+    // A fresh page (browser 4) knows only the code, as after a reload of the host's `?room=<code>`.
+    const fresh = h.browsers[4]!;
+    fresh.coop.joinRoom(code);
+    runFrames(h, 200);
+    expect(fresh.coop.view()).toMatchObject({
+      local: 0,
+      role: 'host',
+      connection: 'open',
+      rejoin: { matched: true },
+    });
+    const live = [4, 1, 2, 3].map((i) => h.browsers[i]!);
+    for (const b of live) b.coop.endRun();
+    h.pump();
+    for (const b of live) b.coop.back();
+    h.pump();
+    expect(fresh.coop.view().players.map((p) => p.hero)).toEqual(FOUR);
+    expect(fresh.coop.canStart()).toBe(true);
+  });
+
   it('AS3: after 60 s the others see the player left, the page gets Connection lost, the run goes on', () => {
     const h = fourInRun();
     h.browsers[1]!.offline = true;

@@ -445,6 +445,14 @@ export function createCoop(
     const present = players.filter((p) => p.present).map((p) => p.id);
     const replay = held;
     stopRejoin();
+    // A reloaded page (no setup) knows no picks: take the heroes from the state, so Back to room
+    // shows them and the host can start the next run (nobody sends `pick` again after a run).
+    if (setup === null) {
+      players = players.map((p) => ({
+        ...p,
+        hero: decoded.players.find((q) => q.id === p.id)?.hero ?? null,
+      }));
+    }
     setup = setup ?? setupFromState(decoded);
     session = createRejoinSession(
       local,
