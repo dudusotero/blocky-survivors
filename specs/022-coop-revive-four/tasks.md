@@ -89,7 +89,7 @@ description: "Tasks for co-op revive, four players and rejoining (spec 022, issu
 - [x] T017 [P] [US1] Revive sound and beam: `revive: 'sound.levelUp'` in `EVENT_SOUNDS` in `src/audio/select.ts`; a `levelUpBeam` on a `revive` event in `src/render/effects/moments.ts` (+ tests in `tests/audio/` and `tests/render/`). Risk: normal
 - [x] T018 [US1] Revive ring in `src/scenes/GameScene.ts` with its style in `src/render/` (research.md R13): one ring per down, not away player, swept `revive / 180`; `drawn().reviveRings` in `src/debug/api.ts` (contracts/debug-api.md). Risk: normal
 - [x] T019 [P] [US1] "You are down. A friend can revive you." in `src/ui/text.ts` and its use in `src/scenes/GameScene.ts` (camera keeps following the living hero with the lowest id); `snapshot().run.players[i].revive` and `away` in `src/debug/api.ts` (+ `tests/debug/api.test.ts`). Risk: normal
-- [ ] T020 [US1] Run quickstart.md scenarios 1–3 (Web QA evidence for slice 1). Risk: normal
+- [x] T020 [US1] Run quickstart.md scenarios 1–3 (Web QA evidence for slice 1). Risk: normal
 
 **Checkpoint**: a down friend is revived on both screens.
 
@@ -113,7 +113,7 @@ description: "Tasks for co-op revive, four players and rejoining (spec 022, issu
 - [x] T025 [P] [US2] Results of four rows in `src/ui/resultsLayout.ts` (+ test at the four sizes) and `src/scenes/GameScene.ts`: tag, hero and level per player. Risk: normal
 - [x] T026 [US2] In-run view for four in `src/scenes/GameScene.ts`: `MAX_PLAYERS = 4` for every per-player pool; a tag text above each other player's hero (`drawn().tags`); the lines of T023 in the offer panel (`src/scenes/OfferPanel.ts`), the waiting line, the friend-paused screen (`src/scenes/GiveUpPanel.ts`, `src/ui/pauseLayout.ts`) and the left banner. Risk: normal
 - [x] T027 [US2] Debug API room changes in `src/debug/api.ts` (+ test): `room.players` `{ id, tag, hero, status }`, `localPlayer` 0–3, `hashCheck.remote` list, `friendGone` removed (contracts/debug-api.md). Risk: normal
-- [ ] T028 [US2] Run quickstart.md scenarios 4–7 and the single-player regression (Web QA evidence for slice 1); paste the `pnpm balance` per-hero table and damage bench from before and after T005 in the slice 1 PR description (CLAUDE.md: wave constants; single-player tables should be equal). Risk: normal
+- [x] T028 [US2] Run quickstart.md scenarios 4–7 and the single-player regression (Web QA evidence for slice 1); paste the `pnpm balance` per-hero table and damage bench from before and after T005 in the slice 1 PR description (CLAUDE.md: wave constants; single-player tables should be equal). Risk: normal
 
 **Checkpoint (end of slice 1)**: lint, typecheck, test, build green; four contexts play one run; a revive works; single-player unchanged.
 
