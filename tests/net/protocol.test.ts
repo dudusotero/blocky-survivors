@@ -60,13 +60,18 @@ const PEER: readonly PeerMessage[] = [
   { kind: 'pause', step: 0 },
   { kind: 'resume' },
   { kind: 'hash', tick: 120, hash: 4294967295 },
+  { kind: 'rejoinAt', player: 3, step: 1266 },
 ];
 
 const RELAY: readonly RelayMessage[] = [
   { kind: 'created', code: 'ABCD', player: 0 },
   { kind: 'joined', code: 'ZYXW', player: 1, present: [0, 1] },
   { kind: 'joined', code: 'ZYXW', player: 3, present: [0, 2, 3] },
+  { kind: 'joined', code: 'ZYXW', player: 0, present: [0, 2], rejoin: true },
+  { kind: 'joined', code: 'ZYXW', player: 3, present: [1, 3], rejoin: true },
   { kind: 'arrived', player: 2 },
+  { kind: 'returned', player: 2 },
+  { kind: 'state', data: { step: 60, hash: 4294967295, state: '{"tick":0}' } },
   { kind: 'gone', player: 3 },
   { kind: 'left', player: 1 },
   { kind: 'closed' },
@@ -350,5 +355,43 @@ describe('rejections', () => {
     expect(padded(1024).length).toBe(1024);
     expect(parseRelayMessage(padded(1024))).not.toBeNull();
     expect(parseRelayMessage(padded(1025))).toBeNull();
+  });
+
+  it('accepts a state message up to 256 KB and nothing else over 1 KB', () => {
+    const frame = (bytes: number) => {
+      const text = JSON.stringify({ kind: 'state', data: { step: 1, hash: 2, state: '' } });
+      return text.replace('"state":""', `"state":"${'x'.repeat(bytes - text.length)}"`);
+    };
+    expect(frame(262144).length).toBe(262144);
+    expect(parseRelayMessage(frame(262144))).not.toBeNull();
+    expect(parseRelayMessage(frame(262145))).toBeNull();
+    const big = JSON.stringify({ kind: 'returned', player: 1, pad: 'x'.repeat(2000) });
+    expect(parseRelayMessage(big)).toBeNull();
+  });
+
+  it('rejects malformed rejoin messages', () => {
+    const bad = [
+      { kind: 'joined', code: 'ABCD', player: 0, present: [0, 1] },
+      { kind: 'joined', code: 'ABCD', player: 2, present: [1, 2] },
+      { kind: 'joined', code: 'ABCD', player: 2, present: [0, 2], rejoin: false },
+      { kind: 'returned', player: 4 },
+      { kind: 'state', data: { step: -1, hash: 0, state: '' } },
+      { kind: 'state', data: { step: 0, hash: 2 ** 32, state: '' } },
+      { kind: 'state', data: { step: 0, hash: 0, state: 5 } },
+      { kind: 'state', data: { step: 0, hash: 0, state: '', extra: 1 } },
+    ];
+    for (const message of bad) expect(parseRelayMessage(JSON.stringify(message))).toBeNull();
+    expect(parsePeerMessage({ kind: 'rejoinAt', player: 4, step: 0 })).toBeNull();
+    expect(parsePeerMessage({ kind: 'rejoinAt', player: 1, step: 2 ** 31 })).toBeNull();
+    expect(parsePeerMessage({ kind: 'rejoinAt', player: 1 })).toBeNull();
+  });
+
+  it('encodes a state message to the relay', () => {
+    const data = { step: 66, hash: 9, state: '{}' };
+    expect(JSON.parse(encode({ kind: 'state', to: 2, data }))).toEqual({
+      kind: 'state',
+      to: 2,
+      data,
+    });
   });
 });
