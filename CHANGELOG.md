@@ -2,6 +2,33 @@
 
 All notable changes to Blocky Survivors, newest first.
 
+## v0.19.0
+
+Co-op grows up: a downed hero can be revived by a friend, a room takes up to four players, enemy waves grow with the number of living heroes, and a player whose connection drops or who reloads the page gets back into the same run. **Co-op still needs a relay, and the relay is not deployed yet, so co-op is still not playable on the public site in this release.** It works only on a page served from `localhost` with the local relay (`pnpm relay`) running; on the public site the Play with a friend button does not show, and the F key and `?room=` links do nothing, so single-player plays exactly as before. Putting the relay online is the next step (#156).
+
+**Play it in the browser:** https://blocky-survivors.dudusotero.workers.dev
+
+### What you can do (with a local relay)
+
+- Revive a downed friend: stand next to their hero for three seconds and they are back with half of their max health. A ring around the downed hero shows the progress on every screen, and it falls back when you walk off. The downed player now sees "You are down. A friend can revive you."; the run ends when every hero is down (#6, #155).
+- Play with up to four players: rooms take four seats, and each player is tagged P1 to P4 on the room cards and above their hero in the run. A fifth player trying to join sees "Room is full", and a join while the room's run is on sees "The run has already started." With more than two players the lines about others name them ("Player 3 paused", "Player 3 left") (#6, #155, #159).
+- Enemy waves scale with the living heroes: about 1.5, 2 and 2.5 times as many enemies per minute with two, three and four heroes alive. The 100-enemy cap is unchanged, and single-player runs are exactly as before (#6, #155).
+- The co-op results list every player with their tag, hero and level reached, one row each (#6, #155, #159).
+- Rejoin after a dropped connection or a reload: the page shows "Connection lost. Rejoining…" with the seconds left and takes your seat back by itself within 60 seconds. You are back in the same run with your hero down where it fell, ready to be revived, while the others see "Player 3 lost the connection" (or "Your friend…" with two players) and then "Player 3 is back". After 60 seconds the seat is given up and the others play on; a page that comes back after the run ended sees "The run has ended." The room code stays in the page address, so a reload rejoins without the room screen (#6, #159).
+
+### Known limits
+
+- Web QA played co-op in Chromium on one computer with the local relay. It could not check real phones, real network drops (drops were simulated by closing the page's connection), WebKit (Safari) or a deployed relay (#155, #159).
+- A few narrow rejoin races are known and left for later: a gone or left notice arriving in the ~0.1-0.2 s before the rejoin starts can end the run as out of sync, and a friend's pause during the rejoin step makes the rejoin wait until the pause ends (#159).
+
+### Under the hood
+
+- Reviving, the revive ring and wave scaling are core rules (`src/core/revive.ts`, `REVIVE_TICKS` 180, `REVIVE_HEALTH_SHARE` 0.5); `pnpm balance` reports are byte-identical to v0.18.0, so single-player balance is unchanged (spec 022, #6, #155, #159).
+- The local relay now decides when a player is gone (5 s without a frame or a closed connection), holds their seat for 60 s and forwards a run state (up to 256 KB, never kept) from a present player to the rejoining one; `src/net/stateCodec.ts` carries the run state as text, and the rejoined page must report the same state hash as the others (spec 022, #6, #155, #159).
+- Test mode adds each player's `revive` and `away`, the room's player `status`, `rejoin`, `drawn().reviveRings` and `tags`, `__blocky.dropConnection()` and the host's `?down=` flag (spec 022, #155, #159).
+- The README explains reviving, four players and rejoining, and moves co-op revive to Done in the Roadmap (#6, #159); putting the relay online (#156) joins the Roadmap's Next list (#157).
+- Spec for co-op on the public site: the relay as its own Cloudflare Worker (spec 023, #156, #158).
+
 ## v0.18.0
 
 Online co-op is here for two players: create a room, share its code or link, and play the same run together, each on your own screen. **Co-op needs a relay, a tiny server that forwards the players' inputs, and it is not deployed yet, so co-op is not playable on the public site in this release.** It works only on a page served from `localhost` with the local relay (`pnpm relay`) running; on the public site the Play with a friend button does not show, and the F key and `?room=` links do nothing, so single-player plays exactly as before.
