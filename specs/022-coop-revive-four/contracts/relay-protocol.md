@@ -8,8 +8,8 @@ Extends `specs/021-online-coop/contracts/relay-protocol.md`; everything there ho
 |---|---|---|
 | `create` | `version` | `created { code, player: 0 }` |
 | `join` | `code`, `version`, `seat?: 0..3` | lobby: lowest free seat → `joined { code, player, present }` to the joiner, `arrived { player }` to the others; `error full` with 4 seats taken. Run: the named seat if held, else the lowest held seat → `joined { code, player, present, rejoin: true }` to the joiner, `returned { player }` to the others; no held seat → `error started`; nobody present → `error ended` and the room closes. Lobby with the named seat held (the run ended meanwhile) → `error ended`, seat freed. Also `notFound`, `version` as spec 021 |
-| `begin` | none | host only, sent right before its `start` peer message: room phase `run` |
-| `over` | none | the sender's run ended (results or Out of sync): room phase `lobby` (first one counts) |
+| `begin` | none | host only, sent right before its `start` peer message: room phase `run`; a seat still held from the last run is freed (`left { player }` to the others) |
+| `over` | none | the sender's run ended (results or Out of sync): room phase `lobby` (first one counts); without the host present the room admits no new player (`notFound`), and a held seat's join still gets `ended` |
 | `alive` | none | keep-alive, every second (refreshes the sender's silence timer like any frame) |
 | `leave` | none | the others get `left { player }`; in the lobby the host leaving sends `closed` instead and closes the room (spec 021) |
 | `fwd` | `data` (peer message) | to every other present player as `fwd { from, data }` |
@@ -41,7 +41,7 @@ Spec 021's kinds stay (`pick`, `start`, `back`, `cmds`, `pause`, `resume`, `hash
 
 | kind | change |
 |---|---|
-| `start` | `heroes` has 2 to 4 entries; new `down: number[]` (research.md R12) |
+| `start` | `heroes` has 2 to 4 entries; new `down: number[]` (research.md R12); new `present: number[]`: the seats in the run in increasing order, seat 0 and the last seat of `heroes` included, at least two; a seat of `heroes` not listed was empty at Start and is left from step 0 on every browser, and a guest whose own seat is not listed leaves with the `started` notice (PR #155 review) |
 | `rejoinAt` | new: `player`, `step` — sent by the namer (lowest present id) on `returned`, before its next `cmds` |
 
 ## Sequences

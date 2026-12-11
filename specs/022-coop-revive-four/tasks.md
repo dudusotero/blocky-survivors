@@ -165,9 +165,9 @@ description: "Tasks for co-op revive, four players and rejoining (spec 022, issu
 
 ## Phase 7: Polish & cross-cutting (slice 2, docs only)
 
-- [ ] T044 [P] `CLAUDE.md`: `relay/` four seats, gone rule, held seats and the state message; `src/net/stateCodec.ts`; debug section: `revive`, `away`, room `status`, `rejoin`, `reviveRings`, `tags`, `dropConnection()`, `?down=`, the `room=` address, link to `specs/022-coop-revive-four/contracts/debug-api.md`. Risk: normal
-- [ ] T045 [P] `README.md`: reviving, up to four players, rejoining; roadmap updated. Risk: normal
-- [ ] T046 [P] Contract cross-check: `specs/022-coop-revive-four/contracts/*.md` match the code; fix docs wording only; add "about" to FR-003's rates in `spec.md` (wording fix, research.md R3). Risk: normal
+- [x] T044 [P] `CLAUDE.md`: `relay/` four seats, gone rule, held seats and the state message; `src/net/stateCodec.ts`; debug section: `revive`, `away`, room `status`, `rejoin`, `reviveRings`, `tags`, `dropConnection()`, `?down=`, the `room=` address, link to `specs/022-coop-revive-four/contracts/debug-api.md`. Risk: normal
+- [x] T045 [P] `README.md`: reviving, up to four players, rejoining; roadmap updated. Risk: normal
+- [x] T046 [P] Contract cross-check: `specs/022-coop-revive-four/contracts/*.md` match the code; fix docs wording only; add "about" to FR-003's rates in `spec.md` (wording fix, research.md R3). Risk: normal
 - [ ] T047 Run `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` (no balance constant changes in slice 2, so no `pnpm balance` tables). Risk: normal
 - [ ] T048 Confirm nothing deploys: `wrangler.jsonc`, `.github/workflows/` and secrets untouched; no `VITE_RELAY_URL` set. Risk: normal
 
