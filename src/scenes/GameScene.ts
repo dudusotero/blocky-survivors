@@ -841,6 +841,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
       ...DRAWN_ENEMY_KINDS.flatMap((kind) => this.enemyPools[kind].objects.map((c) => c.shadow)),
     ]);
     const characters = this.add.layer([
+      // Streak's afterimages, under every character (specs/024-bosses-streak-glyph R12).
+      ...this.bossLayer.afterimages,
       ...this.heroes.map((c) => c.image),
       ...DRAWN_ENEMY_KINDS.flatMap((kind) => this.enemyPools[kind].objects.map((c) => c.image)),
     ]);
