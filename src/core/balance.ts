@@ -322,6 +322,11 @@ export const GLYPH_SPEED = 1.2;
 /** Glyph keeps its centre `GLYPH_NEAR` to `GLYPH_FAR` units from its target. */
 export const GLYPH_NEAR = 200;
 export const GLYPH_FAR = 260;
+/**
+ * Glyph keeps its current target while that hero lives unless another living hero is nearer by
+ * more than `GLYPH_RETARGET` units, so in co-op it does not jitter between two heroes it flees.
+ */
+export const GLYPH_RETARGET = 40;
 /** Runes: four circles; Beam: a lane from Glyph through the target (FR-005). */
 export const RUNES_RADIUS = 56;
 export const RUNES_SPREAD = 150;

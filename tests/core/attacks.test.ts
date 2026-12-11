@@ -609,7 +609,9 @@ describe('Brick walks out of every Runes circle and Beam (SC-002, R10)', () => {
       const run = structuredClone(state);
       placeHero(run, from.x, from.y);
       let hit = 0;
-      while (run.tick <= land) {
+      for (let steps = 0; run.tick <= land; steps++) {
+        if (steps > land - start + 60)
+          throw new Error(`run stuck at tick ${run.tick} before ${land}`);
         stepRun(run, [run.tick > start + FAIR_REACTION_TICKS ? move : STILL]);
         hit += count(run, 'attackHit', 0);
       }
@@ -791,7 +793,9 @@ describe('Brick walks out of every pair (US3 scenario 3, SC-002, R10)', () => {
       const run = structuredClone(state);
       placeHero(run, from.x, from.y);
       let hit = 0;
-      while (run.tick <= land) {
+      for (let steps = 0; run.tick <= land; steps++) {
+        if (steps > land - start + 60)
+          throw new Error(`run stuck at tick ${run.tick} before ${land}`);
         stepRun(run, [run.tick > start + FAIR_REACTION_TICKS ? move : STILL]);
         hit += count(run, 'attackHit', 0);
       }
