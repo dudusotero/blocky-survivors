@@ -2,6 +2,32 @@
 
 All notable changes to Blocky Survivors, newest first.
 
+## v0.18.0
+
+Online co-op is here for two players: create a room, share its code or link, and play the same run together, each on your own screen. **Co-op needs a relay, a tiny server that forwards the players' inputs, and it is not deployed yet, so co-op is not playable on the public site in this release.** It works only on a page served from `localhost` with the local relay (`pnpm relay`) running; on the public site the Play with a friend button does not show, and the F key and `?room=` links do nothing, so single-player plays exactly as before.
+
+**Play it in the browser:** https://blocky-survivors.dudusotero.workers.dev
+
+### What you can do (with a local relay)
+
+- On the character select, press F or Play with a friend, then Create room: the room screen shows a four-letter code and a Copy link button. Your friend presses Play with a friend and types the code (a pasted code or room link works too), or simply opens the copied link. Each of you picks a hero (you may both pick the same one), marked You or Friend on both screens, and the host presses Start (Enter) (#5, #152, #153).
+- Both of you play in the same world: each screen follows its own hero and its HUD shows its own health, experience and build, and both see the same enemies, gems and bosses. A gem either of you collects gives experience to both (#5, #151, #152).
+- At a level-up each of you chooses from your own cards, and the run waits until both have chosen ("Waiting for your friend to choose…"); "Waiting for your friend…" shows if the friend's inputs stop arriving for a moment (#5, #152).
+- Pausing (P, Esc, the pause button, or a phone hiding the page) pauses the run on both screens; your friend sees "Your friend paused" with Leave, and the run goes on once whoever paused resumes (#5, #153).
+- A hero whose health runs out is down: it stays where it fell, faded and without weapons, and its player watches the friend play on ("You are down. Watching your friend."). The run ends when both are down (#5, #153).
+- In a room, Give up becomes Leave (Q, then Y on "Leave this run?"): you return to the character select and your friend plays on alone and sees "Your friend left", as they do when your connection drops (#5, #151, #153).
+- The co-op results show the time, enemies, bosses and each player's hero and level, with Back to room and Leave room; co-op runs keep no best time. The host can start again once the friend is back in the room (#5, #153).
+- The two games check every second that they are still identical; if they ever drift apart, the run ends on both screens with "Your games drifted apart, so the run ended." and Back to room or Leave room (#5, #151, #153).
+
+### Under the hood
+
+- Co-op is deterministic lockstep: both browsers run the same simulation and only player inputs travel. `src/net/` holds the wire protocol with strict message checks, the lockstep session (input delay of 6 steps, shared pause, gone friend, state hash check every 60 ticks), the room service and the only WebSocket user; the core adds shared experience and a one-player give-up, which change nothing with one player (spec 021, #5, #151, #152, #153).
+- To try co-op on one computer: run `pnpm relay` (the local relay at `ws://localhost:8787`, loopback only, nothing logged or stored) next to `pnpm dev` or `pnpm preview`, and open the game in two browser windows. Deploying the relay is owner-gated and not part of this release (#5, #151, #153).
+- Test mode adds `snapshot().room`, `roomScreen` and the `friendPaused` pause screen; in a room `pause()`, `resume()` and `step()` change nothing (spec 021, #152, #153).
+- The README explains how to play with a friend and moves online co-op ahead of the bosses in the Roadmap, then to Done (#147, #153).
+- Spec Kit is upgraded to v1.5.0 (#148).
+- Specs for online co-op (spec 021, #149) and for the next co-op step, reviving a downed friend, up to four players and rejoining (#6, #150).
+
 ## v0.17.0
 
 Pulse now shows when it grows: picking Wide Grid or a Pulse level that widens its area plays a short moment where the edge expands to the new size and glows brighter, so you can see the pick pay off.
