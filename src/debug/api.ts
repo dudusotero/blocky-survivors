@@ -205,7 +205,9 @@ export interface PauseSnapshot {
    * Which one is shown; `friendPaused` is the friend's pause screen in a room
    * (specs/021-online-coop/contracts/debug-api.md).
    */
-  readonly screen: 'pause' | 'confirm' | 'friendPaused';
+  readonly screen: 'pause' | 'confirm' | 'friendPaused' | 'rejoining';
+  /** On the rejoining screen: whole seconds left of the 60 (specs/022-coop-revive-four). */
+  readonly seconds?: number;
   /** Screen (game canvas) size. */
   readonly width: number;
   readonly height: number;
@@ -317,7 +319,7 @@ export interface RoomSnapshot {
   readonly link: string | null;
   readonly role: 'host' | 'guest';
   readonly localPlayer: number;
-  readonly connection: 'connecting' | 'open' | 'closed';
+  readonly connection: 'connecting' | 'open' | 'rejoining' | 'closed';
   /** The run's players (in a run) or the seated players (on the room screen), by id. */
   readonly players: readonly {
     readonly id: number;
@@ -338,6 +340,12 @@ export interface RoomSnapshot {
   } | null;
   /** Tick of the first hash mismatch, or null. */
   readonly desync: number | null;
+  /** This page's last rejoin: the step it got the state for, its hash and whether it matched. */
+  readonly rejoin: {
+    readonly step: number;
+    readonly hash: number;
+    readonly matched: boolean;
+  } | null;
 }
 
 /** The friend menu or the room screen as drawn (specs/021-online-coop/contracts/debug-api.md). */
@@ -371,6 +379,8 @@ export interface RoomSource {
   room(): RoomSnapshot | null;
   /** The friend menu or room screen as drawn, or null when scene `room` is not shown. */
   screen(): RoomScreenSnapshot | null;
+  /** Closes the relay socket as a network drop would (specs/022-coop-revive-four). */
+  drop?(): void;
 }
 
 const NO_ROOM: RoomSource = { room: () => null, screen: () => null };
@@ -397,6 +407,7 @@ export function roomSnapshot(
     pausedBy: session?.pausedBy ?? [],
     hashCheck: session?.hashCheck ?? null,
     desync: session?.desync ?? null,
+    rejoin: view.rejoin,
   };
 }
 
@@ -520,6 +531,12 @@ export interface DebugApi {
   step(ticks: number): DebugSnapshot;
   /** What the scene on top draws now: characters, icons and the health bar flash. */
   drawn(): DrawnFrame;
+  /**
+   * In a room: closes the relay socket as a network drop would (no `leave`), so the page takes the
+   * rejoin path by itself; outside a room nothing. Returns the snapshot
+   * (specs/022-coop-revive-four/contracts/debug-api.md).
+   */
+  dropConnection(): DebugSnapshot;
 }
 
 declare global {
@@ -715,6 +732,10 @@ export function createDebugApi(
       return snapshot();
     },
     drawn: () => freezeDrawn(getDrawn()),
+    dropConnection: () => {
+      if (inRoom()) rooms.drop?.();
+      return snapshot();
+    },
   });
 }
 
@@ -723,6 +744,7 @@ function freezeRoom(room: RoomSnapshot): RoomSnapshot {
     ...room,
     players: Object.freeze(room.players.map((p) => Object.freeze({ ...p }))),
     pausedBy: Object.freeze([...room.pausedBy]),
+    rejoin: room.rejoin === null ? null : Object.freeze({ ...room.rejoin }),
     hashCheck:
       room.hashCheck === null
         ? null

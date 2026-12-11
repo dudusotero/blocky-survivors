@@ -86,7 +86,9 @@ export function resultsLayout(
   const headingGap = compact ? COMPACT_HEADING_GAP : HEADING_GAP;
   const buttonsGap = compact ? COMPACT_BUTTONS_GAP : BUTTONS_GAP;
   const compactFree = height - 2 * RESULTS_COMPACT_MARGIN;
+  // A run alone keeps one column (PR #155 review): only a co-op run's extra rows split.
   const twoColumns =
+    rowCount > RESULT_ROWS &&
     compact &&
     headOf(rowHeight, headingGap, buttonsGap) + RESULTS_BUTTON_HEIGHT > compactFree &&
     width - 2 * RESULTS_MARGIN >= 2 * COLUMN_MIN_WIDTH + COLUMN_GAP;

@@ -1,4 +1,5 @@
-import type { HeroKind } from '../core/types';
+import { hashState } from '../core/hash';
+import type { HeroKind, RunState } from '../core/types';
 import {
   encode,
   isRoomCode,
@@ -6,15 +7,19 @@ import {
   parseRelayMessage,
   type ClientMessage,
   type PeerMessage,
+  type RelayMessage,
   type RunSetup,
+  type StateData,
 } from './protocol';
 import {
+  createRejoinSession,
   createSession,
   type LockstepSession,
   type PlayerStatus,
   type SessionView,
 } from './session';
 import type { Connect, Socket } from './socket';
+import { decodeState, encodeState } from './stateCodec';
 
 // The coop service (specs/021-online-coop data-model.md "Coop service", research.md R12;
 // specs/022-coop-revive-four data-model.md "Coop service"): the room outlives the scenes (room →
@@ -24,12 +29,36 @@ import type { Connect, Socket } from './socket';
 
 /** What the friend menu or the character select shows after a room ended or was refused. */
 export type CoopNotice =
-  'notFound' | 'full' | 'version' | 'started' | 'ended' | 'closed' | 'connectionLost';
+  | 'notFound'
+  | 'full'
+  | 'version'
+  | 'started'
+  | 'ended'
+  | 'closed'
+  | 'connectionLost'
+  | 'couldNotRejoin';
 
-export type CoopConnection = 'connecting' | 'open' | 'closed';
+export type CoopConnection = 'connecting' | 'open' | 'rejoining' | 'closed';
 
 /** Keep-alive period of a page in a room (specs/022-coop-revive-four FR-004). */
 export const ALIVE_MS = 1000;
+/** A page that hears nothing from the relay this long during a run has lost it (research.md R10). */
+export const RELAY_SILENCE_MS = 5000;
+/** The first rejoin attempt waits this long after the loss, and so does each next one (R10). */
+export const RETRY_MS = 2000;
+/** A page that has not rejoined this long after the loss gives up (FR-005: the held seat's 60 s). */
+export const REJOIN_MS = 60000;
+/** A rejoined page that gets no run state this long closes and tries again (research.md R8). */
+export const STATE_WAIT_MS = 5000;
+/** The namer sends the state this many steps after it heard `returned` (research.md R8). */
+export const REJOIN_LEAD = 60;
+
+/** The last rejoin of this page (specs/022-coop-revive-four contracts/debug-api.md `room.rejoin`). */
+export interface RejoinInfo {
+  readonly step: number;
+  readonly hash: number;
+  readonly matched: boolean;
+}
 
 /** One seat of the room: player 0 is the host; ids 0 to 3 in join order. */
 export interface CoopSeat {
@@ -64,6 +93,12 @@ export interface CoopView {
   readonly setup: RunSetup | null;
   /** Counts the runs started in this room; a change tells the scenes to start the new run. */
   readonly runs: number;
+  /** The last rejoin of this page, or null. */
+  readonly rejoin: RejoinInfo | null;
+  /** Whole seconds left to rejoin while `connection` is `rejoining`, else null. */
+  readonly rejoinSeconds: number | null;
+  /** The page has its seat back and waits for the run state (no screen of the room meanwhile). */
+  readonly awaitingState: boolean;
 }
 
 export interface Coop {
@@ -83,8 +118,20 @@ export interface Coop {
   /** Joins the room `code`; an invalid code gives the notice `notFound` at once. */
   joinRoom(code: string): void;
   pick(hero: HeroKind): void;
-  /** Host only, once `canStart`: sends `begin` and the setup and starts the run. */
-  start(setup: RunSetup): boolean;
+  /**
+   * Host only, once `canStart`: sends `begin` and the setup (the present seats added) and starts
+   * the run.
+   */
+  start(setup: Omit<RunSetup, 'present'>): boolean;
+  /**
+   * Before each step of a run in a room, with the run state before that step: at a rejoin step this
+   * browser names, the state goes to the rejoining page (research.md R8 step 4).
+   */
+  beforeStep(state: RunState): void;
+  /** The run state a rejoin got, handed over once to the scene that starts the run from it. */
+  takeRejoinState(): RunState | null;
+  /** Test mode: closes the socket as a network drop would (no `leave`), so the page rejoins. */
+  dropConnection(): void;
   /** The local run ended (results or Out of sync): tells the relay, so the room is back in its lobby. */
   endRun(): void;
   /** Back to the room screen after a run. */
@@ -97,7 +144,10 @@ export interface Coop {
   pause(): void;
   /** Releases the local pause and tells the others. */
   resume(): void;
-  /** The page's clock, about four times a second from main.ts: the keep-alive once a second. */
+  /**
+   * The page's clock, about four times a second from main.ts: the keep-alive once a second, the
+   * relay silence check, rejoin attempts, the rejoin deadline and the state wait (research.md R10).
+   */
   tick(): void;
   /**
    * The page was hidden or shown again: a run that starts while the page is hidden holds the
@@ -121,6 +171,24 @@ function emptySeats(): CoopSeat[] {
   }));
 }
 
+/** A setup for a page that rejoined after a reload: the run comes from the state, not the setup. */
+function setupFromState(state: RunState): RunSetup {
+  return {
+    seed: state.seed,
+    heroes: state.players.map((player) => player.hero),
+    build: [],
+    invulnerable: state.invulnerable,
+    down: [],
+    // Which seats were empty at Start is not in the state: every seat counts.
+    present: state.players.map((player) => player.id),
+  };
+}
+
+/** A relay notice or peer message that reached a page waiting for its run state, in order. */
+type Held =
+  | { readonly kind: 'peer'; readonly from: number; readonly data: PeerMessage }
+  | { readonly kind: 'notice'; readonly message: RelayMessage };
+
 /**
  * A coop service for the relay at `address`, sending the game `version`; `clock` gives
  * milliseconds, `connect` opens the socket, `pageBase` is the page address without its query
@@ -134,7 +202,8 @@ export function createCoop(
   pageBase = '',
 ): Coop {
   let socket: Socket | null = null;
-  let connection: CoopConnection = 'closed';
+  /** The socket's own state; the view shows `rejoining` over it while a rejoin is on. */
+  let connection: Exclude<CoopConnection, 'rejoining'> = 'closed';
   const queue: string[] = [];
   let code: string | null = null;
   let role: 'host' | 'guest' | null = null;
@@ -150,6 +219,22 @@ export function createCoop(
   let runs = 0;
   let session: LockstepSession | null = null;
   let lastAlive = -Infinity;
+  /** A run of this room is on here (from its start until `endRun` or `back`). */
+  let runLive = false;
+  /** Last frame from the relay, in ms (research.md R10). */
+  let lastFromRelay = 0;
+  /** The page lost the relay during a run and is getting its seat back. */
+  let rejoining = false;
+  let rejoinDeadline: number | null = null;
+  let nextAttempt: number | null = null;
+  /** The relay gave the seat back; the run state is due by this time. */
+  let stateDue: number | null = null;
+  /** What arrived while waiting for the run state, replayed into the new session in order. */
+  let held: Held[] = [];
+  let rejoin: RejoinInfo | null = null;
+  let rejoinState: RunState | null = null;
+  /** Namer side: the rejoin step of each player this browser sends the state to. */
+  const stateSteps = new Map<number, number>();
 
   function seat(id: number, change: Partial<CoopSeat>): void {
     const current = players[id];
@@ -165,6 +250,14 @@ export function createCoop(
     inRoom[id] = value;
   }
 
+  function stopRejoin(): void {
+    rejoining = false;
+    rejoinDeadline = null;
+    nextAttempt = null;
+    stateDue = null;
+    held = [];
+  }
+
   function resetRoom(): void {
     code = null;
     role = null;
@@ -175,6 +268,9 @@ export function createCoop(
     inRoom = inRoom.map(() => false);
     setup = null;
     session = null;
+    runLive = false;
+    stateSteps.clear();
+    stopRejoin();
   }
 
   function closeSocket(): void {
@@ -185,14 +281,52 @@ export function createCoop(
   }
 
   /**
-   * The connection is lost: the run (if any) ends as Connection lost and the room is forgotten, so
-   * the player can create or join a new room from the select (PR #151 review).
+   * The connection is lost for good: the run (if any) ends as Connection lost and the room is
+   * forgotten, so the player can create or join a new room from the select (PR #151 review).
    */
-  function lose(): void {
+  function lose(reason: CoopNotice = 'connectionLost'): void {
     session?.end('connectionLost');
-    notice = 'connectionLost';
+    notice = reason;
     closeSocket();
     resetRoom();
+  }
+
+  /**
+   * The relay is lost during a run (socket closed, or silent for 5 s): the socket closes and the page
+   * tries to take its seat back, the first time 2 s from now (research.md R10). A page that rejoined
+   * and waits for its state counts the same.
+   */
+  function startRejoin(now: number): void {
+    closeSocket();
+    pending = false;
+    rejoining = true;
+    rejoinDeadline ??= now + REJOIN_MS;
+    nextAttempt = now + RETRY_MS;
+    stateDue = null;
+    held = [];
+  }
+
+  /** The socket closed on its own. */
+  function onSocketClosed(): void {
+    socket = null;
+    connection = 'closed';
+    queue.length = 0;
+    if (rejoining || runLive) startRejoin(clock());
+    else lose();
+  }
+
+  function openSocket(): void {
+    connection = 'connecting';
+    lastFromRelay = clock();
+    socket = connect(address, {
+      onOpen() {
+        connection = 'open';
+        lastFromRelay = clock();
+        for (const queued of queue.splice(0)) socket?.send(queued);
+      },
+      onMessage: receive,
+      onClose: onSocketClosed,
+    });
   }
 
   function sendClient(message: ClientMessage): void {
@@ -201,24 +335,15 @@ export function createCoop(
       socket?.send(text);
       return;
     }
+    // Between rejoin attempts nothing is sent: the run waits for the seat.
+    if (rejoining && socket === null) return;
     queue.push(text);
-    if (socket !== null) return;
-    connection = 'connecting';
-    socket = connect(address, {
-      onOpen() {
-        connection = 'open';
-        for (const queued of queue.splice(0)) socket?.send(queued);
-      },
-      onMessage: receive,
-      onClose() {
-        socket = null;
-        lose();
-      },
-    });
+    if (socket === null) openSocket();
   }
 
   function sendPeer(message: PeerMessage | null): void {
-    if (message !== null && role !== null) sendClient({ kind: 'fwd', data: message });
+    // While rejoining, the old run's messages stay here: the new session sends from its own step.
+    if (message !== null && role !== null && !rejoining) sendClient({ kind: 'fwd', data: message });
   }
 
   /** Leaves the room: the run (if any) is left, the relay hears `leave`, the room is forgotten. */
@@ -233,16 +358,19 @@ export function createCoop(
 
   /**
    * The run starts on this browser: one session player per hero of the setup (ids are seats); a seat
-   * of the run that is empty here counts as a player who left at once (its give-up from the first step).
+   * of the run the setup does not list was empty at Start and counts as a player who left at once
+   * (its give-up from the first step), the same on every browser (PR #155 review).
    */
   function beginRun(next: RunSetup): void {
     setup = next;
     session = createSession(local, next.heroes.length, clock());
     for (let id = 0; id < next.heroes.length; id += 1) {
-      if (id !== local && players[id]?.present !== true) session.playerLeft(id);
+      if (!next.present.includes(id)) session.playerLeft(id);
     }
     inRoom = inRoom.map(() => false);
     runs += 1;
+    runLive = true;
+    stateSteps.clear();
     if (pageHidden) sendPeer(session.pause());
   }
 
@@ -255,7 +383,7 @@ export function createCoop(
         if (role !== 'guest' || from !== 0) return lose();
         // The relay seated this join just before the host's begin: the run has no seat for this
         // browser, so it leaves (freeing the seat for the host's next run) instead of waiting forever.
-        if (local >= data.setup.heroes.length) {
+        if (!data.setup.present.includes(local)) {
           leaveRoom();
           notice = 'started';
           return;
@@ -265,24 +393,102 @@ export function createCoop(
       case 'back':
         setInRoom(from, true);
         return;
+      case 'rejoinAt':
+        if (data.player !== local) session?.playerBack(data.player, data.step);
+        return;
       default:
         if (session !== null && !session.receive(from, data, clock())) lose();
     }
   }
 
-  /** Player `id` is no longer in the room: left (Leave or, in slice 1, gone) or the host's close. */
+  /** Player `id` is no longer in the room: gone, left (Leave, a held seat expired) or the host's close. */
   function playerOut(id: number, gone: boolean): void {
     // Without the host the code admits nobody and no next run can start (FR-002).
     if (id === 0) roomOpen = false;
     seat(id, { present: false, hero: session === null ? null : (players[id]?.hero ?? null) });
     setInRoom(id, false);
+    stateSteps.delete(id);
     if (gone) session?.playerGone(id);
     else session?.playerLeft(id);
   }
 
-  function receive(text: string): void {
-    const message = parseRelayMessage(text);
+  /**
+   * Player `id` took its held seat back: the namer (the lowest present id but the returning one,
+   * the same on every browser since relay notices arrive in the same order) names the step it plays
+   * from, before its next batch, and sends the state on reaching it (research.md R8 steps 3, 4).
+   */
+  function playerReturned(id: number): void {
+    seat(id, { present: true });
+    // The host is back in its held seat: the room still exists, so Back to room stays offered.
+    if (id === 0) roomOpen = true;
+    if (session === null || !runLive) return;
+    const namer = players.find((p) => p.present && p.id !== id)?.id;
+    if (namer !== local) return;
+    const step = session.nextStep + REJOIN_LEAD;
+    session.playerBack(id, step);
+    stateSteps.set(id, step);
+    sendPeer({ kind: 'rejoinAt', player: id, step });
+  }
+
+  /** The run state arrived for this rejoining page (research.md R8 step 5). */
+  function stateArrived(data: StateData): void {
+    if (stateDue === null) return lose();
+    const decoded = decodeState(data.state, setup?.heroes.length);
+    const matched = decoded !== null && hashState(decoded) === data.hash;
+    rejoin = { step: data.step, hash: data.hash, matched };
+    if (!matched || decoded === null) {
+      // "Could not rejoin.": the seat closes, the others play on without this player.
+      sendClient({ kind: 'leave' });
+      lose('couldNotRejoin');
+      return;
+    }
+    const present = players.filter((p) => p.present).map((p) => p.id);
+    const replay = held;
+    stopRejoin();
+    // A reloaded page (no setup) knows no picks: take the heroes from the state, so Back to room
+    // shows them and the host can start the next run (nobody sends `pick` again after a run).
+    if (setup === null) {
+      players = players.map((p) => ({
+        ...p,
+        hero: decoded.players.find((q) => q.id === p.id)?.hero ?? null,
+      }));
+    }
+    setup = setup ?? setupFromState(decoded);
+    session = createRejoinSession(
+      local,
+      decoded.players.length,
+      data.step,
+      present,
+      clock(),
+      decoded.tick,
+    );
+    rejoinState = decoded;
+    runLive = true;
+    inRoom = inRoom.map(() => false);
+    runs += 1;
+    for (const entry of replay) {
+      if (entry.kind === 'peer') receivePeer(entry.from, entry.data);
+      else receive(entry.message);
+    }
+  }
+
+  function receive(input: string | RelayMessage): void {
+    const message = typeof input === 'string' ? parseRelayMessage(input) : input;
     if (message === null) return lose();
+    lastFromRelay = clock();
+    // A page waiting for its state keeps what the others send, in order, for its new session.
+    if (stateDue !== null) {
+      if (message.kind === 'fwd' && message.data.kind !== 'pick' && message.data.kind !== 'back') {
+        held.push({ kind: 'peer', from: message.from, data: message.data });
+        return;
+      }
+      if (message.kind === 'gone' || message.kind === 'left' || message.kind === 'returned') {
+        // Seats follow at once (the new session's present players); the session hears it on replay.
+        seat(message.player, { present: message.kind === 'returned' });
+        held.push({ kind: 'notice', message });
+        return;
+      }
+    }
     switch (message.kind) {
       case 'created':
         pending = false;
@@ -295,6 +501,20 @@ export function createCoop(
       case 'joined':
         if (!pending) return lose();
         pending = false;
+        if (message.rejoin === true) {
+          // The seat is back: the run state comes from the namer within 5 s (research.md R8).
+          code = message.code;
+          role ??= message.player === 0 ? 'host' : 'guest';
+          local = message.player;
+          players = players.map((p) => ({ ...p, present: message.present.includes(p.id) }));
+          roomOpen = message.present.includes(0);
+          rejoining = true;
+          rejoinDeadline ??= clock() + REJOIN_MS;
+          nextAttempt = null;
+          stateDue = clock() + STATE_WAIT_MS;
+          held = [];
+          return;
+        }
         code = message.code;
         role = 'guest';
         local = message.player;
@@ -311,6 +531,9 @@ export function createCoop(
         if (hero !== null) sendPeer({ kind: 'pick', hero });
         return;
       }
+      case 'returned':
+        playerReturned(message.player);
+        return;
       case 'gone':
         playerOut(message.player, true);
         return;
@@ -324,9 +547,17 @@ export function createCoop(
         return;
       case 'alive':
         return;
+      case 'state':
+        stateArrived(message.data);
+        return;
       case 'error':
         if (message.reason === 'tooLarge' || message.reason === 'bad') return lose();
         pending = false;
+        if (rejoining) {
+          // No seat to take back: the run ended, or the seat is no longer held.
+          lose(message.reason === 'ended' ? 'ended' : 'connectionLost');
+          return;
+        }
         notice = message.reason;
         return;
       case 'fwd':
@@ -340,13 +571,43 @@ export function createCoop(
     return (
       role === 'host' &&
       connection === 'open' &&
+      !rejoining &&
       present.length >= 2 &&
       present.every((p) => p.hero !== null && (p.id === local || inRoom[p.id] === true))
     );
   }
 
+  function tick(): void {
+    if (role === null && !rejoining) return;
+    const now = clock();
+    if (rejoining) {
+      if (rejoinDeadline !== null && now >= rejoinDeadline) {
+        lose();
+        return;
+      }
+      if (stateDue !== null && now >= stateDue) {
+        // The namer never sent the state (it went away): close and try again (research.md R8).
+        startRejoin(now);
+        return;
+      }
+      if (socket === null && nextAttempt !== null && now >= nextAttempt && code !== null) {
+        nextAttempt = null;
+        pending = true;
+        queue.push(encode({ kind: 'join', code, version, seat: local }));
+        openSocket();
+      }
+    } else if (runLive && connection === 'open' && now - lastFromRelay >= RELAY_SILENCE_MS) {
+      startRejoin(now);
+      return;
+    }
+    if (connection !== 'open' || now - lastAlive < ALIVE_MS) return;
+    lastAlive = now;
+    sendClient({ kind: 'alive' });
+  }
+
   return {
     view() {
+      const now = clock();
       return {
         code,
         link: code === null ? null : `${pageBase}?room=${code}`,
@@ -355,10 +616,16 @@ export function createCoop(
         players,
         roomOpen,
         inRoom,
-        connection,
+        connection: rejoining ? 'rejoining' : connection,
         notice,
         setup,
         runs,
+        rejoin,
+        rejoinSeconds:
+          rejoining && rejoinDeadline !== null
+            ? Math.max(0, Math.ceil((rejoinDeadline - now) / 1000))
+            : null,
+        awaitingState: stateDue !== null,
       };
     },
     get session() {
@@ -383,13 +650,13 @@ export function createCoop(
     },
     canStart,
     createRoom() {
-      if (role !== null || pending) return;
+      if (role !== null || pending || rejoining) return;
       notice = null;
       pending = true;
       sendClient({ kind: 'create', version });
     },
     joinRoom(roomCode) {
-      if (role !== null || pending) return;
+      if (role !== null || pending || rejoining) return;
       if (!isRoomCode(roomCode)) {
         notice = 'notFound';
         return;
@@ -407,22 +674,56 @@ export function createCoop(
       // Never while a player is still in the last run (or on its results): starting would replace
       // a live run on their side (PR #151 review).
       if (!canStart()) return false;
+      const present = players
+        .filter((p) => p.present && p.id < next.heroes.length)
+        .map((p) => p.id);
+      const full: RunSetup = { ...next, present };
       sendClient({ kind: 'begin' });
-      sendPeer({ kind: 'start', setup: next });
-      beginRun(next);
+      sendPeer({ kind: 'start', setup: full });
+      beginRun(full);
       return true;
     },
+    beforeStep(state) {
+      if (session === null || stateSteps.size === 0) return;
+      for (const [player, step] of [...stateSteps]) {
+        if (session.nextStep < step) continue;
+        stateSteps.delete(player);
+        if (session.nextStep > step) continue;
+        const data: StateData = { step, hash: hashState(state), state: encodeState(state) };
+        sendClient({ kind: 'state', to: player, data });
+      }
+    },
+    takeRejoinState() {
+      const state = rejoinState;
+      rejoinState = null;
+      return state;
+    },
+    dropConnection() {
+      if (socket === null || role === null) return;
+      if (runLive || rejoining) startRejoin(clock());
+      else lose();
+    },
     endRun() {
+      runLive = false;
       if (role !== null && connection !== 'closed') sendClient({ kind: 'over' });
     },
     back() {
       if (role === null) return;
       session = null;
+      runLive = false;
       // Seats emptied during the run are free again on the room screen.
       players = players.map((p) => (p.present ? p : { ...p, hero: null }));
       sendPeer({ kind: 'back' });
     },
-    leave: leaveRoom,
+    leave() {
+      // A page still rejoining has no seat to leave on the relay.
+      if (rejoining && socket === null) {
+        closeSocket();
+        resetRoom();
+        return;
+      }
+      leaveRoom();
+    },
     send: sendPeer,
     pause() {
       sendPeer(session?.pause() ?? null);
@@ -430,13 +731,7 @@ export function createCoop(
     resume() {
       sendPeer(session?.resume(clock()) ?? null);
     },
-    tick() {
-      if (role === null || connection !== 'open') return;
-      const now = clock();
-      if (now - lastAlive < ALIVE_MS) return;
-      lastAlive = now;
-      sendClient({ kind: 'alive' });
-    },
+    tick,
     setPageHidden(hidden) {
       pageHidden = hidden;
     },

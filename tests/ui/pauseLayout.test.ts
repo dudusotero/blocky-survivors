@@ -12,7 +12,7 @@ import {
   pauseRows,
   type GiveUpMeasure,
 } from '../../src/ui/pauseLayout';
-import { buildRow } from '../../src/ui/text';
+import { buildRow, COOP_LINES, COOP_TEXT } from '../../src/ui/text';
 import type { PassiveKind, SlotWeapon } from '../../src/core/types';
 
 /**
@@ -506,4 +506,30 @@ describe("pause rows name each weapon's partner (specs/018-fusions US2, SC-005)"
       expectApart(boxes);
     }
   });
+});
+
+describe('rejoining screen at the Web QA sizes (specs/022-coop-revive-four T039)', () => {
+  const heading = COOP_LINES.rejoining(60);
+  /** About 0.6 of the font size per character of the longest heading, as the game font draws it. */
+  const rejoinMeasure: GiveUpMeasure = {
+    headingWidth: (fontSize) => Math.ceil(heading.length * 0.6 * fontSize),
+    hintHeight: (wrapWidth) => Math.ceil((COOP_TEXT.rejoiningHint.length * 9) / wrapWidth) * 20,
+  };
+  for (const [width, height] of QA_SIZES) {
+    it(`fits "${heading}" and Leave at ${width}×${height}`, () => {
+      const heroRect = heroScreenRect(width, height, HERO_STATS.brick.half);
+      const layout = giveUpLayout(width, height, rejoinMeasure, heroRect);
+      const headingWidth = rejoinMeasure.headingWidth(layout.heading.fontSize);
+      const box: ButtonRect = {
+        x: layout.heading.x - headingWidth / 2,
+        y: layout.heading.y - headingHeight(layout.heading.fontSize) / 2,
+        width: headingWidth,
+        height: headingHeight(layout.heading.fontSize),
+      };
+      expect(inside(box, width, height)).toBe(true);
+      expect(overlaps(box, heroRect)).toBe(false);
+      expect(inside(layout.buttons.giveUp, width, height)).toBe(true);
+      expect(overlaps(box, layout.buttons.giveUp)).toBe(false);
+    });
+  }
 });

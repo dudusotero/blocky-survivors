@@ -450,9 +450,17 @@ export class GameScene extends Phaser.Scene implements GameSession {
    * The last player who counted as gone or left in this run and the scene time it happened, for the
    * left line (specs/022-coop-revive-four "Lines about other players"), or null.
    */
-  private leftLine: { readonly id: number; readonly at: number } | null = null;
+  private leftLine: {
+    readonly id: number;
+    readonly at: number;
+    readonly kind: 'left' | 'gone' | 'back';
+  } | null = null;
   /** Each player's status at the last frame, to notice who just went (here → gone or left). */
   private lastStatus: readonly PlayerStatus[] = [];
+  /** Players back from gone whose first command is not taken yet, with their rejoin step. */
+  private returning = new Map<number, number>();
+  /** The heading the friend's pause screen (or the rejoining screen) shows now. */
+  private friendHeading = '';
   /** `coop.endRun()` was sent for this run (once, when its results or Out of sync appear). */
   private endSent = false;
   private accumulator = 0;
@@ -991,26 +999,30 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.landings = [];
     this.tileTracks = [];
     const setup = this.setup;
+    // A rejoined page starts from the run state it got (specs/022-coop-revive-four research.md R8).
+    const rejoined = setup !== null ? (this.coop?.takeRejoinState() ?? null) : null;
     // In a room both browsers create the run from the host's setup (research.md R9).
     this.state =
-      setup !== null
-        ? createRun({
-            seed: setup.seed,
-            heroes: this.runHeroes(),
-            invulnerable: setup.invulnerable,
-            startItems: setup.build,
-            down: setup.down,
-            ...(setup.firstBossDue !== undefined ? { firstBossDue: setup.firstBossDue } : {}),
-          })
-        : createRun({
-            seed: this.options.seed ?? randomSeed(),
-            heroes: this.runHeroes(),
-            invulnerable: this.options.debug && this.options.invulnerable,
-            startItems: this.options.debug ? this.options.build : [],
-            ...(this.options.debug && this.options.firstBossDue !== undefined
-              ? { firstBossDue: this.options.firstBossDue }
-              : {}),
-          });
+      rejoined !== null
+        ? rejoined
+        : setup !== null
+          ? createRun({
+              seed: setup.seed,
+              heroes: this.runHeroes(),
+              invulnerable: setup.invulnerable,
+              startItems: setup.build,
+              down: setup.down,
+              ...(setup.firstBossDue !== undefined ? { firstBossDue: setup.firstBossDue } : {}),
+            })
+          : createRun({
+              seed: this.options.seed ?? randomSeed(),
+              heroes: this.runHeroes(),
+              invulnerable: this.options.debug && this.options.invulnerable,
+              startItems: this.options.debug ? this.options.build : [],
+              ...(this.options.debug && this.options.firstBossDue !== undefined
+                ? { firstBossDue: this.options.firstBossDue }
+                : {}),
+            });
     // Nothing of the previous run may read as started in this one (R15).
     this.effects.reset(this.state);
     this.accumulator = 0;
@@ -1028,6 +1040,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.desynced = false;
     this.leftLine = null;
     this.lastStatus = [];
+    this.returning.clear();
+    this.friendHeading = '';
     this.endSent = false;
     this.friendPress = null;
     this.chosenOffer = null;
@@ -1119,8 +1133,22 @@ export class GameScene extends Phaser.Scene implements GameSession {
    * screen shows (specs/021-online-coop FR-005).
    */
   private friendPaused(): boolean {
-    if (this.lockstep === null || this.paused || this.ended()) return false;
+    if (this.lockstep === null || this.ended()) return false;
+    // The rejoining screen takes the friend's pause screen's place, over a local pause too.
+    if (this.rejoining()) return true;
+    if (this.paused) return false;
     return this.lockstep.view(performance.now()).pausedBy.some((id) => id !== this.localId);
+  }
+
+  /** This page lost the relay during the run and is getting its seat back (FR-005). */
+  private rejoining(): boolean {
+    return this.lockstep !== null && this.coop?.view().connection === 'rejoining';
+  }
+
+  /** Players of the run who were never in it (a seat empty at Start), drawn and listed nowhere. */
+  private skipped(id: number): boolean {
+    const present = this.setup?.present;
+    return present !== undefined && !present.includes(id);
   }
 
   /** The friend's pause screen is drawn: the friend paused, with no offer or confirmation shown. */
@@ -1156,6 +1184,12 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private updateCoop(delta: number): number {
     const session = this.lockstep!;
     const coop = this.coop!;
+    if (coop.session !== null && coop.session !== session) {
+      // The page rejoined: the run starts again from the state it got, with the new session.
+      const data: GameStartData = { coop: true };
+      this.scene.restart(data);
+      return 1;
+    }
     const ended = session.view(performance.now()).ended;
     if (ended === 'connectionLost') {
       // The own connection closed: back to the select with "Connection lost" (FR-006).
@@ -1180,6 +1214,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.accumulator = frame.accumulator;
     let stalled = false;
     for (let i = 0; i < frame.ticks && this.state.phase === 'running'; i++) {
+      coop.beforeStep(this.state);
       if (!session.ready(performance.now())) {
         stalled = true;
         this.accumulator = Math.min(TICK_MS, frame.accumulator + (frame.ticks - i) * TICK_MS);
@@ -1199,17 +1234,25 @@ export class GameScene extends Phaser.Scene implements GameSession {
           ? this.joystick.command()
           : this.keyboard.command();
     coop.send(session.produce({ moveX: input.moveX, moveY: input.moveY }));
-    this.noticeLeft(session.view(performance.now()).status);
+    this.noticeStatus(session);
     if (this.ended()) this.sendEndRun();
     this.startMergeEffects();
     return this.state.phase === 'running' && !this.offerPending() && !stalled ? frame.alpha : 1;
   }
 
-  /** The friend's pause screen's texts, naming player `id` with three or four players. */
+  /**
+   * The friend's pause screen's texts, naming player `id` with three or four players, or the
+   * rejoining screen's with the seconds left (specs/022-coop-revive-four FR-005).
+   */
   private setFriendTexts(id: number): void {
+    const seconds = this.coop?.view().rejoinSeconds ?? null;
+    const rejoining = this.rejoining() && seconds !== null;
+    this.friendHeading = rejoining
+      ? COOP_LINES.rejoining(seconds)
+      : COOP_LINES.paused(this.setup?.heroes.length ?? 2, id);
     this.friendPanel.setTexts({
-      heading: COOP_LINES.paused(this.setup?.heroes.length ?? 2, id),
-      hint: COOP_TEXT.friendPausedHint,
+      heading: this.friendHeading,
+      hint: rejoining ? COOP_TEXT.rejoiningHint : COOP_TEXT.friendPausedHint,
       confirm: COOP_TEXT.leave,
       back: false,
     });
@@ -1223,17 +1266,28 @@ export class GameScene extends Phaser.Scene implements GameSession {
   }
 
   /**
-   * A player whose status just went from here to gone or left shows the left line for 3 s. The first
-   * frame of a run only records the statuses: a seat emptied before Start is left from step 0.
+   * The lines about other players (specs/022-coop-revive-four "Lines about other players"): a player
+   * who just went gone shows "lost the connection" for 3 s, one who left the left line for 3 s, and
+   * one back from gone "is back" for 3 s once its first command is taken. The first frame of a run
+   * only records the statuses: a seat emptied before Start is left from step 0.
    */
-  private noticeLeft(status: readonly PlayerStatus[]): void {
+  private noticeStatus(session: LockstepSession): void {
+    const status = session.view(performance.now()).status;
     const first = this.lastStatus.length === 0;
+    const backAt = session.backAt;
     status.forEach((now, id) => {
       if (first) return;
-      if (now !== 'here' && (this.lastStatus[id] ?? 'here') === 'here') {
-        this.leftLine = { id, at: this.time.now };
-      }
+      const before = this.lastStatus[id] ?? 'here';
+      if (now === before) return;
+      if (now === 'here') this.returning.set(id, backAt[id] ?? session.nextStep);
+      else this.leftLine = { id, at: this.time.now, kind: now === 'gone' ? 'gone' : 'left' };
+      if (now !== 'here') this.returning.delete(id);
     });
+    for (const [id, step] of [...this.returning]) {
+      if (session.nextStep <= step) continue;
+      this.returning.delete(id);
+      this.leftLine = { id, at: this.time.now, kind: 'back' };
+    }
     this.lastStatus = status;
   }
 
@@ -1776,8 +1830,10 @@ export class GameScene extends Phaser.Scene implements GameSession {
     const confirmName = this.lockstep === null ? 'giveUp' : 'leave';
     if (friendScreen) {
       const text = this.friendPanel.textBounds();
+      const seconds = this.rejoining() ? (this.coop?.view().rejoinSeconds ?? 0) : null;
       return {
-        screen: 'friendPaused',
+        screen: seconds === null ? 'friendPaused' : 'rejoining',
+        ...(seconds === null ? {} : { seconds }),
         width,
         height,
         label: text.heading,
@@ -2271,6 +2327,11 @@ export class GameScene extends Phaser.Scene implements GameSession {
         const opacity = shared && player.health <= 0 ? DOWN_ALPHA : 1;
         hero.image.setAlpha(opacity);
         hero.shadow.setAlpha(opacity);
+        // A seat empty at Start is no hero of the run (PR #155 review).
+        if (this.skipped(player.id)) {
+          hero.image.setVisible(false);
+          hero.shadow.setVisible(false);
+        }
       }
       const area = this.pulses[i];
       if (area !== undefined) drawPulse(area, player, x, y);
@@ -2419,7 +2480,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
       }
     }
     this.drawnRings = rings;
-    const tags = playerTagMarks(this.state, this.localId);
+    const tags = playerTagMarks(this.state, this.localId).filter(
+      (tag) => !this.skipped(tag.player),
+    );
     // The tag keeps its size in CSS pixels whatever the camera zoom.
     const fontSize = `${Math.round(PLAYER_TAG.fontSize / this.cameras.main.zoom)}px`;
     for (const text of this.tagTexts) {
@@ -2488,11 +2551,19 @@ export class GameScene extends Phaser.Scene implements GameSession {
     }
     const confirmShown = this.giveUpPanel.shown;
     // The offer screen and the confirmation are drawn instead of the paused screen.
-    this.pausedOverlay.setVisible(this.paused && !over && !offerShown && !confirmShown);
+    this.pausedOverlay.setVisible(
+      this.paused && !over && !offerShown && !confirmShown && !this.rejoining(),
+    );
     const friendScreen = this.friendScreenShown();
     // The keys hint only on a screen without touch, as on the room screen.
     this.friendPanel.setHintVisible(this.registry.get(TOUCH_SEEN) !== true);
-    if (friendScreen && !this.friendPanel.shown) {
+    const rejoinHeading = this.rejoining()
+      ? COOP_LINES.rejoining(this.coop?.view().rejoinSeconds ?? 0)
+      : null;
+    if (
+      friendScreen &&
+      (!this.friendPanel.shown || (rejoinHeading !== null && rejoinHeading !== this.friendHeading))
+    ) {
       // "Your friend paused" with two players, else "Player N paused" for the lowest pausing id.
       const by = this.lockstep?.view(performance.now()).pausedBy.find((id) => id !== this.localId);
       this.setFriendTexts(by ?? 0);
@@ -2563,8 +2634,18 @@ export class GameScene extends Phaser.Scene implements GameSession {
       const view = session.view(performance.now());
       const local = this.state.players[this.localId];
       const count = this.state.players.length;
+      const back = view.waitingFor.find((id) => this.returning.has(id));
       if (this.leftLine !== null && this.time.now - this.leftLine.at < FRIEND_LEFT_MS) {
-        line = COOP_LINES.left(count, this.leftLine.id);
+        const { id, kind } = this.leftLine;
+        line =
+          kind === 'gone'
+            ? COOP_LINES.gone(count, id)
+            : kind === 'back'
+              ? COOP_LINES.back(count, id)
+              : COOP_LINES.left(count, id);
+      } else if (view.waiting && back !== undefined) {
+        // At a rejoin step the run waits for the returning player's first commands.
+        line = COOP_LINES.waitingFor(count, back);
       } else if (view.waiting) {
         line = COOP_LINES.waiting(count);
       } else if (
@@ -2695,8 +2776,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.rowValues[COOP_ROW_KILLS]?.setText(String(state.kills));
     this.rowValues[COOP_ROW_BOSSES]?.setText(String(state.bossesDefeated));
     // One row per player: "P2" or "P1 · You", then hero and level (spec 022 FR-002).
+    const shown = state.players.filter((player) => !this.skipped(player.id));
     for (let i = 0; i < COOP_RESULT_ROWS - COOP_SUMMARY_ROWS; i++) {
-      const p = state.players[i];
+      const p = shown[i];
       const row = COOP_SUMMARY_ROWS + i;
       this.rowLabels[row]?.setText(
         p === undefined ? '' : playerRowLabel(p.id, p.id === this.localId),
@@ -2978,7 +3060,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     const rowCount = this.desynced
       ? OUT_OF_SYNC_ROWS
       : this.lockstep !== null
-        ? COOP_SUMMARY_ROWS + (this.setup?.heroes.length ?? 2)
+        ? COOP_SUMMARY_ROWS + (this.setup?.present.length ?? 2)
         : RESULT_ROWS;
     const results = resultsLayout(width, height, buttonWidth, rowCount);
     this.gameOverLabel.setPosition(results.heading.x, results.heading.y);

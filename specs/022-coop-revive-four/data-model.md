@@ -73,7 +73,7 @@ Removed: `lastHeard`, `friendGone`, `tick(now)` and the 5 s silence rule (the re
 - `afterTick(state)`: hash every 60 ticks as today, to all.
 - `receive(from, message, now)`: messages are tagged with the sender id by the coop (relay `fwd` carries `from`).
 - `view(now)`: `waiting`, `waitingFor`, `stalled`, `pausedBy`, `status`, `hashCheck`, `desync`, `chosen`, `ended`.
-- `createRejoinSession(local, count, step, present, now)`: a session starting at `nextStep = sentUpTo = step` with no prefill, every other player's first batch accepted whatever its `from` (research.md R8 step 5), players not in `present` `gone`.
+- `createRejoinSession(local, count, step, present, now, tick)`: a session starting at `nextStep = sentUpTo = step` (the state's `tick` starts its hash bookkeeping) with no prefill, every other player's first batch accepted whatever its `from` (research.md R8 step 5), players not in `present` `gone`.
 
 ### Transitions per other player
 
@@ -105,7 +105,7 @@ Operations added: `tick()` (keep-alive once a second, loss check, reconnect atte
 
 ### RunSetup (changed)
 
-`{ seed: u32, heroes: HeroKind[] (2..4, index = player id), build: StartItem[], firstBossDue?: 600, invulnerable: boolean, down: number[] }`.
+`{ seed: u32, heroes: HeroKind[] (2..4, index = player id), build: StartItem[], firstBossDue?: 600, invulnerable: boolean, down: number[], present: number[] }`. `present` lists the seats in the run (added by the coop's `start` from its seats; a page that rejoined after a reload, which never saw the setup, rebuilds one from the state with every seat present).
 
 ## Relay room table (`relay/rooms.ts`, changed)
 
@@ -126,6 +126,7 @@ Operations added: `tick()` (keep-alive once a second, loss check, reconnect atte
 | `State.to` | a seat of the sender's room that rejoined and has not received a state |
 | `RunSetup.heroes` | 2 to 4 known hero kinds |
 | `RunSetup.down` | distinct integers in [0, heroes.length), fewer than heroes.length |
+| `RunSetup.present` | increasing integers in [0, heroes.length), starting at 0 and ending at heroes.length − 1, at least two |
 | `RejoinAt.player` | integer 0..3, not the sender |
 | `RejoinAt.step` | integer in [0, 2^31) |
 | `StateData.step` | integer in [0, 2^31) |

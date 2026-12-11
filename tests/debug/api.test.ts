@@ -31,7 +31,7 @@ import { readUrlFlags } from '../../src/debug/flags';
 import { createEffects } from '../../src/render/effects/service';
 import { createSoundSettingsStore } from '../../src/save/soundSettings';
 import type { GameSession } from '../../src/scenes/GameScene';
-import { createAndJoin, createHarness, runSteps, startRun } from '../net/harness';
+import { createAndJoin, createHarness, runFrames, runSteps, startRun } from '../net/harness';
 
 /** A player with an audio context that starts every sound. */
 function fakePlayer(): SoundPlayer {
@@ -1252,6 +1252,56 @@ describe('effects in the snapshot (specs/017-power-glow/contracts/debug-api.md)'
 describe('debug API in a room (specs/021-online-coop T026)', () => {
   const sound = (): ReturnType<typeof createSound> =>
     createSound(fakePlayer(), createSoundSettingsStore(null));
+
+  it('drops the connection in a room only, and reports rejoining and the rejoin (specs/022-coop-revive-four T042)', () => {
+    const h = createHarness();
+    createAndJoin(h);
+    startRun(h);
+    runSteps(h, 12);
+    let drops = 0;
+    const rooms: RoomSource = {
+      room: () =>
+        roomSnapshot(h.guest.coop.view(), h.guest.coop.sessionView(), h.guest.coop.roster()),
+      screen: () => null,
+      drop: () => {
+        drops += 1;
+        h.guest.coop.dropConnection();
+      },
+    };
+    const api = createDebugApi(
+      () => 'game',
+      () => null,
+      1,
+      sound(),
+      undefined,
+      undefined,
+      undefined,
+      rooms,
+    );
+    expect(api.snapshot().room!.rejoin).toBeNull();
+    expect(api.dropConnection().room!.connection).toBe('rejoining');
+    expect(drops).toBe(1);
+    runFrames(h, 300);
+    expect(api.snapshot().room).toMatchObject({ connection: 'open', rejoin: { matched: true } });
+    const alone = createDebugApi(
+      () => 'title',
+      () => null,
+      1,
+      sound(),
+      undefined,
+      undefined,
+      undefined,
+      {
+        room: () => null,
+        screen: () => null,
+        drop: () => {
+          drops += 1;
+        },
+      },
+    );
+    expect(alone.dropConnection().room).toBeNull();
+    expect(drops).toBe(1);
+  });
 
   it('reports the room and leaves a shared run alone: pause, resume and step change nothing', () => {
     const h = createHarness();

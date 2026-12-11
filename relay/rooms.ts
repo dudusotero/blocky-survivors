@@ -1,9 +1,11 @@
 // The relay's room table (specs/021-online-coop data-model.md "Relay room table",
 // specs/022-coop-revive-four data-model.md "Relay room table", contracts/relay-protocol.md): rooms
 // with 4-letter codes, up to four seats each, forwarding of `fwd` messages to every other seat, a
-// room phase (`lobby` or `run`) from the browsers' `begin` and `over` notices, and the relay's own
-// rule for a gone player (closed, or 5 s without a frame or pong). Pure: no sockets, the clock comes
-// in as `now` (milliseconds), codes from an injected random source, and nothing logged or stored.
+// room phase (`lobby` or `run`) from the browsers' `begin` and `over` notices, the relay's own rule
+// for a gone player (closed, or 5 s without a frame or pong), a gone player's seat held 60 s during
+// a run for its rejoin, and the run state of a rejoin forwarded once to that seat. Pure: no sockets,
+// the clock comes in as `now` (milliseconds), codes from an injected random source, and nothing
+// logged or stored (a state message is forwarded and forgotten).
 // relay/server.ts binds it to WebSockets; a later deploy can wrap it too.
 
 /** One browser's connection, supplied by the adapter; compared by identity. */
@@ -18,11 +20,14 @@ export interface Rooms {
   open(conn: Connection, now?: number): void;
   /** A text frame from `conn` (any frame counts as heard). */
   receive(conn: Connection, text: string, now?: number): void;
-  /** `conn` closed: gone (a seated player), then forgotten. */
-  close(conn: Connection): void;
+  /** `conn` closed: gone (a seated player; its seat held during a run), then forgotten. */
+  close(conn: Connection, now?: number): void;
   /** A WebSocket pong (or any sign of life without a frame) from `conn`. */
   heard(conn: Connection, now: number): void;
-  /** Counts silence: a seated connection silent for `SILENCE_MS` is gone. Call about once a second. */
+  /**
+   * Counts silence and held seats: a seated connection silent for `SILENCE_MS` is gone, a seat held
+   * for `HOLD_MS` is left. Call about once a second.
+   */
   tick(now: number): void;
   /** Rooms held, joinable or not (for tests). */
   size(): number;
@@ -30,23 +35,35 @@ export interface Rooms {
 
 /** Largest frame in UTF-8 bytes (data-model.md `Message.text`). */
 export const MAX_MESSAGE_BYTES = 1024;
+/** Largest `state` frame in UTF-8 bytes (specs/022-coop-revive-four data-model.md `Message.text`). */
+export const MAX_STATE_BYTES = 262144;
 /** Seats of a room (specs/022-coop-revive-four FR-002). */
 export const MAX_SEATS = 4;
 /** A seated connection silent this long is gone (specs/022-coop-revive-four FR-004). */
 export const SILENCE_MS = 5000;
+/** A gone player's seat is held this long during a run (specs/022-coop-revive-four FR-005). */
+export const HOLD_MS = 60000;
 /** Letters of a room code: A to Z without I and O (data-model.md `Room.code`). */
 export const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 const CODE_LENGTH = 4;
 const MAX_VERSION_LENGTH = 32;
 
+interface Seat {
+  conn: Connection | null;
+  /** Held for a rejoin until this time (gone during a run, not Leave), or null. */
+  heldUntil: number | null;
+  /** Rejoined and no state forwarded to it yet. */
+  awaitingState: boolean;
+}
+
 interface Room {
   readonly code: string;
   readonly version: string;
   /** Seat 0 is the host; a join takes the lowest free seat. */
-  readonly seats: (Connection | null)[];
+  readonly seats: Seat[];
   /** `run` from the host's `begin` until the first `over`. */
   phase: 'lobby' | 'run';
-  /** Whether the code still admits a player (false once the host has left the room screen). */
+  /** Whether the code still admits a new player (false once the host has left the room screen). */
   indexed: boolean;
 }
 
@@ -57,12 +74,13 @@ interface Record {
 
 type ClientMessage =
   | { kind: 'create'; version: string }
-  | { kind: 'join'; code: string; version: string }
+  | { kind: 'join'; code: string; version: string; seat: number | null }
   | { kind: 'leave' }
   | { kind: 'begin' }
   | { kind: 'over' }
   | { kind: 'alive' }
-  | { kind: 'fwd'; data: object };
+  | { kind: 'fwd'; data: object }
+  | { kind: 'state'; to: number; data: object };
 
 function isObject(value: unknown): value is { [key: string]: unknown } {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -72,7 +90,11 @@ function isVersion(value: unknown): value is string {
   return typeof value === 'string' && value.length <= MAX_VERSION_LENGTH;
 }
 
-/** The relay's own light parse: a known kind and its fields; a `fwd`'s data is never inspected. */
+function isSeat(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < MAX_SEATS;
+}
+
+/** The relay's own light parse: a known kind and its fields; `fwd` and `state` data are never inspected. */
 function parseClient(text: string): ClientMessage | null {
   let value: unknown;
   try {
@@ -84,11 +106,13 @@ function parseClient(text: string): ClientMessage | null {
   switch (value.kind) {
     case 'create':
       return isVersion(value.version) ? { kind: 'create', version: value.version } : null;
-    case 'join':
-      // `seat` is parsed by the browsers' protocol and used by slice 2; the relay ignores it here.
+    case 'join': {
+      const seat = value.seat;
+      if (seat !== undefined && !isSeat(seat)) return null;
       return typeof value.code === 'string' && isVersion(value.version)
-        ? { kind: 'join', code: value.code, version: value.version }
+        ? { kind: 'join', code: value.code, version: value.version, seat: seat ?? null }
         : null;
+    }
     case 'leave':
     case 'begin':
     case 'over':
@@ -96,6 +120,10 @@ function parseClient(text: string): ClientMessage | null {
       return { kind: value.kind };
     case 'fwd':
       return isObject(value.data) ? { kind: 'fwd', data: value.data } : null;
+    case 'state':
+      return isSeat(value.to) && isObject(value.data)
+        ? { kind: 'state', to: value.to, data: value.data }
+        : null;
     default:
       return null;
   }
@@ -105,17 +133,25 @@ function send(conn: Connection | null | undefined, message: object): void {
   conn?.send(JSON.stringify(message));
 }
 
+function emptySeat(): Seat {
+  return { conn: null, heldUntil: null, awaitingState: false };
+}
+
 /**
  * A new room table. `randomIndex(n)` returns a whole number in [0, n) (the server passes
  * `crypto.randomInt`); codes are redrawn while in use.
  */
 export function createRooms(randomIndex: (n: number) => number): Rooms {
-  /** Joinable rooms by code. */
+  /** Rooms by code (a room keeps its entry until it closes, joinable or not). */
   const byCode = new Map<string, Room>();
   /** The room of every seated connection. */
   const byConn = new Map<Connection, Room>();
   /** Every open connection, with when it was last heard. */
   const open = new Map<Connection, Record>();
+  /** Every room not closed yet. */
+  const live = new Set<Room>();
+  /** The latest clock time seen (for a close without one). */
+  let clock = 0;
 
   function drawCode(): string {
     for (;;) {
@@ -126,55 +162,158 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
     }
   }
 
-  function others(room: Room, conn: Connection): Connection[] {
-    return room.seats.filter((seat): seat is Connection => seat !== null && seat !== conn);
+  function others(room: Room, conn: Connection | null): Connection[] {
+    return room.seats.flatMap((seat) =>
+      seat.conn !== null && seat.conn !== conn ? [seat.conn] : [],
+    );
+  }
+
+  function presentIds(room: Room): number[] {
+    return room.seats.flatMap((seat, id) => (seat.conn === null ? [] : [id]));
+  }
+
+  /** The room no longer admits new players; its code stays in use while it lives. */
+  function unindex(room: Room): void {
+    room.indexed = false;
+  }
+
+  /** Closes `room` once nobody is seated and no seat is held. */
+  function prune(room: Room): void {
+    if (room.seats.some((seat) => seat.conn !== null || seat.heldUntil !== null)) return;
+    closeRoom(room);
+  }
+
+  /** Forgets `room` and its held seats (its code is free again). */
+  function closeRoom(room: Room): void {
+    if (byCode.get(room.code) === room) byCode.delete(room.code);
+    room.indexed = false;
+    for (const seat of room.seats) {
+      seat.heldUntil = null;
+      seat.awaitingState = false;
+    }
+    live.delete(room);
   }
 
   /**
-   * `conn` leaves its room (Leave, a closed connection or silence): its seat is freed and every
-   * other player hears `left { player }`; on the room screen the host leaving closes the room
-   * (`closed`, spec 021). During a run the others play on and hear `left`; the code admits nobody
-   * once the host has left (slice 1 holds no seats).
+   * `conn` leaves its room (Leave, or gone outside a run): its seat is freed and every other player
+   * hears `left { player }`; on the room screen the host leaving closes the room (`closed`, spec
+   * 021). During a run the others play on and hear `left`.
    */
   function leave(conn: Connection): void {
     const room = byConn.get(conn);
     if (room === undefined) return;
     byConn.delete(conn);
-    const player = room.seats.indexOf(conn);
-    room.seats[player] = null;
-    if (player === 0) {
-      // The host left: nobody can join any more; the others keep their connections and seats.
-      room.indexed = false;
-      byCode.delete(room.code);
-    }
+    const player = room.seats.findIndex((seat) => seat.conn === conn);
+    room.seats[player] = emptySeat();
     if (player === 0 && room.phase === 'lobby') {
+      // The host left the room screen: nobody can join any more; the others keep their seats.
+      unindex(room);
+      if (byCode.get(room.code) === room) byCode.delete(room.code);
       for (const other of others(room, conn)) send(other, { kind: 'closed' });
     } else {
       for (const other of others(room, conn)) send(other, { kind: 'left', player });
     }
-    if (room.seats.every((seat) => seat === null)) {
-      // A newer room may already use the code (the host left first): never remove that one.
-      if (byCode.get(room.code) === room) byCode.delete(room.code);
-      room.indexed = false;
-    }
+    prune(room);
   }
 
-  /** `conn` is gone (silence): everything it sent was already forwarded; seat freed, connection closed. */
-  function gone(conn: Connection): void {
-    leave(conn);
+  /**
+   * `conn` is gone (closed or silent): everything it sent was already forwarded (frames are handled
+   * in arrival order). During a run its seat is held `HOLD_MS` and the others hear `gone`; outside a
+   * run it leaves. The connection is closed and forgotten.
+   */
+  function gone(conn: Connection, now: number): void {
+    const room = byConn.get(conn);
     open.delete(conn);
+    if (room !== undefined && room.phase === 'run') {
+      byConn.delete(conn);
+      const player = room.seats.findIndex((seat) => seat.conn === conn);
+      room.seats[player] = { conn: null, heldUntil: now + HOLD_MS, awaitingState: false };
+      for (const other of others(room, conn)) send(other, { kind: 'gone', player });
+    } else {
+      leave(conn);
+    }
     conn.close();
+  }
+
+  function join(conn: Connection, message: Extract<ClientMessage, { kind: 'join' }>): void {
+    const target = byCode.get(message.code);
+    if (target === undefined) {
+      send(conn, { kind: 'error', reason: 'notFound' });
+      return;
+    }
+    if (target.version !== message.version) {
+      send(conn, { kind: 'error', reason: 'version' });
+      return;
+    }
+    const held = (id: number | null): boolean =>
+      id !== null && target.seats[id]!.heldUntil !== null;
+    if (target.phase === 'run') {
+      if (others(target, null).length === 0) {
+        // Nobody can send the run: the room closes.
+        send(conn, { kind: 'error', reason: 'ended' });
+        closeRoom(target);
+        return;
+      }
+      const seat = held(message.seat) ? message.seat! : target.seats.findIndex((_, id) => held(id));
+      if (seat < 0) {
+        send(conn, { kind: 'error', reason: 'started' });
+        return;
+      }
+      const present = others(target, conn);
+      target.seats[seat] = { conn, heldUntil: null, awaitingState: true };
+      byConn.set(conn, target);
+      send(conn, {
+        kind: 'joined',
+        code: target.code,
+        player: seat,
+        present: presentIds(target),
+        rejoin: true,
+      });
+      for (const other of present) send(other, { kind: 'returned', player: seat });
+      return;
+    }
+    if (held(message.seat)) {
+      // The run ended while this page was away: its seat is freed.
+      target.seats[message.seat!] = emptySeat();
+      send(conn, { kind: 'error', reason: 'ended' });
+      for (const other of others(target, null)) {
+        send(other, { kind: 'left', player: message.seat });
+      }
+      prune(target);
+      return;
+    }
+    const free = target.seats.findIndex((seat) => seat.conn === null && seat.heldUntil === null);
+    if (!target.indexed) {
+      send(conn, { kind: 'error', reason: 'notFound' });
+    } else if (free < 0) {
+      send(conn, { kind: 'error', reason: 'full' });
+    } else {
+      const present = others(target, conn);
+      target.seats[free] = { conn, heldUntil: null, awaitingState: false };
+      byConn.set(conn, target);
+      send(conn, { kind: 'joined', code: target.code, player: free, present: presentIds(target) });
+      for (const other of present) send(other, { kind: 'arrived', player: free });
+    }
   }
 
   function receive(conn: Connection, text: string, now?: number): void {
     const record = open.get(conn);
     if (record === undefined) return;
-    if (now !== undefined) record.lastHeard = now;
-    if (new TextEncoder().encode(text).length > MAX_MESSAGE_BYTES) {
+    if (now !== undefined) {
+      record.lastHeard = now;
+      clock = Math.max(clock, now);
+    }
+    const bytes = new TextEncoder().encode(text).length;
+    if (bytes > MAX_STATE_BYTES) {
       send(conn, { kind: 'error', reason: 'tooLarge' });
       return;
     }
     const message = parseClient(text);
+    // Only a `state` frame may be larger than 1 KB.
+    if (bytes > MAX_MESSAGE_BYTES && message?.kind !== 'state') {
+      send(conn, { kind: 'error', reason: 'tooLarge' });
+      return;
+    }
     const room = byConn.get(conn);
     if (message === null) {
       send(conn, { kind: 'error', reason: 'bad' });
@@ -188,44 +327,40 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
         const created: Room = {
           code: drawCode(),
           version: message.version,
-          seats: [conn, null, null, null],
+          seats: [
+            { conn, heldUntil: null, awaitingState: false },
+            emptySeat(),
+            emptySeat(),
+            emptySeat(),
+          ],
           phase: 'lobby',
           indexed: true,
         };
         byCode.set(created.code, created);
         byConn.set(conn, created);
+        live.add(created);
         send(conn, { kind: 'created', code: created.code, player: 0 });
         return;
       }
-      case 'join': {
+      case 'join':
         if (room !== undefined) break;
-        const target = byCode.get(message.code);
-        const free = target?.seats.indexOf(null) ?? -1;
-        if (target === undefined) {
-          send(conn, { kind: 'error', reason: 'notFound' });
-        } else if (target.phase === 'run') {
-          send(conn, { kind: 'error', reason: 'started' });
-        } else if (free < 0) {
-          send(conn, { kind: 'error', reason: 'full' });
-        } else if (target.version !== message.version) {
-          send(conn, { kind: 'error', reason: 'version' });
-        } else {
-          const present = others(target, conn);
-          target.seats[free] = conn;
-          byConn.set(conn, target);
-          const ids = target.seats.flatMap((seat, id) => (seat === null ? [] : [id]));
-          send(conn, { kind: 'joined', code: target.code, player: free, present: ids });
-          for (const other of present) send(other, { kind: 'arrived', player: free });
-        }
+        join(conn, message);
         return;
-      }
       case 'begin':
-        if (room === undefined || room.seats[0] !== conn) break;
+        if (room === undefined || room.seats[0]!.conn !== conn) break;
         room.phase = 'run';
+        // Seats still held from the last run belong to nobody in the new one.
+        room.seats.forEach((seat, player) => {
+          if (seat.heldUntil === null) return;
+          room.seats[player] = emptySeat();
+          for (const other of others(room, null)) send(other, { kind: 'left', player });
+        });
         return;
       case 'over':
         if (room === undefined) break;
         room.phase = 'lobby';
+        // Without the host back on the room screen no next run can start.
+        if (room.seats[0]!.conn === null) unindex(room);
         return;
       case 'leave':
         if (room === undefined) break;
@@ -233,10 +368,20 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
         return;
       case 'fwd': {
         if (room === undefined) break;
-        const from = room.seats.indexOf(conn);
+        const from = room.seats.findIndex((seat) => seat.conn === conn);
         for (const other of others(room, conn)) {
           send(other, { kind: 'fwd', from, data: message.data });
         }
+        return;
+      }
+      case 'state': {
+        if (room === undefined) break;
+        const target = room.seats[message.to]!;
+        // A refused state (the seat went gone, was already served or is the sender's own) is
+        // dropped silently: an error here would end the healthy sender's run as Connection lost.
+        if (target.conn === null || target.conn === conn || !target.awaitingState) return;
+        target.awaitingState = false;
+        send(target.conn, { kind: 'state', data: message.data });
         return;
       }
     }
@@ -244,25 +389,36 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
   }
 
   return {
-    open(conn, now = 0) {
+    open(conn, now = clock) {
+      clock = Math.max(clock, now);
       open.set(conn, { lastHeard: now });
     },
     receive,
-    close(conn) {
-      leave(conn);
-      open.delete(conn);
+    close(conn, now = clock) {
+      if (!open.has(conn)) return;
+      clock = Math.max(clock, now);
+      gone(conn, now);
     },
     heard(conn, now) {
       const record = open.get(conn);
       if (record !== undefined) record.lastHeard = now;
     },
     tick(now) {
+      clock = Math.max(clock, now);
       for (const [conn, record] of [...open]) {
-        if (byConn.has(conn) && now - record.lastHeard >= SILENCE_MS) gone(conn);
+        if (byConn.has(conn) && now - record.lastHeard >= SILENCE_MS) gone(conn, now);
+      }
+      for (const room of [...live]) {
+        room.seats.forEach((seat, player) => {
+          if (seat.heldUntil === null || now < seat.heldUntil) return;
+          seat.heldUntil = null;
+          for (const other of others(room, null)) send(other, { kind: 'left', player });
+        });
+        prune(room);
       }
     },
     size() {
-      return new Set(byConn.values()).size;
+      return live.size;
     },
   };
 }

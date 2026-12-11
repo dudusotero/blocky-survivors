@@ -268,7 +268,7 @@ export class RoomScene extends Phaser.Scene {
      * present one (a seat emptied on the room screen counts as a player who left at once, with a
      * placeholder hero); `?down` ids of the run, ignored when they name every player.
      */
-    const hostSetup = (v: CoopView): RunSetup | null => {
+    const hostSetup = (v: CoopView): Omit<RunSetup, 'present'> | null => {
       const last = v.players.reduce((top, p) => (p.present ? p.id : top), -1);
       const seats = v.players.slice(0, last + 1);
       if (seats.some((p) => p.present && p.hero === null)) return null;
@@ -330,7 +330,9 @@ export class RoomScene extends Phaser.Scene {
 
     const draw = (): void => {
       const v = view();
-      mode = v.role === null ? 'menu' : 'room';
+      // A reloaded page that got its seat back waits on the menu for the run state, then goes
+      // straight to the run (specs/022-coop-revive-four FR-005).
+      mode = v.role === null || v.awaitingState ? 'menu' : 'room';
       const menu = mode === 'menu';
       for (const name of menuButtons) {
         buttons[name].back.setVisible(menu);
@@ -344,9 +346,12 @@ export class RoomScene extends Phaser.Scene {
         v.notice === 'full' ||
         v.notice === 'version' ||
         v.notice === 'started' ||
-        v.notice === 'ended'
+        v.notice === 'ended' ||
+        v.notice === 'couldNotRejoin'
           ? coopNoticeText(v.notice)
-          : '';
+          : v.awaitingState
+            ? COOP_LINES.rejoining(v.rejoinSeconds ?? 0)
+            : '';
       notice.setText(shownNotice);
       placeInput(menu);
       const host = v.role === 'host';

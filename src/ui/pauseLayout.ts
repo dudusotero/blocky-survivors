@@ -41,8 +41,12 @@ const LIST_SIZES = [
 const SIDE_BUTTON_MIN_WIDTH = 112;
 /** Width of the Give up button top right in the side-by-side frame, and of the confirmation's buttons. */
 const GIVE_UP_BUTTON_WIDTH = 160;
-/** The confirmation's heading: 32 px bold, or 24 px when 32 px is wider than its frame. */
-const HEADING_SIZES = [32, 24] as const;
+/**
+ * The confirmation's heading: 32 px bold, or 24 px when 32 px is wider than its frame; the longer
+ * rejoining heading ("Connection lost. Rejoining… 60", specs/022-coop-revive-four) steps down to
+ * 20, 18 or 16 px on a narrow frame.
+ */
+const HEADING_SIZES = [32, 24, 20, 18, 16] as const;
 
 /**
  * One row of the build list (specs/018-fusions data-model.md "Pause rows"): the item, its fusion
@@ -498,7 +502,7 @@ function confirmation(
   frame: GiveUpLayout['frame'],
   height: number,
 ): GiveUpLayout {
-  const fontSize = HEADING_SIZES.find((size) => measure.headingWidth(size) <= frameWidth) ?? 24;
+  const fontSize = HEADING_SIZES.find((size) => measure.headingWidth(size) <= frameWidth) ?? 16;
   const hintY = y + HINT_OFFSET;
   const buttonWidth = Math.min(GIVE_UP_BUTTON_WIDTH, Math.floor((frameWidth - BUTTON_GAP) / 2));
   const buttonY = Math.min(

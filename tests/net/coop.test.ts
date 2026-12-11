@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { hashState } from '../../src/core/hash';
+import { REJOIN_MS, RELAY_SILENCE_MS, RETRY_MS, STATE_WAIT_MS } from '../../src/net/coop';
 import {
   createAndJoin,
   createHarness,
@@ -6,6 +8,7 @@ import {
   runFrames,
   runSteps,
   startRun,
+  type Harness,
 } from './harness';
 
 // specs/021-online-coop data-model.md "Coop service": one create or join at a time.
@@ -33,11 +36,15 @@ describe('coop service', () => {
     createAndJoin(h);
     expect(startRun(h)).toBe(true);
     runSteps(h, 10);
+    h.host.offline = true;
     dropConnection(h, 'host');
+    // The rejoin attempts all fail: after 60 s the page gives up (specs/022-coop-revive-four R10).
+    runFrames(h, Math.ceil(REJOIN_MS / 16) + 2);
     const lost = h.host.coop.view();
     expect(lost).toMatchObject({ code: null, role: null, notice: 'connectionLost' });
     expect(lost.players.map((seat) => seat.present)).toEqual([false, false, false, false]);
     expect(h.host.coop.session).toBeNull();
+    h.host.offline = false;
     h.host.coop.clearNotice();
     h.host.coop.createRoom();
     h.pump();
@@ -93,6 +100,7 @@ describe('coop service', () => {
     // The hidden page runs no frame: the host holds at the pause, never counting the guest gone.
     for (let n = 0; n < 600; n += 1) {
       h.now += 16;
+      h.beat();
       const session = h.host.coop.session!;
       h.host.coop.tick();
       if (session.ready(h.now)) session.take();
@@ -215,5 +223,99 @@ describe('coop service', () => {
     expect(h.host.coop.view().players[2]!.hero).toBe('brick');
     expect(h.browsers[1]!.coop.view().players[2]!.hero).toBe('brick');
     expect(h.browsers[1]!.coop.view().players[0]!.hero).toBeNull();
+  });
+});
+
+/** Runs frames until `ms` of the clock have passed. */
+function runFor(h: Harness, ms: number): void {
+  runFrames(h, Math.ceil(ms / 16));
+}
+
+describe('rejoin (specs/022-coop-revive-four research.md R8, R10, SC-002)', () => {
+  function threeInRun(): Harness {
+    const h = createHarness(3);
+    createAndJoin(h);
+    expect(startRun(h)).toBe(true);
+    runSteps(h, 30);
+    return h;
+  }
+
+  it('waits 2 s before the first attempt, then the three sessions agree on the rejoin step', () => {
+    const h = threeInRun();
+    dropConnection(h, 2);
+    expect(h.browsers[2]!.coop.view().connection).toBe('rejoining');
+    runFor(h, RETRY_MS - 100);
+    expect(h.browsers[2]!.conn).not.toBeNull();
+    expect(h.host.coop.sessionView()!.status).toEqual(['here', 'here', 'gone']);
+    runFor(h, 200);
+    expect(h.host.coop.view().players[2]!.present).toBe(true);
+    const back = h.browsers.slice(0, 2).map((b) => b.coop.session!.backAt[2]);
+    expect(back[0]).not.toBeNull();
+    expect(back[1]).toBe(back[0]);
+    runFor(h, 3000);
+    const rejoined = h.browsers[2]!.coop.view();
+    expect(rejoined.connection).toBe('open');
+    expect(rejoined.rejoin).toMatchObject({ step: back[0], matched: true });
+    runSteps(h, 120);
+    const steps = h.browsers.map((b) => b.coop.session!.nextStep);
+    expect(Math.max(...steps) - Math.min(...steps)).toBeLessThanOrEqual(6);
+  });
+
+  it('refuses a state whose hash differs: Could not rejoin, and its seat is left', () => {
+    const h = threeInRun();
+    dropConnection(h, 2);
+    runFor(h, RETRY_MS + 50);
+    const conn = h.browsers[2]!.conn!;
+    const send = conn.send.bind(conn);
+    conn.send = (text) => send(text.replace(/"hash":\d+/, '"hash":1'));
+    runFor(h, 3000);
+    expect(h.browsers[2]!.coop.view()).toMatchObject({ role: null, notice: 'couldNotRejoin' });
+    expect(h.browsers[2]!.coop.view().rejoin).toMatchObject({ matched: false });
+    expect(h.host.coop.sessionView()!.status[2]).toBe('left');
+  });
+
+  it('closes and tries again when no state comes within 5 s', () => {
+    const h = threeInRun();
+    dropConnection(h, 2);
+    // The namer (the host) runs no frame: it never reaches the rejoin step to send the state.
+    h.host.frozen = true;
+    runFor(h, RETRY_MS + 50);
+    expect(h.browsers[2]!.coop.view().awaitingState).toBe(true);
+    runFor(h, STATE_WAIT_MS);
+    expect(h.browsers[2]!.coop.view()).toMatchObject({
+      connection: 'rejoining',
+      awaitingState: false,
+    });
+  });
+
+  it('counts a page silent from the relay for 5 s as lost', () => {
+    const h = createHarness();
+    createAndJoin(h);
+    startRun(h);
+    runSteps(h, 10);
+    // Nothing reaches the guest any more; its own timer runs on.
+    const start = h.now;
+    while (h.now - start < RELAY_SILENCE_MS - 16) {
+      h.now += 16;
+      h.guest.coop.tick();
+    }
+    expect(h.guest.coop.view().connection).toBe('open');
+    h.now += 32;
+    h.guest.coop.tick();
+    expect(h.guest.coop.view().connection).toBe('rejoining');
+  });
+
+  it('rejoins with the same hash as the others', () => {
+    const h = threeInRun();
+    dropConnection(h, 1);
+    runFor(h, 6000);
+    runSteps(h, 200);
+    for (let n = 0; n < 50; n += 1) {
+      const steps = h.browsers.map((b) => b.coop.session!.nextStep);
+      if (steps.every((x) => x === steps[0])) break;
+      runFrames(h, 1);
+    }
+    const hashes = h.browsers.map((b) => hashState(b.state!));
+    expect(new Set(hashes).size).toBe(1);
   });
 });
