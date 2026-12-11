@@ -135,7 +135,7 @@ describe('relay rooms', () => {
     for (const other of [host, third]) {
       expect(other.inbox.slice(-2)).toEqual([
         { kind: 'fwd', from: 1, data: { kind: 'resume' } },
-        { kind: 'left', player: 1 },
+        { kind: 'gone', player: 1 },
       ]);
     }
     // Anything still arriving on the gone connection is ignored.
@@ -156,9 +156,9 @@ describe('relay rooms', () => {
     rooms.close(third);
     expect(host.inbox.slice(-2)).toEqual([
       { kind: 'fwd', from: 2, data: { kind: 'back' } },
-      { kind: 'left', player: 2 },
+      { kind: 'gone', player: 2 },
     ]);
-    expect(guest.inbox.at(-1)).toEqual({ kind: 'left', player: 2 });
+    expect(guest.inbox.at(-1)).toEqual({ kind: 'gone', player: 2 });
     // The host leaving during a run is like anyone leaving.
     say(rooms, host, { kind: 'leave' });
     expect(guest.inbox.at(-1)).toEqual({ kind: 'left', player: 0 });
@@ -291,5 +291,131 @@ describe('relay rooms', () => {
     say(rooms, b, { kind: 'create', version: '1' });
     expect(a.inbox).toEqual([{ kind: 'created', code: 'AAAA', player: 0 }]);
     expect(b.inbox).toEqual([{ kind: 'created', code: 'BBBB', player: 0 }]);
+  });
+});
+
+describe('held seats and the state message (specs/022-coop-revive-four SC-002)', () => {
+  const V = '1.0.0';
+
+  /** Four players in a run started at time 0. */
+  function four(rooms: Rooms) {
+    const { host, guest, code } = pair(rooms, V);
+    const third = conn();
+    const fourth = conn();
+    for (const c of [third, fourth]) {
+      rooms.open(c, 0);
+      say(rooms, c, { kind: 'join', code, version: V });
+    }
+    say(rooms, host, { kind: 'begin' });
+    return { code, all: [host, guest, third, fourth] as const };
+  }
+
+  function rejoin(rooms: Rooms, code: string, now: number, seat?: number): TestConn {
+    const page = conn();
+    rooms.open(page, now);
+    rooms.receive(page, JSON.stringify({ kind: 'join', code, version: V, seat }), now);
+    return page;
+  }
+
+  it('holds a gone seat 60 s and gives it back to a join naming it', () => {
+    const rooms = table();
+    const { code, all } = four(rooms);
+    rooms.close(all[1], 1000);
+    rooms.close(all[2], 1000);
+    const back = rejoin(rooms, code, 30000, 2);
+    expect(back.inbox).toEqual([
+      { kind: 'joined', code, player: 2, present: [0, 2, 3], rejoin: true },
+    ]);
+    expect(all[0].inbox.at(-1)).toEqual({ kind: 'returned', player: 2 });
+    expect(all[3].inbox.at(-1)).toEqual({ kind: 'returned', player: 2 });
+  });
+
+  it('gives the lowest held seat to a join naming none (a reloaded page)', () => {
+    const rooms = table();
+    const { code, all } = four(rooms);
+    rooms.close(all[3], 1000);
+    rooms.close(all[1], 2000);
+    const back = rejoin(rooms, code, 3000);
+    expect(back.inbox[0]).toMatchObject({ kind: 'joined', player: 1, rejoin: true });
+    // A seat named but not held: the lowest held one.
+    const other = rejoin(rooms, code, 3000, 2);
+    expect(other.inbox[0]).toMatchObject({ kind: 'joined', player: 3, rejoin: true });
+    // No held seat left: started.
+    expect(rejoin(rooms, code, 3000).inbox).toEqual([{ kind: 'error', reason: 'started' }]);
+  });
+
+  it('sends left once a held seat expires after 60 s, and frees it', () => {
+    const rooms = table();
+    const { code, all } = four(rooms);
+    rooms.close(all[2], 1000);
+    for (const c of [all[0], all[1], all[3]]) rooms.heard(c, 60500);
+    rooms.tick(60999);
+    expect(all[0].inbox.at(-1)).toEqual({ kind: 'gone', player: 2 });
+    for (const c of [all[0], all[1], all[3]]) rooms.heard(c, 61000);
+    rooms.tick(61000);
+    expect(all[0].inbox.at(-1)).toEqual({ kind: 'left', player: 2 });
+    expect(all[3].inbox.at(-1)).toEqual({ kind: 'left', player: 2 });
+    expect(rejoin(rooms, code, 61000, 2).inbox).toEqual([{ kind: 'error', reason: 'started' }]);
+  });
+
+  it('answers ended to a held seat after the run ended, and with nobody present', () => {
+    const rooms = table();
+    const { code, all } = four(rooms);
+    rooms.close(all[3], 1000);
+    say(rooms, all[0], { kind: 'over' });
+    expect(rejoin(rooms, code, 2000, 3).inbox).toEqual([{ kind: 'error', reason: 'ended' }]);
+    expect(all[0].inbox.at(-1)).toEqual({ kind: 'left', player: 3 });
+
+    const other = table();
+    const room = four(other);
+    for (const c of room.all) other.close(c, 1000);
+    expect(other.size()).toBe(1);
+    expect(rejoin(other, room.code, 2000).inbox).toEqual([{ kind: 'error', reason: 'ended' }]);
+    expect(other.size()).toBe(0);
+    // Nothing held once the room closed.
+    expect(rejoin(other, room.code, 2000).inbox).toEqual([{ kind: 'error', reason: 'notFound' }]);
+  });
+
+  it('closes the room once every seat is empty and no seat is held', () => {
+    const rooms = table();
+    const { all } = four(rooms);
+    for (const c of all) rooms.close(c, 1000);
+    rooms.tick(61000);
+    expect(rooms.size()).toBe(0);
+  });
+
+  it('forwards a 256 KB state to the rejoined seat only, once', () => {
+    const rooms = table();
+    const { code, all } = four(rooms);
+    rooms.close(all[2], 1000);
+    const back = rejoin(rooms, code, 2000, 2);
+    const head = JSON.stringify({ kind: 'state', to: 2, data: { step: 9, hash: 1, state: '' } });
+    const state = 'x'.repeat(262144 - head.length);
+    const frame = head.replace('"state":""', `"state":"${state}"`);
+    expect(new TextEncoder().encode(frame).length).toBe(262144);
+    const before = all.map((c) => c.inbox.length);
+    rooms.receive(all[0], frame, 2100);
+    expect(back.inbox.at(-1)).toEqual({ kind: 'state', data: { step: 9, hash: 1, state } });
+    expect(all.map((c) => c.inbox.length)).toEqual(before);
+    // A second one is refused, and so is one to a seat that did not rejoin.
+    rooms.receive(all[0], frame, 2200);
+    expect(all[0].inbox.at(-1)).toEqual({ kind: 'error', reason: 'bad' });
+    say(rooms, all[0], { kind: 'state', to: 3, data: { step: 9, hash: 1, state: '' } });
+    expect(all[0].inbox.at(-1)).toEqual({ kind: 'error', reason: 'bad' });
+    expect(all[3].inbox.at(-1)).not.toMatchObject({ kind: 'state' });
+    // Over 256 KB: tooLarge.
+    rooms.receive(all[0], frame.replace('"step":9', '"step":99'), 2300);
+    expect(all[0].inbox.at(-1)).toEqual({ kind: 'error', reason: 'tooLarge' });
+  });
+
+  it('answers any other frame over 1 KB with tooLarge', () => {
+    const rooms = table();
+    const { all } = four(rooms);
+    const text = JSON.stringify({ kind: 'fwd', data: { kind: 'resume', pad: 'x'.repeat(900) } });
+    const padded = text.slice(0, -2) + ' '.repeat(1025 - text.length) + '}}';
+    expect(padded.length).toBe(1025);
+    rooms.receive(all[1], padded);
+    expect(all[1].inbox.at(-1)).toEqual({ kind: 'error', reason: 'tooLarge' });
+    expect(all[0].inbox.at(-1)).not.toMatchObject({ kind: 'fwd' });
   });
 });

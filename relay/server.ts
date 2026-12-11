@@ -1,7 +1,8 @@
 // The local relay's WebSocket adapter (specs/021-online-coop research.md R1): one `ws` server per
 // loopback address, so nothing outside this machine can reach it, each frame handed to the pure
 // room table. Every second it pings every connection (a pong counts as heard), sends each one the
-// relay's `alive` and lets the room table count silence (specs/022-coop-revive-four research.md R6).
+// relay's `alive` and lets the room table count silence and held seats (specs/022-coop-revive-four
+// research.md R6, R8).
 // It prints one start-up line and nothing about rooms, messages or addresses.
 import { randomInt } from 'node:crypto';
 import { WebSocketServer, type RawData, type WebSocket } from 'ws';
@@ -9,8 +10,11 @@ import { createRooms, type Connection } from './rooms';
 
 /** Default port of `pnpm relay`. */
 export const RELAY_PORT = 8787;
-/** Hard cap on a frame: a larger one closes the connection; the 1 KB rule is the room table's. */
-const MAX_PAYLOAD = 4096;
+/**
+ * Hard cap on a frame: a larger one closes the connection; the 1 KB and 256 KB rules are the room
+ * table's (specs/022-coop-revive-four contracts/relay-protocol.md).
+ */
+const MAX_PAYLOAD = 270336;
 const HOSTS = ['127.0.0.1', '::1'];
 /** Ping, `alive` and silence check period. */
 const BEAT_MS = 1000;
@@ -67,7 +71,7 @@ export async function startRelay(port: number): Promise<() => void> {
       socket.on('pong', () => rooms.heard(conn, Date.now()));
       socket.on('close', () => {
         sockets.delete(socket);
-        rooms.close(conn);
+        rooms.close(conn, Date.now());
       });
       socket.on('error', () => {});
     });
