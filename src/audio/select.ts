@@ -1,5 +1,5 @@
 import { SOUND_KEYS, SOUNDS, type SoundKey } from '../assets/manifest';
-import type { GameEvent, GameEventKind } from '../core/types';
+import type { EnemyKind, GameEvent, GameEventKind } from '../core/types';
 
 /** Sounds of one key that may play at once; more occurrences are dropped, never delayed (FR-003). */
 export const VOICE_LIMIT = 4;
@@ -15,8 +15,11 @@ export function voiceLimit(key: SoundKey): number {
   return KEY_VOICE_LIMITS[key] ?? VOICE_LIMIT;
 }
 
-/** The sound of each game event kind (research.md R3; specs/019-bosses-anvil research.md R17). */
-export const EVENT_SOUNDS: Readonly<Record<GameEventKind, SoundKey>> = Object.freeze({
+/**
+ * The sound of each game event kind (research.md R3; specs/019-bosses-anvil research.md R17), null
+ * for a silent one; `eventSound` picks Streak's and Glyph's own warning and impact.
+ */
+export const EVENT_SOUNDS: Readonly<Record<GameEventKind, SoundKey | null>> = Object.freeze({
   fire: 'sound.fire',
   hit: 'sound.hit',
   defeat: 'sound.defeat',
@@ -30,13 +33,30 @@ export const EVENT_SOUNDS: Readonly<Record<GameEventKind, SoundKey>> = Object.fr
   attackWarn: 'sound.attackWarn',
   attackImpact: 'sound.attackImpact',
   attackHit: 'sound.hurt',
-  // A burning path's hit comes with `hurt`, as an attack's hit does (specs/024-bosses-streak-glyph).
-  burnHit: 'sound.hurt',
+  // A burning path's hit comes with `hurt`, which already plays its sound (specs/024 research.md R13).
+  burnHit: null,
   bossDefeat: 'sound.defeat',
   chest: 'sound.levelUp',
   // A revived hero is back with the level-up sound (specs/022-coop-revive-four FR-001).
   revive: 'sound.levelUp',
 });
+
+/** Streak's and Glyph's warning and impact sounds; Anvil keeps the spec 019 pair (024 R13). */
+const BOSS_SOUNDS: Readonly<
+  Partial<Record<EnemyKind, { readonly attackWarn: SoundKey; readonly attackImpact: SoundKey }>>
+> = Object.freeze({
+  streak: { attackWarn: 'sound.streakWarn', attackImpact: 'sound.streakImpact' },
+  glyph: { attackWarn: 'sound.glyphWarn', attackImpact: 'sound.glyphImpact' },
+});
+
+/** The sound key of `event`, by its kind and, for a boss's warning and impact, the boss's kind. */
+export function eventSound(event: GameEvent): SoundKey | null {
+  if ((event.kind === 'attackWarn' || event.kind === 'attackImpact') && event.enemy !== null) {
+    const own = BOSS_SOUNDS[event.enemy];
+    if (own !== undefined) return own[event.kind];
+  }
+  return EVENT_SOUNDS[event.kind];
+}
 
 /**
  * Smallest gap in seconds between two starts of a key: a hit sound starts at most ten times a
@@ -96,7 +116,8 @@ export function selectSounds(
 ): SoundKey[] {
   const started: SoundKey[] = [];
   for (const event of events) {
-    const key = EVENT_SOUNDS[event.kind];
+    const key = eventSound(event);
+    if (key === null) continue;
     const ends = voices.endTimes[key];
     for (let i = ends.length - 1; i >= 0; i--) {
       if (ends[i]! <= now) ends.splice(i, 1);

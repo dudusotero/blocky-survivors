@@ -601,6 +601,43 @@ export const SOUNDS = {
     gain: 0.3,
     noise: 0.18,
   },
+  // Streak's and Glyph's own warning and impact (specs/024-bosses-streak-glyph research.md R13): a
+  // fast whistle rising over Streak's 1.0 s path warning and a sharp crack with a short hiss; a
+  // glassy chord rising note by note over Glyph's 1.1 s warning and a bright chime burst with noise.
+  'sound.streakWarn': {
+    kind: 'synth',
+    wave: 'sawtooth',
+    notes: [440, 1760],
+    glide: true,
+    duration: 1.0,
+    gain: 0.09,
+  },
+  'sound.streakImpact': {
+    kind: 'synth',
+    wave: 'square',
+    notes: [1400, 180],
+    glide: true,
+    duration: 0.3,
+    gain: 0.16,
+    noise: 0.2,
+  },
+  'sound.glyphWarn': {
+    kind: 'synth',
+    wave: 'sine',
+    notes: [523, 659, 784, 1047],
+    glide: false,
+    duration: 1.1,
+    gain: 0.14,
+  },
+  'sound.glyphImpact': {
+    kind: 'synth',
+    wave: 'triangle',
+    notes: [1568, 2093, 1319],
+    glide: false,
+    duration: 0.4,
+    gain: 0.22,
+    noise: 0.12,
+  },
   'sound.sample': {
     kind: 'synth',
     wave: 'sine',
