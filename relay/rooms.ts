@@ -3,10 +3,13 @@
 // with 4-letter codes, up to four seats each, forwarding of `fwd` messages to every other seat, a
 // room phase (`lobby` or `run`) from the browsers' `begin` and `over` notices, the relay's own rule
 // for a gone player (closed, or 5 s without a frame or pong), a gone player's seat held 60 s during
-// a run for its rejoin, and the run state of a rejoin forwarded once to that seat. Pure: no sockets,
+// a run for its rejoin, the run state of a rejoin forwarded once to that seat, and the limits of
+// specs/023-relay-online (research.md R4: 100 connections, 25 rooms, 60 frames a second from one
+// connection), the same in both relays. Pure: no sockets,
 // the clock comes in as `now` (milliseconds), codes from an injected random source, and nothing
 // logged or stored (a state message is forwarded and forgotten).
-// relay/server.ts binds it to WebSockets; a later deploy can wrap it too.
+// relay/server.ts (`pnpm relay`) binds it to WebSockets; relay/worker.ts (the relay Worker) wraps it
+// through relay/hub.ts.
 
 /** One browser's connection, supplied by the adapter; compared by identity. */
 export interface Connection {
@@ -43,6 +46,12 @@ export const MAX_SEATS = 4;
 export const SILENCE_MS = 5000;
 /** A gone player's seat is held this long during a run (specs/022-coop-revive-four FR-005). */
 export const HOLD_MS = 60000;
+/** Open connections at most: `open` refuses the next one (specs/023-relay-online FR-004). */
+export const MAX_CONNECTIONS = 100;
+/** Rooms alive at most: a `create` beyond it closes that connection (specs/023-relay-online FR-004). */
+export const MAX_ROOMS = 25;
+/** Frames from one connection in any one second at most: the next one closes it (FR-004). */
+export const MAX_FRAMES_PER_SECOND = 60;
 /** Letters of a room code: A to Z without I and O (data-model.md `Room.code`). */
 export const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 const CODE_LENGTH = 4;
@@ -70,6 +79,10 @@ interface Room {
 interface Record {
   /** Last frame or pong, in ms. */
   lastHeard: number;
+  /** Times of the last `MAX_FRAMES_PER_SECOND` frames, a ring (ms). */
+  readonly frames: number[];
+  /** Where the ring's oldest time is (the next one to replace once it is full). */
+  next: number;
 }
 
 type ClientMessage =
@@ -301,6 +314,17 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
     if (record === undefined) return;
     record.lastHeard = now;
     clock = Math.max(clock, now);
+    // The 61st frame within one second: its 60th predecessor came less than 1000 ms earlier.
+    if (
+      record.frames.length === MAX_FRAMES_PER_SECOND &&
+      now - record.frames[record.next]! < 1000
+    ) {
+      gone(conn, now);
+      return;
+    }
+    if (record.frames.length < MAX_FRAMES_PER_SECOND) record.frames.push(now);
+    else record.frames[record.next] = now;
+    record.next = (record.next + 1) % MAX_FRAMES_PER_SECOND;
     const bytes = new TextEncoder().encode(text).length;
     if (bytes > MAX_STATE_BYTES) {
       send(conn, { kind: 'error', reason: 'tooLarge' });
@@ -322,6 +346,10 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
         return;
       case 'create': {
         if (room !== undefined) break;
+        if (live.size >= MAX_ROOMS) {
+          gone(conn, now);
+          return;
+        }
         const created: Room = {
           code: drawCode(),
           version: message.version,
@@ -388,8 +416,9 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
 
   return {
     open(conn, now = clock) {
+      if (open.size >= MAX_CONNECTIONS) return false;
       clock = Math.max(clock, now);
-      open.set(conn, { lastHeard: now });
+      open.set(conn, { lastHeard: now, frames: [], next: 0 });
       return true;
     },
     receive,
