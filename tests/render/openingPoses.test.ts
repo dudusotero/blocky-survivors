@@ -12,7 +12,7 @@ describe('held frame of the title screen (specs/028-opening-first FR-003)', () =
     const pose = holdPose(openingLayout(width, height));
     const [name, prompt] = pose.texts;
     expect(pose.texts).toHaveLength(2);
-    expect(name!.text.replace('\n', ' ')).toBe(TEXT.title.toUpperCase());
+    expect(name!.text.replaceAll('\n', ' ')).toBe(TEXT.title.toUpperCase());
     expect(prompt!.text).toBe(TEXT.openingPrompt);
     for (const text of pose.texts) {
       expect(text.visible).toBe(true);

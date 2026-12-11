@@ -14,8 +14,10 @@ import { OPENING_LENGTH, SHOTS, shotAt, type Shot, type ShotName } from '../rend
 import type { Effects } from '../render/effects/service';
 import { advanceIdle, createIdle, restartIdle } from '../ui/openingIdle';
 import { openingLayout, type OpeningLayout } from '../ui/openingLayout';
+import { type LinkPress, pressLink, releaseLink, TITLE_LINKS } from '../ui/titleLinks';
 import { loadAtlases } from './atlases';
 import { TitleScene } from './TitleScene';
+import { TitleScreenView } from './TitleScreenView';
 
 /** The theme's state as the opening reports it (specs/025-title-opening data-model.md). */
 export type OpeningMusic = OpeningSnapshot['music'];
@@ -111,6 +113,9 @@ export class OpeningScene extends Phaser.Scene {
   private drawing: OpeningDrawing | null = null;
   private layout: OpeningLayout | null = null;
   private builtShot: Shot | null = null;
+  /** The title screen's version and links, and the press that started on a link (research.md R7). */
+  private view: TitleScreenView | null = null;
+  private linkPress: LinkPress | null = null;
   /** The full-screen additive flash, the CRT overlay of the logo shot, and the last time shown. */
   private flash: Phaser.GameObjects.Rectangle | null = null;
   private crt: Phaser.GameObjects.Graphics | null = null;
@@ -146,6 +151,8 @@ export class OpeningScene extends Phaser.Scene {
     this.builtShot = null;
     this.flashCue = null;
     this.shownTime = -1;
+    this.linkPress = null;
+    this.view?.hide();
     this.status.titleScreen = null;
     this.status.playing = true;
     this.startTheme();
@@ -182,21 +189,36 @@ export class OpeningScene extends Phaser.Scene {
     this.showTitleScreen();
   }
 
-  /** Draws the held frame from the current layout and reports it as drawn. */
+  /**
+   * Draws the held frame, the version and the links from the current layout and reports them as
+   * drawn. A press on a link is dropped: its link may have moved.
+   */
   private showTitleScreen(): void {
-    const { layout, drawing } = this;
-    if (layout === null || drawing === null) return;
+    const { layout, drawing, view } = this;
+    if (layout === null || drawing === null || view === null) return;
+    this.linkPress = null;
     drawing.build(holdPose(layout));
     this.crt?.setVisible(true);
+    const version = view.show(layout.footer);
     const [name, prompt] = drawing.textRects();
     if (name === undefined || prompt === undefined) return;
-    this.status.titleScreen = { width: layout.width, height: layout.height, name, prompt };
+    this.status.titleScreen = {
+      width: layout.width,
+      height: layout.height,
+      name,
+      prompt,
+      version,
+      links: TITLE_LINKS.map((link, i) => ({ ...link, rect: layout.footer.links[i]! })),
+    };
   }
 
   /** Leaves the title screen for the select, as a fresh page load shows it (FR-005). */
   private leave(): void {
     this.phase = 'left';
-    this.status.titleScreen = null;
+    // Kept until the select takes over in the next frame, so an M pressed before then never mutes.
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.status.titleScreen = null;
+    });
     this.scene.start(TitleScene.KEY);
   }
 
@@ -204,13 +226,18 @@ export class OpeningScene extends Phaser.Scene {
    * A key press (not an auto-repeat), tap or click ends the opening, or leaves the title screen, and
    * does nothing else (research.md R5): input older than the phase never acts, and one event acts
    * once, though Phaser replays its key queue and reports a two-finger tap as two presses.
+   *
+   * A press on one of the title screen's links stays there instead; the link opens when that press is
+   * released on it, inside the real input event, because phones block a new tab opened from the
+   * start of a touch (specs/028-opening-first FR-004, research.md R7).
    */
   private listenForInput(): void {
     const handled = new WeakSet<Event>();
-    const act = (event: Event): void => {
+    const act = (event: Event, press: LinkPress | null = null): void => {
       if (event.timeStamp < this.ignoreBefore || handled.has(event)) return;
       handled.add(event);
-      if (this.phase === 'playing') this.hold('skip');
+      if (this.phase === 'held' && press !== null) this.linkPress = press;
+      else if (this.phase === 'playing') this.hold('skip');
       else if (this.phase === 'held') this.leave();
     };
     // Every key, pointer press and pointer move counts as input for the idle count (FR-006).
@@ -221,8 +248,21 @@ export class OpeningScene extends Phaser.Scene {
     // The press's own time: Phaser keeps `downTime` stale after a lost mouse up (PR #185 review).
     this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
       restartIdle(this.idle);
-      act(pointer.event);
+      const links = this.layout?.footer.links ?? [];
+      act(pointer.event, pressLink(links, pointer.id, pointer.x, pointer.y));
     });
+    const onRelease = (pointer: Phaser.Input.Pointer): void => {
+      const press = this.linkPress;
+      if (this.phase !== 'held' || press === null || press.pointerId !== pointer.id) return;
+      this.linkPress = null;
+      const links = this.layout?.footer.links ?? [];
+      // Only a tap or the main mouse button follows a link; a touch's `button` is always 0.
+      const canceled = pointer.wasCanceled || pointer.button !== 0;
+      const url = releaseLink(press, links, pointer.id, pointer.x, pointer.y, canceled);
+      if (url !== null) window.open(url, '_blank', 'noopener');
+    };
+    this.input.on(Phaser.Input.Events.POINTER_UP, onRelease);
+    this.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, onRelease);
     this.input.on(Phaser.Input.Events.POINTER_MOVE, () => restartIdle(this.idle));
   }
 
@@ -265,6 +305,7 @@ export class OpeningScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor(BACKGROUND_COLOR);
     this.layout = openingLayout(this.scale.width, this.scale.height);
     this.drawing = new OpeningDrawing(this);
+    this.view = new TitleScreenView(this);
     this.flash = this.add
       .rectangle(0, 0, 1, 1, EFFECT_STYLE.shatter.core)
       .setOrigin(0, 0)
@@ -285,6 +326,8 @@ export class OpeningScene extends Phaser.Scene {
       this.scale.off(Phaser.Scale.Events.RESIZE, onResize);
       this.drawing?.destroy();
       this.drawing = null;
+      this.view?.hide();
+      this.view = null;
       this.layout = null;
       this.builtShot = null;
       this.flash = null;

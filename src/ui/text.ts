@@ -44,6 +44,9 @@ export const TEXT = {
   levelReached: 'Level reached',
   /** The opening's prompt on its logo shot (specs/025-title-opening FR-003). */
   openingPrompt: 'Tap or press a key to play',
+  /** The title screen's links (specs/028-opening-first FR-004). */
+  sourceLink: 'Source on GitHub',
+  authorLink: 'by Eduardo Sotero',
   selectHint: 'Arrows or A/D to pick, Enter to start, or tap a hero · O options',
   changeHero: 'Change hero',
   hero: 'Hero',

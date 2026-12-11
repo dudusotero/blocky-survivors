@@ -20,6 +20,13 @@ const SIZES: readonly (readonly [number, number])[] = [
   [768, 1024],
 ];
 
+/** The title screen's sizes: those above and the ones where its footer is tightest. */
+const TITLE_SIZES: typeof SIZES = [...SIZES, [375, 548], [640, 280], [1024, 768], [320, 568]];
+
+function overlap(a: Rect, b: Rect): boolean {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
 function inside(rect: Rect, width: number, height: number): void {
   expect(rect.x).toBeGreaterThanOrEqual(0);
   expect(rect.y).toBeGreaterThanOrEqual(0);
@@ -138,4 +145,36 @@ describe('opening layout (specs/025-title-opening SC-001)', () => {
       });
     });
   }
+});
+
+describe('title screen layout (specs/028-opening-first SC-002, FR-003, FR-004)', () => {
+  it.each(TITLE_SIZES)('fits the version and the links at %d×%d', (width, height) => {
+    const { logo, prompt, footer, logoHeroes } = openingLayout(width, height);
+    const placed = [logo.rect, prompt.rect, footer.version, ...footer.links];
+    placed.forEach((rect, i) => {
+      inside(rect, width, height);
+      for (const other of placed.slice(i + 1)) expect(overlap(rect, other)).toBe(false);
+    });
+    for (const link of footer.links) {
+      expect(link.width).toBeGreaterThanOrEqual(44);
+      expect(link.height).toBeGreaterThanOrEqual(44);
+    }
+    expect(prompt.size).toBeGreaterThanOrEqual(16);
+    expect(footer.size).toBeGreaterThanOrEqual(12);
+    expect(footer.size).toBeLessThan(prompt.size);
+    for (const feet of logoHeroes) expect(feet.y).toBeLessThanOrEqual(footer.version.y);
+  });
+
+  it('raises the prompt only where the footer does not fit beside it', () => {
+    const bottom = (width: number, height: number): number => {
+      const { rect } = openingLayout(width, height).prompt;
+      return rect.y + rect.height;
+    };
+    // Beside the prompt, which keeps its place (research.md R8).
+    expect(bottom(1280, 720)).toBe(677);
+    expect(bottom(640, 280)).toBe(263);
+    // Below a raised prompt.
+    expect(bottom(360, 640)).toBe(592);
+    expect(bottom(375, 548)).toBe(500);
+  });
 });

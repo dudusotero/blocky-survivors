@@ -190,6 +190,19 @@ describe('debug API (contracts/debug-api.md)', () => {
       height: 720,
       name: { x: 64, y: 58, width: 1152, height: 120 },
       prompt: { x: 440, y: 636, width: 400, height: 41 },
+      version: { text: 'v0.22.0', rect: { x: 16, y: 688, width: 52, height: 20 } },
+      links: [
+        {
+          text: 'Source on GitHub',
+          url: 'https://github.com/dudusotero/blocky-survivors',
+          rect: { x: 99, y: 676, width: 154, height: 44 },
+        },
+        {
+          text: 'by Eduardo Sotero',
+          url: 'https://github.com/dudusotero',
+          rect: { x: 1100, y: 676, width: 164, height: 44 },
+        },
+      ],
     };
     const held = createDebugApi(
       () => 'opening',
@@ -205,7 +218,11 @@ describe('debug API (contracts/debug-api.md)', () => {
     ).snapshot();
     expect(held).toMatchObject({ scene: 'opening', select: null, run: null, titleScreen: screen });
     expect(held.titleScreen).not.toBe(screen);
-    expect(Object.isFrozen(held.titleScreen) && Object.isFrozen(held.titleScreen!.name)).toBe(true);
+    const { name, prompt, version, links } = held.titleScreen!;
+    const parts = [held.titleScreen, name, prompt, version, version.rect, links];
+    for (const part of [...parts, ...links, ...links.map((link) => link.rect)]) {
+      expect(Object.isFrozen(part)).toBe(true);
+    }
   });
 
   it('steps a paused run exactly and reports its seed, phase and hash', () => {

@@ -391,6 +391,10 @@ export interface TitleScreenSnapshot {
   /** Drawn bounds of the game's name and of the prompt. */
   readonly name: Rect;
   readonly prompt: Rect;
+  /** The version played, as drawn. */
+  readonly version: { readonly text: string; readonly rect: Rect };
+  /** "Source on GitHub", then "by Eduardo Sotero"; `rect` is the touch rectangle. */
+  readonly links: readonly { readonly text: string; readonly url: string; readonly rect: Rect }[];
 }
 
 /** The opening as the page reports it (specs/025-title-opening/contracts/debug-api.md). */
@@ -795,6 +799,15 @@ function freezeTitleScreen(screen: TitleScreenSnapshot): TitleScreenSnapshot {
     height: screen.height,
     name: Object.freeze({ ...screen.name }),
     prompt: Object.freeze({ ...screen.prompt }),
+    version: Object.freeze({
+      text: screen.version.text,
+      rect: Object.freeze({ ...screen.version.rect }),
+    }),
+    links: Object.freeze(
+      screen.links.map(({ text, url, rect }) =>
+        Object.freeze({ text, url, rect: Object.freeze({ ...rect }) }),
+      ),
+    ),
   });
 }
 
