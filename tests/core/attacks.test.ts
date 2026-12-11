@@ -739,7 +739,9 @@ describe('the third attack of a round 2 Anvil and Glyph is a pair (US3 scenario 
         round: 2,
         invulnerable: true,
       });
-      while (again.tick <= pair[0]!.land) {
+      for (let steps = 0; again.tick <= pair[0]!.land; steps++) {
+        if (steps > pair[0]!.land + 60)
+          throw new Error(`run stuck at tick ${again.tick} before ${pair[0]!.land}`);
         placeHero(again, 230, 0);
         stepRun(again, [STILL]);
         warns += count(again, 'attackWarn');

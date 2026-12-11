@@ -56,7 +56,7 @@ export function addCharacter(
 /** `Phaser.TintModes.MULTIPLY`, `FILL` and `ADD`, as numbers so this module loads without Phaser in tests. */
 const TINT_MODE_MULTIPLY = 0;
 const TINT_MODE_FILL = 1;
-const TINT_MODE_ADD = 2;
+export const TINT_MODE_ADD = 2;
 
 /** `TINTS.hit` scaled channel by channel to `strength` (0..1): the colour an additive hit flash adds. */
 export function hitFlashColor(strength: number): number {

@@ -253,5 +253,6 @@ describe('boss sounds by kind (specs/024-bosses-streak-glyph research.md R13, FR
     const burn: GameEvent = { kind: 'burnHit', player: 0, enemy: 'streak', count: 1 };
     const hurt: GameEvent = { kind: 'hurt', player: 0, enemy: null, count: 1 };
     expect(selectSounds([burn, hurt], createVoices(), 0)).toEqual(['sound.hurt']);
+    expect(selectSounds([burn], createVoices(), 0)).toEqual([]);
   });
 });

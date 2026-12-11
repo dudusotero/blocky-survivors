@@ -341,7 +341,7 @@ const GEM_GLOW = {
 
 /**
  * Draws the moments of one frame: each gem's soft glow pulsing with the run tick and its streak while
- * it flies in `floor`, the level-up beams and rings in `air`. Shatter fragments are particles, drawn
+ * it flies in `floor`, Streak's dash trail, the level-up beams and rings in `air`. Shatter fragments are particles, drawn
  * with every other particle.
  */
 export function drawMoments(
@@ -379,7 +379,7 @@ export function drawMoments(
     }
   }
 
-  drawStreakTrails(floor, frame, state);
+  drawStreakTrails(air, frame, state);
   for (const effect of frame.effects) {
     if (
       effect.kind === 'attackWarn' ||
