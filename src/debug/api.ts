@@ -23,6 +23,8 @@ import type {
 import { type WeaponSummary, weaponSummary } from '../core/weapons';
 import type { Counts } from '../render/effects/budget';
 import { createEffects, type Effects, type StartedKey } from '../render/effects/service';
+import type { CoopView } from '../net/coop';
+import { INPUT_DELAY, type SessionView } from '../net/session';
 import type { GameSession } from '../scenes/GameScene';
 import type { PauseRow } from '../ui/pauseLayout';
 
@@ -176,6 +178,10 @@ export interface SelectSnapshot {
   readonly hint: Rect;
   /** The Options button (its touch area). */
   readonly options: Rect;
+  /** The Play with a friend button, or null when no relay address is known (specs/021-online-coop). */
+  readonly friend: Rect | null;
+  /** Connection lost or The room was closed, shown in the hint's place; null otherwise. */
+  readonly notice: string | null;
   /** The three cards, in the order Dash, Brick, Orbit. */
   readonly cards: readonly {
     readonly hero: HeroKind;
@@ -286,6 +292,90 @@ export interface DebugSnapshot {
    * (specs/017-power-glow/contracts/debug-api.md).
    */
   readonly effects: EffectsSnapshot;
+  /** The room, null outside a room (specs/021-online-coop/contracts/debug-api.md). */
+  readonly room: RoomSnapshot | null;
+  /** The friend menu or the room screen while scene `room` is on top; null otherwise. */
+  readonly roomScreen: RoomScreenSnapshot | null;
+}
+
+/** The room this browser is in (specs/021-online-coop/contracts/debug-api.md). */
+export interface RoomSnapshot {
+  readonly code: string | null;
+  readonly link: string | null;
+  readonly role: 'host' | 'guest';
+  readonly localPlayer: 0 | 1;
+  readonly connection: 'connecting' | 'open' | 'closed';
+  readonly players: readonly {
+    readonly id: 0 | 1;
+    readonly hero: HeroKind | null;
+    readonly present: boolean;
+  }[];
+  readonly inputDelay: number;
+  /** The run waits for the friend's commands (any duration). */
+  readonly waiting: boolean;
+  /** Player ids holding the shared pause. */
+  readonly pausedBy: readonly number[];
+  readonly friendGone: boolean;
+  readonly hashCheck: {
+    readonly tick: number;
+    readonly local: number;
+    readonly remote: number;
+  } | null;
+  /** Tick of the first hash mismatch, or null. */
+  readonly desync: number | null;
+}
+
+/** The friend menu or the room screen as drawn (specs/021-online-coop/contracts/debug-api.md). */
+export interface RoomScreenSnapshot {
+  readonly screen: 'menu' | 'room';
+  readonly width: number;
+  readonly height: number;
+  /** The shown code (room) or the field's text (menu). */
+  readonly code: string | null;
+  /** The notice line, e.g. "Room not found"; null when none is shown. */
+  readonly notice: string | null;
+  readonly buttons: readonly {
+    readonly name: 'create' | 'join' | 'back' | 'copy' | 'start' | 'leave';
+    readonly rect: Rect;
+    readonly enabled: boolean;
+  }[];
+  /** The code field (menu); null on the room screen. */
+  readonly field: Rect | null;
+  /** The hero cards with each player's tag (room); empty on the menu. */
+  readonly cards: readonly {
+    readonly hero: HeroKind;
+    readonly rect: Rect;
+    readonly tags: readonly ('You' | 'Friend')[];
+  }[];
+}
+
+/** Where the debug API reads the room from: the coop service's view and the room scene. */
+export interface RoomSource {
+  /** The room, or null outside a room. */
+  room(): RoomSnapshot | null;
+  /** The friend menu or room screen as drawn, or null when scene `room` is not shown. */
+  screen(): RoomScreenSnapshot | null;
+}
+
+const NO_ROOM: RoomSource = { room: () => null, screen: () => null };
+
+/** The room from the coop service's view and its run's session view; null outside a room. */
+export function roomSnapshot(view: CoopView, session: SessionView | null): RoomSnapshot | null {
+  if (view.role === null) return null;
+  return {
+    code: view.code,
+    link: view.link,
+    role: view.role,
+    localPlayer: view.local,
+    connection: view.connection,
+    players: view.players.map(({ id, hero, present }) => ({ id, hero, present })),
+    inputDelay: INPUT_DELAY,
+    waiting: session?.stalled ?? false,
+    pausedBy: session?.pausedBy ?? [],
+    friendGone: session?.friendGone ?? false,
+    hashCheck: session?.hashCheck ?? null,
+    desync: session?.desync ?? null,
+  };
 }
 
 /** Effects as the view runs them (specs/017-power-glow/contracts/debug-api.md). */
@@ -543,6 +633,7 @@ export function createDebugApi(
   getSelect: () => SelectSnapshot | null = () => null,
   getDrawn: () => DrawnFrame = () => EMPTY_DRAWN,
   effects: Effects = createEffects(),
+  rooms: RoomSource = NO_ROOM,
 ): DebugApi {
   const snapshot = (): DebugSnapshot => {
     const session = getSession();
@@ -552,6 +643,8 @@ export function createDebugApi(
     const offerScreen = scene === 'game' ? (session?.offerScreen() ?? null) : null;
     const joystick = scene === 'game' ? (session?.joystickView() ?? null) : null;
     const bossHud = scene === 'game' ? (session?.bossHud() ?? null) : null;
+    const room = rooms.room();
+    const roomScreen = scene === 'room' ? rooms.screen() : null;
     return Object.freeze({
       scene,
       seed: session?.state.seed ?? pageSeed,
@@ -563,16 +656,25 @@ export function createDebugApi(
       joystick: joystick === null ? null : Object.freeze({ ...joystick }),
       bossHud: bossHud === null ? null : freezeBossHud(bossHud),
       effects: effectsSnapshot(effects),
+      room: room === null ? null : freezeRoom(room),
+      roomScreen: roomScreen === null ? null : freezeRoomScreen(roomScreen),
     });
   };
+  // In a room one browser cannot pause or step a shared run: these change nothing there.
+  const inRoom = (): boolean => rooms.room() !== null;
   return Object.freeze({
     snapshot,
-    pause: () => getSession()?.pause(),
-    resume: () => getSession()?.resume(),
+    pause: () => {
+      if (!inRoom()) getSession()?.pause();
+    },
+    resume: () => {
+      if (!inRoom()) getSession()?.resume();
+    },
     step: (ticks: number) => {
       if (!Number.isInteger(ticks) || ticks < 1) {
         throw new RangeError(`step(ticks): ticks must be a positive integer, got ${ticks}`);
       }
+      if (inRoom()) return snapshot();
       const session = getSession();
       // After game over the run never advances, however it ended: report it as it is.
       if (session?.state.phase === 'over') return snapshot();
@@ -583,6 +685,34 @@ export function createDebugApi(
       return snapshot();
     },
     drawn: () => freezeDrawn(getDrawn()),
+  });
+}
+
+function freezeRoom(room: RoomSnapshot): RoomSnapshot {
+  return Object.freeze({
+    ...room,
+    players: Object.freeze(room.players.map((p) => Object.freeze({ ...p }))),
+    pausedBy: Object.freeze([...room.pausedBy]),
+    hashCheck: room.hashCheck === null ? null : Object.freeze({ ...room.hashCheck }),
+  });
+}
+
+function freezeRoomScreen(screen: RoomScreenSnapshot): RoomScreenSnapshot {
+  return Object.freeze({
+    ...screen,
+    buttons: Object.freeze(
+      screen.buttons.map((b) => Object.freeze({ ...b, rect: Object.freeze({ ...b.rect }) })),
+    ),
+    field: screen.field === null ? null : Object.freeze({ ...screen.field }),
+    cards: Object.freeze(
+      screen.cards.map((c) =>
+        Object.freeze({
+          ...c,
+          rect: Object.freeze({ ...c.rect }),
+          tags: Object.freeze([...c.tags]),
+        }),
+      ),
+    ),
   });
 }
 
@@ -640,8 +770,18 @@ export function installDebugApi(
   getSelect: () => SelectSnapshot | null = () => null,
   getDrawn: () => DrawnFrame = () => EMPTY_DRAWN,
   effects: Effects = createEffects(),
+  rooms: RoomSource = NO_ROOM,
 ): DebugApi {
-  const api = createDebugApi(getScene, getSession, pageSeed, sound, getSelect, getDrawn, effects);
+  const api = createDebugApi(
+    getScene,
+    getSession,
+    pageSeed,
+    sound,
+    getSelect,
+    getDrawn,
+    effects,
+    rooms,
+  );
   window.__blocky = api;
   return api;
 }

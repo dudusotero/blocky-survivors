@@ -2,12 +2,13 @@ import { HERO_KINDS } from '../core/heroes';
 import type { HeroKind } from '../core/types';
 import { offerCards, OFFER_MARGIN } from './offerLayout';
 import {
+  MENU_BUTTON_HEIGHT,
   MENU_MARGIN,
   selectOptionsButton,
   selectTitleSpan,
   type ButtonRect,
 } from './optionsLayout';
-import { HERO_TEXT, TEXT } from './text';
+import { COOP_TEXT, HERO_TEXT, TEXT } from './text';
 
 /** A rectangle in CSS pixels with a top-left origin. */
 export type Rect = ButtonRect;
@@ -72,6 +73,11 @@ export interface SelectLayout {
   /** The hint, drawn with its top centre at (x, y). */
   readonly hint: SelectText & { readonly x: number; readonly y: number };
   readonly options: { readonly rect: Rect; readonly labelSize: number };
+  /**
+   * The Play with a friend button (specs/021-online-coop FR-001), shown only when a relay address
+   * is known; null otherwise.
+   */
+  readonly friend: { readonly rect: Rect; readonly labelSize: number } | null;
   /** Dash, Brick, Orbit. */
   readonly cards: readonly SelectCardLayout[];
 }
@@ -100,6 +106,98 @@ const COMPACT_TOP = MENU_MARGIN + COMPACT_OPTIONS.height + 8;
 const COMPACT_BOTTOM_MARGIN = 8;
 /** Card line and hint sizes tried in order; names are 4 px larger. */
 const COMPACT_STEPS = [14, 13, 12] as const;
+/** Widest and narrowest the Play with a friend button gets, and its label sizes. */
+const FRIEND_WIDTH = 220;
+const FRIEND_MIN_WIDTH = 180;
+const FRIEND_LABEL_SIZES = [20, 18, 16] as const;
+const FRIEND_LABEL_MIN = 14;
+/** Gap between the friend and Options buttons, and room around the friend label. */
+const BUTTON_GAP = 16;
+const LABEL_PADDING = 16;
+/** Width of the Options button (optionsLayout's select button). */
+const OPTIONS_WIDTH = 140;
+
+/** The largest label size whose "Play with a friend" fits a button `width` wide. */
+function friendLabelSize(measure: Measure, width: number): number {
+  for (const size of FRIEND_LABEL_SIZES) {
+    if (measure(COOP_TEXT.playWithFriend, size, true).width <= width - LABEL_PADDING) return size;
+  }
+  return FRIEND_LABEL_MIN;
+}
+
+/** The friend button `width` × `height` at (x, y) with the label size that fits it. */
+function friendButton(
+  measure: Measure,
+  x: number,
+  y: number,
+  width: number,
+  height: number = MENU_BUTTON_HEIGHT,
+): NonNullable<SelectLayout['friend']> {
+  return {
+    rect: { x, y, width, height },
+    labelSize: friendLabelSize(measure, width),
+  };
+}
+
+/** The friend button in the top band, left of Options in the top-right corner. */
+function cornerFriend(measure: Measure, options: Rect): NonNullable<SelectLayout['friend']> {
+  const x = options.x - BUTTON_GAP - FRIEND_MIN_WIDTH;
+  return friendButton(measure, x, options.y, FRIEND_MIN_WIDTH, options.height);
+}
+
+/** The corner Options button of `width` (optionsLayout's corner place). */
+function cornerOptions(width: number): Rect {
+  return {
+    x: width - MENU_MARGIN - OPTIONS_WIDTH,
+    y: MENU_MARGIN,
+    width: OPTIONS_WIDTH,
+    height: MENU_BUTTON_HEIGHT,
+  };
+}
+
+/**
+ * The Options and friend buttons under the hint ending at `top`: side by side and centred when they
+ * fit across, else stacked (Options first) when they fit above the bottom margin, else both in the
+ * top band (the friend button left of Options in the corner).
+ */
+function regularButtons(
+  measure: Measure,
+  width: number,
+  height: number,
+  top: number,
+): { options: Rect; friend: NonNullable<SelectLayout['friend']> } {
+  const y = top + BUTTON_GAP;
+  const bottom = height - MENU_MARGIN;
+  const free = width - 2 * MENU_MARGIN;
+  const friendWidth = Math.min(FRIEND_WIDTH, free - BUTTON_GAP - OPTIONS_WIDTH);
+  if (friendWidth >= FRIEND_MIN_WIDTH && y + MENU_BUTTON_HEIGHT <= bottom) {
+    const left = Math.round((width - (friendWidth + BUTTON_GAP + OPTIONS_WIDTH)) / 2);
+    return {
+      friend: friendButton(measure, left, y, friendWidth),
+      options: {
+        x: left + friendWidth + BUTTON_GAP,
+        y,
+        width: OPTIONS_WIDTH,
+        height: MENU_BUTTON_HEIGHT,
+      },
+    };
+  }
+  const stackedWidth = Math.min(FRIEND_WIDTH, free);
+  const second = y + MENU_BUTTON_HEIGHT + BUTTON_GAP;
+  if (second + MENU_BUTTON_HEIGHT <= bottom) {
+    return {
+      options: {
+        x: Math.round((width - OPTIONS_WIDTH) / 2),
+        y,
+        width: OPTIONS_WIDTH,
+        height: MENU_BUTTON_HEIGHT,
+      },
+      friend: friendButton(measure, Math.round((width - stackedWidth) / 2), second, stackedWidth),
+    };
+  }
+  const options = cornerOptions(width);
+  return { options, friend: cornerFriend(measure, options) };
+}
 
 function text(
   measure: Measure,
@@ -192,24 +290,31 @@ function card(measure: Measure, hero: HeroKind, rect: Rect, style: CardStyle): S
 }
 
 /** Today's (v0.6.0) select: the level-up offer's cards, the hint under them, Options under it. */
-function regularLayout(width: number, height: number, measure: Measure): SelectLayout {
+function regularLayout(
+  width: number,
+  height: number,
+  measure: Measure,
+  withFriend: boolean,
+): SelectLayout {
   const rects = offerCards(width, height, HERO_KINDS.length);
   const first = rects[0]!;
   const last = rects[rects.length - 1]!;
   const hintPart = hint(measure, width, last.y + last.height + REGULAR_HINT_GAP, REGULAR_HINT_SIZE);
-  const optionsRect = selectOptionsButton(width, height, hintPart.y + hintPart.rect.height);
+  const hintBottom = hintPart.y + hintPart.rect.height;
+  const buttons = withFriend ? regularButtons(measure, width, height, hintBottom) : null;
+  const optionsRect = buttons?.options ?? selectOptionsButton(width, height, hintBottom);
+  const friend = buttons?.friend ?? null;
+  // In the top band the title keeps clear of the leftmost corner button.
+  const corner = friend !== null && friend.rect.y === MENU_MARGIN ? friend.rect : optionsRect;
   // The title is centred on the screen; when that would run under the Options button in the
   // corner (a short screen), it is centred in the width left of the button and shrinks to fit.
   const start = Math.round(Math.max(28, Math.min(48, width * 0.06)));
   const bottom = first.y - REGULAR_TITLE_GAP;
   let titlePart = title(measure, start, width / 2, bottom);
   const r = titlePart.rect;
-  const overlaps =
-    r.x + r.width > optionsRect.x &&
-    r.y < optionsRect.y + optionsRect.height &&
-    optionsRect.y < bottom;
+  const overlaps = r.x + r.width > corner.x && r.y < corner.y + corner.height && corner.y < bottom;
   if (overlaps) {
-    const span = selectTitleSpan(width, optionsRect);
+    const span = selectTitleSpan(width, corner);
     const size = shrinkTitle(measure, start, span);
     titlePart = title(measure, size, (span.left + span.right) / 2, bottom);
   }
@@ -227,6 +332,7 @@ function regularLayout(width: number, height: number, measure: Measure): SelectL
     title: titlePart,
     hint: hintPart,
     options: { rect: optionsRect, labelSize: OPTIONS_LABEL_SIZE },
+    friend,
     cards: HERO_KINDS.map((hero, i) => card(measure, hero, rects[i]!, style)),
   };
 }
@@ -237,6 +343,7 @@ function compactLayout(
   height: number,
   measure: Measure,
   step: number,
+  withFriend: boolean,
 ): SelectLayout {
   const optionsRect: Rect = {
     x: width - MENU_MARGIN - COMPACT_OPTIONS.width,
@@ -244,7 +351,8 @@ function compactLayout(
     width: COMPACT_OPTIONS.width,
     height: COMPACT_OPTIONS.height,
   };
-  const span = selectTitleSpan(width, optionsRect);
+  const friend = withFriend ? cornerFriend(measure, optionsRect) : null;
+  const span = selectTitleSpan(width, friend?.rect ?? optionsRect);
   const titleSize = shrinkTitle(measure, COMPACT_TITLE_SIZE, span);
   const titleHeight = measure(TEXT.title, titleSize, true).height;
   const titlePart = title(
@@ -306,6 +414,7 @@ function compactLayout(
     title: titlePart,
     hint: hint(measure, width, top + cardHeight + COMPACT_HINT_GAP, step),
     options: { rect: optionsRect, labelSize: OPTIONS_LABEL_SIZE },
+    friend,
     cards,
   };
 }
@@ -335,6 +444,7 @@ export function selectFits(layout: SelectLayout, width: number, height: number):
     layout.title.rect,
     layout.hint.rect,
     layout.options.rect,
+    ...(layout.friend === null ? [] : [layout.friend.rect]),
     ...layout.cards.map((c) => c.rect),
   ];
   if (!parts.every((r) => insideRect(r, screen))) return false;
@@ -349,14 +459,20 @@ export function selectFits(layout: SelectLayout, width: number, height: number):
 /**
  * Lays out the character select on a `width` × `height` screen. Portrait screens and landscape
  * screens where it fits keep the regular (v0.6.0) layout; other landscape screens get the compact
- * one, with the largest text step whose layout fits (12 px when none does).
+ * one, with the largest text step whose layout fits (12 px when none does). With `withFriend` (a
+ * relay address is known, specs/021-online-coop FR-001) the Play with a friend button joins Options.
  */
-export function selectLayout(width: number, height: number, measure: Measure): SelectLayout {
-  const regular = regularLayout(width, height, measure);
+export function selectLayout(
+  width: number,
+  height: number,
+  measure: Measure,
+  withFriend = false,
+): SelectLayout {
+  const regular = regularLayout(width, height, measure, withFriend);
   if (height > width || selectFits(regular, width, height)) return regular;
-  let compact = compactLayout(width, height, measure, COMPACT_STEPS[0]);
+  let compact = compactLayout(width, height, measure, COMPACT_STEPS[0], withFriend);
   for (const step of COMPACT_STEPS) {
-    compact = compactLayout(width, height, measure, step);
+    compact = compactLayout(width, height, measure, step, withFriend);
     if (selectFits(compact, width, height)) break;
   }
   return compact;

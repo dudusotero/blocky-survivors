@@ -1,0 +1,501 @@
+import Phaser from 'phaser';
+import { TEXT_STYLE, UI_COLORS, VISUALS } from '../assets/manifest';
+import { HERO_KINDS } from '../core/heroes';
+import type { HeroKind } from '../core/types';
+import type { RoomScreenSnapshot } from '../debug/api';
+import type { Coop, CoopView } from '../net/coop';
+import type { RunSetup } from '../net/protocol';
+import { addCharacter, heroVisual } from '../render/visuals';
+import { rectContains } from '../ui/optionsLayout';
+import { menuLayout, rectAt, roomLayout, type Rect, type TextBox } from '../ui/roomLayout';
+import { COOP_TEXT, coopNoticeText, HERO_TEXT, roomCodeLabel } from '../ui/text';
+import { GameScene, TOUCH_SEEN, type GameOptions, type GameStartData } from './GameScene';
+import { TitleScene } from './TitleScene';
+
+/** Start data of the room scene: a room code to join at once (from `?room=<code>`). */
+export interface RoomStartData {
+  readonly join?: string;
+}
+
+const KEY = Phaser.Input.Keyboard.KeyCodes;
+const HIGHLIGHT_WIDTH = 4;
+/** How long Copy link reads "Link copied" after a copy. */
+const COPIED_MS = 1500;
+/** Letters a room code may hold (data-model.md `Room.code`); anything else typed is dropped. */
+const NOT_CODE = /[^ABCDEFGHJKLMNPQRSTUVWXYZ]/g;
+
+type ButtonName = 'create' | 'join' | 'back' | 'copy' | 'start' | 'leave';
+
+interface Button {
+  readonly back: Phaser.GameObjects.Rectangle;
+  readonly label: Phaser.GameObjects.Text;
+  rect: Rect;
+  enabled: boolean;
+}
+
+interface RoomCardObjects {
+  readonly back: Phaser.GameObjects.Rectangle;
+  readonly hero: Phaser.GameObjects.Image;
+  readonly name: Phaser.GameObjects.Text;
+  readonly tags: Phaser.GameObjects.Text;
+  rect: Rect;
+}
+
+function textStyle(
+  size: number,
+  color: string = TEXT_STYLE.color,
+  bold = false,
+): Phaser.Types.GameObjects.Text.TextStyle {
+  return {
+    fontFamily: TEXT_STYLE.fontFamily,
+    fontStyle: bold ? 'bold' : 'normal',
+    color,
+    fontSize: `${size}px`,
+  };
+}
+
+/** Unsigned 32-bit seed from the browser's random source; the core only ever receives the seed. */
+function randomSeed(): number {
+  return crypto.getRandomValues(new Uint32Array(1))[0] ?? 0;
+}
+
+/**
+ * The friend menu and the room screen (specs/021-online-coop FR-001, research.md R10), one scene
+ * for both so the room's lifecycle stays in one place; the room itself lives in the coop service.
+ * **Menu**: Create room, a code field (an HTML input placed over the layout's field, so a phone
+ * raises its keyboard) with Join room, Back and a notice line; Enter joins the typed code or
+ * creates a room, Escape goes back. **Room**: the code with Copy link, the three hero cards with
+ * each player's pick tagged You or Friend, a status line, Start (host only, Enter) and Leave
+ * (Escape); the arrows or A/D pick. The host's Start builds the run setup from its own flags
+ * (research.md R9); every browser starts the run when the coop service reports it started.
+ */
+export class RoomScene extends Phaser.Scene {
+  static readonly KEY = 'room';
+
+  private readonly coop: Coop | null;
+  private readonly options: GameOptions;
+  private joinCode: string | null = null;
+  private snapshot: RoomScreenSnapshot | null = null;
+
+  constructor(coop: Coop | null, options: GameOptions) {
+    super(RoomScene.KEY);
+    this.coop = coop;
+    this.options = options;
+  }
+
+  init(data: RoomStartData): void {
+    this.joinCode = data.join ?? null;
+  }
+
+  /** The screen as drawn, for test mode (contracts/debug-api.md `roomScreen`). */
+  roomScreen(): RoomScreenSnapshot | null {
+    return this.snapshot;
+  }
+
+  create(): void {
+    const coop = this.coop;
+    if (coop === null) {
+      this.scene.start(TitleScene.KEY);
+      return;
+    }
+    // Letters typed into the code field must reach it: no key is captured on this screen.
+    this.input.keyboard?.clearCaptures();
+    const runsAtStart = coop.view().runs;
+    let leaving = false;
+    let copiedAt: number | null = null;
+
+    const button = (label: string): Button => ({
+      back: this.add.rectangle(0, 0, 1, 1, UI_COLORS.button).setOrigin(0, 0),
+      label: this.add.text(0, 0, label, textStyle(20, TEXT_STYLE.color, true)).setOrigin(0.5),
+      rect: { x: 0, y: 0, width: 0, height: 0 },
+      enabled: true,
+    });
+    const buttons: Record<ButtonName, Button> = {
+      create: button(COOP_TEXT.createRoom),
+      join: button(COOP_TEXT.joinRoom),
+      back: button(COOP_TEXT.back),
+      copy: button(COOP_TEXT.copyLink),
+      start: button(COOP_TEXT.start),
+      leave: button(COOP_TEXT.leave),
+    };
+    const menuButtons: ButtonName[] = ['create', 'join', 'back'];
+    const roomButtons: ButtonName[] = ['copy', 'start', 'leave'];
+    const heading = this.add
+      .text(0, 0, COOP_TEXT.playWithFriend, textStyle(28, TEXT_STYLE.color, true))
+      .setOrigin(0.5);
+    const fieldBack = this.add
+      .rectangle(0, 0, 1, 1, UI_COLORS.card)
+      .setOrigin(0, 0)
+      .setStrokeStyle(2, UI_COLORS.cardHighlight);
+    const notice = this.add
+      .text(0, 0, '', { ...textStyle(16, TEXT_STYLE.mutedColor), align: 'center' })
+      .setOrigin(0.5, 0);
+    const codeText = this.add
+      .text(0, 0, '', textStyle(28, TEXT_STYLE.color, true))
+      .setOrigin(0, 0.5);
+    const status = this.add
+      .text(0, 0, '', { ...textStyle(16, TEXT_STYLE.mutedColor), align: 'center' })
+      .setOrigin(0.5);
+    const hint = this.add
+      .text(0, 0, COOP_TEXT.roomHint, textStyle(14, TEXT_STYLE.mutedColor))
+      .setOrigin(0.5);
+    const cards: RoomCardObjects[] = HERO_KINDS.map((kind) => ({
+      back: this.add.rectangle(0, 0, 1, 1, UI_COLORS.card).setOrigin(0, 0),
+      hero: addCharacter(this, heroVisual(kind)).setOrigin(0.5),
+      name: this.add
+        .text(0, 0, HERO_TEXT[kind].name, textStyle(18, TEXT_STYLE.color, true))
+        .setOrigin(0, 0.5),
+      tags: this.add.text(0, 0, '', textStyle(14, TEXT_STYLE.mutedColor)).setOrigin(0, 0.5),
+      rect: { x: 0, y: 0, width: 0, height: 0 },
+    }));
+
+    // The code field: a real input over the layout's field, so desktop typing and a phone's
+    // keyboard both work (research.md R10).
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.maxLength = 4;
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    input.setAttribute('autocapitalize', 'characters');
+    input.setAttribute('aria-label', COOP_TEXT.joinRoom);
+    input.placeholder = COOP_TEXT.codePlaceholder;
+    Object.assign(input.style, {
+      position: 'fixed',
+      background: 'transparent',
+      border: 'none',
+      outline: 'none',
+      color: TEXT_STYLE.color,
+      fontFamily: TEXT_STYLE.fontFamily,
+      fontWeight: 'bold',
+      textAlign: 'center',
+      letterSpacing: '0.3em',
+      textTransform: 'uppercase',
+      padding: '0',
+      margin: '0',
+      boxSizing: 'border-box',
+    });
+    input.addEventListener('input', () => {
+      const clean = input.value.toUpperCase().replace(NOT_CODE, '').slice(0, 4);
+      if (clean !== input.value) input.value = clean;
+    });
+    document.body.appendChild(input);
+    let field: Rect = { x: 0, y: 0, width: 0, height: 0 };
+    let fieldSize = 24;
+    const placeInput = (shown: boolean): void => {
+      input.style.display = shown ? 'block' : 'none';
+      if (!shown) return;
+      const bounds = this.game.canvas.getBoundingClientRect();
+      const scale = bounds.width / Math.max(1, this.scale.width);
+      Object.assign(input.style, {
+        left: `${bounds.left + field.x * scale}px`,
+        top: `${bounds.top + field.y * scale}px`,
+        width: `${field.width * scale}px`,
+        height: `${field.height * scale}px`,
+        fontSize: `${fieldSize * scale}px`,
+      });
+    };
+
+    const view = (): CoopView => coop.view();
+    let mode: 'menu' | 'room' = view().role === null ? 'menu' : 'room';
+    let screen = { width: this.scale.width, height: this.scale.height };
+    let highlight = Math.max(0, HERO_KINDS.indexOf(view().players[view().local].hero ?? 'dash'));
+
+    const placeButton = (b: Button, rect: Rect): void => {
+      b.rect = rect;
+      b.back.setPosition(rect.x, rect.y).setSize(rect.width, rect.height);
+      b.label.setPosition(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    };
+    const placeText = (text: Phaser.GameObjects.Text, box: TextBox, left = false): void => {
+      text.setFontSize(box.size).setWordWrapWidth(box.rect.width);
+      if (left) text.setPosition(box.rect.x, box.rect.y + box.rect.height / 2);
+      else text.setPosition(box.rect.x + box.rect.width / 2, box.rect.y + box.rect.height / 2);
+    };
+
+    const layout = (width: number, height: number): void => {
+      screen = { width, height };
+      const menu = menuLayout(width, height);
+      placeText(heading, menu.heading);
+      placeButton(buttons.create, menu.create);
+      placeButton(buttons.join, menu.join);
+      placeButton(buttons.back, menu.back);
+      field = menu.field;
+      fieldSize = menu.fieldSize;
+      fieldBack.setPosition(field.x, field.y).setSize(field.width, field.height);
+      notice
+        .setFontSize(menu.notice.size)
+        .setWordWrapWidth(menu.notice.rect.width)
+        .setPosition(menu.notice.rect.x + menu.notice.rect.width / 2, menu.notice.rect.y);
+      const room = roomLayout(width, height);
+      placeText(codeText, room.code, true);
+      placeButton(buttons.copy, room.copy);
+      placeButton(buttons.start, room.start);
+      placeButton(buttons.leave, room.leave);
+      placeText(status, room.status);
+      if (room.hint !== null) placeText(hint, room.hint);
+      hint.setData('shown', room.hint !== null);
+      room.cards.forEach((place, i) => {
+        const card = cards[i];
+        if (card === undefined) return;
+        card.rect = place.rect;
+        card.back
+          .setPosition(place.rect.x, place.rect.y)
+          .setSize(place.rect.width, place.rect.height);
+        const visual = VISUALS[heroVisual(place.hero)];
+        card.hero
+          .setScale(Math.min(1, place.heroBox / visual.frameSize))
+          .setPosition(Math.round(place.heroX), Math.round(place.heroY));
+        placeText(card.name, place.name, true);
+        placeText(card.tags, place.tags, true);
+      });
+      draw();
+    };
+
+    const hostSetup = (v: CoopView): RunSetup | null => {
+      const [host, guest] = v.players;
+      if (host.hero === null || guest.hero === null) return null;
+      const { debug, seed, build, firstBossDue, invulnerable } = this.options;
+      return {
+        seed: seed ?? randomSeed(),
+        heroes: [host.hero, guest.hero],
+        build: debug ? build : [],
+        ...(debug && firstBossDue !== undefined ? { firstBossDue } : {}),
+        invulnerable: debug && invulnerable,
+      };
+    };
+    const startEnabled = (v: CoopView): boolean =>
+      v.role === 'host' &&
+      v.connection === 'open' &&
+      v.players[1].present &&
+      v.players[0].hero !== null &&
+      v.players[1].hero !== null;
+
+    const toTitle = (): void => {
+      if (leaving) return;
+      leaving = true;
+      this.scene.start(TitleScene.KEY);
+    };
+    const leave = (): void => {
+      coop.leave();
+      toTitle();
+    };
+    const pick = (index: number): void => {
+      const hero: HeroKind | undefined = HERO_KINDS[index];
+      if (hero === undefined || mode !== 'room') return;
+      highlight = index;
+      coop.pick(hero);
+      draw();
+    };
+    const act = (name: ButtonName): void => {
+      if (leaving || !buttons[name].enabled) return;
+      if (name === 'create') {
+        coop.createRoom();
+      } else if (name === 'join') {
+        coop.joinRoom(input.value);
+      } else if (name === 'back' || name === 'leave') {
+        leave();
+        return;
+      } else if (name === 'copy') {
+        const link = view().link;
+        if (link !== null) {
+          void navigator.clipboard?.writeText(link).then(
+            () => {
+              copiedAt = this.time.now;
+            },
+            () => undefined,
+          );
+        }
+      } else if (name === 'start') {
+        const setup = hostSetup(view());
+        if (setup !== null) coop.start(setup);
+      }
+      draw();
+    };
+
+    const draw = (): void => {
+      const v = view();
+      mode = v.role === null ? 'menu' : 'room';
+      const menu = mode === 'menu';
+      for (const name of menuButtons) {
+        buttons[name].back.setVisible(menu);
+        buttons[name].label.setVisible(menu);
+      }
+      heading.setVisible(menu);
+      fieldBack.setVisible(menu);
+      notice.setVisible(menu);
+      const shownNotice =
+        v.notice === 'notFound' || v.notice === 'full' || v.notice === 'version'
+          ? coopNoticeText(v.notice)
+          : '';
+      notice.setText(shownNotice);
+      placeInput(menu);
+      const host = v.role === 'host';
+      for (const name of roomButtons) {
+        const shown = !menu && (name !== 'start' || host);
+        buttons[name].back.setVisible(shown);
+        buttons[name].label.setVisible(shown);
+      }
+      codeText.setVisible(!menu).setText(v.code === null ? '' : roomCodeLabel(v.code));
+      status.setVisible(!menu);
+      hint.setVisible(!menu && hint.getData('shown') === true);
+      const friendHere = v.players[1].present;
+      status.setText(
+        !host
+          ? COOP_TEXT.waitingForHost
+          : !friendHere
+            ? COOP_TEXT.waitingForJoin
+            : startEnabled(v)
+              ? ''
+              : COOP_TEXT.pickHeroes,
+      );
+      buttons.start.enabled = startEnabled(v);
+      buttons.copy.label.setText(
+        copiedAt !== null && this.time.now - copiedAt < COPIED_MS
+          ? COOP_TEXT.linkCopied
+          : COOP_TEXT.copyLink,
+      );
+      buttons.create.enabled = v.connection !== 'connecting';
+      buttons.join.enabled = v.connection !== 'connecting';
+      for (const b of Object.values(buttons)) b.back.setAlpha(b.enabled ? 1 : 0.5);
+      const own = v.players[v.local].hero;
+      const friend = v.players[v.local === 0 ? 1 : 0].hero;
+      cards.forEach((card, i) => {
+        const kind = HERO_KINDS[i]!;
+        const tags = [
+          ...(own === kind ? [COOP_TEXT.you] : []),
+          ...(friend === kind ? [COOP_TEXT.friend] : []),
+        ];
+        for (const part of [card.back, card.hero, card.name, card.tags]) part.setVisible(!menu);
+        card.tags.setText(tags.join(' · '));
+        if (own === kind) card.back.setStrokeStyle(HIGHLIGHT_WIDTH, UI_COLORS.cardHighlight);
+        else card.back.setStrokeStyle();
+      });
+      publish(v, shownNotice);
+    };
+
+    const publish = (v: CoopView, shownNotice: string): void => {
+      const menu = mode === 'menu';
+      const names = menu
+        ? menuButtons
+        : roomButtons.filter((n) => n !== 'start' || v.role === 'host');
+      const own = v.players[v.local].hero;
+      const friend = v.players[v.local === 0 ? 1 : 0].hero;
+      this.snapshot = {
+        screen: menu ? 'menu' : 'room',
+        width: screen.width,
+        height: screen.height,
+        code: menu ? (input.value === '' ? null : input.value) : v.code,
+        notice: menu && shownNotice !== '' ? shownNotice : null,
+        buttons: names.map((name) => ({
+          name,
+          rect: { ...buttons[name].rect },
+          enabled: buttons[name].enabled,
+        })),
+        field: menu ? { ...field } : null,
+        cards: menu
+          ? []
+          : cards.map((card, i) => {
+              const kind = HERO_KINDS[i]!;
+              return {
+                hero: kind,
+                rect: { ...card.rect },
+                tags: [
+                  ...(own === kind ? (['You'] as const) : []),
+                  ...(friend === kind ? (['Friend'] as const) : []),
+                ],
+              };
+            }),
+      };
+    };
+
+    layout(this.scale.width, this.scale.height);
+    const onResize = (size: Phaser.Structs.Size): void => layout(size.width, size.height);
+    this.scale.on(Phaser.Scale.Events.RESIZE, onResize);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.scale.off(Phaser.Scale.Events.RESIZE, onResize);
+      input.remove();
+      this.snapshot = null;
+    });
+
+    // A room link joins at once (`?room=<code>`).
+    if (this.joinCode !== null && view().role === null) {
+      input.value = this.joinCode;
+      coop.joinRoom(this.joinCode);
+      this.joinCode = null;
+    }
+
+    const ignoreKeysBefore = performance.now();
+    const handledKeys = new WeakSet<KeyboardEvent>();
+    this.input.keyboard?.on(Phaser.Input.Keyboard.Events.ANY_KEY_DOWN, (event: KeyboardEvent) => {
+      if (event.repeat || event.timeStamp < ignoreKeysBefore || handledKeys.has(event)) return;
+      handledKeys.add(event);
+      const code = event.keyCode;
+      if (code === KEY.ESC) {
+        leave();
+      } else if (mode === 'menu') {
+        if (code === KEY.ENTER) act(input.value.length === 4 ? 'join' : 'create');
+      } else if (code === KEY.LEFT || code === KEY.UP || code === KEY.A) {
+        pick(Math.max(0, highlight - 1));
+      } else if (code === KEY.RIGHT || code === KEY.DOWN || code === KEY.D) {
+        pick(Math.min(HERO_KINDS.length - 1, highlight + 1));
+      } else if (code === KEY.ENTER || code === KEY.SPACE) {
+        if (view().role === 'host') act('start');
+        else pick(highlight);
+      }
+    });
+
+    // A button or card acts when the same pointer goes down and up on it.
+    let press: { readonly pointerId: number; readonly target: ButtonName | number } | null = null;
+    const targetAt = (x: number, y: number): ButtonName | number | null => {
+      const names = mode === 'menu' ? menuButtons : roomButtons;
+      for (const name of names) {
+        if (buttons[name].back.visible && rectContains(buttons[name].rect, x, y)) return name;
+      }
+      if (mode !== 'room') return null;
+      const index = rectAt(
+        cards.map((card) => card.rect),
+        x,
+        y,
+      );
+      return index >= 0 ? index : null;
+    };
+    this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
+      if (pointer.wasTouch) this.registry.set(TOUCH_SEEN, true);
+      const target = targetAt(pointer.x, pointer.y);
+      press = target === null ? null : { pointerId: pointer.id, target };
+      // A tap outside the field closes the phone's keyboard.
+      if (document.activeElement === input) input.blur();
+    });
+    const onUp = (pointer: Phaser.Input.Pointer): void => {
+      const pressed = press;
+      if (pressed === null || pressed.pointerId !== pointer.id) return;
+      press = null;
+      if (pointer.wasCanceled || targetAt(pointer.x, pointer.y) !== pressed.target) return;
+      if (typeof pressed.target === 'number') pick(pressed.target);
+      else act(pressed.target);
+    };
+    this.input.on(Phaser.Input.Events.POINTER_UP, onUp);
+    this.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, onUp);
+
+    // Each frame: follow the room (a friend joining, picks, a started run, a closed room).
+    this.events.on(Phaser.Scenes.Events.UPDATE, () => {
+      if (leaving) return;
+      const v = view();
+      if (v.notice === 'connectionLost') {
+        toTitle();
+        return;
+      }
+      if (v.role !== null && v.notice === 'closed') {
+        // The host left: the guest returns to the select with "The room was closed".
+        leave();
+        return;
+      }
+      if (v.runs !== runsAtStart && v.setup !== null && coop.session !== null) {
+        leaving = true;
+        const data: GameStartData = { coop: true };
+        this.scene.start(GameScene.KEY, data);
+        return;
+      }
+      draw();
+    });
+  }
+}

@@ -7,7 +7,7 @@ import {
   type PeerMessage,
   type RunSetup,
 } from './protocol';
-import { createSession, type LockstepSession } from './session';
+import { createSession, type LockstepSession, type SessionView } from './session';
 import type { Connect, Socket } from './socket';
 
 // The coop service (specs/021-online-coop data-model.md "Coop service", research.md R12): the room
@@ -50,6 +50,8 @@ export interface Coop {
   view(): CoopView;
   /** The lockstep session of the current run, or null outside a run. */
   readonly session: LockstepSession | null;
+  /** The session's view at the coop's clock, or null outside a run. */
+  sessionView(): SessionView | null;
   createRoom(): void;
   /** Joins the room `code`; an invalid code gives the notice `notFound` at once. */
   joinRoom(code: string): void;
@@ -128,12 +130,15 @@ export function createCoop(
     queue.length = 0;
   }
 
-  /** The connection is lost: the run (if any) ends as Connection lost. */
+  /**
+   * The connection is lost: the run (if any) ends as Connection lost and the room is forgotten, so
+   * the player can create or join a new room from the select (PR #151 review).
+   */
   function lose(): void {
     session?.end('connectionLost');
     notice = 'connectionLost';
     closeSocket();
-    pending = false;
+    resetRoom();
   }
 
   function sendClient(message: ClientMessage): void {
@@ -251,6 +256,9 @@ export function createCoop(
     },
     get session() {
       return session;
+    },
+    sessionView() {
+      return session?.view(clock()) ?? null;
     },
     createRoom() {
       if (role !== null || pending) return;

@@ -10,12 +10,13 @@ import {
   OFFER_MARGIN,
   offerCardParts,
   offerCards,
+  waitingPlace,
   type CardRect,
 } from '../../src/ui/offerLayout';
 import { hudLayout, slotsShown } from '../../src/ui/hudLayout';
 import { FUSED_KINDS, WEAPON_TOP_LEVEL } from '../../src/core/items';
 import type { Card } from '../../src/core/types';
-import { cardText } from '../../src/ui/text';
+import { cardText, COOP_TEXT } from '../../src/ui/text';
 
 function expectInside(cards: readonly CardRect[], width: number, height: number): void {
   for (const c of cards) {
@@ -310,4 +311,28 @@ describe('breatherScreen (specs/014-auto-pick-breather FR-008)', () => {
       expect(CHECKBOX_LABEL_FONT).toBeGreaterThanOrEqual(12);
     });
   }
+});
+
+describe('waitingPlace (specs/021-online-coop T030)', () => {
+  it.each([
+    [1280, 720],
+    [390, 844],
+    [844, 390],
+    [640, 280],
+  ] as const)(
+    'fits "Waiting for your friend to choose…" in two lines at %i×%i',
+    (width, height) => {
+      const place = waitingPlace(width, height);
+      const { rect } = place;
+      expect(rect.x).toBeGreaterThanOrEqual(0);
+      expect(rect.y).toBeGreaterThanOrEqual(0);
+      expect(rect.x + rect.width).toBeLessThanOrEqual(width);
+      expect(rect.y + rect.height).toBeLessThanOrEqual(height);
+      expect(place.size).toBeGreaterThanOrEqual(12);
+      // A wide bold font: 0.62 em per character, at most two lines.
+      const lineWidth = COOP_TEXT.waitingForChoice.length * place.size * 0.62;
+      expect(Math.ceil(lineWidth / place.wrap)).toBeLessThanOrEqual(2);
+      expect(place.x).toBe(rect.x + rect.width / 2);
+    },
+  );
 });

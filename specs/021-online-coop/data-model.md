@@ -36,13 +36,11 @@ A player with `health <= 0` while another lives. Already: not moved, never fires
 | `commands` | `Map<step, [InputCommand?, InputCommand?]>` | held commands of both players; steps 0..5 prefilled with `EMPTY_COMMAND`; an entry is dropped once its step has run |
 | `remoteNext` | integer | next step expected from the friend (contiguity check, starts at 6) |
 | `pauses` | `Map<player, step>` | pause holders and the step each holds from |
-| `pendingChoice` | `number \| null` | local card index waiting for the next produced command; with `pendingAutoBreather` |
+| `pendingChoice` | `{ choice, autoBreather } \| null` | local card choice waiting for the next produced command |
 | `chosen` | boolean | local player has sent a choice for the current offer (shows the waiting line) |
-| `pendingGiveUp` | boolean | Leave confirmed: the next produced command carries `giveUp: true` |
 | `lastHeard` | ms | clock time of the friend's last message |
 | `waitingSince` | ms or null | when the run started waiting for the friend's command |
 | `friendGone` | boolean | set once; later friend messages are ignored |
-| `goneFrom` | step or null | first step whose friend command was missing after going gone |
 | `hashes` | `Map<tick, { local?, remote? }>` | until both known |
 | `hashCheck` | `{ tick, local, remote } \| null` | last compared pair |
 | `desync` | tick or null | first mismatch |
@@ -50,15 +48,17 @@ A player with `health <= 0` while another lives. Already: not moved, never fires
 
 ### Operations
 
-- `produce(input, now)`: when no local pause is held, for each step this frame runs, builds the command for `sentUpTo` (input axes; `choice`/`autoBreather` once from `pendingChoice`; `giveUp` once from `pendingGiveUp`), stores it, advances `sentUpTo`; returns the batch to send.
-- `ready(now)`: whether `nextStep` can run: both commands held (or the friend is gone, then the synthesized give-up), and `nextStep < min(pauses)`. Updates `waitingSince`.
+- `produce(input)`: when no local pause is held, fills the horizon back to `nextStep + delay`: for each missing step builds the command for `sentUpTo` (input axes; `choice`/`autoBreather` once from `pendingChoice`), stores it, advances `sentUpTo`; returns the batch to send (null when nothing was produced or the friend is gone).
+- `choose(choice, autoBreather)`: stores the local card choice for the next produced command and sets `chosen`.
+- `ready(now)`: whether `nextStep` can run: both commands held (or the friend is gone, then the synthesized give-up from the first step whose friend command is missing), and `nextStep < min(pauses)`. Updates `waitingSince`.
 - `take()`: the two commands of `nextStep`, then `nextStep += 1`.
 - `afterTick(state)`: on an ordinary tick with `state.tick % 60 === 0`, records the local hash and returns a `hash` message.
 - `receive(message, now)`: applies a parsed friend message (`cmds`, `pause`, `resume`, `hash`); ignored once `friendGone`.
 - `leave()`: Leave confirmed: sends at once one command for `sentUpTo` with `giveUp: true` (even while the run is stopped by a pause), then the session is closed.
-- `pause()` / `resume()`: hold from `sentUpTo` / release and fill back to `nextStep + delay`.
+- `pause()` / `resume(now)`: hold from `sentUpTo` / release; the next `produce` fills the horizon back to `nextStep + delay` with the current axes.
 - `friendLeft()`: relay said `left` or `closed` in a run; `tick(now)` sets it after 5000 ms of silence with no pause held.
-- `view(now)`: `waiting` (true after 1000 ms of `waitingSince`), `pausedBy`, `friendGone`, `hashCheck`, `desync`, `chosen`.
+- `end(reason)`: the coop service ends the session when its socket closes.
+- `view(now)`: `waiting` (true after 1000 ms of `waitingSince`), `stalled` (true while `waitingSince` is set, any duration), `pausedBy`, `friendGone`, `hashCheck`, `desync`, `chosen`, `ended`.
 
 ### State transitions
 
@@ -83,6 +83,9 @@ any ──malformed message or own socket closed──▶ ended 'connectionLost'
 | `setup` | `RunSetup \| null` | the last start setup |
 | `session` | `LockstepSession \| null` | during a run |
 | `notice` | `'notFound' \| 'full' \| 'version' \| 'closed' \| 'connectionLost' \| null` | shown on the friend menu or the select |
+| `runs` | integer | runs started in this room; a change tells the room screen to start the new run |
+
+`createCoop(address, version, clock, connect, pageBase)`: `connect` opens the socket (`src/net/socket.ts` in the game, in-memory connections in `tests/net/harness.ts`), `pageBase` is the page address without its query, for the room link. Connection lost (a malformed message or the own socket closing) ends the run's session and forgets the room (code, role, seats), keeping only the notice, so the select can create or join a new room.
 
 ### RunSetup
 
@@ -108,7 +111,7 @@ Canonical constraints; tasks cite them as `Entity.field`.
 | `Room.seats` | at most 2; seat 0 is the host (player 0), seat 1 the guest (player 1) |
 | `Room.version` | string of at most 32 characters; a join with a different string is refused |
 | `Message.text` | one JSON object, at most 1024 bytes |
-| `Command.moveX`, `Command.moveY` | integers in [-127, 127] with `moveX² + moveY² ≤ 127²` |
+| `Command.moveX`, `Command.moveY` | integers in [-127, 127], no length rule (a keyboard diagonal is 127, 127; the core normalises the move) |
 | `Command.choice` | absent or an integer in [0, 3) (`OFFER_SIZE`) |
 | `Command.giveUp`, `Command.autoBreather` | absent or `true` |
 | `Batch.from` | integer in [0, 2^31), equal to the next step expected from that player |

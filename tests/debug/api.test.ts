@@ -22,12 +22,16 @@ import {
   type JoystickSnapshot,
   type OfferScreenSnapshot,
   type PauseSnapshot,
+  roomSnapshot,
+  type RoomScreenSnapshot,
+  type RoomSource,
   type SelectSnapshot,
 } from '../../src/debug/api';
 import { readUrlFlags } from '../../src/debug/flags';
 import { createEffects } from '../../src/render/effects/service';
 import { createSoundSettingsStore } from '../../src/save/soundSettings';
 import type { GameSession } from '../../src/scenes/GameScene';
+import { createAndJoin, createHarness, runSteps, startRun } from '../net/harness';
 
 /** A player with an audio context that starts every sound. */
 function fakePlayer(): SoundPlayer {
@@ -342,6 +346,8 @@ describe('debug API (contracts/debug-api.md)', () => {
       title: { x: 100, y: 20, width: 220, height: 36 },
       hint: { x: 50, y: 230, width: 460, height: 16 },
       options: { x: 412, y: 16, width: 140, height: 44 },
+      friend: null,
+      notice: null,
       cards: [
         { hero: 'dash', rect, content: { x: 24, y: 88, width: 140, height: 120 } },
         {
@@ -1234,5 +1240,93 @@ describe('effects in the snapshot (specs/017-power-glow/contracts/debug-api.md)'
     // The Slab's shot splashes the Cube 30 below it, and the Cube's shot the Slab.
     expect(shots.find((shot) => shot.target.id === 98)!.splash).toEqual([99]);
     expect(Object.isFrozen(shots[0]!.splash)).toBe(true);
+  });
+});
+
+describe('debug API in a room (specs/021-online-coop T026)', () => {
+  const sound = (): ReturnType<typeof createSound> =>
+    createSound(fakePlayer(), createSoundSettingsStore(null));
+
+  it('reports the room and leaves a shared run alone: pause, resume and step change nothing', () => {
+    const h = createHarness();
+    createAndJoin(h);
+    startRun(h);
+    runSteps(h, 12);
+    const session = fakeSession(7);
+    session.paused = false;
+    const rooms: RoomSource = {
+      room: () => roomSnapshot(h.guest.coop.view(), h.guest.coop.sessionView()),
+      screen: () => null,
+    };
+    const api = createDebugApi(
+      () => 'game',
+      () => session,
+      1,
+      sound(),
+      undefined,
+      undefined,
+      undefined,
+      rooms,
+    );
+    const room = api.snapshot().room!;
+    expect(room).toMatchObject({
+      role: 'guest',
+      localPlayer: 1,
+      connection: 'open',
+      inputDelay: 6,
+      waiting: false,
+      pausedBy: [],
+      friendGone: false,
+      desync: null,
+    });
+    expect(room.code).toMatch(/^[A-Z]{4}$/);
+    expect(room.link).toBe(`http://localhost/?room=${room.code}`);
+    expect(room.players).toEqual([
+      { id: 0, hero: 'dash', present: true },
+      { id: 1, hero: 'orbit', present: true },
+    ]);
+    expect(Object.isFrozen(room) && Object.isFrozen(room.players)).toBe(true);
+    api.pause();
+    expect(session.paused).toBe(false);
+    session.paused = true;
+    api.resume();
+    expect(session.paused).toBe(true);
+    const before = session.state.tick;
+    expect(api.step(60).run!.tick).toBe(before);
+    expect(api.snapshot().roomScreen).toBeNull();
+  });
+
+  it('reports no room outside one, and the room screen only while scene room is on top', () => {
+    const h = createHarness();
+    let scene = 'room';
+    const screen: RoomScreenSnapshot = {
+      screen: 'menu',
+      width: 390,
+      height: 844,
+      code: null,
+      notice: 'Room not found',
+      buttons: [{ name: 'create', rect: { x: 16, y: 300, width: 358, height: 56 }, enabled: true }],
+      field: { x: 16, y: 372, width: 202, height: 56 },
+      cards: [],
+    };
+    const rooms: RoomSource = {
+      room: () => roomSnapshot(h.host.coop.view(), h.host.coop.sessionView()),
+      screen: () => screen,
+    };
+    const api = createDebugApi(
+      () => scene,
+      () => null,
+      1,
+      sound(),
+      undefined,
+      undefined,
+      undefined,
+      rooms,
+    );
+    expect(api.snapshot().room).toBeNull();
+    expect(api.snapshot().roomScreen).toEqual(screen);
+    expect(Object.isFrozen(api.snapshot().roomScreen!.buttons[0]!.rect)).toBe(true);
+    scene = 'title';
+    expect(api.snapshot().roomScreen).toBeNull();
   });
 });

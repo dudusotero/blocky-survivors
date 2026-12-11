@@ -178,10 +178,19 @@ import { bounds, GiveUpPanel } from './GiveUpPanel';
 import { OfferPanel } from './OfferPanel';
 import { openOptions, type OptionsClosedData } from './OptionsScene';
 import { TitleScene } from './TitleScene';
+import type { Coop } from '../net/coop';
+import type { RunSetup } from '../net/protocol';
+import type { LockstepSession } from '../net/session';
+import { TICK_MS } from './fixedStep';
+import { COOP_TEXT } from '../ui/text';
 
-/** Start data of the game scene: the hero chosen on the character select. */
+/**
+ * Start data of the game scene: the hero chosen on the character select, or `coop` for the run the
+ * coop service has just started in a room (its setup and lockstep session come from the service).
+ */
 export interface GameStartData {
   readonly hero?: HeroKind;
+  readonly coop?: boolean;
 }
 
 /** How runs are set up in this page load (from the URL flags). */
@@ -223,9 +232,11 @@ export interface GameSession {
 /** Game registry key set once a touch has been seen in the page (the Play tap counts). */
 export const TOUCH_SEEN = 'touchSeen';
 
-const PLAYER_COUNT = 1;
-/** Id of the player this browser controls and the camera follows. */
-const LOCAL_PLAYER = 0;
+/**
+ * Most players of a run this scene draws: one alone, two in a room (specs/021-online-coop
+ * research.md R13). Every per-player pool is sized for it.
+ */
+const MAX_PLAYERS = 2;
 /** Orbit (the shortest timers) with Bolt and every passive at the top level: the fastest Bolt. */
 const MAXED: Holder = {
   hero: 'orbit',
@@ -242,7 +253,7 @@ const MAXED: Holder = {
 const BOLTS_PER_PLAYER =
   (Math.ceil(BOLT_RANGE / BOLT_SPEED / boltTicks(MAXED, MAXED.build.weapons[0]!)) + 1) *
   MAX_BOLTS_PER_SHOT;
-const BOLT_POOL = PLAYER_COUNT * BOLTS_PER_PLAYER;
+const BOLT_POOL = MAX_PLAYERS * BOLTS_PER_PLAYER;
 /**
  * Rivetstorm's rivets alive at once per player (specs/018-fusions): as many shots in the air as the
  * fastest Bolt (Rivetstorm keeps Bolt 8's interval), each of `MAX_RIVETS_PER_SHOT` rivets.
@@ -250,7 +261,7 @@ const BOLT_POOL = PLAYER_COUNT * BOLTS_PER_PLAYER;
 const RIVETS_PER_PLAYER =
   (Math.ceil(BOLT_RANGE / BOLT_SPEED / boltTicks(MAXED, newWeaponSlot('rivetstorm', 1))) + 1) *
   MAX_RIVETS_PER_SHOT;
-const RIVET_POOL = PLAYER_COUNT * RIVETS_PER_PLAYER;
+const RIVET_POOL = MAX_PLAYERS * RIVETS_PER_PLAYER;
 /** Every enemy kind drawn, the regular kinds then the bosses (specs/019-bosses-anvil). */
 const DRAWN_ENEMY_KINDS: readonly EnemyKind[] = [...ENEMY_KINDS, ...BOSS_KINDS];
 /** Images of each boss kind: one boss lives at a time. */
@@ -382,8 +393,20 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private readonly options: GameOptions;
   /** The game's sound: plays the events of the steps this scene runs in real time. */
   private readonly gameSound: Sound;
-  /** Hero of this session's runs, from the character select; Restart keeps it. */
+  /** Hero of this session's runs, from the character select; Restart keeps it. In a room, the local hero. */
   private hero: HeroKind = 'dash';
+  /** Online co-op (specs/021-online-coop), or null when no relay address is known. */
+  private readonly coop: Coop | null;
+  /** The lockstep session of a run in a room, or null for a run alone. */
+  private lockstep: LockstepSession | null = null;
+  /** The setup of a run in a room. */
+  private setup: RunSetup | null = null;
+  /** Id of the player this browser controls and the camera follows (0 alone, the room's id in a room). */
+  private localId: 0 | 1 = 0;
+  /** The local offer whose card was pressed in a room: its choice rides in a command (research.md R3). */
+  private chosenOffer: readonly Card[] | null = null;
+  /** "Waiting for your friend…": shown after 1 s of waiting for the friend's commands. */
+  private waitingLine!: Phaser.GameObjects.Text;
   private accumulator = 0;
   /** Scene time when the game-over screen appeared, or null while the run goes on. */
   private overAt: number | null = null;
@@ -592,9 +615,10 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private joystickBase!: Phaser.GameObjects.Arc;
   private joystickKnob!: Phaser.GameObjects.Arc;
 
-  constructor(options: GameOptions, sound: Sound, effects: Effects) {
+  constructor(options: GameOptions, sound: Sound, effects: Effects, coop: Coop | null = null) {
     super(GameScene.KEY);
     this.options = options;
+    this.coop = coop;
     this.gameSound = sound;
     // Spark directions and jitter are view-only: their seed never reaches the core.
     this.effects = new EffectsEngine(effects, createViewRandom(randomSeed()));
@@ -603,8 +627,24 @@ export class GameScene extends Phaser.Scene implements GameSession {
     registerMoments(this.effects);
   }
 
-  /** Keeps the hero chosen on the character select for this session (Dash without one). */
+  /**
+   * Keeps the hero chosen on the character select for this session (Dash without one); for a run in
+   * a room, its setup, lockstep session and the local player id from the coop service.
+   */
   init(data: GameStartData): void {
+    const coop = this.coop;
+    const setup = coop?.view().setup ?? null;
+    const session = coop?.session ?? null;
+    if (data.coop === true && coop !== null && setup !== null && session !== null) {
+      this.lockstep = session;
+      this.setup = setup;
+      this.localId = session.local;
+      this.hero = setup.heroes[session.local];
+      return;
+    }
+    this.lockstep = null;
+    this.setup = null;
+    this.localId = 0;
     this.hero = data.hero ?? 'dash';
   }
 
@@ -615,10 +655,10 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.bossLayer = new BossLayer(this);
     // Created before the gems and the enemies, so burning tiles lie under both and a gem on a glowing
     // tile keeps its own colour (specs/012-new-weapons-2 R9).
-    this.emberTileObjects = Array.from({ length: PLAYER_COUNT * MAX_EMBER_TILES }, () =>
+    this.emberTileObjects = Array.from({ length: MAX_PLAYERS * MAX_EMBER_TILES }, () =>
       addVisual(this, 'weapon.emberTile', 0, 0).setVisible(false),
     );
-    this.cinderTileObjects = Array.from({ length: PLAYER_COUNT * MAX_EMBER_TILES }, () =>
+    this.cinderTileObjects = Array.from({ length: MAX_PLAYERS * MAX_EMBER_TILES }, () =>
       addVisual(this, 'weapon.cinderTile', 0, 0).setVisible(false),
     );
     this.gemPools = {
@@ -651,67 +691,63 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.enemyPools = pools as Record<EnemyKind, IdPool<CharacterSprite>>;
     this.bolts = new VisualPool(this, 'projectile.bolt', BOLT_POOL);
     this.rivets = new VisualPool(this, 'weapon.rivet', RIVET_POOL);
-    this.tethers = Array.from({ length: PLAYER_COUNT * SATELLITES_PER_PLAYER }, () =>
+    this.tethers = Array.from({ length: MAX_PLAYERS * SATELLITES_PER_PLAYER }, () =>
       addVisual(this, 'weapon.tether', 0, 0).setVisible(false),
     );
-    this.lodestarTethers = Array.from({ length: PLAYER_COUNT * LODESTARS_PER_PLAYER }, () =>
+    this.lodestarTethers = Array.from({ length: MAX_PLAYERS * LODESTARS_PER_PLAYER }, () =>
       addVisual(this, 'weapon.lodestarTether', 0, 0).setVisible(false),
     );
     const blockObjects = (
       key: 'weapon.stamperShadow' | 'weapon.stamperBlock' | 'effect.stamperImpact',
     ) =>
-      Array.from({ length: PLAYER_COUNT * BLOCKS_PER_PLAYER }, () =>
+      Array.from({ length: MAX_PLAYERS * BLOCKS_PER_PLAYER }, () =>
         addVisual(this, key, 0, 0).setVisible(false),
       );
     this.stamperShadows = blockObjects('weapon.stamperShadow');
     this.stamperFlashes = blockObjects('effect.stamperImpact');
     this.stamperBlocks = blockObjects('weapon.stamperBlock');
-    this.tileObjects = Array.from({ length: PLAYER_COUNT * TILES_PER_PLAYER }, () =>
+    this.tileObjects = Array.from({ length: MAX_PLAYERS * TILES_PER_PLAYER }, () =>
       addVisual(this, 'weapon.skimmerTile', 0, 0).setVisible(false),
     );
-    this.quakeShadows = Array.from({ length: PLAYER_COUNT * BLOCKS_PER_PLAYER }, () =>
+    this.quakeShadows = Array.from({ length: MAX_PLAYERS * BLOCKS_PER_PLAYER }, () =>
       addVisual(this, 'weapon.quakeShadow', 0, 0).setVisible(false),
     );
-    this.quakeBlocks = Array.from({ length: PLAYER_COUNT * BLOCKS_PER_PLAYER }, () =>
+    this.quakeBlocks = Array.from({ length: MAX_PLAYERS * BLOCKS_PER_PLAYER }, () =>
       addVisual(this, 'weapon.quakeBlock', 0, 0).setVisible(false),
     );
-    this.quakeCracks = Array.from({ length: PLAYER_COUNT * BLOCKS_PER_PLAYER }, () =>
+    this.quakeCracks = Array.from({ length: MAX_PLAYERS * BLOCKS_PER_PLAYER }, () =>
       addOutline(this, 'weapon.quakeCrack', 0, 0).setVisible(false),
     );
-    this.scatterTiles = Array.from({ length: PLAYER_COUNT * TILES_PER_PLAYER }, () =>
+    this.scatterTiles = Array.from({ length: MAX_PLAYERS * TILES_PER_PLAYER }, () =>
       addVisual(this, 'weapon.scatterTile', 0, 0).setVisible(false),
     );
-    this.scatterShards = Array.from({ length: PLAYER_COUNT * SHARDS_PER_PLAYER }, () =>
+    this.scatterShards = Array.from({ length: MAX_PLAYERS * SHARDS_PER_PLAYER }, () =>
       addVisual(this, 'weapon.scatterShard', 0, 0).setVisible(false),
     );
-    this.swathBarObjects = Array.from({ length: PLAYER_COUNT * MAX_SWATH_SWIPES }, () =>
+    this.swathBarObjects = Array.from({ length: MAX_PLAYERS * MAX_SWATH_SWIPES }, () =>
       addVisual(this, 'weapon.swathBar', 0, 0).setVisible(false),
     );
-    this.tracerObjects = Array.from({ length: PLAYER_COUNT * MAX_TAGALONG_DRONES }, () =>
+    this.tracerObjects = Array.from({ length: MAX_PLAYERS * MAX_TAGALONG_DRONES }, () =>
       addVisual(this, 'weapon.tagalongTracer', 0, 0).setVisible(false),
     );
-    this.droneObjects = Array.from({ length: PLAYER_COUNT * MAX_TAGALONG_DRONES }, () =>
+    this.droneObjects = Array.from({ length: MAX_PLAYERS * MAX_TAGALONG_DRONES }, () =>
       addVisual(this, 'weapon.tagalongDrone', 0, 0).setVisible(false),
     );
-    this.crosscutBarObjects = Array.from({ length: PLAYER_COUNT * MAX_CROSSCUT_BARS }, () =>
+    this.crosscutBarObjects = Array.from({ length: MAX_PLAYERS * MAX_CROSSCUT_BARS }, () =>
       addVisual(this, 'weapon.crosscutBar', 0, 0).setVisible(false),
     );
     const entourage = (key: 'weapon.entourageDrone' | 'weapon.entourageTracer') =>
-      Array.from({ length: PLAYER_COUNT * MAX_ENTOURAGE_DRONES }, () =>
+      Array.from({ length: MAX_PLAYERS * MAX_ENTOURAGE_DRONES }, () =>
         addVisual(this, key, 0, 0).setVisible(false),
       );
     this.entourageTracers = entourage('weapon.entourageTracer');
     this.entourageDrones = entourage('weapon.entourageDrone');
-    this.entourageSplashes = Array.from({ length: PLAYER_COUNT * MAX_ENTOURAGE_DRONES }, () =>
+    this.entourageSplashes = Array.from({ length: MAX_PLAYERS * MAX_ENTOURAGE_DRONES }, () =>
       addOutline(this, 'weapon.entourageSplash', 0, 0).setVisible(false),
     );
     this.heroes = this.runHeroes().map((hero) => this.addCharacterSprite(heroKey(hero)));
-    this.satellites = new VisualPool(
-      this,
-      'weapon.satellite',
-      PLAYER_COUNT * SATELLITES_PER_PLAYER,
-    );
-    this.lodestars = new VisualPool(this, 'weapon.lodestar', PLAYER_COUNT * LODESTARS_PER_PLAYER);
+    this.satellites = new VisualPool(this, 'weapon.satellite', MAX_PLAYERS * SATELLITES_PER_PLAYER);
+    this.lodestars = new VisualPool(this, 'weapon.lodestar', MAX_PLAYERS * LODESTARS_PER_PLAYER);
 
     // The world is drawn in three layers (specs/013-pixel-art research.md R6): the floor under
     // every character, the characters sorted by their feet, and the weapons over every character.
@@ -786,9 +822,10 @@ export class GameScene extends Phaser.Scene implements GameSession {
       // The confirmation stays; its input delay starts again once the page is back.
       this.confirmShownAt = null;
       this.confirmPress = null;
-      if (this.shownOffer === null) {
+      // In a room a hidden page stops sending commands, so it always holds the shared pause (FR-005).
+      if (this.shownOffer === null || this.lockstep !== null) {
         this.pause();
-        return;
+        if (this.shownOffer === null) return;
       }
       this.offerShownAt = null;
       this.cardPress = null;
@@ -876,24 +913,35 @@ export class GameScene extends Phaser.Scene implements GameSession {
       .setVisible(true);
   }
 
-  /** The hero of each player: every player of this browser's runs plays the session's hero. */
+  /** The hero of each player: the room's picks in a room, else the one hero of the select. */
   private runHeroes(): HeroKind[] {
-    return Array.from({ length: PLAYER_COUNT }, () => this.hero);
+    return this.setup === null ? [this.hero] : [...this.setup.heroes];
   }
 
   /** A fresh run; in test mode it waits, paused at tick 0, for `resume()` or `step()`. */
   private startRun(): void {
     this.landings = [];
     this.tileTracks = [];
-    this.state = createRun({
-      seed: this.options.seed ?? randomSeed(),
-      heroes: this.runHeroes(),
-      invulnerable: this.options.debug && this.options.invulnerable,
-      startItems: this.options.debug ? this.options.build : [],
-      ...(this.options.debug && this.options.firstBossDue !== undefined
-        ? { firstBossDue: this.options.firstBossDue }
-        : {}),
-    });
+    const setup = this.setup;
+    // In a room both browsers create the run from the host's setup (research.md R9).
+    this.state =
+      setup !== null
+        ? createRun({
+            seed: setup.seed,
+            heroes: this.runHeroes(),
+            invulnerable: setup.invulnerable,
+            startItems: setup.build,
+            ...(setup.firstBossDue !== undefined ? { firstBossDue: setup.firstBossDue } : {}),
+          })
+        : createRun({
+            seed: this.options.seed ?? randomSeed(),
+            heroes: this.runHeroes(),
+            invulnerable: this.options.debug && this.options.invulnerable,
+            startItems: this.options.debug ? this.options.build : [],
+            ...(this.options.debug && this.options.firstBossDue !== undefined
+              ? { firstBossDue: this.options.firstBossDue }
+              : {}),
+          });
     // Nothing of the previous run may read as started in this one (R15).
     this.effects.reset(this.state);
     this.accumulator = 0;
@@ -901,7 +949,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.overPress = null;
     this.result = null;
     this.setOverHighlight(OVER_RESTART);
-    this.paused = this.options.debug;
+    // A run in a room never starts paused: one browser cannot hold a shared run (FR-008).
+    this.paused = this.options.debug && this.lockstep === null;
+    this.chosenOffer = null;
     this.joystick.reset();
     for (const kind of DRAWN_ENEMY_KINDS) this.enemyPools[kind].clear();
     resetCharacterMemory(this.characterMemory);
@@ -927,6 +977,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
 
   pause(): void {
     if (this.state.phase === 'over') return;
+    // In a room the pause is shared: the session holds it from its first unsent step (R4).
+    this.coopPeer()?.pause();
     this.paused = true;
     this.accumulator = 0;
     this.joystick.reset();
@@ -935,6 +987,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
 
   resume(): void {
     if (this.state.phase === 'over') return;
+    this.coopPeer()?.resume();
     this.closeConfirm();
     this.paused = false;
     this.accumulator = 0;
@@ -972,10 +1025,69 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.draw(1);
   }
 
+  /** The coop service while this run is in a room, else null. */
+  private coopPeer(): Coop | null {
+    return this.lockstep === null ? null : this.coop;
+  }
+
+  /**
+   * One frame of a run in a room (specs/021-online-coop research.md R3): the steps the session holds
+   * both players' commands for, ticks and decision steps alike (the time budget also runs while an
+   * offer holds the run, so commands keep flowing), then the local horizon refilled and sent as one
+   * batch. While the friend's command is late the run waits, with at most one tick of budget kept.
+   * Returns the drawing alpha.
+   */
+  private updateCoop(delta: number): number {
+    const session = this.lockstep!;
+    const coop = this.coop!;
+    if (session.view(performance.now()).ended === 'connectionLost') {
+      // The own connection closed: back to the select with "Connection lost" (FR-006).
+      this.lockstep = null;
+      coop.leave();
+      this.scene.start(TitleScene.KEY);
+      return 1;
+    }
+    if (this.state.phase !== 'running') {
+      this.accumulator = 0;
+      return 1;
+    }
+    coop.tick();
+    const frame = advanceFixedStep(this.accumulator, delta);
+    this.accumulator = frame.accumulator;
+    let stalled = false;
+    for (let i = 0; i < frame.ticks && this.state.phase === 'running'; i++) {
+      if (!session.ready(performance.now())) {
+        stalled = true;
+        this.accumulator = Math.min(TICK_MS, frame.accumulator + (frame.ticks - i) * TICK_MS);
+        break;
+      }
+      if (stepRun(this.state, session.take())) {
+        this.gameSound.playEvents(this.state.events);
+        this.effects.tick(this.state);
+        this.collectMerges();
+      }
+      coop.send(session.afterTick(this.state));
+    }
+    const input =
+      this.paused || this.shownOffer !== null
+        ? EMPTY_COMMAND
+        : this.joystick.active
+          ? this.joystick.command()
+          : this.keyboard.command();
+    coop.send(session.produce({ moveX: input.moveX, moveY: input.moveY }));
+    this.startMergeEffects();
+    return this.state.phase === 'running' && !this.offerPending() && !stalled ? frame.alpha : 1;
+  }
+
   override update(time: number, delta: number): void {
     let alpha = 1;
+    if (this.lockstep !== null || this.setup !== null) {
+      if (this.lockstep === null) return;
+      alpha = this.updateCoop(delta);
+      if (this.lockstep === null) return;
+    }
     // While an offer waits the run holds still: no time accumulates and the field is drawn as it is.
-    if (!this.paused && this.state.phase === 'running' && !this.offerPending()) {
+    else if (!this.paused && this.state.phase === 'running' && !this.offerPending()) {
       const frame = advanceFixedStep(this.accumulator, delta);
       this.accumulator = frame.accumulator;
       const local = this.joystick.active ? this.joystick.command() : this.keyboard.command();
@@ -1041,8 +1153,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.onConfirmKey(code);
     } else if (this.paused) {
       if (code === KEY.O && this.pauseScreenShown()) this.showOptions();
-      else if (code === KEY.Q && this.pauseScreenShown()) this.openConfirm();
-      else if (pauseKey || confirmKey || this.shownOffer !== null) this.resume();
+      else if (code === KEY.Q && this.pauseScreenShown() && this.lockstep === null) {
+        this.openConfirm();
+      } else if (pauseKey || confirmKey || this.shownOffer !== null) this.resume();
     } else if (this.shownOffer !== null) {
       this.onOfferKey(code);
     } else if (pauseKey) {
@@ -1139,13 +1252,15 @@ export class GameScene extends Phaser.Scene implements GameSession {
    */
   private gameOverAction(index: number): void {
     if (!this.restartReady()) return;
-    if (index === OVER_RESTART) {
+    if (index === OVER_RESTART && this.lockstep === null) {
       this.startRun();
       return;
     }
     // Leaving: no further input acts on this screen before the scene stops.
     this.overAt = null;
     this.overPress = null;
+    // A run in a room has no Restart of its own yet: both buttons leave the room.
+    if (this.lockstep !== null) this.coop?.leave();
     this.scene.start(TitleScene.KEY, { highlight: this.hero });
   }
 
@@ -1182,6 +1297,15 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.cardPress = null;
     this.checkboxPress = null;
     const auto = this.autoTicked && isBreatherAlone(this.shownOffer);
+    if (this.lockstep !== null) {
+      // In a room the choice rides in the next produced command, applied on both browsers six
+      // steps later; one press per offer (specs/021-online-coop research.md R3).
+      if (this.shownOffer === null || this.chosenOffer === this.shownOffer) return;
+      this.chosenOffer = this.shownOffer;
+      this.lockstep.choose(index, auto);
+      this.draw(1);
+      return;
+    }
     const command: InputCommand = auto
       ? { ...EMPTY_COMMAND, choice: index, autoBreather: true }
       : { ...EMPTY_COMMAND, choice: index };
@@ -1199,19 +1323,42 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.offerPanel.setHighlight(index);
   }
 
-  /** Whether the local player has an offer waiting for a choice. */
+  /**
+   * Whether an offer holds the run: a player has an offer waiting for a choice (alone, the local
+   * player; in a room, either player, specs/021-online-coop FR-005).
+   */
   private offerPending(): boolean {
-    return (this.state.players[LOCAL_PLAYER]?.offer ?? null) !== null;
+    return this.state.players.some((player) => player.offer !== null);
   }
 
   private offerReady(): boolean {
     return this.offerShownAt !== null && this.time.now - this.offerShownAt >= OFFER_INPUT_DELAY_MS;
   }
 
-  /** Shows a new offer of the local player (first card highlighted) or hides a settled one. */
+  /**
+   * Shows a new offer of the local player (first card highlighted) or hides a settled one. In a
+   * room, while the run is held and the local player has no offer or has chosen, the panel says
+   * "Waiting for your friend to choose…" instead (specs/021-online-coop FR-005).
+   */
   private syncOffer(): void {
-    const player = this.state.players[LOCAL_PLAYER];
+    const player = this.state.players[this.localId];
     const offer = player?.offer ?? null;
+    const waiting =
+      this.lockstep !== null &&
+      this.state.phase === 'running' &&
+      this.offerPending() &&
+      (offer === null || offer === this.chosenOffer);
+    if (waiting) {
+      if (!this.offerPanel.waiting) {
+        this.shownOffer = null;
+        this.offerShownAt = null;
+        this.cardPress = null;
+        this.checkboxPress = null;
+        this.offerPanel.showWaiting(COOP_TEXT.waitingForChoice);
+      }
+      return;
+    }
+    if (this.offerPanel.waiting) this.offerPanel.hide();
     if (offer === this.shownOffer) return;
     this.shownOffer = offer;
     if (offer === null || player === undefined) {
@@ -1357,7 +1504,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     if (rects === null || !this.pauseScreenShown()) return null;
     if (rectContains(rects.options, x, y)) return 'options';
     if (rectContains(rects.mute, x, y)) return 'mute';
-    if (rectContains(rects.giveUp, x, y)) return 'giveUp';
+    if (rectContains(rects.giveUp, x, y) && this.lockstep === null) return 'giveUp';
     return null;
   }
 
@@ -1438,7 +1585,10 @@ export class GameScene extends Phaser.Scene implements GameSession {
       buttons:
         rects === null
           ? []
-          : (['options', 'mute', 'giveUp'] as const).map((name) => ({
+          : (this.lockstep === null
+              ? (['options', 'mute', 'giveUp'] as const)
+              : (['options', 'mute'] as const)
+            ).map((name) => ({
               name,
               rect: { ...rects[name] },
             })),
@@ -1585,7 +1735,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
 
   /** One command per player: the local player's input, no input for the others. */
   private localCommands(local: InputCommand): InputCommand[] {
-    return this.state.players.map((p) => (p.id === LOCAL_PLAYER ? local : EMPTY_COMMAND));
+    return this.state.players.map((p) => (p.id === this.localId ? local : EMPTY_COMMAND));
   }
 
   /**
@@ -1869,7 +2019,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
           intensity: LIGHTING.heroIntensity,
         });
       }
-      if (player.id === LOCAL_PLAYER) this.cameraCentre = { x, y };
+      if (player.id === this.localId) this.cameraCentre = { x, y };
       const drawnAt = this.heroPositions[player.id] ?? { x, y };
       drawnAt.x = x;
       drawnAt.y = y;
@@ -2027,7 +2177,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private drawInterface(): void {
     const state = this.state;
     const over = state.phase === 'over';
-    const player = state.players[LOCAL_PLAYER];
+    const player = state.players[this.localId];
     const fraction = (value: number, max: number) => Math.max(0, Math.min(1, value / max));
     if (player !== undefined) {
       this.healthFill.setScale(fraction(player.health, maxHealth(player)), 1);
@@ -2068,6 +2218,16 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.bossScreenPoint(),
       showSlots,
     );
+    // In a room: the Give up button waits for slice 3's Leave, and the waiting line shows after 1 s
+    // of waiting for the friend's commands (specs/021-online-coop FR-003).
+    this.pauseGiveUpButton.setVisible(this.lockstep === null);
+    this.pauseGiveUpLabel.setVisible(this.lockstep === null);
+    const waitingNow =
+      this.lockstep !== null &&
+      !over &&
+      !this.paused &&
+      this.lockstep.view(performance.now()).waiting;
+    this.waitingLine.setVisible(waitingNow);
     // M or Options may have changed mute: the quick mute always shows the current setting.
     this.pauseMuteLabel.setText(this.gameSound.settings().muted ? TEXT.soundOff : TEXT.soundOn);
 
@@ -2158,7 +2318,11 @@ export class GameScene extends Phaser.Scene implements GameSession {
     const hero = player?.hero ?? this.hero;
     if (this.result === null) {
       const seconds = Math.floor(state.tick / TICKS_PER_SECOND);
-      const recorded = recordRun(this.bestTimes.read(), hero, seconds);
+      // A run in a room never reads or saves a best time (specs/021-online-coop FR-006).
+      const recorded =
+        this.lockstep === null
+          ? recordRun(this.bestTimes.read(), hero, seconds)
+          : { best: { [hero]: seconds }, isNew: false };
       if (recorded.isNew) this.bestTimes.write(recorded.best);
       this.result = { best: recorded.best[hero] ?? seconds, isNew: recorded.isNew };
       this.gameOverLabel.setText(state.endReason === 'gaveUp' ? TEXT.gaveUp : TEXT.gameOver);
@@ -2198,6 +2362,14 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.xpFill = this.add.rectangle(0, 0, 1, XP_BAR_HEIGHT, UI_COLORS.xpBarFill).setOrigin(0, 0);
     this.levelLabel = this.add.text(0, 0, levelShort(1), style(16)).setOrigin(0, 0);
     this.timer = this.add.text(0, 0, formatTime(0), style(20)).setOrigin(1, 0);
+    this.waitingLine = this.add
+      .text(0, 0, COOP_TEXT.waitingForFriend, {
+        ...style(20),
+        backgroundColor: `#${UI_COLORS.overlay.toString(16).padStart(6, '0')}`,
+        padding: { x: 12, y: 8 },
+      })
+      .setOrigin(0.5)
+      .setVisible(false);
     const bossHud = this.bossLayer.createHud(this);
     // `create()` runs again on this scene for each run after Change hero: start from fresh objects.
     this.slotIcons = [];
@@ -2310,6 +2482,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.xpFill,
       this.levelLabel,
       this.timer,
+      this.waitingLine,
       ...bossHud,
       ...this.slotIcons.flatMap((icon) => [icon.image, icon.empty, icon.frame]),
       ...this.slotLabels,
@@ -2354,6 +2527,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.offerPanel.layout(width, height);
     this.pauseButton.setPosition(hud.pause.x + THUMB / 2, hud.pause.y + THUMB / 2);
     this.timer.setPosition(hud.timer.x + hud.timer.width, hud.timer.y);
+    // Above the hero, which the camera keeps at the centre.
+    this.waitingLine.setWordWrapWidth(Math.max(1, width - 32)).setPosition(width / 2, height * 0.3);
     this.layoutPause(width, height);
     this.giveUpPanel.layout(
       width,

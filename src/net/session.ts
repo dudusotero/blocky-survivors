@@ -38,6 +38,8 @@ export interface HashCheck {
 export interface SessionView {
   /** True after `WAITING_MS` of waiting for the friend's command. */
   readonly waiting: boolean;
+  /** True while the next step waits for the friend's command, for any duration. */
+  readonly stalled: boolean;
   /** Players holding a pause, in id order. */
   readonly pausedBy: readonly number[];
   readonly friendGone: boolean;
@@ -309,6 +311,7 @@ export function createSession(local: 0 | 1, now: number): LockstepSession {
     view(now) {
       return {
         waiting: waitingSince !== null && now - waitingSince >= WAITING_MS,
+        stalled: waitingSince !== null,
         pausedBy: [...pauses.keys()].sort((a, b) => a - b),
         friendGone,
         hashCheck,
