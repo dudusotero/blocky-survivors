@@ -14,7 +14,7 @@ Extends `specs/001-core-loop/contracts/debug-api.md` through `specs/020-pulse-gr
   localPlayer: 0 | 1;
   connection: 'connecting' | 'open' | 'closed';
   players: { id: 0 | 1; hero: HeroKind | null; present: boolean }[];
-  inputDelay: 6;
+  inputDelay: 15; // 15 since specs/023-relay-online
   waiting: boolean;                   // the run waits for the friend's commands (any duration)
   pausedBy: number[];                 // player ids holding the shared pause
   friendGone: boolean;

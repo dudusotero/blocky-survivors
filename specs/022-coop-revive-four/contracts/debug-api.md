@@ -16,7 +16,7 @@ Gains `revive` (integer 0 to 180) and `away` (boolean), in every run (0 and fals
   localPlayer: 0 | 1 | 2 | 3;
   connection: 'connecting' | 'open' | 'rejoining' | 'closed';
   players: { id: 0 | 1 | 2 | 3; tag: 'P1' | 'P2' | 'P3' | 'P4'; hero: HeroKind | null; status: 'here' | 'gone' | 'left' }[];
-  inputDelay: 6;
+  inputDelay: 15; // 15 since specs/023-relay-online
   waiting: boolean;
   pausedBy: number[];
   hashCheck: { tick: number; local: number; remote: { id: number; hash: number }[] } | null;

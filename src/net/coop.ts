@@ -371,7 +371,7 @@ export function createCoop(
     runs += 1;
     runLive = true;
     stateSteps.clear();
-    if (pageHidden) sendPeer(session.pause());
+    if (pageHidden) session.pause().forEach(sendPeer);
   }
 
   function receivePeer(from: number, data: PeerMessage): void {
@@ -545,8 +545,16 @@ export function createCoop(
         playerOut(0, false);
         if (session === null) notice = 'closed';
         return;
-      case 'alive':
+      case 'alive': {
+        // A Worker relay cannot ping, so the page answers its beat: a hidden tab's slowed timers
+        // would leave it silent for 5 s (specs/023-relay-online research.md R6).
+        const now = clock();
+        if (now - lastAlive >= ALIVE_MS) {
+          lastAlive = now;
+          sendClient({ kind: 'alive' });
+        }
         return;
+      }
       case 'state':
         stateArrived(message.data);
         return;
@@ -705,7 +713,11 @@ export function createCoop(
     },
     endRun() {
       runLive = false;
-      if (role !== null && connection !== 'closed') sendClient({ kind: 'over' });
+      if (role !== null && connection !== 'closed') {
+        // The last unsent commands go before `over` (specs/023-relay-online research.md R7).
+        sendPeer(session?.flush() ?? null);
+        sendClient({ kind: 'over' });
+      }
     },
     back() {
       if (role === null) return;
@@ -726,7 +738,7 @@ export function createCoop(
     },
     send: sendPeer,
     pause() {
-      sendPeer(session?.pause() ?? null);
+      session?.pause().forEach(sendPeer);
     },
     resume() {
       sendPeer(session?.resume(clock()) ?? null);

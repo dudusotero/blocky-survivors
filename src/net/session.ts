@@ -7,14 +7,17 @@ import { HASH_INTERVAL, type PeerMessage } from './protocol';
 // R7). Steps are numbered per call of `stepRun` (ordinary ticks and decision steps alike); a step
 // runs only when every player's command for it is held, a give-up standing in for a player the relay
 // said is gone or left. Pure: no engine, no page, no clock (time comes in as `now`, in
-// milliseconds), so it runs in unit tests.
+// milliseconds), so it runs in unit tests. Local commands leave in batches of `BATCH_STEPS` steps
+// (specs/023-relay-online data-model.md "Lockstep session", research.md R7).
 
-/** Input delay in steps (data-model.md `LockstepSession.delay`). */
-export const INPUT_DELAY = 6;
+/** Input delay in steps (data-model.md `LockstepSession.delay`; 15 since specs/023-relay-online). */
+export const INPUT_DELAY = 15;
+/** `produce` returns a batch only once this many local commands are unsent (specs/023 research.md R7). */
+export const BATCH_STEPS = 3;
 /** The "Waiting for your friend…" line shows after this long without a player's command. */
 export const WAITING_MS = 1000;
 
-/** Hash ticks may run at most this far ahead of the local tick (others are at most 6 steps ahead). */
+/** Hash ticks may run at most this far ahead of the local tick (others are at most `INPUT_DELAY` steps ahead). */
 const HASH_AHEAD = HASH_INTERVAL;
 /** Compared hash ticks are kept this long behind the local tick for late remote hashes. */
 const HASH_KEEP = 10 * HASH_INTERVAL;
@@ -71,12 +74,17 @@ export interface LockstepSession {
   readonly nextStep: number;
   /** First step without a local command sent. */
   readonly sentUpTo: number;
+  /** First step without a local command (sent or unsent); `nextStep + delay` after `produce`. */
+  readonly producedUpTo: number;
   /**
    * Fills the local horizon back to `nextStep + delay` (nothing while a local pause is held or once
-   * the session is closed): one command per step, the input axes plus a pending card choice once.
-   * Returns the batch to send, or null when nothing was produced.
+   * the session is closed): one command per step, the input axes plus a pending card choice once,
+   * each held locally at once. Returns the unsent commands as one batch once at least `BATCH_STEPS`
+   * are unsent, else null.
    */
   produce(input: MoveInput): CmdsMessage | null;
+  /** The unsent local commands as one batch, or null when none are unsent. */
+  flush(): CmdsMessage | null;
   /** Stores a card choice (and the auto-pick flag) for the next produced command. */
   choose(choice: number, autoBreather: boolean): void;
   /** Whether `nextStep` can run now; updates the waiting time. */
@@ -90,11 +98,17 @@ export interface LockstepSession {
    * it breaks the step order. Messages from a gone or left player are ignored.
    */
   receive(from: number, message: PeerMessage, now: number): boolean;
-  /** Holds a pause from the first unsent step; the message to send, or null if already held. */
-  pause(): PeerMessage | null;
+  /**
+   * Holds a pause from `producedUpTo`: the messages to send in order (the flushed batch, if any,
+   * then the pause), or none if already held, closed or ended.
+   */
+  pause(): PeerMessage[];
   /** Releases the local pause; the message to send, or null if none was held. */
   resume(now: number): PeerMessage | null;
-  /** Leave confirmed: the give-up command for `sentUpTo`, sent at once; then the session is closed. */
+  /**
+   * Leave confirmed: the unsent commands plus the give-up command for `producedUpTo`, as one batch
+   * sent at once; then the session is closed.
+   */
   leave(): CmdsMessage | null;
   /**
    * The relay said player `id` is gone (its connection closed or went silent): its give-up stands
@@ -171,6 +185,8 @@ function makeSession(
   const lastRemoteHashTick: number[] = Array.from({ length: count }, () => 0);
   let nextStep = rejoin?.step ?? 0;
   let sentUpTo = rejoin?.step ?? INPUT_DELAY;
+  /** The local commands from `sentUpTo` to `producedUpTo - 1`, held but not sent yet. */
+  let unsent: InputCommand[] = [];
   let pendingChoice: { choice: number; autoBreather: boolean } | null = null;
   /** Step whose local command carries the choice not applied yet, or -1. */
   let choiceStep = -1;
@@ -187,6 +203,19 @@ function makeSession(
     const entry = commands.get(step) ?? Array.from({ length: count }, () => undefined);
     entry[player] = command;
     commands.set(step, entry);
+  }
+
+  function producedUpTo(): number {
+    return sentUpTo + unsent.length;
+  }
+
+  /** The unsent commands as one batch (they count as sent from here), or null when none. */
+  function flush(): CmdsMessage | null {
+    if (unsent.length === 0) return null;
+    const batch: CmdsMessage = { kind: 'cmds', from: sentUpTo, list: unsent };
+    sentUpTo += unsent.length;
+    unsent = [];
+    return batch;
   }
 
   function fail(reason: SessionEnd): false {
@@ -230,25 +259,28 @@ function makeSession(
     get sentUpTo() {
       return sentUpTo;
     },
+    get producedUpTo() {
+      return producedUpTo();
+    },
 
     produce(input) {
       if (closed || ended !== null || pauses.has(local)) return null;
-      const from = sentUpTo;
-      const list: InputCommand[] = [];
-      while (sentUpTo < nextStep + INPUT_DELAY) {
+      while (producedUpTo() < nextStep + INPUT_DELAY) {
+        const step = producedUpTo();
         let command: InputCommand = { moveX: input.moveX + 0, moveY: input.moveY + 0 };
         if (pendingChoice !== null) {
           command = { ...command, choice: pendingChoice.choice };
           if (pendingChoice.autoBreather) command = { ...command, autoBreather: true };
-          choiceStep = sentUpTo;
+          choiceStep = step;
           pendingChoice = null;
         }
-        hold(sentUpTo, local, command);
-        list.push(command);
-        sentUpTo += 1;
+        hold(step, local, command);
+        unsent.push(command);
       }
-      return list.length === 0 ? null : { kind: 'cmds', from, list };
+      return unsent.length >= BATCH_STEPS ? flush() : null;
     },
+
+    flush,
 
     choose(choice, autoBreather) {
       pendingChoice = { choice, autoBreather };
@@ -352,9 +384,11 @@ function makeSession(
     },
 
     pause() {
-      if (closed || ended !== null || pauses.has(local)) return null;
+      if (closed || ended !== null || pauses.has(local)) return [];
+      const batch = flush();
       pauses.set(local, sentUpTo);
-      return { kind: 'pause', step: sentUpTo };
+      const message: PeerMessage = { kind: 'pause', step: sentUpTo };
+      return batch === null ? [message] : [batch, message];
     },
 
     resume() {
@@ -367,10 +401,9 @@ function makeSession(
       if (closed || ended !== null) return null;
       closed = true;
       const command = GONE_COMMAND;
-      hold(sentUpTo, local, command);
-      const from = sentUpTo;
-      sentUpTo += 1;
-      return { kind: 'cmds', from, list: [command] };
+      hold(producedUpTo(), local, command);
+      unsent.push(command);
+      return flush();
     },
 
     playerGone(id) {
