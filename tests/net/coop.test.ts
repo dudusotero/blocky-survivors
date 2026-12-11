@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { createAndJoin, createHarness, dropConnection, runSteps, startRun } from './harness';
+import {
+  createAndJoin,
+  createHarness,
+  dropConnection,
+  runFrames,
+  runSteps,
+  startRun,
+} from './harness';
 
 // specs/021-online-coop data-model.md "Coop service": one create or join at a time.
 
@@ -50,5 +57,48 @@ describe('coop service', () => {
     h.guest.coop.joinRoom(h.host.coop.view().code!);
     h.pump();
     expect(h.guest.coop.view()).toMatchObject({ role: 'guest', roomOpen: true });
+  });
+
+  it("starts the next run only once the friend is back in the room, never over the friend's run (PR #151 review)", () => {
+    const h = createHarness();
+    createAndJoin(h);
+    expect(startRun(h)).toBe(true);
+    runSteps(h, 20);
+    const setup = { seed: 2, heroes: ['dash', 'orbit'] as const, build: [], invulnerable: false };
+    h.host.coop.back();
+    h.pump();
+    expect(h.host.coop.view().friendInRoom).toBe(false);
+    expect(h.host.coop.start({ ...setup, heroes: [...setup.heroes] })).toBe(false);
+    expect(h.guest.coop.view().runs).toBe(1);
+    h.guest.coop.back();
+    h.pump();
+    expect(h.host.coop.view().friendInRoom).toBe(true);
+    expect(h.host.coop.start({ ...setup, heroes: [...setup.heroes] })).toBe(true);
+    h.pump();
+    expect(h.guest.coop.view().runs).toBe(2);
+  });
+
+  it('holds the shared pause for a run that starts while the page is hidden (PR #152 review)', () => {
+    const h = createHarness();
+    createAndJoin(h);
+    h.guest.coop.setPageHidden(true);
+    startRun(h);
+    expect(h.guest.coop.sessionView()!.pausedBy).toEqual([1]);
+    // The hidden page runs no frame: the host holds at the pause, never counting the guest gone.
+    for (let n = 0; n < 600; n += 1) {
+      h.now += 16;
+      const session = h.host.coop.session!;
+      h.host.coop.tick();
+      if (session.ready(h.now)) session.take();
+      h.host.coop.send(session.produce({ moveX: 0, moveY: 0 }));
+      h.pump();
+    }
+    expect(h.host.coop.sessionView()).toMatchObject({ pausedBy: [1], friendGone: false });
+    h.guest.coop.setPageHidden(false);
+    h.guest.coop.resume();
+    h.pump();
+    runFrames(h, 30);
+    expect(h.host.coop.sessionView()!.pausedBy).toEqual([]);
+    expect(h.guest.state!.tick).toBeGreaterThan(0);
   });
 });

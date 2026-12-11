@@ -49,3 +49,16 @@ export function giveUpKey(key: GiveUpKeyName | null, highlight: GiveUpHighlight)
       return NONE;
   }
 }
+
+/** What a key does on the friend's pause screen in a room (specs/021-online-coop FR-005). */
+export type FriendPausedKeyAction = 'leave' | 'pause' | 'none';
+
+/**
+ * Maps a key on "Your friend paused": Q opens the Leave confirmation; P and Escape hold this
+ * player's own pause too (the run then waits for both to resume); any other key does nothing.
+ */
+export function friendPausedKey(key: 'Q' | 'P' | 'Escape' | null): FriendPausedKeyAction {
+  if (key === 'Q') return 'leave';
+  if (key === 'P' || key === 'Escape') return 'pause';
+  return 'none';
+}

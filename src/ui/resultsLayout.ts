@@ -5,6 +5,13 @@ import type { CardRect } from './offerLayout';
  * (specs/019-bosses-anvil FR-005), best time.
  */
 export const RESULT_ROWS = 6;
+/**
+ * Rows of a co-op run's results (specs/021-online-coop FR-006): time survived, enemies defeated,
+ * bosses defeated, then each player's hero and level; no best time.
+ */
+export const COOP_RESULT_ROWS = 5;
+/** Rows the Out of sync screen keeps for its line, which may wrap to two lines on a phone (FR-007). */
+export const OUT_OF_SYNC_ROWS = 2;
 /** Space kept free around the results screen, in CSS pixels. */
 export const RESULTS_MARGIN = 16;
 /** Height of the heading line (a 40 px bold text). */
@@ -43,7 +50,7 @@ export interface ResultsLayout {
 }
 
 /**
- * Lays out the results screen on a `width` × `height` screen: the heading, `RESULT_ROWS` rows of label
+ * Lays out the results screen on a `width` × `height` screen: the heading, `rowCount` rows of label
  * (left) and value (right) in a centred block `min(360, width − 2 × margin)` wide, and the two
  * buttons `buttonWidth` wide, stacked when the height allows and side by side otherwise (a phone in
  * landscape); everything centred vertically. When even the side-by-side layout is taller than the
@@ -52,12 +59,17 @@ export interface ResultsLayout {
  * does not fit, the block staying centred so the spare space is shared above and below) so the
  * buttons keep their full height on screen down to about 260 px.
  */
-export function resultsLayout(width: number, height: number, buttonWidth: number): ResultsLayout {
+export function resultsLayout(
+  width: number,
+  height: number,
+  buttonWidth: number,
+  rowCount: number = RESULT_ROWS,
+): ResultsLayout {
   const blockWidth = Math.min(ROWS_MAX_WIDTH, width - 2 * RESULTS_MARGIN);
   const left = Math.round((width - blockWidth) / 2);
   const free = height - 2 * RESULTS_MARGIN;
   const headOf = (rowHeight: number, headingGap: number, buttonsGap: number): number =>
-    RESULTS_HEADING_HEIGHT + headingGap + RESULT_ROWS * rowHeight + buttonsGap;
+    RESULTS_HEADING_HEIGHT + headingGap + rowCount * rowHeight + buttonsGap;
   const head = headOf(RESULTS_ROW_HEIGHT, HEADING_GAP, BUTTONS_GAP);
   const stackedHeight = head + 2 * RESULTS_BUTTON_HEIGHT + BUTTON_GAP;
   const stacked = stackedHeight <= free;
@@ -65,7 +77,7 @@ export function resultsLayout(width: number, height: number, buttonWidth: number
   const rowHeight = compact ? RESULTS_COMPACT_ROW_HEIGHT : RESULTS_ROW_HEIGHT;
   const headingGap = compact ? COMPACT_HEADING_GAP : HEADING_GAP;
   const buttonsGap = compact ? COMPACT_BUTTONS_GAP : BUTTONS_GAP;
-  const rowsHeight = RESULT_ROWS * rowHeight;
+  const rowsHeight = rowCount * rowHeight;
   const total = stacked
     ? stackedHeight
     : headOf(rowHeight, headingGap, buttonsGap) + RESULTS_BUTTON_HEIGHT;
@@ -75,7 +87,7 @@ export function resultsLayout(width: number, height: number, buttonWidth: number
 
   const heading = { x: cx, y: top + RESULTS_HEADING_HEIGHT / 2 };
   const rowsTop = top + RESULTS_HEADING_HEIGHT + headingGap;
-  const rows = Array.from({ length: RESULT_ROWS }, (_, i) => ({
+  const rows = Array.from({ length: rowCount }, (_, i) => ({
     labelX: left,
     valueX: left + blockWidth,
     y: rowsTop + i * rowHeight + rowHeight / 2,

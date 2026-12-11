@@ -157,10 +157,15 @@ import {
   THUMB,
   XP_BAR_HEIGHT,
 } from '../ui/hudLayout';
-import { giveUpKey, type GiveUpKeyName } from '../ui/giveUpInput';
+import { friendPausedKey, giveUpKey, type GiveUpKeyName } from '../ui/giveUpInput';
 import { rectContains, type ButtonRect, type PauseButtons } from '../ui/optionsLayout';
 import { pauseLayout, pauseRows, type PauseRow } from '../ui/pauseLayout';
-import { RESULT_ROWS, resultsLayout } from '../ui/resultsLayout';
+import {
+  COOP_RESULT_ROWS,
+  OUT_OF_SYNC_ROWS,
+  RESULT_ROWS,
+  resultsLayout,
+} from '../ui/resultsLayout';
 import {
   buildMore,
   buildRow,
@@ -182,7 +187,7 @@ import type { Coop } from '../net/coop';
 import type { RunSetup } from '../net/protocol';
 import type { LockstepSession } from '../net/session';
 import { TICK_MS } from './fixedStep';
-import { COOP_TEXT } from '../ui/text';
+import { COOP_TEXT, playerResult } from '../ui/text';
 
 /**
  * Start data of the game scene: the hero chosen on the character select, or `coop` for the run the
@@ -302,6 +307,18 @@ const ROW_LEVEL = 2;
 const ROW_KILLS = 3;
 const ROW_BOSSES = 4;
 const ROW_BEST = 5;
+/** Rows of a co-op run's results, in the order of `resultsLayout`'s rows (specs/021-online-coop FR-006). */
+const COOP_ROW_TIME = 0;
+const COOP_ROW_KILLS = 1;
+const COOP_ROW_BOSSES = 2;
+const COOP_ROW_YOU = 3;
+const COOP_ROW_FRIEND = 4;
+/** Scene key of the room screen (RoomScene imports this scene, so its class is not imported here). */
+const ROOM_SCENE_KEY = 'room';
+/** How long "Your friend left" shows (specs/021-online-coop FR-006). */
+const FRIEND_LEFT_MS = 3000;
+/** A down hero is drawn at this opacity where it fell (specs/021-online-coop FR-004). */
+const DOWN_ALPHA = 0.5;
 /** Gap between the best time and the `New best` tag before it. */
 const NEW_BEST_GAP = 12;
 /**
@@ -405,8 +422,21 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private localId: 0 | 1 = 0;
   /** The local offer whose card was pressed in a room: its choice rides in a command (research.md R3). */
   private chosenOffer: readonly Card[] | null = null;
-  /** "Waiting for your friend…": shown after 1 s of waiting for the friend's commands. */
+  /**
+   * The co-op line over the field: "Your friend left" for 3 s, "Waiting for your friend…" after 1 s
+   * of waiting for the friend's commands, or "You are down. Watching your friend.".
+   */
   private waitingLine!: Phaser.GameObjects.Text;
+  /** The Out of sync line, in place of the results rows (specs/021-online-coop FR-007). */
+  private syncLine!: Phaser.GameObjects.Text;
+  /** The friend's pause screen in a room: "Your friend paused" with Leave. */
+  private friendPanel!: GiveUpPanel;
+  /** A pointer pressed on the friend's pause screen's Leave: it opens the confirmation if lifted on it. */
+  private friendPress: { readonly pointerId: number } | null = null;
+  /** The two hashes differed: the run view ended on the Out of sync screen (FR-007). */
+  private desynced = false;
+  /** Scene time the friend counted as gone in this run, or null. */
+  private friendGoneAt: number | null = null;
   private accumulator = 0;
   /** Scene time when the game-over screen appeared, or null while the run goes on. */
   private overAt: number | null = null;
@@ -949,8 +979,16 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.overPress = null;
     this.result = null;
     this.setOverHighlight(OVER_RESTART);
-    // A run in a room never starts paused: one browser cannot hold a shared run (FR-008).
-    this.paused = this.options.debug && this.lockstep === null;
+    // A run in a room never starts paused in test mode: one browser cannot hold a shared run
+    // (FR-008); it starts on the pause screen only when the coop service held the pause because
+    // the page was hidden when the host pressed Start (FR-005).
+    this.paused =
+      this.lockstep === null
+        ? this.options.debug
+        : this.lockstep.view(performance.now()).pausedBy.includes(this.localId);
+    this.desynced = false;
+    this.friendGoneAt = null;
+    this.friendPress = null;
     this.chosenOffer = null;
     this.joystick.reset();
     for (const kind of DRAWN_ENEMY_KINDS) this.enemyPools[kind].clear();
@@ -976,7 +1014,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
   }
 
   pause(): void {
-    if (this.state.phase === 'over') return;
+    if (this.ended()) return;
     // In a room the pause is shared: the session holds it from its first unsent step (R4).
     this.coopPeer()?.pause();
     this.paused = true;
@@ -986,7 +1024,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
   }
 
   resume(): void {
-    if (this.state.phase === 'over') return;
+    if (this.ended()) return;
     this.coopPeer()?.resume();
     this.closeConfirm();
     this.paused = false;
@@ -1030,6 +1068,43 @@ export class GameScene extends Phaser.Scene implements GameSession {
     return this.lockstep === null ? null : this.coop;
   }
 
+  /** The run is over, or its view ended on the Out of sync screen (specs/021-online-coop FR-007). */
+  private ended(): boolean {
+    return this.state.phase === 'over' || this.desynced;
+  }
+
+  /**
+   * In a room, the friend holds the shared pause and this player does not: the friend's pause
+   * screen shows (specs/021-online-coop FR-005).
+   */
+  private friendPaused(): boolean {
+    if (this.lockstep === null || this.paused || this.ended()) return false;
+    return this.lockstep.view(performance.now()).pausedBy.some((id) => id !== this.localId);
+  }
+
+  /** The friend's pause screen is drawn: the friend paused, with no offer or confirmation shown. */
+  private friendScreenShown(): boolean {
+    return this.friendPaused() && this.shownOffer === null && !this.giveUpPanel.shown;
+  }
+
+  /** The player whose hero the camera follows: the local one while it lives, else a living friend. */
+  private followedId(): number {
+    const players = this.state.players;
+    if ((players[this.localId]?.health ?? 0) > 0) return this.localId;
+    return players.find((player) => player.health > 0)?.id ?? this.localId;
+  }
+
+  /**
+   * Leave confirmed in a room (specs/021-online-coop FR-006): the coop service sends this player's
+   * give-up command at once and leaves the room; this player is back on the character select.
+   */
+  private leaveRun(): void {
+    this.closeConfirm();
+    this.lockstep = null;
+    this.coop?.leave();
+    this.scene.start(TitleScene.KEY, { highlight: this.hero });
+  }
+
   /**
    * One frame of a run in a room (specs/021-online-coop research.md R3): the steps the session holds
    * both players' commands for, ticks and decision steps alike (the time budget also runs while an
@@ -1040,14 +1115,22 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private updateCoop(delta: number): number {
     const session = this.lockstep!;
     const coop = this.coop!;
-    if (session.view(performance.now()).ended === 'connectionLost') {
+    const ended = session.view(performance.now()).ended;
+    if (ended === 'connectionLost') {
       // The own connection closed: back to the select with "Connection lost" (FR-006).
       this.lockstep = null;
       coop.leave();
       this.scene.start(TitleScene.KEY);
       return 1;
     }
-    if (this.state.phase !== 'running') {
+    if (ended === 'desync' && !this.desynced) {
+      // The hashes differed: the run ends at once on the Out of sync screen (FR-007).
+      this.desynced = true;
+      this.closeConfirm();
+      this.layoutResults(this.scale.width, this.scale.height);
+    }
+    // Neither the results nor the Out of sync screen counts the friend's silence (PR #151 review).
+    if (this.ended()) {
       this.accumulator = 0;
       return 1;
     }
@@ -1075,6 +1158,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
           ? this.joystick.command()
           : this.keyboard.command();
     coop.send(session.produce({ moveX: input.moveX, moveY: input.moveY }));
+    if (this.friendGoneAt === null && session.view(performance.now()).friendGone) {
+      this.friendGoneAt = this.time.now;
+    }
     this.startMergeEffects();
     return this.state.phase === 'running' && !this.offerPending() && !stalled ? frame.alpha : 1;
   }
@@ -1120,7 +1206,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     if (this.giveUpPanel.shown && this.confirmShownAt === null && !this.pageHidden) {
       this.confirmShownAt = time;
     }
-    if (this.state.phase === 'over' && this.overAt === null) {
+    if (this.ended() && this.overAt === null) {
       this.overAt = time;
       this.joystick.reset();
     }
@@ -1146,16 +1232,20 @@ export class GameScene extends Phaser.Scene implements GameSession {
     const code = event.keyCode;
     const pauseKey = code === KEY.P || code === KEY.ESC;
     const confirmKey = code === KEY.ENTER || code === KEY.SPACE;
-    if (this.state.phase === 'over') {
+    if (this.ended()) {
       this.onGameOverKey(code, confirmKey);
     } else if (this.giveUpPanel.shown) {
       // Before the pause branch, so P, Escape, Enter and Space never also resume the run here.
       this.onConfirmKey(code);
+    } else if (this.friendScreenShown()) {
+      const key = code === KEY.Q ? 'Q' : code === KEY.P ? 'P' : code === KEY.ESC ? 'Escape' : null;
+      const action = friendPausedKey(key);
+      if (action === 'leave') this.openConfirm();
+      else if (action === 'pause') this.pause();
     } else if (this.paused) {
       if (code === KEY.O && this.pauseScreenShown()) this.showOptions();
-      else if (code === KEY.Q && this.pauseScreenShown() && this.lockstep === null) {
-        this.openConfirm();
-      } else if (pauseKey || confirmKey || this.shownOffer !== null) this.resume();
+      else if (code === KEY.Q && this.pauseScreenShown()) this.openConfirm();
+      else if (pauseKey || confirmKey || this.shownOffer !== null) this.resume();
     } else if (this.shownOffer !== null) {
       this.onOfferKey(code);
     } else if (pauseKey) {
@@ -1167,7 +1257,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private onConfirmKey(code: number): void {
     if (!this.confirmReady()) return;
     const key = giveUpKey(GIVE_UP_KEYS[code] ?? null, this.giveUpPanel.highlight);
-    if (key.action === 'giveUp') this.giveUp();
+    if (key.action === 'giveUp') this.confirmGiveUp();
     else if (key.action === 'back') this.closeConfirm();
     else if (key.action === 'highlight') this.giveUpPanel.setHighlight(key.highlight);
   }
@@ -1196,6 +1286,12 @@ export class GameScene extends Phaser.Scene implements GameSession {
     );
   }
 
+  /** The confirmation's confirm button: Leave in a room, Give up alone. */
+  private confirmGiveUp(): void {
+    if (this.lockstep !== null) this.leaveRun();
+    else this.giveUp();
+  }
+
   /**
    * The give-up enters the core as the local player's input command, in one decision step: the
    * run ends at the tick it was paused at and the results screen follows (research.md R1, R4).
@@ -1215,7 +1311,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private onGameOverKey(code: number, confirmKey: boolean): void {
     if (!this.restartReady()) return;
     if (code === KEY.LEFT || code === KEY.UP || code === KEY.A) {
-      this.setOverHighlight(OVER_RESTART);
+      if (this.overButtonShown(OVER_RESTART)) this.setOverHighlight(OVER_RESTART);
     } else if (code === KEY.RIGHT || code === KEY.DOWN || code === KEY.D) {
       this.setOverHighlight(OVER_CHANGE_HERO);
     } else if (confirmKey) {
@@ -1235,14 +1331,27 @@ export class GameScene extends Phaser.Scene implements GameSession {
     return [this.restartButton, this.changeHeroButton];
   }
 
+  /**
+   * Whether a results button is shown: in a room Back to room only while the room is open
+   * (specs/021-online-coop FR-006); every other button always.
+   */
+  private overButtonShown(index: number): boolean {
+    if (index !== OVER_RESTART || this.lockstep === null) return true;
+    return this.coop?.view().roomOpen === true;
+  }
+
   /** The game-over button under (x, y) in screen pixels, or -1. */
   private overButtonAt(x: number, y: number): number {
-    const rects: CardRect[] = this.overButtons().map((button) => ({
-      x: button.x - button.width / 2,
-      y: button.y - button.height / 2,
-      width: button.width,
-      height: button.height,
-    }));
+    const rects: CardRect[] = this.overButtons().map((button, i) =>
+      this.overButtonShown(i)
+        ? {
+            x: button.x - button.width / 2,
+            y: button.y - button.height / 2,
+            width: button.width,
+            height: button.height,
+          }
+        : { x: 0, y: 0, width: 0, height: 0 },
+    );
     return cardAt(rects, x, y);
   }
 
@@ -1256,11 +1365,21 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.startRun();
       return;
     }
+    if (!this.overButtonShown(index)) return;
     // Leaving: no further input acts on this screen before the scene stops.
     this.overAt = null;
     this.overPress = null;
-    // A run in a room has no Restart of its own yet: both buttons leave the room.
-    if (this.lockstep !== null) this.coop?.leave();
+    if (this.lockstep !== null) {
+      // In a room (specs/021-online-coop FR-006): Back to room returns to the room screen with the
+      // last picks; Leave room leaves it for the character select.
+      this.lockstep = null;
+      if (index === OVER_RESTART) {
+        this.coop?.back();
+        this.scene.start(ROOM_SCENE_KEY);
+        return;
+      }
+      this.coop?.leave();
+    }
     this.scene.start(TitleScene.KEY, { highlight: this.hero });
   }
 
@@ -1379,7 +1498,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     if (pointer.wasTouch) this.registry.set(TOUCH_SEEN, true);
     // A press on a game-over button counts only once the screen is ready (a thumb already down,
     // for example on the joystick at the moment of death, never acts); it acts when lifted.
-    if (this.state.phase === 'over') {
+    if (this.ended()) {
       const index = this.restartReady() ? this.overButtonAt(pointer.x, pointer.y) : -1;
       this.overPress = index >= 0 ? { pointerId: pointer.id, index } : null;
       if (index >= 0) this.setOverHighlight(index);
@@ -1391,6 +1510,13 @@ export class GameScene extends Phaser.Scene implements GameSession {
       const target = this.confirmReady() ? this.giveUpPanel.buttonAt(pointer.x, pointer.y) : null;
       this.confirmPress = target === null ? null : { pointerId: pointer.id, target };
       if (target !== null) this.giveUpPanel.setHighlight(target);
+      return;
+    }
+    // On the friend's pause screen only a press on Leave counts; it opens the confirmation when
+    // lifted over it. A press anywhere else does nothing (specs/021-online-coop FR-005).
+    if (this.friendScreenShown()) {
+      const target = this.friendPanel.buttonAt(pointer.x, pointer.y);
+      this.friendPress = target === null ? null : { pointerId: pointer.id };
       return;
     }
     // On the pause screen a press on Options, the quick mute or Give up acts when lifted over it; a
@@ -1446,6 +1572,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.onOverPointerUp(pointer);
     this.onConfirmPointerUp(pointer);
     this.onPausePointerUp(pointer);
+    this.onFriendPointerUp(pointer);
     this.onCheckboxPointerUp(pointer);
     const press = this.cardPress;
     if (press === null || press.pointerId !== pointer.id) return;
@@ -1462,7 +1589,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     const press = this.overPress;
     if (press === null || press.pointerId !== pointer.id) return;
     this.overPress = null;
-    if (pointer.wasCanceled || this.state.phase !== 'over') return;
+    if (pointer.wasCanceled || !this.ended()) return;
     if (this.overButtonAt(pointer.x, pointer.y) === press.index) this.gameOverAction(press.index);
   }
 
@@ -1477,6 +1604,15 @@ export class GameScene extends Phaser.Scene implements GameSession {
     else this.gameSound.toggleMute();
   }
 
+  /** The same pointer lifted over the friend's pause screen's Leave opens the confirmation. */
+  private onFriendPointerUp(pointer: Phaser.Input.Pointer): void {
+    const press = this.friendPress;
+    if (press === null || press.pointerId !== pointer.id) return;
+    this.friendPress = null;
+    if (pointer.wasCanceled || !this.friendScreenShown()) return;
+    if (this.friendPanel.buttonAt(pointer.x, pointer.y) !== null) this.openConfirm();
+  }
+
   /** The same pointer lifted over the same confirmation button acts on it once it is ready. */
   private onConfirmPointerUp(pointer: Phaser.Input.Pointer): void {
     const press = this.confirmPress;
@@ -1484,18 +1620,13 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.confirmPress = null;
     if (pointer.wasCanceled || !this.confirmReady()) return;
     if (this.giveUpPanel.buttonAt(pointer.x, pointer.y) !== press.target) return;
-    if (press.target === 'giveUp') this.giveUp();
+    if (press.target === 'giveUp') this.confirmGiveUp();
     else this.closeConfirm();
   }
 
   /** Whether the pause screen (not the confirmation, an offer or the results) is on screen. */
   private pauseScreenShown(): boolean {
-    return (
-      this.paused &&
-      this.state.phase !== 'over' &&
-      this.shownOffer === null &&
-      !this.giveUpPanel.shown
-    );
+    return this.paused && !this.ended() && this.shownOffer === null && !this.giveUpPanel.shown;
   }
 
   /** The pause-screen button under (x, y) while the pause screen is shown, or null. */
@@ -1504,7 +1635,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     if (rects === null || !this.pauseScreenShown()) return null;
     if (rectContains(rects.options, x, y)) return 'options';
     if (rectContains(rects.mute, x, y)) return 'mute';
-    if (rectContains(rects.giveUp, x, y) && this.lockstep === null) return 'giveUp';
+    if (rectContains(rects.giveUp, x, y)) return 'giveUp';
     return null;
   }
 
@@ -1545,16 +1676,35 @@ export class GameScene extends Phaser.Scene implements GameSession {
     return (
       this.joystick.active &&
       !this.paused &&
-      this.state.phase !== 'over' &&
+      !this.ended() &&
+      !this.friendPaused() &&
       this.shownOffer === null
     );
   }
 
   pauseView(): PauseSnapshot | null {
     const confirm = this.giveUpPanel.shown;
-    if (!confirm && !this.pauseScreenShown()) return null;
+    const friendScreen = this.friendScreenShown();
+    if (!confirm && !friendScreen && !this.pauseScreenShown()) return null;
     const { width, height } = this.scale;
     const hero = this.heroRect(width, height);
+    // In a room Give up is Leave (specs/021-online-coop/contracts/debug-api.md).
+    const confirmName = this.lockstep === null ? 'giveUp' : 'leave';
+    if (friendScreen) {
+      const text = this.friendPanel.textBounds();
+      return {
+        screen: 'friendPaused',
+        width,
+        height,
+        label: text.heading,
+        hint: text.hint,
+        buttons: [{ name: 'leave', rect: { ...this.friendPanel.rects.giveUp } }],
+        list: null,
+        hero,
+        highlight: null,
+        rows: [],
+      };
+    }
     if (confirm) {
       const text = this.giveUpPanel.textBounds();
       const { giveUp, back } = this.giveUpPanel.rects;
@@ -1565,12 +1715,12 @@ export class GameScene extends Phaser.Scene implements GameSession {
         label: text.heading,
         hint: text.hint,
         buttons: [
-          { name: 'giveUp', rect: { ...giveUp } },
+          { name: confirmName, rect: { ...giveUp } },
           { name: 'back', rect: { ...back } },
         ],
         list: null,
         hero,
-        highlight: this.giveUpPanel.highlight,
+        highlight: this.giveUpPanel.highlight === 'giveUp' ? confirmName : 'back',
         rows: [],
       };
     }
@@ -1585,11 +1735,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
       buttons:
         rects === null
           ? []
-          : (this.lockstep === null
-              ? (['options', 'mute', 'giveUp'] as const)
-              : (['options', 'mute'] as const)
-            ).map((name) => ({
-              name,
+          : (['options', 'mute', 'giveUp'] as const).map((name) => ({
+              name: name === 'giveUp' ? confirmName : name,
               rect: { ...rects[name] },
             })),
       list: panel.visible
@@ -1717,6 +1864,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     return (
       this.registry.get(TOUCH_SEEN) === true &&
       this.state.phase === 'running' &&
+      !this.desynced &&
       this.shownOffer === null
     );
   }
@@ -2003,7 +2151,11 @@ export class GameScene extends Phaser.Scene implements GameSession {
     // Animation and facing advance once per run tick, so they hold whenever the run does.
     applyTick(this.characterMemory, state);
     // On the pause screen and the give-up confirmation the hero idles on real time (research R4).
-    const pauseIdle = this.paused && state.phase !== 'over' && !this.offerPending();
+    const pauseIdle = this.paused && !this.ended() && !this.offerPending();
+    // With more than one hero, a down hero stays where it fell, faded, its weapons not drawn, and
+    // the camera follows a living friend (specs/021-online-coop FR-004).
+    const shared = state.players.length > 1;
+    const followed = shared ? this.followedId() : this.localId;
     this.heroesIdleOnRealTime = pauseIdle;
     const heroLights = this.heroLights;
     heroLights.length = 0;
@@ -2019,7 +2171,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
           intensity: LIGHTING.heroIntensity,
         });
       }
-      if (player.id === this.localId) this.cameraCentre = { x, y };
+      if (player.id === followed) this.cameraCentre = { x, y };
       const drawnAt = this.heroPositions[player.id] ?? { x, y };
       drawnAt.x = x;
       drawnAt.y = y;
@@ -2030,6 +2182,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
         const drawn = this.characterMemory.heroes.get(player.id);
         const frame = pauseIdle ? realTimeIdleFrame(visual, this.time.now) : undefined;
         this.placeCharacter(hero, player.id, x, y, HERO_STATS[player.hero].half, drawn, frame);
+        const opacity = shared && player.health <= 0 ? DOWN_ALPHA : 1;
+        hero.image.setAlpha(opacity);
+        hero.shadow.setAlpha(opacity);
       }
       const area = this.pulses[i];
       if (area !== undefined) drawPulse(area, player, x, y);
@@ -2043,7 +2198,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
         paintPulseEdge(this.effectsLayer.floorFx, x, y, pulseHalf(player, pulse));
       }
       const slot = weaponSlot(player, 'satellites');
-      if (slot === undefined) return;
+      if (slot === undefined || (shared && player.health <= 0)) return;
       // Radians a satellite turns per tick, for its afterimages.
       const turn = (satelliteSpeed(player, slot) / TURN) * 2 * Math.PI;
       const side = VISUALS['weapon.satellite'].size;
@@ -2176,7 +2331,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
 
   private drawInterface(): void {
     const state = this.state;
-    const over = state.phase === 'over';
+    const over = this.ended();
     const player = state.players[this.localId];
     const fraction = (value: number, max: number) => Math.max(0, Math.min(1, value / max));
     if (player !== undefined) {
@@ -2196,17 +2351,28 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.syncOffer();
     const offerShown = this.shownOffer !== null;
     this.pauseButton.setVisible(this.pauseButtonShown());
-    // The confirmation lives only on a paused run with no offer (a debug step may change that).
-    if (this.giveUpPanel.shown && (!this.paused || over || offerShown)) this.closeConfirm();
+    // The confirmation lives only on a paused run with no offer (a debug step may change that); in
+    // a room also on the friend's pause screen.
+    const friendPaused = this.friendPaused();
+    if (this.giveUpPanel.shown && (!(this.paused || friendPaused) || over || offerShown)) {
+      this.closeConfirm();
+    }
     const confirmShown = this.giveUpPanel.shown;
     // The offer screen and the confirmation are drawn instead of the paused screen.
     this.pausedOverlay.setVisible(this.paused && !over && !offerShown && !confirmShown);
+    const friendScreen = this.friendScreenShown();
+    if (friendScreen && !this.friendPanel.shown) this.friendPanel.show();
+    else if (!friendScreen && this.friendPanel.shown) this.friendPanel.hide();
+    // "Waiting for your friend to choose…" gives way to either pause screen.
+    this.offerPanel.container.setAlpha(
+      this.offerPanel.waiting && (this.pausedOverlay.visible || friendScreen) ? 0 : 1,
+    );
     // The paused screen lists the build, so the slots give way to it, to the confirmation (which
     // may use the left half), to an offer (whose cards name each level) and to the results.
     const showSlots = slotsShown({
       over,
       pauseScreen: this.pausedOverlay.visible,
-      confirm: confirmShown,
+      confirm: confirmShown || friendScreen,
       offer: offerShown,
     });
     for (const icon of this.slotIcons) icon.setVisible(showSlots);
@@ -2218,16 +2384,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.bossScreenPoint(),
       showSlots,
     );
-    // In a room: the Give up button waits for slice 3's Leave, and the waiting line shows after 1 s
-    // of waiting for the friend's commands (specs/021-online-coop FR-003).
-    this.pauseGiveUpButton.setVisible(this.lockstep === null);
-    this.pauseGiveUpLabel.setVisible(this.lockstep === null);
-    const waitingNow =
-      this.lockstep !== null &&
-      !over &&
-      !this.paused &&
-      this.lockstep.view(performance.now()).waiting;
-    this.waitingLine.setVisible(waitingNow);
+    this.drawCoopLine(over, friendPaused);
     // M or Options may have changed mute: the quick mute always shows the current setting.
     this.pauseMuteLabel.setText(this.gameSound.settings().muted ? TEXT.soundOff : TEXT.soundOn);
 
@@ -2243,7 +2400,39 @@ export class GameScene extends Phaser.Scene implements GameSession {
       const ready = this.restartReady() ? 1 : 0.5;
       this.restartButton.setAlpha(ready);
       this.changeHeroButton.setAlpha(ready);
+      // In a room Back to room shows only while the room is open (FR-006).
+      const back = this.overButtonShown(OVER_RESTART);
+      this.restartButton.setVisible(back);
+      this.restartLabel.setVisible(back);
+      if (!back && this.overHighlight === OVER_RESTART) this.setOverHighlight(OVER_CHANGE_HERO);
     }
+  }
+
+  /**
+   * The co-op line over the field (specs/021-online-coop FR-003, FR-004, FR-006), one at a time:
+   * "Your friend left" for 3 s after the friend counted as gone, "Waiting for your friend…" after
+   * 1 s of waiting for the friend's commands, or "You are down. Watching your friend." while the
+   * local hero is down and a friend lives. Never on a pause screen or the results.
+   */
+  private drawCoopLine(over: boolean, friendPaused: boolean): void {
+    const session = this.lockstep;
+    let line: string | null = null;
+    if (session !== null && !over && !this.paused && !friendPaused) {
+      const view = session.view(performance.now());
+      const local = this.state.players[this.localId];
+      if (this.friendGoneAt !== null && this.time.now - this.friendGoneAt < FRIEND_LEFT_MS) {
+        line = COOP_TEXT.friendLeft;
+      } else if (view.waiting) {
+        line = COOP_TEXT.waitingForFriend;
+      } else if (
+        (local?.health ?? 1) <= 0 &&
+        this.state.players.some((player) => player.health > 0)
+      ) {
+        line = COOP_TEXT.youAreDown;
+      }
+    }
+    if (line !== null && this.waitingLine.text !== line) this.waitingLine.setText(line);
+    this.waitingLine.setVisible(line !== null);
   }
 
   /** The living boss's centre in CSS pixels on the screen (outside it when out of view), or null. */
@@ -2316,6 +2505,10 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private drawResults(player: Player | undefined): void {
     const state = this.state;
     const hero = player?.hero ?? this.hero;
+    if (this.lockstep !== null) {
+      this.drawCoopResults();
+      return;
+    }
     if (this.result === null) {
       const seconds = Math.floor(state.tick / TICKS_PER_SECOND);
       // A run in a room never reads or saves a best time (specs/021-online-coop FR-006).
@@ -2335,6 +2528,39 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.placeNewBestTag();
     }
     this.newBestTag.setVisible(this.result.isNew);
+  }
+
+  /**
+   * The results of a run in a room (specs/021-online-coop FR-006): time, enemies and bosses
+   * defeated, then each player's hero and level; no best time is read or saved. After a hash
+   * mismatch, the Out of sync screen instead (FR-007).
+   */
+  private drawCoopResults(): void {
+    const state = this.state;
+    if (this.result !== null) return;
+    this.result = { best: 0, isNew: false };
+    this.newBestTag.setVisible(false);
+    if (this.desynced) {
+      this.gameOverLabel.setText(COOP_TEXT.outOfSync);
+      for (const text of [...this.rowLabels, ...this.rowValues]) text.setVisible(false);
+      this.syncLine.setVisible(true);
+      return;
+    }
+    this.syncLine.setVisible(false);
+    this.gameOverLabel.setText(state.endReason === 'gaveUp' ? TEXT.gaveUp : TEXT.gameOver);
+    this.rowValues[COOP_ROW_TIME]?.setText(formatTime(state.tick));
+    this.rowValues[COOP_ROW_KILLS]?.setText(String(state.kills));
+    this.rowValues[COOP_ROW_BOSSES]?.setText(String(state.bossesDefeated));
+    const local = state.players[this.localId];
+    const friend = state.players.find((p) => p.id !== this.localId);
+    for (const [row, p] of [
+      [COOP_ROW_YOU, local],
+      [COOP_ROW_FRIEND, friend],
+    ] as const) {
+      this.rowValues[row]?.setText(
+        p === undefined ? '' : playerResult(HERO_TEXT[p.hero].name, p.level),
+      );
+    }
   }
 
   /** The `New best` tag sits in the best-time row, just before the value. */
@@ -2409,16 +2635,25 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.joystickKnob = this.add.circle(0, 0, JOYSTICK_KNOB_RADIUS, UI_COLORS.joystickKnob, 0.7);
 
     // The paused screen sits in the upper part of the screen, so it never covers the hero.
+    // In a room the pause screen's Give up and Q are Leave (specs/021-online-coop FR-005).
+    const room = this.lockstep !== null;
     this.pausedLabel = this.add.text(0, 0, TEXT.paused, style(32)).setOrigin(0.5);
     this.resumeHint = this.add
-      .text(0, 0, TEXT.resumeHint, style(16, TEXT_STYLE.mutedColor, false))
+      .text(
+        0,
+        0,
+        room ? COOP_TEXT.resumeHint : TEXT.resumeHint,
+        style(16, TEXT_STYLE.mutedColor, false),
+      )
       .setOrigin(0.5, 0);
     this.pauseOptionsButton = this.add.rectangle(0, 0, 1, 1, UI_COLORS.button);
     this.pauseOptionsLabel = this.add.text(0, 0, TEXT.options, style(20)).setOrigin(0.5);
     this.pauseMuteButton = this.add.rectangle(0, 0, 1, 1, UI_COLORS.button);
     this.pauseMuteLabel = this.add.text(0, 0, TEXT.soundOn, style(20)).setOrigin(0.5);
     this.pauseGiveUpButton = this.add.rectangle(0, 0, 1, 1, UI_COLORS.button);
-    this.pauseGiveUpLabel = this.add.text(0, 0, TEXT.giveUp, style(20)).setOrigin(0.5);
+    this.pauseGiveUpLabel = this.add
+      .text(0, 0, room ? COOP_TEXT.leave : TEXT.giveUp, style(20))
+      .setOrigin(0.5);
     this.pausedOverlay = this.add.container(0, 0, [
       this.pausedLabel,
       this.resumeHint,
@@ -2436,15 +2671,25 @@ export class GameScene extends Phaser.Scene implements GameSession {
 
     this.dim = this.add.rectangle(0, 0, 1, 1, UI_COLORS.overlay, OVERLAY_ALPHA).setOrigin(0, 0);
     this.gameOverLabel = this.add.text(0, 0, TEXT.gameOver, style(40)).setOrigin(0.5);
-    // Label (left, muted) and value (right) per row, in the order of ROW_HERO … ROW_BEST.
-    const labels = [
-      TEXT.hero,
-      TEXT.timeSurvived,
-      TEXT.levelReached,
-      TEXT.enemiesDefeated,
-      TEXT.bossesDefeated,
-      TEXT.bestTime,
-    ];
+    // Label (left, muted) and value (right) per row, in the order of ROW_HERO … ROW_BEST; in a
+    // room COOP_ROW_TIME … COOP_ROW_FRIEND, with no best time (specs/021-online-coop FR-006).
+    const labels = room
+      ? [
+          TEXT.timeSurvived,
+          TEXT.enemiesDefeated,
+          TEXT.bossesDefeated,
+          COOP_TEXT.you,
+          COOP_TEXT.friend,
+          '',
+        ]
+      : [
+          TEXT.hero,
+          TEXT.timeSurvived,
+          TEXT.levelReached,
+          TEXT.enemiesDefeated,
+          TEXT.bossesDefeated,
+          TEXT.bestTime,
+        ];
     this.rowLabels = labels.map((label) =>
       this.add.text(0, 0, label, style(18, TEXT_STYLE.mutedColor, false)).setOrigin(0, 0.5),
     );
@@ -2452,9 +2697,17 @@ export class GameScene extends Phaser.Scene implements GameSession {
     const highlight = `#${UI_COLORS.cardHighlight.toString(16).padStart(6, '0')}`;
     this.newBestTag = this.add.text(0, 0, TEXT.newBest, style(16, highlight)).setOrigin(1, 0.5);
     this.restartButton = this.add.rectangle(0, 0, 1, 1, UI_COLORS.button);
-    this.restartLabel = this.add.text(0, 0, TEXT.restart, style(24)).setOrigin(0.5);
+    this.restartLabel = this.add
+      .text(0, 0, room ? COOP_TEXT.backToRoom : TEXT.restart, style(24))
+      .setOrigin(0.5);
     this.changeHeroButton = this.add.rectangle(0, 0, 1, 1, UI_COLORS.button);
-    this.changeHeroLabel = this.add.text(0, 0, TEXT.changeHero, style(24)).setOrigin(0.5);
+    this.changeHeroLabel = this.add
+      .text(0, 0, room ? COOP_TEXT.leaveRoom : TEXT.changeHero, style(24))
+      .setOrigin(0.5);
+    this.syncLine = this.add
+      .text(0, 0, COOP_TEXT.outOfSyncLine, style(18, TEXT_STYLE.color, false))
+      .setOrigin(0.5)
+      .setVisible(false);
     this.gameOverOverlay = this.add.container(0, 0, [
       this.dim,
       this.gameOverLabel,
@@ -2465,6 +2718,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.restartLabel,
       this.changeHeroButton,
       this.changeHeroLabel,
+      this.syncLine,
     ]);
 
     this.pauseButton.setVisible(false);
@@ -2475,6 +2729,21 @@ export class GameScene extends Phaser.Scene implements GameSession {
     // Created last so the offer screen covers the rest of the interface.
     this.offerPanel = new OfferPanel(this);
     this.giveUpPanel = new GiveUpPanel(this);
+    this.friendPanel = new GiveUpPanel(this);
+    if (room) {
+      this.giveUpPanel.setTexts({
+        heading: COOP_TEXT.leaveHeading,
+        hint: COOP_TEXT.leaveHint,
+        confirm: COOP_TEXT.leave,
+        back: true,
+      });
+    }
+    this.friendPanel.setTexts({
+      heading: COOP_TEXT.friendPaused,
+      hint: COOP_TEXT.friendPausedHint,
+      confirm: COOP_TEXT.leave,
+      back: false,
+    });
     return [
       this.healthBack,
       this.healthFill,
@@ -2491,6 +2760,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.joystickBase,
       this.joystickKnob,
       this.pausedOverlay,
+      this.friendPanel.container,
       this.giveUpPanel.container,
       this.gameOverOverlay,
     ];
@@ -2536,7 +2806,30 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.heroRect(width, height),
       this.heroArt(width, height),
     );
+    this.friendPanel.layout(
+      width,
+      height,
+      this.heroRect(width, height),
+      this.heroArt(width, height),
+    );
+    this.layoutResults(width, height);
 
+    // A touch that started before the resize (joystick, card or button press) no longer matches the
+    // screen.
+    this.joystick.reset();
+    this.cardPress = null;
+    this.checkboxPress = null;
+    this.overPress = null;
+    this.pausePress = null;
+    this.confirmPress = null;
+    this.friendPress = null;
+  }
+
+  /**
+   * The results screen: six rows alone, five in a room, and on the Out of sync screen its line in
+   * place of the rows (specs/021-online-coop FR-006, FR-007).
+   */
+  private layoutResults(width: number, height: number): void {
     this.dim.setSize(width, height);
     // Restart above Change hero when the screen is tall enough, side by side otherwise (a phone in
     // landscape); both the same thumb-sized width.
@@ -2544,9 +2837,21 @@ export class GameScene extends Phaser.Scene implements GameSession {
       180,
       Math.max(this.restartLabel.width, this.changeHeroLabel.width) + 64,
     );
-    const results = resultsLayout(width, height, buttonWidth);
+    const rowCount = this.desynced
+      ? OUT_OF_SYNC_ROWS
+      : this.lockstep !== null
+        ? COOP_RESULT_ROWS
+        : RESULT_ROWS;
+    const results = resultsLayout(width, height, buttonWidth, rowCount);
     this.gameOverLabel.setPosition(results.heading.x, results.heading.y);
-    for (let i = 0; i < RESULT_ROWS; i++) {
+    const first = results.rows[0];
+    const last = results.rows[rowCount - 1];
+    if (first !== undefined && last !== undefined) {
+      this.syncLine
+        .setWordWrapWidth(Math.max(1, first.valueX - first.labelX))
+        .setPosition((first.labelX + first.valueX) / 2, (first.y + last.y) / 2);
+    }
+    for (let i = 0; i < rowCount; i++) {
       const row = results.rows[i];
       if (row === undefined) continue;
       this.rowLabels[i]?.setPosition(row.labelX, row.y);
@@ -2566,15 +2871,6 @@ export class GameScene extends Phaser.Scene implements GameSession {
       label.setPosition(x, y);
     });
     this.setOverHighlight(this.overHighlight);
-
-    // A touch that started before the resize (joystick, card or button press) no longer matches the
-    // screen.
-    this.joystick.reset();
-    this.cardPress = null;
-    this.checkboxPress = null;
-    this.overPress = null;
-    this.pausePress = null;
-    this.confirmPress = null;
   }
 
   /**

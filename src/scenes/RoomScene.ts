@@ -7,6 +7,7 @@ import type { Coop, CoopView } from '../net/coop';
 import type { RunSetup } from '../net/protocol';
 import { addCharacter, heroVisual } from '../render/visuals';
 import { rectContains } from '../ui/optionsLayout';
+import { codeFromInput } from '../ui/roomCode';
 import { menuLayout, rectAt, roomLayout, type Rect, type TextBox } from '../ui/roomLayout';
 import { COOP_TEXT, coopNoticeText, HERO_TEXT, roomCodeLabel } from '../ui/text';
 import { GameScene, TOUCH_SEEN, type GameOptions, type GameStartData } from './GameScene';
@@ -21,8 +22,6 @@ const KEY = Phaser.Input.Keyboard.KeyCodes;
 const HIGHLIGHT_WIDTH = 4;
 /** How long Copy link reads "Link copied" after a copy. */
 const COPIED_MS = 1500;
-/** Letters a room code may hold (data-model.md `Room.code`); anything else typed is dropped. */
-const NOT_CODE = /[^ABCDEFGHJKLMNPQRSTUVWXYZ]/g;
 
 type ButtonName = 'create' | 'join' | 'back' | 'copy' | 'start' | 'leave';
 
@@ -153,7 +152,8 @@ export class RoomScene extends Phaser.Scene {
     // keyboard both work (research.md R10).
     const input = document.createElement('input');
     input.type = 'text';
-    input.maxLength = 4;
+    // No maxLength: a pasted code with spaces or a whole room link is cut after the filter (PR #152
+    // review), by `codeFromInput`.
     input.autocomplete = 'off';
     input.spellcheck = false;
     input.setAttribute('autocapitalize', 'characters');
@@ -175,7 +175,7 @@ export class RoomScene extends Phaser.Scene {
       boxSizing: 'border-box',
     });
     input.addEventListener('input', () => {
-      const clean = input.value.toUpperCase().replace(NOT_CODE, '').slice(0, 4);
+      const clean = codeFromInput(input.value);
       if (clean !== input.value) input.value = clean;
     });
     document.body.appendChild(input);
@@ -266,6 +266,7 @@ export class RoomScene extends Phaser.Scene {
       v.role === 'host' &&
       v.connection === 'open' &&
       v.players[1].present &&
+      v.friendInRoom &&
       v.players[0].hero !== null &&
       v.players[1].hero !== null;
 
@@ -336,16 +337,23 @@ export class RoomScene extends Phaser.Scene {
       }
       codeText.setVisible(!menu).setText(v.code === null ? '' : roomCodeLabel(v.code));
       status.setVisible(!menu);
-      hint.setVisible(!menu && hint.getData('shown') === true);
+      // The keys hint only on a screen without touch (PR #152 Web QA).
+      hint.setVisible(
+        !menu && hint.getData('shown') === true && this.registry.get(TOUCH_SEEN) !== true,
+      );
       const friendHere = v.players[1].present;
       status.setText(
         !host
-          ? COOP_TEXT.waitingForHost
+          ? v.players[v.local].hero === null
+            ? COOP_TEXT.pickHeroes
+            : COOP_TEXT.waitingForHost
           : !friendHere
             ? COOP_TEXT.waitingForJoin
-            : startEnabled(v)
-              ? ''
-              : COOP_TEXT.pickHeroes,
+            : !v.friendInRoom
+              ? COOP_TEXT.waitingForReturn
+              : startEnabled(v)
+                ? ''
+                : COOP_TEXT.pickHeroes,
       );
       buttons.start.enabled = startEnabled(v);
       buttons.copy.label.setText(
@@ -432,7 +440,9 @@ export class RoomScene extends Phaser.Scene {
       if (code === KEY.ESC) {
         leave();
       } else if (mode === 'menu') {
-        if (code === KEY.ENTER) act(input.value.length === 4 ? 'join' : 'create');
+        // A typed code, even a partial one, joins (a partial one gives "Room not found"); Enter on
+        // an empty field creates a room (PR #152 review).
+        if (code === KEY.ENTER) act(input.value.length > 0 ? 'join' : 'create');
       } else if (code === KEY.LEFT || code === KEY.UP || code === KEY.A) {
         pick(Math.max(0, highlight - 1));
       } else if (code === KEY.RIGHT || code === KEY.DOWN || code === KEY.D) {

@@ -8,13 +8,15 @@ import {
   chooseCard,
   createAndJoin,
   createHarness,
+  leave,
+  pause,
   runFrames,
   runSteps,
   startRun,
   type Harness,
 } from './harness';
 
-// One test per acceptance scenario of specs/021-online-coop (tasks T018, T027), through two coop
+// One test per acceptance scenario of specs/021-online-coop (tasks T018, T027, T033, T041), through two coop
 // services, the pure relay and two cores (tests/net/harness.ts).
 
 /** Runs frames until both browsers have run the same number of steps. */
@@ -141,5 +143,145 @@ describe('US2: play in one world', () => {
       expect(holds(state.players[1]!, offers[1]![1]!)).toBe(true);
     }
     expect(hashState(h.host.state!)).toBe(hashState(h.guest.state!));
+  });
+});
+
+/** The same change on both cores at the same step keeps them equal: player `id` goes down. */
+function down(h: Harness, id: number): void {
+  for (const state of [h.host.state!, h.guest.state!]) state.players[id]!.health = 0;
+}
+
+describe('US3: going down, leaving and losing the connection', () => {
+  it('AS1: one hero down, the other plays on; both down ends the run died on both cores', () => {
+    const h = createHarness();
+    createAndJoin(h);
+    startRun(h, ['dash', 'brick']);
+    runSteps(h, 30);
+    align(h);
+    down(h, 1);
+    const tick = h.host.state!.tick;
+    runSteps(h, 60);
+    align(h);
+    for (const state of [h.host.state!, h.guest.state!]) {
+      expect(state.phase).toBe('running');
+      expect(state.tick).toBeGreaterThan(tick);
+      expect(state.players[1]!.health).toBe(0);
+    }
+    down(h, 0);
+    runSteps(h, 10);
+    for (const state of [h.host.state!, h.guest.state!]) {
+      expect(state.phase).toBe('over');
+      expect(state.endReason).toBe('died');
+    }
+    expect(h.host.state!.tick).toBe(h.guest.state!.tick);
+    expect(hashState(h.host.state!)).toBe(hashState(h.guest.state!));
+  });
+
+  it('AS2: the guest leaves: its give-up downs its hero and the host plays on alone', () => {
+    const h = createHarness();
+    createAndJoin(h);
+    startRun(h, ['dash', 'brick']);
+    runSteps(h, 30);
+    leave(h, 'guest');
+    expect(h.guest.coop.view().role).toBeNull();
+    const tick = h.host.state!.tick;
+    runSteps(h, 60);
+    const host = h.host.state!;
+    expect(host.phase).toBe('running');
+    expect(host.tick).toBeGreaterThan(tick + 30);
+    expect(host.players[1]!.health).toBe(0);
+    expect(host.players[0]!.health).toBeGreaterThan(0);
+    expect(h.host.coop.sessionView()!.friendGone).toBe(true);
+    // The room stays open for a new guest.
+    expect(h.host.coop.view()).toMatchObject({ roomOpen: true });
+    expect(h.host.coop.view().players[1].present).toBe(false);
+  });
+
+  it('AS2: the host leaves: the guest gets closed, stays connected and plays on alone', () => {
+    const h = createHarness();
+    createAndJoin(h);
+    startRun(h, ['dash', 'brick']);
+    runSteps(h, 30);
+    leave(h, 'host');
+    const tick = h.guest.state!.tick;
+    runSteps(h, 60);
+    const guest = h.guest.state!;
+    expect(h.guest.coop.view()).toMatchObject({ roomOpen: false, connection: 'open' });
+    expect(guest.phase).toBe('running');
+    expect(guest.tick).toBeGreaterThan(tick + 30);
+    expect(guest.players[0]!.health).toBe(0);
+    expect(h.guest.coop.sessionView()!.friendGone).toBe(true);
+  });
+
+  it.each(['host', 'guest'] as const)(
+    'AS3: a pause from the %s stops both at the same tick, and resuming goes on',
+    (who) => {
+      const h = createHarness();
+      createAndJoin(h);
+      startRun(h);
+      runSteps(h, 30);
+      pause(h, who);
+      runFrames(h, 120);
+      const tick = h.host.state!.tick;
+      expect(h.guest.state!.tick).toBe(tick);
+      const id = who === 'host' ? 0 : 1;
+      expect(h.host.coop.sessionView()!.pausedBy).toEqual([id]);
+      expect(h.guest.coop.sessionView()!.pausedBy).toEqual([id]);
+      // Paused for longer than the silence timeout: nobody counts the other gone.
+      h.now += 10_000;
+      runFrames(h, 10);
+      expect(h.host.state!.tick).toBe(tick);
+      expect(h.host.coop.sessionView()!.friendGone).toBe(false);
+      expect(h.guest.coop.sessionView()!.friendGone).toBe(false);
+      pause(h, who, false);
+      runSteps(h, 30);
+      align(h);
+      expect(h.host.state!.tick).toBeGreaterThan(tick);
+      expect(hashState(h.host.state!)).toBe(hashState(h.guest.state!));
+    },
+  );
+});
+
+describe('US4: the same run on both screens', () => {
+  it('AS1: a minute of two-player steps: every compared tick matches on both sides', () => {
+    const h = createHarness();
+    createAndJoin(h);
+    startRun(h, ['orbit', 'brick']);
+    h.host.axes = { moveX: 127, moveY: 127 };
+    h.guest.axes = { moveX: -127, moveY: 0 };
+    const seen: number[] = [];
+    for (let n = 0; n < 4000 && h.host.state!.tick < 3600; n += 1) {
+      runFrames(h, 1);
+      for (const me of [h.host, h.guest]) {
+        const view = me.coop.sessionView()!;
+        expect(view.desync).toBeNull();
+        if (view.hashCheck !== null) {
+          expect(view.hashCheck.local).toBe(view.hashCheck.remote);
+          if (!seen.includes(view.hashCheck.tick)) seen.push(view.hashCheck.tick);
+        }
+      }
+    }
+    expect(h.host.state!.tick).toBeGreaterThanOrEqual(3600);
+    expect(seen.length).toBeGreaterThanOrEqual(59);
+    expect(h.host.coop.sessionView()!.hashCheck).toEqual(h.guest.coop.sessionView()!.hashCheck);
+  });
+
+  it('AS2: the two cores drift apart: both sessions end as desync at the next compared tick', () => {
+    const h = createHarness();
+    createAndJoin(h);
+    startRun(h);
+    runSteps(h, 70);
+    expect(h.host.coop.sessionView()!.hashCheck?.tick).toBe(60);
+    // The guest's core drifts (a change the host's core never sees): its next hash differs.
+    h.guest.state!.kills += 1;
+    runSteps(h, 70);
+    for (const me of [h.host, h.guest]) {
+      const view = me.coop.sessionView()!;
+      expect(view.desync).toBe(120);
+      expect(view.ended).toBe('desync');
+    }
+    const ticks = [h.host.state!.tick, h.guest.state!.tick];
+    runFrames(h, 30);
+    expect([h.host.state!.tick, h.guest.state!.tick]).toEqual(ticks);
   });
 });

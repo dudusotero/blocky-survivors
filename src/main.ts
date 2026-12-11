@@ -89,6 +89,9 @@ const game = new Phaser.Game({
 
 // A hidden page is silent: whatever still plays stops at once.
 game.events.on(Phaser.Core.Events.HIDDEN, () => sound.stopAll());
+// A room's run that starts while this page is hidden holds the shared pause at once (FR-005).
+game.events.on(Phaser.Core.Events.HIDDEN, () => coop?.setPageHidden(true));
+game.events.on(Phaser.Core.Events.VISIBLE, () => coop?.setPageHidden(false));
 
 if (flags.debug) {
   installDebugApi(
