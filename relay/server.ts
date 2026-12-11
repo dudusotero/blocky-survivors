@@ -2,7 +2,9 @@
 // loopback address, so nothing outside this machine can reach it, each frame handed to the pure
 // room table. Every second it pings every connection (a pong counts as heard), sends each one the
 // relay's `alive` and lets the room table count silence and held seats (specs/022-coop-revive-four
-// research.md R6, R8).
+// research.md R6, R8). The room table's limits hold here too (specs/023-relay-online research.md
+// R4): a connection the table refuses (100 open) is closed at once, and one closed by a limit is
+// gone as any closed connection.
 // It prints one start-up line and nothing about rooms, messages or addresses.
 import { randomInt } from 'node:crypto';
 import { WebSocketServer, type RawData, type WebSocket } from 'ws';
@@ -63,8 +65,11 @@ export async function startRelay(port: number): Promise<() => void> {
         send: (message) => socket.send(message),
         close: () => socket.close(),
       };
+      if (!rooms.open(conn, Date.now())) {
+        socket.close();
+        return;
+      }
       sockets.add(socket);
-      rooms.open(conn, Date.now());
       socket.on('message', (data, isBinary) =>
         rooms.receive(conn, isBinary ? '' : text(data), Date.now()),
       );

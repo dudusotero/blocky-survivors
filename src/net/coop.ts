@@ -547,9 +547,11 @@ export function createCoop(
         return;
       case 'alive': {
         // A Worker relay cannot ping, so the page answers its beat: a hidden tab's slowed timers
-        // would leave it silent for 5 s (specs/023-relay-online research.md R6).
+        // would leave it silent for 5 s (specs/023-relay-online research.md R6). Only in a room (or
+        // taking a seat back) on an open socket: a page left on the friend menu after a refused join
+        // stays quiet, so it sends the Worker no billed frame a second.
         const now = clock();
-        if (now - lastAlive >= ALIVE_MS) {
+        if (connection === 'open' && (role !== null || rejoining) && now - lastAlive >= ALIVE_MS) {
           lastAlive = now;
           sendClient({ kind: 'alive' });
         }

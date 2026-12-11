@@ -389,4 +389,24 @@ describe('batches and the relay beat (specs/023-relay-online T004)', () => {
     h.beat();
     expect(sent.filter((m) => m.kind === 'alive')).toHaveLength(1);
   });
+
+  it("does not answer the relay's alive on the friend menu after a refused join", () => {
+    const h = createHarness();
+    h.host.coop.createRoom();
+    h.pump();
+    const code = h.host.coop.view().code!;
+    h.guest.coop.joinRoom(code === 'ZZZZ' ? 'YYYY' : 'ZZZZ');
+    h.pump();
+    expect(h.guest.coop.view()).toMatchObject({
+      role: null,
+      notice: 'notFound',
+      connection: 'open',
+    });
+    const sent = record(h, 1);
+    for (let n = 0; n < 10; n += 1) {
+      h.now += 1600;
+      h.beat();
+    }
+    expect(sent.filter((m) => m.kind === 'alive')).toHaveLength(0);
+  });
 });

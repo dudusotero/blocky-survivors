@@ -1,0 +1,19 @@
+// The online co-op relay as its own Cloudflare Worker (specs/023-relay-online): one Durable Object
+// holds the room table in memory; nothing is stored or logged. Only the release workflow
+// (.github/workflows/deploy.yml) deploys it; locally run it with `pnpm relay:worker` (wrangler dev
+// in local mode). Never deploy from a laptop.
+{
+  "name": "blocky-survivors-relay",
+  "main": "worker.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": false, "logs": { "enabled": false } },
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "RelayRooms" }],
+  },
+  // Workers Free needs the SQLite backend; the relay never writes to its storage.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RelayRooms"] }],
+  // Origins the relay admits: `deployed` here; `pnpm relay:worker` overrides it with `local`.
+  "vars": { "RELAY_MODE": "deployed" },
+}

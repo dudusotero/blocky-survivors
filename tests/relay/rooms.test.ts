@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { createRooms, type Connection, type Rooms } from '../../relay/rooms';
+import {
+  MAX_CONNECTIONS,
+  MAX_FRAMES_PER_SECOND,
+  MAX_ROOMS,
+  createRooms,
+  type Connection,
+  type Rooms,
+} from '../../relay/rooms';
 
 // specs/021-online-coop SC-002, contracts/relay-protocol.md, research.md R2, with the changes of
 // specs/022-coop-revive-four SC-002 (four seats, broadcast, room phase, the 5 s silence rule).
@@ -32,8 +39,8 @@ function table(): Rooms {
   });
 }
 
-function say(rooms: Rooms, from: Connection, message: object): void {
-  rooms.receive(from, JSON.stringify(message));
+function say(rooms: Rooms, from: Connection, message: object, now = 0): void {
+  rooms.receive(from, JSON.stringify(message), now);
 }
 
 /** Opens a host and a guest in one room; returns them with the room code. */
@@ -195,10 +202,10 @@ describe('relay rooms', () => {
       const text = JSON.stringify({ kind: 'fwd', data: { kind: 'back' } });
       return text.slice(0, -1) + ' '.repeat(bytes - text.length) + '}';
     };
-    rooms.receive(host, frame(1025));
+    rooms.receive(host, frame(1025), 0);
     expect(host.inbox.at(-1)).toEqual({ kind: 'error', reason: 'tooLarge' });
     expect(guest.inbox).toHaveLength(before);
-    rooms.receive(host, frame(1024));
+    rooms.receive(host, frame(1024), 0);
     expect(guest.inbox).toHaveLength(before + 1);
   });
 
@@ -206,7 +213,7 @@ describe('relay rooms', () => {
     const rooms = table();
     const lone = conn();
     rooms.open(lone);
-    rooms.receive(lone, 'not json');
+    rooms.receive(lone, 'not json', 0);
     say(rooms, lone, { kind: 'teleport' });
     say(rooms, lone, { kind: 'fwd', data: { kind: 'back' } });
     say(rooms, lone, { kind: 'leave' });
@@ -427,8 +434,89 @@ describe('held seats and the state message (specs/022-coop-revive-four SC-002)',
     const text = JSON.stringify({ kind: 'fwd', data: { kind: 'resume', pad: 'x'.repeat(900) } });
     const padded = text.slice(0, -2) + ' '.repeat(1025 - text.length) + '}}';
     expect(padded.length).toBe(1025);
-    rooms.receive(all[1], padded);
+    rooms.receive(all[1], padded, 0);
     expect(all[1].inbox.at(-1)).toEqual({ kind: 'error', reason: 'tooLarge' });
     expect(all[0].inbox.at(-1)).not.toMatchObject({ kind: 'fwd' });
+  });
+});
+
+// specs/023-relay-online SC-001, data-model.md "Relay room table", research.md R4.
+describe('relay limits', () => {
+  const V = '1.0.0';
+  it('refuses the 101st connection while 100 are open, and admits one again after a close', () => {
+    const rooms = table();
+    const all = Array.from({ length: MAX_CONNECTIONS }, () => conn());
+    for (const c of all) expect(rooms.open(c, 0)).toBe(true);
+    const extra = conn();
+    expect(rooms.open(extra, 0)).toBe(false);
+    // Refused means nothing kept: its frames are ignored.
+    rooms.receive(extra, JSON.stringify({ kind: 'create', version: V }), 0);
+    expect(extra.inbox).toEqual([]);
+    rooms.close(all[0]!, 10);
+    expect(rooms.open(extra, 10)).toBe(true);
+  });
+
+  it('closes the connection of a create while 25 rooms live', () => {
+    // A counter repeats codes after a few rooms; a small LCG draws enough different ones.
+    let seed = 1;
+    const rooms = createRooms((n) => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed % n;
+    });
+    for (let i = 0; i < MAX_ROOMS; i += 1) {
+      const host = conn();
+      rooms.open(host, 0);
+      say(rooms, host, { kind: 'create', version: V });
+      expect(host.inbox[0]).toMatchObject({ kind: 'created' });
+    }
+    expect(rooms.size()).toBe(MAX_ROOMS);
+    const late = conn();
+    rooms.open(late, 0);
+    say(rooms, late, { kind: 'create', version: V });
+    expect(late.closed).toBe(true);
+    expect(late.inbox).toEqual([]);
+    expect(rooms.size()).toBe(MAX_ROOMS);
+  });
+
+  it('does not count rooms whose held seats expired before a create, without a tick between', () => {
+    let seed = 1;
+    const rooms = createRooms((n) => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed % n;
+    });
+    // 25 rooms in a run, each with its only seat held from 1 s on (until 61 s).
+    for (let i = 0; i < MAX_ROOMS; i += 1) {
+      const host = conn();
+      rooms.open(host, 0);
+      say(rooms, host, { kind: 'create', version: V });
+      say(rooms, host, { kind: 'begin' });
+      rooms.close(host, 1000);
+    }
+    expect(rooms.size()).toBe(MAX_ROOMS);
+    // A quiet spell: no frame and no tick until 62 s.
+    const late = conn();
+    rooms.open(late, 62000);
+    say(rooms, late, { kind: 'create', version: V }, 62000);
+    expect(late.closed).toBe(false);
+    expect(late.inbox[0]).toMatchObject({ kind: 'created' });
+    expect(rooms.size()).toBe(1);
+  });
+
+  it('closes the 61st frame within one second, not 61 frames spread over more', () => {
+    const rooms = table();
+    const fast = conn();
+    rooms.open(fast, 0);
+    // 60 frames within one second keep the connection.
+    for (let i = 0; i < MAX_FRAMES_PER_SECOND; i += 1) say(rooms, fast, { kind: 'alive' }, i * 16);
+    expect(fast.closed).toBe(false);
+    say(rooms, fast, { kind: 'alive' }, 999);
+    expect(fast.closed).toBe(true);
+
+    const steady = conn();
+    rooms.open(steady, 0);
+    for (let i = 0; i <= MAX_FRAMES_PER_SECOND; i += 1)
+      say(rooms, steady, { kind: 'alive' }, i * 17);
+    // The 61st frame comes 1020 ms after the first.
+    expect(steady.closed).toBe(false);
   });
 });
