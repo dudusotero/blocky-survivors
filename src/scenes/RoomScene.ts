@@ -273,13 +273,19 @@ export class RoomScene extends Phaser.Scene {
       const seats = v.players.slice(0, last + 1);
       if (seats.some((p) => p.present && p.hero === null)) return null;
       const heroes = seats.map((p) => (p.present ? p.hero! : HERO_KINDS[0]!));
-      const { debug, seed, build, firstBossDue, invulnerable, down } = this.options;
+      const { debug, seed, build, firstBoss, invulnerable, down } = this.options;
       const runDown = debug ? down.filter((id) => id < heroes.length) : [];
       return {
         seed: seed ?? randomSeed(),
         heroes,
         build: debug ? build : [],
-        ...(debug && firstBossDue !== undefined ? { firstBossDue } : {}),
+        ...(debug && firstBoss !== undefined
+          ? {
+              firstBossDue: firstBoss.due,
+              firstBossKind: firstBoss.kind,
+              firstBossRound: firstBoss.round,
+            }
+          : {}),
         invulnerable: debug && invulnerable,
         down: runDown.length < heroes.length ? runDown : [],
       };

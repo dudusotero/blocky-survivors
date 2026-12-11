@@ -2,7 +2,7 @@ import { createRooms, type Connection, type Rooms } from '../../relay/rooms';
 import { createRun, stepRun } from '../../src/core/run';
 import type { HeroKind, InputCommand, RunState } from '../../src/core/types';
 import { createCoop, type Coop } from '../../src/net/coop';
-import type { RunSetup } from '../../src/net/protocol';
+import { type RunSetup, setupFirstBoss } from '../../src/net/protocol';
 import type { MoveInput } from '../../src/net/session';
 import type { Connect, SocketHandlers } from '../../src/net/socket';
 
@@ -225,8 +225,9 @@ function syncRun(me: Browser): void {
     me.state = rejoined;
     return;
   }
-  const { seed, heroes, build, firstBossDue, invulnerable, down } = view.setup;
-  me.state = createRun({ seed, heroes, invulnerable, startItems: build, firstBossDue, down });
+  const { seed, heroes, build, invulnerable, down } = view.setup;
+  const firstBoss = setupFirstBoss(view.setup);
+  me.state = createRun({ seed, heroes, invulnerable, startItems: build, firstBoss, down });
   me.taken.length = 0;
 }
 

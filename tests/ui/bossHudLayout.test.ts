@@ -7,7 +7,10 @@ import {
   edgeBand,
   hudParts,
 } from '../../src/ui/bossHudLayout';
+import { BOSS_HUD_STYLE } from '../../src/assets/manifest';
+import { BOSS_KINDS } from '../../src/core/enemies';
 import { hudLayout } from '../../src/ui/hudLayout';
+import { bossName } from '../../src/ui/text';
 import type { ButtonRect } from '../../src/ui/optionsLayout';
 
 const SIZES = [
@@ -78,6 +81,26 @@ describe('boss HUD layout (specs/019-bosses-anvil research.md R13, SC-005)', () 
           ).toBeGreaterThan(0);
           // It points toward the boss.
           expect((bx - arrow!.x) * arrow!.dx + (by - arrow!.y) * arrow!.dy).toBeGreaterThan(0);
+        }
+      });
+
+      it('fits each boss name (ANVIL, STREAK, GLYPH) over the bar, inside the screen and clear of the timer and pause (024 SC-004)', () => {
+        const { timer, pause } = hudLayout(width, height);
+        for (const kind of BOSS_KINDS) {
+          // A generous bound for 12 px bold capitals: 0.8 em per letter.
+          const textWidth = bossName(kind).length * 0.8 * BOSS_HUD_STYLE.nameFontPx;
+          const text = {
+            x: layout.name.x + (layout.name.width - textWidth) / 2,
+            y: layout.name.y,
+            width: textWidth,
+            height: layout.name.height,
+          };
+          expect(textWidth, kind).toBeLessThanOrEqual(layout.name.width);
+          for (const box of [text, layout.bar]) {
+            expect(inside(box, width, height), kind).toBe(true);
+            expect(overlaps(box, timer), kind).toBe(false);
+            expect(overlaps(box, pause), kind).toBe(false);
+          }
         }
       });
 

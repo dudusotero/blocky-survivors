@@ -7,7 +7,8 @@ import {
   topLevel,
   WEAPON_KINDS,
 } from '../core/items';
-import type { ItemKind, StartItem } from '../core/types';
+import { BOSS_KINDS } from '../core/enemies';
+import type { BossKind, FirstBoss, ItemKind, StartItem } from '../core/types';
 
 /** Options read from the page URL. */
 export interface UrlFlags {
@@ -23,10 +24,11 @@ export interface UrlFlags {
    */
   readonly build: readonly StartItem[];
   /**
-   * `?boss=anvil`, honoured only with `?debug=1`: the first boss of every run is due at this tick
-   * (specs/019-bosses-anvil/contracts/debug-api.md); undefined without it or for another value.
+   * `?boss=<kind>` or `?boss=<kind>:<round>`, honoured only with `?debug=1`: the first boss of every
+   * run is that kind in that round (1 without it), due at `TEST_BOSS_DUE`
+   * (specs/024-bosses-streak-glyph/contracts/debug-api.md); undefined without it or for another value.
    */
-  readonly firstBossDue: number | undefined;
+  readonly firstBoss: FirstBoss | undefined;
   /**
    * `?room=<code>`, honoured without `?debug=1` (specs/021-online-coop/contracts/debug-api.md): a room
    * code to join at once (data-model.md `Room.code`, letters in any case); undefined without it or
@@ -41,8 +43,20 @@ export interface UrlFlags {
   readonly down: readonly number[];
 }
 
-/** Tick the first boss is due at with `?boss=anvil`: 0:10, its alarm from 0:05. */
+/** Tick the first boss is due at with `?boss=<kind>`: 0:10, its alarm from 0:05. */
 export const TEST_BOSS_DUE = 600;
+
+/** Rounds `?boss=<kind>:<round>` accepts: a whole number 1 to 9. */
+const TEST_BOSS = /^([a-z]+)(?::([1-9]))?$/;
+
+/** Parses `<kind>` or `<kind>:<round>` into the test-mode first boss, or undefined. */
+export function parseBoss(raw: string): FirstBoss | undefined {
+  const match = TEST_BOSS.exec(raw);
+  if (match === null) return undefined;
+  const kind = BOSS_KINDS.find((known) => known === match[1]);
+  if (kind === undefined) return undefined;
+  return { due: TEST_BOSS_DUE, kind: kind satisfies BossKind, round: Number(match[2] ?? '1') };
+}
 
 const MAX_SEED = 0xffffffff;
 /** A room code: 4 letters from A to Z without I and O (specs/021-online-coop data-model.md `Room.code`). */
@@ -107,7 +121,7 @@ export function readUrlFlags(search: string): UrlFlags {
     seed,
     invulnerable: debug && params.get('invulnerable') === '1',
     build: debug && rawBuild !== null ? parseBuild(rawBuild) : [],
-    firstBossDue: debug && params.get('boss') === 'anvil' ? TEST_BOSS_DUE : undefined,
+    firstBoss: debug ? parseBoss(params.get('boss') ?? '') : undefined,
     room: ROOM_CODE.test(rawRoom) ? rawRoom : undefined,
     down: debug ? parseDown(params.get('down') ?? '') : [],
   };

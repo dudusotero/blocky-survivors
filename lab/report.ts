@@ -1,4 +1,4 @@
-import { ANVIL_BASE_HEALTH, TICKS_PER_SECOND } from '../src/core/balance';
+import { BOSS_BASE_HEALTH, TICKS_PER_SECOND } from '../src/core/balance';
 import { WEAPON_KINDS } from '../src/core/items';
 import type { FusedKind, HeroKind, ItemKind, WeaponKind } from '../src/core/types';
 import { BOT_DELAY, BOT_GAP, type PickPolicy } from './bot';
@@ -394,7 +394,7 @@ export function summarizeBosses(hero: HeroKind, rows: readonly RunRow[]): BossSu
       : row.bossTime / TICKS_PER_SECOND,
   );
   const estimates = atBoss.flatMap((row) =>
-    row.bossDps === null ? [] : [row.bossDps > 0 ? ANVIL_BASE_HEALTH / row.bossDps : Infinity],
+    row.bossDps === null ? [] : [row.bossDps > 0 ? BOSS_BASE_HEALTH.anvil / row.bossDps : Infinity],
   );
   return {
     hero,

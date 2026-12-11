@@ -170,6 +170,49 @@ describe('facing (spec US1 scenario 2, research.md R4)', () => {
   });
 });
 
+describe('Streak turns instead of mirroring (specs/024-bosses-streak-glyph research.md R12)', () => {
+  /** Streak (id 5) moving from (px, py) to (x, y); the hero stands far to its left. */
+  function streak(
+    tick: number,
+    x: number,
+    y: number,
+    px: number,
+    py: number,
+    warnings: ViewState['warnings'] = [],
+  ): ViewState {
+    return {
+      tick,
+      players: [hero(0, -500, -500)],
+      enemies: [{ id: 5, kind: 'streak', x, y, px, py, health: 60 }],
+      warnings,
+    };
+  }
+
+  it('turns toward its movement, keeps the last angle while still, and never flips', () => {
+    const memory = createCharacterMemory();
+    applyTick(memory, streak(1, 0, 2, 0, 0));
+    expect(memory.enemies.get(5)!.angle).toBeCloseTo(90, 10);
+    applyTick(memory, streak(2, -2, 2, 0, 2));
+    expect(memory.enemies.get(5)!.angle).toBeCloseTo(180, 10);
+    applyTick(memory, streak(3, -2, 2, -2, 2));
+    expect(memory.enemies.get(5)!.angle).toBeCloseTo(180, 10);
+    for (const t of [1, 2, 3]) expect(memory.enemies.get(5)!.flipX, `tick ${t}`).toBe(false);
+  });
+
+  it("faces its path's first lane while it warns", () => {
+    const memory = createCharacterMemory();
+    applyTick(memory, streak(1, 0, 0, 0, 0, [{ boss: 5, shape: 'path', angle: 630 }]));
+    expect(memory.enemies.get(5)!.angle).toBe(45);
+    expect(memory.enemies.get(5)!.flipX).toBe(false);
+  });
+
+  it('leaves every other character at angle 0', () => {
+    const memory = createCharacterMemory();
+    applyTick(memory, state(1, [hero(0, 5, 0)], [foe(3, 100, 90)]));
+    expect([memory.heroes.get(0)!.angle, memory.enemies.get(3)!.angle]).toEqual([0, 0]);
+  });
+});
+
 describe('hit feedback (spec US2 scenarios 1 and 2, research.md R4)', () => {
   it('tints an enemy hit for exactly 6 ticks after its last drop, renewed by a new drop', () => {
     const memory = createCharacterMemory();

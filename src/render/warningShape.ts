@@ -1,10 +1,13 @@
+import { pathLanes, type PathArea } from '../core/areas';
+import { STREAK_SEGMENT_STAGGER } from '../core/balance';
 import { turnCosSin } from '../core/trig';
 import type { Point, Warning } from '../core/types';
 
 /**
  * The shape of a boss attack warning as drawn (specs/019-bosses-anvil research.md R17), as pure
  * view rules: a dashed contour exactly on the locked area and a fill growing inside it (from the
- * centre of a circle, from the boss along a lane) that reaches the edge exactly at the land tick.
+ * centre of a circle, from the boss along a lane or along Streak's path) that reaches the edge
+ * exactly at the land tick (specs/024-bosses-streak-glyph research.md R12 for the path).
  * No Phaser here: unit-tested in tests/render/warningShape.test.ts.
  */
 
@@ -22,10 +25,17 @@ export interface Segment {
   readonly y2: number;
 }
 
-/** The fill at one moment: a circle of the grown radius, or the lane's grown part as 4 corners. */
+/** Four corners of a rectangle part of a lane. */
+export type Quad = readonly [Point, Point, Point, Point];
+
+/**
+ * The fill at one moment: a circle of the grown radius, the lane's grown part as 4 corners, or the
+ * grown parts of a path's lanes.
+ */
 export type WarningFill =
   | { readonly kind: 'circle'; readonly x: number; readonly y: number; readonly radius: number }
-  | { readonly kind: 'lane'; readonly corners: readonly [Point, Point, Point, Point] };
+  | { readonly kind: 'lane'; readonly corners: Quad }
+  | { readonly kind: 'path'; readonly parts: readonly Quad[] };
 
 /** Share of the warning time gone at `tick` (a run tick, possibly between ticks), from 0 to 1. */
 export function warningFraction(warning: Warning, tick: number): number {
@@ -34,20 +44,62 @@ export function warningFraction(warning: Warning, tick: number): number {
   return Math.min(1, Math.max(0, (tick - warning.start) / span));
 }
 
-/** The four corners of the lane part from its start to `share` of its length. */
-function laneCorners(warning: Warning, share: number): [Point, Point, Point, Point] {
-  const { cos, sin } = turnCosSin(warning.angle ?? 0);
-  const length = (warning.length ?? 0) * share;
-  const w = warning.halfWidth ?? 0;
-  const ex = warning.x + cos * length;
-  const ey = warning.y + sin * length;
+/** The four corners of the lane part of half width `w` from (x, y) along `angle` for `length`. */
+function corners(x: number, y: number, angle: number, length: number, w: number): Quad {
+  const { cos, sin } = turnCosSin(angle);
+  const ex = x + cos * length;
+  const ey = y + sin * length;
   // v = (−sin, cos) points across the lane.
   return [
-    { x: warning.x - sin * w, y: warning.y + cos * w },
+    { x: x - sin * w, y: y + cos * w },
     { x: ex - sin * w, y: ey + cos * w },
     { x: ex + sin * w, y: ey - cos * w },
-    { x: warning.x + sin * w, y: warning.y - cos * w },
+    { x: x + sin * w, y: y - cos * w },
   ];
+}
+
+/** The four corners of the lane part from its start to `share` of its length. */
+function laneCorners(warning: Warning, share: number): Quad {
+  return corners(
+    warning.x,
+    warning.y,
+    warning.angle ?? 0,
+    (warning.length ?? 0) * share,
+    warning.halfWidth ?? 0,
+  );
+}
+
+/** The total length of a path area's three lanes. */
+export function pathLength(area: PathArea): number {
+  return pathLanes(area).reduce((sum, lane) => sum + lane.length, 0);
+}
+
+/**
+ * The parts of a path area's lanes of half width `w` from its start (P0) to `distance` along them,
+ * one per lane reached: the whole path when `distance` is its length (a burning path).
+ */
+export function pathQuads(area: PathArea, w: number, distance: number): Quad[] {
+  const out: Quad[] = [];
+  let left = distance;
+  for (const lane of pathLanes(area)) {
+    if (left <= 0) break;
+    out.push(corners(lane.x, lane.y, lane.angle, Math.min(lane.length, left), w));
+    left -= lane.length;
+  }
+  return out;
+}
+
+/** The point halfway along a path area's lanes. */
+export function pathMiddle(area: PathArea): Point {
+  let left = pathLength(area) / 2;
+  for (const lane of pathLanes(area)) {
+    if (left <= lane.length) {
+      const { cos, sin } = turnCosSin(lane.angle);
+      return { x: lane.x + cos * left, y: lane.y + sin * left };
+    }
+    left -= lane.length;
+  }
+  return { x: area.points?.[0]?.x ?? 0, y: area.points?.[0]?.y ?? 0 };
 }
 
 /** The fill at `tick`. */
@@ -55,6 +107,10 @@ export function warningFill(warning: Warning, tick: number): WarningFill {
   const share = warningFraction(warning, tick);
   if (warning.shape === 'circle') {
     return { kind: 'circle', x: warning.x, y: warning.y, radius: (warning.radius ?? 0) * share };
+  }
+  if (warning.shape === 'path') {
+    const w = warning.halfWidth ?? 0;
+    return { kind: 'path', parts: pathQuads(warning, w, pathLength(warning) * share) };
   }
   return { kind: 'lane', corners: laneCorners(warning, share) };
 }
@@ -76,9 +132,10 @@ function dashLine(a: Point, b: Point, out: Segment[]): void {
 /**
  * The dashed contour of the whole locked area: dashes of `WARNING_DASH` with gaps of `WARNING_GAP`
  * around a circle (each dash a chord between two points of the circle) or along the 4 edges of a
- * lane.
+ * lane; a path's lane i (from 0) shows its edges from `start + STREAK_SEGMENT_STAGGER × i` on, at
+ * run time `tick` (all of them when omitted).
  */
-export function warningContour(warning: Warning): Segment[] {
+export function warningContour(warning: Warning, tick = Infinity): Segment[] {
   const out: Segment[] = [];
   if (warning.shape === 'circle') {
     const r = warning.radius ?? 0;
@@ -96,14 +153,24 @@ export function warningContour(warning: Warning): Segment[] {
     }
     return out;
   }
-  const corners = laneCorners(warning, 1);
-  for (let i = 0; i < 4; i++) dashLine(corners[i]!, corners[(i + 1) % 4]!, out);
+  if (warning.shape === 'path') {
+    const w = warning.halfWidth ?? 0;
+    pathLanes(warning).forEach((lane, i) => {
+      if (tick < warning.start + STREAK_SEGMENT_STAGGER * i) return;
+      const quad = corners(lane.x, lane.y, lane.angle, lane.length, w);
+      for (let j = 0; j < 4; j++) dashLine(quad[j]!, quad[(j + 1) % 4]!, out);
+    });
+    return out;
+  }
+  const quad = laneCorners(warning, 1);
+  for (let i = 0; i < 4; i++) dashLine(quad[i]!, quad[(i + 1) % 4]!, out);
   return out;
 }
 
-/** The centre of the area: a circle's centre, a lane's midpoint. */
+/** The centre of the area: a circle's centre, a lane's midpoint, halfway along a path. */
 export function warningCentre(warning: Warning): Point {
   if (warning.shape === 'circle') return { x: warning.x, y: warning.y };
+  if (warning.shape === 'path') return pathMiddle(warning);
   const { cos, sin } = turnCosSin(warning.angle ?? 0);
   const half = (warning.length ?? 0) / 2;
   return { x: warning.x + cos * half, y: warning.y + sin * half };
@@ -113,4 +180,12 @@ export function warningCentre(warning: Warning): Point {
 export function warningPulse(tick: number): number {
   const phase = (tick % WARNING_PULSE_TICKS) / WARNING_PULSE_TICKS;
   return 0.8 + 0.2 * Math.cos(phase * 2 * Math.PI);
+}
+
+/** Run ticks of one flicker step of a burning path. */
+export const BURN_FLICKER_TICKS = 6;
+
+/** A burning path's fill alpha at run tick `tick`: 0.55 and 0.75 by turns every 6 ticks. */
+export function burnAlpha(tick: number): number {
+  return Math.floor(tick / BURN_FLICKER_TICKS) % 2 === 0 ? 0.55 : 0.75;
 }

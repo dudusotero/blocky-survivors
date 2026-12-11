@@ -81,11 +81,13 @@ describe('ordinary runs keep their hashes (the bench adds no state)', () => {
   // `bossNext`, `chests` and `bossesDefeated`, every player `chestsOwed` and `offerSource`; without
   // them the hashes equal the previous pins) and for reviving (specs/022-coop-revive-four research.md
   // R4: every player gains `revive` and `away`; without them the hashes equal the previous pins,
+  // `PINNED_BEFORE_022`) and for bosses part 2 (specs/024-bosses-streak-glyph research.md R16: the
+  // run state gains `burns` and `bossNext` gains `round`; without them the hashes equal
   // `PINNED_BEFORE_022`); an ordinary run must not change.
   const PINNED: Record<HeroKind, { start: number; after600: number }> = {
-    dash: { start: 1584973580, after600: 168107897 },
-    brick: { start: 2451331364, after600: 3728345315 },
-    orbit: { start: 2896522060, after600: 1132455827 },
+    dash: { start: 2225512877, after600: 2833404038 },
+    brick: { start: 1529198501, after600: 3653402812 },
+    orbit: { start: 304513645, after600: 3589763660 },
   };
   const PINNED_BEFORE_022: Record<HeroKind, { start: number; after600: number }> = {
     dash: { start: 692534092, after600: 2261502153 },
@@ -93,7 +95,7 @@ describe('ordinary runs keep their hashes (the bench adds no state)', () => {
     orbit: { start: 2062550796, after600: 3105123475 },
   };
 
-  /** The hash of `state` without the fields spec 022 added to every player. */
+  /** The hash of `state` without the fields spec 022 added to every player and spec 024's. */
   function hashBefore022(state: RunState): number {
     const players = state.players.map((player) => {
       const rest: Partial<Player> = { ...player };
@@ -101,7 +103,13 @@ describe('ordinary runs keep their hashes (the bench adds no state)', () => {
       delete rest.away;
       return rest;
     });
-    return hashState({ ...state, players } as unknown as RunState);
+    const bossNext: Partial<{ -readonly [K in keyof RunState['bossNext']]: unknown }> = {
+      ...state.bossNext,
+    };
+    delete bossNext.round;
+    const rest: Record<string, unknown> = { ...state, players, bossNext };
+    delete rest.burns;
+    return hashState(rest as unknown as RunState);
   }
 
   it('gives the same hash at the start and after 600 still ticks for every hero', () => {

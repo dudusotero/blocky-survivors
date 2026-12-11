@@ -61,6 +61,31 @@ describe('stateCodec (research.md R9)', () => {
     }
   });
 
+  it('keeps burning paths (specs/024-bosses-streak-glyph research.md R11)', () => {
+    const state = fourPlayerRun();
+    state.burns.push({
+      boss: 9,
+      angle: 1260,
+      side: -1,
+      length: 260,
+      halfWidth: 24,
+      points: [
+        { x: 0, y: 0 },
+        { x: 0, y: 260 },
+        { x: 160, y: 260 },
+        { x: 160, y: 420 },
+      ],
+      end: 1050,
+    });
+    const decoded = decodeState(encodeState(state), 4);
+    expect(decoded).not.toBeNull();
+    sameLeaves(state, decoded);
+    expect(hashState(decoded!)).toBe(hashState(state));
+    const broken = JSON.parse(encodeState(state)) as { burns: unknown };
+    broken.burns = {};
+    expect(decodeState(JSON.stringify(broken))).toBeNull();
+  });
+
   it('keeps NaN and ±Infinity', () => {
     const state = fourPlayerRun();
     const planted = state as unknown as { kills: number; nextId: number; tick: number };

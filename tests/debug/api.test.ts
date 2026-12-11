@@ -894,7 +894,12 @@ describe('debug API (contracts/debug-api.md)', () => {
 describe('bosses in the snapshot (specs/019-bosses-anvil/contracts/debug-api.md)', () => {
   it('reports the schedule, the boss, its warnings, chests, the count and each offer source', () => {
     const session = fakeSession(4);
-    session.state = createRun({ seed: 4, heroes: ['dash'], invulnerable: true, firstBossDue: 600 });
+    session.state = createRun({
+      seed: 4,
+      heroes: ['dash'],
+      invulnerable: true,
+      firstBoss: { due: 600, kind: 'anvil', round: 1 },
+    });
     const api = createDebugApi(
       () => 'game',
       () => session,
@@ -905,6 +910,7 @@ describe('bosses in the snapshot (specs/019-bosses-anvil/contracts/debug-api.md)
     expect(start.bossNext).toEqual({
       kind: 'anvil',
       cycle: 1,
+      round: 1,
       due: 600,
       alarm: null,
       arrive: null,
@@ -931,12 +937,14 @@ describe('bosses in the snapshot (specs/019-bosses-anvil/contracts/debug-api.md)
       'id',
       'kind',
       'cycle',
+      'round',
       'x',
       'y',
       'health',
       'maxHealth',
       'target',
       'attack',
+      'attacks',
       'phase',
       'phaseEnd',
     ]);
@@ -958,7 +966,49 @@ describe('bosses in the snapshot (specs/019-bosses-anvil/contracts/debug-api.md)
       length: 240,
     });
     expect(warning!.land - warning!.start).toBe(66);
+    expect(warning).toMatchObject({ side: null, points: null });
     expect(Object.isFrozen(warning)).toBe(true);
+    expect(run.burns).toEqual([]);
+  });
+
+  it('reports a Streak path warning, its round and move counter, and its burn (specs/024-bosses-streak-glyph/contracts/debug-api.md)', () => {
+    const session = fakeSession(4);
+    session.state = createRun({
+      seed: 4,
+      heroes: ['dash'],
+      invulnerable: true,
+      firstBoss: { due: 600, kind: 'streak', round: 2 },
+    });
+    const api = createDebugApi(
+      () => 'game',
+      () => session,
+      4,
+      createSound(fakePlayer(), createSoundSettingsStore(null)),
+    );
+    expect(api.snapshot().run!.bossNext).toMatchObject({ kind: 'streak', round: 2 });
+    const boss = api.step(601).run!.bosses[0]!;
+    expect(boss).toMatchObject({ kind: 'streak', round: 2, attack: 'path', attacks: 0 });
+    const body = session.state.enemies.find((e) => e.kind === 'streak')!;
+    body.x = session.state.players[0]!.x + 180;
+    body.y = session.state.players[0]!.y;
+    session.state.bosses[0]!.phaseEnd = session.state.tick;
+    const [warning] = api.step(1).run!.warnings;
+    expect(warning).toMatchObject({
+      attack: 'path',
+      shape: 'path',
+      radius: null,
+      halfWidth: 24,
+      side: 1,
+      length: 260,
+    });
+    expect(warning!.points).toHaveLength(4);
+    expect(Object.isFrozen(warning!.points)).toBe(true);
+    const run = api.step(61).run!;
+    expect(run.burns).toEqual([
+      { boss: boss.id, points: warning!.points, halfWidth: 24, end: warning!.land + 150 },
+    ]);
+    expect(Object.isFrozen(run.burns[0]!.points)).toBe(true);
+    expect(run.bosses[0]).toMatchObject({ phase: 'strike', attack: 'path', attacks: 0 });
   });
 });
 
@@ -1013,6 +1063,7 @@ describe('drawn() (specs/013-pixel-art/contracts/debug-api.md)', () => {
       texture: 'characters',
       frame: 'chip/walk/3',
       flipX: true,
+      angle: 0,
       animation: 'walk',
       frameRate: 13.2,
       tint: null,

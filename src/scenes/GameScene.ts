@@ -48,6 +48,7 @@ import {
   type Card,
   EMPTY_COMMAND,
   type Enemy,
+  type FirstBoss,
   type Gem,
   type EnemyKind,
   type HeroKind,
@@ -185,7 +186,7 @@ import { OfferPanel } from './OfferPanel';
 import { openOptions, type OptionsClosedData } from './OptionsScene';
 import { TitleScene } from './TitleScene';
 import type { Coop } from '../net/coop';
-import type { RunSetup } from '../net/protocol';
+import { type RunSetup, setupFirstBoss } from '../net/protocol';
 import type { LockstepSession, PlayerStatus } from '../net/session';
 import {
   PLAYER_TAG,
@@ -216,8 +217,8 @@ export interface GameOptions {
   readonly invulnerable: boolean;
   /** Test mode only (`?build=`): items every player gets at the start of every run. */
   readonly build: readonly StartItem[];
-  /** Test mode only (`?boss=anvil`): the tick the first boss of every run is due at. */
-  readonly firstBossDue: number | undefined;
+  /** Test mode only (`?boss=<kind>[:<round>]`): the first boss of every run, due at 0:10. */
+  readonly firstBoss: FirstBoss | undefined;
   /** Test mode only (`?down=`): players whose hero starts down in a room's runs this page starts. */
   readonly down: readonly number[];
 }
@@ -587,6 +588,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
     chip: [],
     slab: [],
     anvil: [],
+    streak: [],
+    glyph: [],
   };
   private bolts!: VisualPool;
   /** Rivetstorm's rivets: Bolt entities with `rivet` set, drawn as long bars (specs/018-fusions). */
@@ -972,10 +975,14 @@ export class GameScene extends Phaser.Scene implements GameSession {
   ): void {
     const visual = VISUALS[sprite.key];
     const feet = y + half;
+    // A rotating sprite (Streak) flies: drawn at the body's centre, turned, never mirrored and with
+    // no shadow (specs/024-bosses-streak-glyph research.md R12).
+    const rotate = visual.rotate === true;
     sprite.image
-      .setPosition(x, feet)
+      .setPosition(x, rotate ? y : feet)
       .setFrame(frame ?? (drawn === undefined ? visual.still : shownFrame(visual, drawn)))
-      .setFlipX(drawn?.flipX ?? false)
+      .setFlipX(rotate ? false : (drawn?.flipX ?? false))
+      .setAngle(rotate ? (drawn?.angle ?? 0) : 0)
       .setDepth(feet + id * DEPTH_PER_ID)
       .setVisible(true);
     // Tints come from run ticks, so they hold whenever the run does.
@@ -986,7 +993,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     sprite.shadow
       .setPosition(x, feet)
       .setScale((visual.shadow ?? shadowSize) / shadowSize)
-      .setVisible(true);
+      .setVisible(!rotate);
   }
 
   /** The hero of each player: the room's picks in a room, else the one hero of the select. */
@@ -1012,16 +1019,14 @@ export class GameScene extends Phaser.Scene implements GameSession {
               invulnerable: setup.invulnerable,
               startItems: setup.build,
               down: setup.down,
-              ...(setup.firstBossDue !== undefined ? { firstBossDue: setup.firstBossDue } : {}),
+              firstBoss: setupFirstBoss(setup),
             })
           : createRun({
               seed: this.options.seed ?? randomSeed(),
               heroes: this.runHeroes(),
               invulnerable: this.options.debug && this.options.invulnerable,
               startItems: this.options.debug ? this.options.build : [],
-              ...(this.options.debug && this.options.firstBossDue !== undefined
-                ? { firstBossDue: this.options.firstBossDue }
-                : {}),
+              firstBoss: this.options.debug ? this.options.firstBoss : undefined,
             });
     // Nothing of the previous run may read as started in this one (R15).
     this.effects.reset(this.state);
@@ -1915,6 +1920,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
           texture: image.texture.key,
           frame: image.frame.name,
           flipX: image.flipX,
+          angle: image.angle,
           // The pause screen's hero idles on real time whatever it did last.
           animation: realTime ? 'idle' : (drawn?.animation ?? 'idle'),
           frameRate: realTime ? IDLE_FPS : (drawn?.frameRate ?? IDLE_FPS),
@@ -1922,7 +1928,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
           x: camera.x + camera.width / 2 + (image.x - this.cameraCentre.x) * zoom,
           y: camera.y + camera.height / 2 + (image.y - this.cameraCentre.y) * zoom,
           width: visual.frameSize * zoom,
-          height: visual.frameSize * zoom,
+          height: (visual.frameHeight ?? visual.frameSize) * zoom,
         },
       });
     };

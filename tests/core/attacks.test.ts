@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { laneEnd, overlapsWarning } from '../../src/core/areas';
+import { laneEnd, overlapsWarning, pathPoints } from '../../src/core/areas';
 import {
   BRICK_SPEED,
   CHARGE_HALF_WIDTH,
@@ -7,13 +7,19 @@ import {
   FAIR_HALF_DIAGONAL,
   FAIR_REACTION_TICKS,
   SLAM_RADIUS,
+  STREAK_BURN_TICKS,
+  STREAK_DASH_TICKS,
+  STREAK_PATH_HALF_WIDTH,
+  STREAK_PATH_OVERSHOOT,
+  STREAK_WARN_TICKS,
   STRIKE_TICKS,
+  TARGET_HALF,
   WARN_MIN_TICKS,
   WARN_TICKS,
 } from '../../src/core/balance';
 import { defeatEnemy } from '../../src/core/combat';
 import { stepRun } from '../../src/core/run';
-import { TURN } from '../../src/core/trig';
+import { TURN, turnCosSin } from '../../src/core/trig';
 import type { BossAttack, InputCommand, RunState, Warning } from '../../src/core/types';
 import { runWithBoss } from './bossFixtures';
 
@@ -35,11 +41,11 @@ function count(state: RunState, kind: string, player?: number): number {
     .reduce((sum, e) => sum + e.count, 0);
 }
 
-describe('Charge and Slam areas and warning times at cycles 1 to 5 (FR-003, FR-004)', () => {
-  for (let cycle = 1; cycle <= 5; cycle++) {
+describe('Charge and Slam areas and warning times at rounds 1 to 5 (FR-003, FR-004)', () => {
+  for (let round = 1; round <= 5; round++) {
     for (const attack of ['charge', 'slam'] as const) {
-      it(`${attack} at cycle ${cycle}`, () => {
-        const { state } = runWithBoss({ attack, cycle });
+      it(`${attack} at round ${round}`, () => {
+        const { state } = runWithBoss({ attack, round });
         const brick = state.players[0]!;
         brick.x = 150;
         brick.y = 0;
@@ -85,9 +91,9 @@ function escape(
   attack: BossAttack,
   start: { x: number; y: number },
   move: { x: number; y: number },
-  cycle = 1,
+  round = 1,
 ): { overlapped: boolean; hit: number } {
-  const { state } = runWithBoss({ attack, cycle });
+  const { state } = runWithBoss({ attack, round });
   const brick = state.players[0]!;
   brick.x = start.x;
   brick.y = start.y;
@@ -109,24 +115,24 @@ function escape(
 }
 
 describe('Brick escapes every warning walking out after the reaction margin (SC-002)', () => {
-  for (let cycle = 1; cycle <= 5; cycle++) {
-    it(`walks sideways out of a Charge lane and away from a Slam's centre at cycle ${cycle}`, () => {
+  for (let round = 1; round <= 5; round++) {
+    it(`walks sideways out of a Charge lane and away from a Slam's centre at round ${round}`, () => {
       // A lane of 300 from (0, 0) along +x: Brick at (150, 0) is its midpoint; out by −y or +y.
-      expect(escape('charge', { x: 150, y: 0 }, { x: 0, y: 127 }, cycle)).toEqual({
+      expect(escape('charge', { x: 150, y: 0 }, { x: 0, y: 127 }, round)).toEqual({
         overlapped: false,
         hit: 0,
       });
       // A diagonal lane: Brick at (150, 150) is its midpoint; out across it.
-      expect(escape('charge', { x: 150, y: 150 }, { x: -127, y: 127 }, cycle)).toEqual({
+      expect(escape('charge', { x: 150, y: 150 }, { x: -127, y: 127 }, round)).toEqual({
         overlapped: false,
         hit: 0,
       });
       // A Slam centred on Brick: out along an axis and diagonally.
-      expect(escape('slam', { x: 0, y: 0 }, { x: 127, y: 0 }, cycle)).toEqual({
+      expect(escape('slam', { x: 0, y: 0 }, { x: 127, y: 0 }, round)).toEqual({
         overlapped: false,
         hit: 0,
       });
-      expect(escape('slam', { x: 0, y: 0 }, { x: -127, y: -127 }, cycle)).toEqual({
+      expect(escape('slam', { x: 0, y: 0 }, { x: -127, y: -127 }, round)).toEqual({
         overlapped: false,
         hit: 0,
       });
@@ -140,7 +146,13 @@ describe('Brick escapes every warning walking out after the reaction margin (SC-
 
 /** A run whose boss stands far away with a hand-made Slam warning at (0, 0) landing this tick. */
 function landingSlam(hero: 'dash' | 'brick'): RunState {
-  const { state, boss } = runWithBoss({ heroes: [hero], x: 900, y: 900, attack: 'slam' });
+  const { state, boss } = runWithBoss({
+    heroes: [hero],
+    x: 900,
+    y: 900,
+    attack: 'slam',
+    attacks: 1,
+  });
   boss.phase = 'warn';
   boss.phaseEnd = state.tick;
   state.warnings.push({
@@ -153,6 +165,8 @@ function landingSlam(hero: 'dash' | 'brick'): RunState {
     angle: null,
     length: null,
     halfWidth: null,
+    side: null,
+    points: null,
     start: state.tick - WARN_TICKS,
     land: state.tick,
   });
@@ -211,6 +225,7 @@ describe('hit rule at the land tick (FR-004, US1 scenario 2)', () => {
     stepRun(state, [STILL]);
     expect([boss.phase, boss.phaseEnd]).toEqual(['strike', land + STRIKE_TICKS]);
     while (state.tick <= land + STRIKE_TICKS) stepRun(state, [STILL]);
+    // The slam was move 1 (attacks 1), so the next move (attacks 2) is a Charge.
     expect([boss.phase, boss.attack, boss.phaseEnd]).toEqual(['walk', 'charge', land + 20 + 120]);
   });
 });
@@ -260,6 +275,223 @@ describe('the warning is locked and dies with its boss (R5)', () => {
       impacts += count(state, 'attackImpact');
     }
     expect(impacts).toBe(0);
+    expect(state.players[0]!.health).toBe(health);
+  });
+});
+
+/** Streak's path, dash and burn (specs/024-bosses-streak-glyph SC-002, US1 scenarios 1 to 3). */
+
+/**
+ * A Streak at the origin that locks its path at once at the hero, placed at `target` (Streak in
+ * `walk` with `attacks` moves made); returns the run after the tick that locked the warning.
+ */
+function lockedPath(
+  options: {
+    heroes?: ['dash'] | ['brick'];
+    target?: { x: number; y: number };
+    attacks?: number;
+    round?: number;
+    invulnerable?: boolean;
+  } = {},
+) {
+  const run = runWithBoss({
+    heroes: options.heroes ?? ['dash'],
+    kind: 'streak',
+    attacks: options.attacks ?? 0,
+    round: options.round ?? 1,
+    invulnerable: options.invulnerable ?? false,
+  });
+  const hero = run.state.players[0]!;
+  hero.x = hero.px = options.target?.x ?? 120;
+  hero.y = hero.py = options.target?.y ?? 0;
+  stepRun(run.state, [STILL]);
+  const warning = run.state.warnings[0]!;
+  expect(warning).toBeDefined();
+  return { ...run, hero, warning };
+}
+
+/** Places the hero at (x, y) standing still there. */
+function placeHero(state: RunState, x: number, y: number): void {
+  const hero = state.players[0]!;
+  hero.x = hero.px = x;
+  hero.y = hero.py = y;
+}
+
+/** Steps `state` standing still until it has processed tick `tick`. */
+function stillThrough(state: RunState, tick: number): void {
+  while (state.tick <= tick) stepRun(state, [STILL]);
+}
+
+describe("Streak's path warning (FR-003, R5)", () => {
+  it('locks three lanes from Streak through the target, 60 ticks, turning right then left', () => {
+    const first = lockedPath().warning;
+    expect(first).toMatchObject({
+      attack: 'path',
+      shape: 'path',
+      x: 0,
+      y: 0,
+      angle: 0,
+      length: 120 + STREAK_PATH_OVERSHOOT,
+      halfWidth: STREAK_PATH_HALF_WIDTH,
+      side: 1,
+      radius: null,
+    });
+    expect(first.points).toEqual(pathPoints(0, 0, 0, 200, 1));
+    expect(first.land - first.start).toBe(STREAK_WARN_TICKS);
+    expect(lockedPath({ attacks: 1 }).warning.side).toBe(-1);
+    expect(lockedPath({ attacks: 2 }).warning.side).toBe(1);
+    expect(fairWarnTicks(STREAK_PATH_HALF_WIDTH)).toBe(45);
+    expect(fairWarnTicks(STREAK_PATH_HALF_WIDTH)).toBeLessThanOrEqual(STREAK_WARN_TICKS);
+  });
+});
+
+describe('Brick walks out of every Streak path after the reaction margin (SC-002, R10)', () => {
+  /** The 24 escape directions as integer input axes, every 15°. */
+  const DIRECTIONS = Array.from({ length: 24 }, (_, i) => {
+    const { cos, sin } = turnCosSin(i * 210);
+    return { moveX: Math.round(127 * cos), moveY: Math.round(127 * sin) };
+  });
+
+  /** Whether Brick placed at `from` when the path locks escapes it in some direction. */
+  function escapes(state: RunState, warning: Warning, from: { x: number; y: number }): boolean {
+    return DIRECTIONS.some((move) => {
+      const run = structuredClone(state);
+      placeHero(run, from.x, from.y);
+      let hit = 0;
+      while (run.tick <= warning.land) {
+        stepRun(run, [run.tick > warning.start + FAIR_REACTION_TICKS ? move : STILL]);
+        hit += count(run, 'attackHit', 0);
+      }
+      const brick = run.players[0]!;
+      return hit === 0 && !overlapsWarning(warning, brick.x, brick.y, 20);
+    });
+  }
+
+  for (let round = 1; round <= 5; round++) {
+    it(`escapes from each segment's midpoint at round ${round}`, () => {
+      const failures: string[] = [];
+      for (let bearing = 0; bearing < TURN; bearing += 420) {
+        for (const distance of [160, 260, 400]) {
+          const { cos, sin } = turnCosSin(bearing);
+          const target = { x: distance * cos, y: distance * sin };
+          if (Math.abs(target.x) > TARGET_HALF || Math.abs(target.y) > TARGET_HALF) continue;
+          for (const attacks of [0, 1]) {
+            const { state, warning } = lockedPath({ heroes: ['brick'], target, attacks, round });
+            const points = warning.points!;
+            for (let segment = 1; segment <= 3; segment++) {
+              const a = points[segment - 1]!;
+              const b = points[segment]!;
+              const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+              if (!escapes(state, warning, middle)) {
+                failures.push(
+                  `bearing ${bearing} distance ${distance} side ${warning.side} segment ${segment}`,
+                );
+              }
+            }
+          }
+        }
+      }
+      expect(failures).toEqual([]);
+    }, 60_000);
+  }
+
+  it('hits Brick that stays at a segment midpoint', () => {
+    const { state, warning } = lockedPath({ heroes: ['brick'] });
+    placeHero(state, 200, 80);
+    let hit = 0;
+    while (state.tick <= warning.land) {
+      stepRun(state, [STILL]);
+      hit += count(state, 'attackHit', 0);
+    }
+    expect(hit).toBe(1);
+  });
+});
+
+describe("Streak's path lands once, dashes and burns (FR-003, US1 scenarios 1 to 3)", () => {
+  it('takes 120 from Dash overlapping a lane by one unit, once even across two lanes, and nothing just outside', () => {
+    const taken = (x: number, y: number, hero: 'dash' | 'brick' = 'dash') => {
+      const { state, warning } = lockedPath({ heroes: [hero] });
+      placeHero(state, x, y);
+      stillThrough(state, warning.land - 1);
+      const before = state.players[0]!.health;
+      stillThrough(state, warning.land);
+      return {
+        lost: before - state.players[0]!.health,
+        hits: count(state, 'attackHit', 0),
+        impacts: count(state, 'attackImpact'),
+      };
+    };
+    // Lane 1 runs along +x from (0, 0) to (200, 0) with half width 24; Dash's half is 12.
+    expect(taken(100, 24 + 12 - 1)).toEqual({ lost: 120, hits: 1, impacts: 1 });
+    expect(taken(100, 24 + 12)).toEqual({ lost: 0, hits: 0, impacts: 1 });
+    // At the first turn Dash overlaps lanes 1 and 2: still one hit.
+    expect(taken(200, 0)).toEqual({ lost: 120, hits: 1, impacts: 1 });
+    // Brick's armor; it regenerates after the hit in the same tick.
+    expect(taken(100, 24 + 20 - 1, 'brick').lost).toBe(75 - 0.0625);
+  });
+
+  it('dashes to P3 at land + 30 and burns 2 per tick on a hero until its end, then nothing', () => {
+    const { state, warning, body } = lockedPath();
+    const points = warning.points!;
+    stillThrough(state, warning.land);
+    expect(state.burns).toHaveLength(1);
+    expect(state.burns[0]).toMatchObject({ boss: body.id, end: warning.land + STREAK_BURN_TICKS });
+    stillThrough(state, warning.land + STREAK_DASH_TICKS);
+    expect(body.x).toBeCloseTo(points[3]!.x, 6);
+    expect(body.y).toBeCloseTo(points[3]!.y, 6);
+    // Dash stands on lane 1 after Streak passed.
+    placeHero(state, 60, 0);
+    const lost: number[] = [];
+    let burnHits = 0;
+    while (state.tick <= warning.land + STREAK_BURN_TICKS + 10) {
+      const before = state.players[0]!.health;
+      stepRun(state, [STILL]);
+      lost.push(before - state.players[0]!.health);
+      burnHits += count(state, 'burnHit', 0);
+    }
+    const burning = STREAK_BURN_TICKS - STREAK_DASH_TICKS;
+    expect(lost.slice(0, burning)).toEqual(Array.from({ length: burning }, () => 2));
+    expect(lost.slice(burning)).toEqual(Array.from({ length: 10 }, () => 0));
+    expect(burnHits).toBe(burning);
+    expect(state.burns).toEqual([]);
+  });
+
+  it('defeats a Cube on the burn within 3 ticks; it drops a gem and counts as a kill', () => {
+    const { state, warning } = lockedPath();
+    stillThrough(state, warning.land + STREAK_DASH_TICKS);
+    const kills = state.kills;
+    const gems = state.gems.length;
+    state.enemies.push({ id: 999, kind: 'cube', x: 200, y: 80, px: 200, py: 80, health: 6 });
+    stillThrough(state, state.tick + 2);
+    expect(state.enemies.some((e) => e.id === 999)).toBe(false);
+    expect([state.kills, state.gems.length]).toEqual([kills + 1, gems + 1]);
+  });
+
+  it('lands its next path at least 150 ticks later, on the other side', () => {
+    const { state, warning } = lockedPath({ heroes: ['brick'], invulnerable: true });
+    let next: Warning | undefined;
+    while (next === undefined && state.tick < warning.land + 1000) {
+      stepRun(state, [STILL]);
+      next = state.warnings.find((w) => w.land > warning.land);
+    }
+    expect(next).toBeDefined();
+    expect(next!.land - warning.land).toBeGreaterThanOrEqual(STREAK_BURN_TICKS);
+    expect([warning.side, next!.side]).toEqual([1, -1]);
+  });
+
+  it('removes its path and its burn when defeated, so nothing lands or burns', () => {
+    const during = lockedPath();
+    defeatEnemy(during.state, during.state.enemies.indexOf(during.body), 0);
+    expect(during.state.warnings).toEqual([]);
+
+    const { state, warning, body } = lockedPath();
+    stillThrough(state, warning.land + 5);
+    expect(state.burns).toHaveLength(1);
+    defeatEnemy(state, state.enemies.indexOf(body), 0);
+    expect([state.burns, state.warnings, state.bosses]).toEqual([[], [], []]);
+    placeHero(state, 60, 0);
+    const health = state.players[0]!.health;
+    stillThrough(state, state.tick + 10);
     expect(state.players[0]!.health).toBe(health);
   });
 });

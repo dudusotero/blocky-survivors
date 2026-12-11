@@ -43,10 +43,11 @@ export function addVisual(scene: Phaser.Scene, key: ShapeKey, x: number, y: numb
  */
 export function addCharacter(scene: Phaser.Scene, key: CharacterKey): Phaser.GameObjects.Image {
   const visual: SpriteVisual = VISUALS[key];
-  const anchor = visual.anchor ?? { x: visual.frameSize / 2, y: visual.frameSize };
+  const height = visual.frameHeight ?? visual.frameSize;
+  const anchor = visual.anchor ?? { x: visual.frameSize / 2, y: height };
   return scene.add
     .image(0, 0, visual.texture, visual.still)
-    .setOrigin(anchor.x / visual.frameSize, anchor.y / visual.frameSize);
+    .setOrigin(anchor.x / visual.frameSize, anchor.y / height);
 }
 
 /** `Phaser.TintModes.MULTIPLY`, `FILL` and `ADD`, as numbers so this module loads without Phaser in tests. */

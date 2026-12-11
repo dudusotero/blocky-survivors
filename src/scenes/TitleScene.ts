@@ -127,6 +127,7 @@ export class TitleScene extends Phaser.Scene {
         texture: image.texture.key,
         frame: image.frame.name,
         flipX: image.flipX,
+        angle: 0,
         animation: 'idle',
         frameRate: IDLE_FPS,
         tint: null,

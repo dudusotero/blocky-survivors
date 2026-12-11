@@ -1,8 +1,8 @@
 import {
-  ANVIL_BASE_HEALTH,
   ANVIL_CONTACT_DAMAGE,
   ANVIL_HALF,
   ANVIL_SPEED,
+  BOSS_BASE_HEALTH,
   CHIP_CONTACT_DAMAGE,
   CHIP_HALF,
   CHIP_HEALTH,
@@ -15,18 +15,23 @@ import {
   SLAB_HALF,
   SLAB_HEALTH,
   SLAB_SPEED,
+  GLYPH_HALF,
+  GLYPH_SPEED,
+  STREAK_CONTACT_DAMAGE,
+  STREAK_HALF,
+  STREAK_SPEED,
 } from './balance';
 import type { BossKind, Enemy, EnemyKind, RegularKind } from './types';
 
 /** Regular enemy kinds in their fixed order (schedule weights, debug counts); bosses are not among them. */
 export const ENEMY_KINDS: readonly RegularKind[] = Object.freeze(['cube', 'chip', 'slab']);
 
-/** Boss kinds in their fixed order (specs/019-bosses-anvil research.md R1). */
-export const BOSS_KINDS: readonly BossKind[] = Object.freeze(['anvil']);
+/** Boss kinds in their fixed order (specs/024-bosses-streak-glyph research.md R1). */
+export const BOSS_KINDS: readonly BossKind[] = Object.freeze(['anvil', 'streak', 'glyph']);
 
 /** Whether `kind` is a boss kind. */
 export function isBossKind(kind: EnemyKind): kind is BossKind {
-  return kind === 'anvil';
+  return kind === 'anvil' || kind === 'streak' || kind === 'glyph';
 }
 
 /** Whether `enemy` is a boss's body (its record is in `RunState.bosses`). */
@@ -69,7 +74,20 @@ export const ENEMY_STATS: Readonly<Record<EnemyKind, EnemyStats>> = Object.freez
   anvil: Object.freeze({
     half: ANVIL_HALF,
     speed: ANVIL_SPEED,
-    health: ANVIL_BASE_HEALTH,
+    health: BOSS_BASE_HEALTH.anvil,
     contactDamage: ANVIL_CONTACT_DAMAGE,
+  }),
+  streak: Object.freeze({
+    half: STREAK_HALF,
+    speed: STREAK_SPEED,
+    health: BOSS_BASE_HEALTH.streak,
+    contactDamage: STREAK_CONTACT_DAMAGE,
+  }),
+  // Glyph has no contact damage (specs/024-bosses-streak-glyph FR-004).
+  glyph: Object.freeze({
+    half: GLYPH_HALF,
+    speed: GLYPH_SPEED,
+    health: BOSS_BASE_HEALTH.glyph,
+    contactDamage: 0,
   }),
 });

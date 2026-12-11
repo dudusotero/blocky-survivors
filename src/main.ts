@@ -65,7 +65,7 @@ const gameOptions = {
   seed: flags.seed,
   invulnerable: flags.invulnerable,
   build: flags.build,
-  firstBossDue: flags.firstBossDue,
+  firstBoss: flags.firstBoss,
   down: flags.down,
 };
 const gameScene = new GameScene(gameOptions, sound, effects, coop);

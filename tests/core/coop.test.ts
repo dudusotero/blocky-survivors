@@ -148,7 +148,7 @@ describe('two-player determinism (specs/021-online-coop SC-001)', () => {
       seed: 4242,
       heroes: ['brick', 'dash'],
       invulnerable: false,
-      firstBossDue: 600,
+      firstBoss: { due: 600, kind: 'anvil', round: 1 },
     });
     let offers = 0;
     let bosses = false;

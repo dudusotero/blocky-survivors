@@ -15,15 +15,23 @@ export interface RunConfig {
    */
   readonly startItems?: readonly StartItem[];
   /**
-   * Test mode only (`?boss=anvil`, specs/019-bosses-anvil research.md R16): the tick the first boss
-   * is due instead of `BOSS_INTERVAL_TICKS`. Later bosses keep the schedule.
+   * Test mode only (`?boss=<kind>[:<round>]`, specs/024-bosses-streak-glyph research.md R1): the
+   * first boss (n = 1) is due at `due` instead of `BOSS_INTERVAL_TICKS`, of `kind` in `round`.
+   * Later bosses keep the schedule.
    */
-  readonly firstBossDue?: number;
+  readonly firstBoss?: FirstBoss;
   /**
    * Test mode only (`?down=`, specs/022-coop-revive-four research.md R12): players whose hero starts
    * down (health 0, not away). Ids outside the run are dropped; ignored when it lists every player.
    */
   readonly down?: readonly number[];
+}
+
+/** The test-mode first boss of `RunConfig.firstBoss`. */
+export interface FirstBoss {
+  readonly due: number;
+  readonly kind: BossKind;
+  readonly round: number;
 }
 
 /** One item of `RunConfig.startItems`. */
@@ -291,14 +299,20 @@ export interface Rehit {
 /** Regular (spawnable) enemy kinds; `ENEMY_KINDS` in `enemies.ts` fixes their order. */
 export type RegularKind = 'cube' | 'chip' | 'slab';
 
-/** Boss kinds; `BOSS_KINDS` in `enemies.ts` fixes their order (specs/019-bosses-anvil research.md R1). */
-export type BossKind = 'anvil';
+/** Boss kinds; `BOSS_KINDS` in `enemies.ts` fixes their order (specs/024-bosses-streak-glyph research.md R1). */
+export type BossKind = 'anvil' | 'streak' | 'glyph';
 
 /** Every enemy kind: a boss lives in `RunState.enemies` too, with its boss record in `bosses`. */
 export type EnemyKind = RegularKind | BossKind;
 
-/** A boss attack; attacks alternate, starting with `charge`. */
-export type BossAttack = 'charge' | 'slam';
+/** One boss attack, the attack of one warning area (specs/024-bosses-streak-glyph research.md R3). */
+export type BossAttack = 'charge' | 'slam' | 'path' | 'runes' | 'beam';
+
+/** A boss's move: one attack, or a pair of two warned and landing together (from round 2). */
+export type BossMove = BossAttack | 'charge+slam' | 'runes+beam';
+
+/** The shape of a warning area: a circle, a lane, or Streak's path of three lanes. */
+export type WarningShape = 'circle' | 'lane' | 'path';
 
 /** A boss's phase: walking, warning an attack, or striking. */
 export type BossPhase = 'walk' | 'warn' | 'strike';
@@ -316,17 +330,23 @@ export interface Boss {
   readonly kind: BossKind;
   /** n: the n-th boss of the run. */
   readonly cycle: number;
+  /** ⌈n / 3⌉, or the test-mode round for n = 1; sets health growth, the pause and pairs. */
+  readonly round: number;
   /** Health at arrival, for the health bar's share. */
   readonly maxHealth: number;
   /** Player id it walks toward or aimed at (re-chosen each `walk` tick). */
   target: number;
-  /** Next attack during `walk`, current one during `warn` and `strike`. */
-  attack: BossAttack;
+  /** Next move during `walk`, current one during `warn` and `strike`. */
+  attack: BossMove;
+  /** Moves started so far (0 at arrival): sets the move order and Streak's path side. */
+  attacks: number;
   phase: BossPhase;
   /** `walk`: first tick it may attack; `warn`: the land tick; `strike`: the tick the strike ends. */
   phaseEnd: number;
   /** A Charge's far end during its `strike`; null otherwise. */
   rushTo: Point | null;
+  /** Streak's four path points during its dash; null otherwise. */
+  dash: Point[] | null;
 }
 
 /** One locked warning area of a boss attack (specs/019-bosses-anvil data-model.md); never changes. */
@@ -334,21 +354,41 @@ export interface Warning {
   /** The boss's id. */
   readonly boss: number;
   readonly attack: BossAttack;
-  readonly shape: 'circle' | 'lane';
-  /** Circle centre, or the lane's start (the boss's centre at the warning's start). */
+  readonly shape: WarningShape;
+  /** Circle centre, or the lane's or path's start (the boss's centre at the warning's start). */
   readonly x: number;
   readonly y: number;
   /** Circle only. */
   readonly radius: number | null;
-  /** Lane only: integer turn units (0..TURN − 1) from `turnAngle`. */
+  /** Lane, or a path's first lane: integer turn units (0..TURN − 1) from `turnAngle`. */
   readonly angle: number | null;
-  /** Lane only. */
+  /** Lane, or a path's first lane. */
   readonly length: number | null;
-  /** Lane only. */
+  /** Lane or path. */
   readonly halfWidth: number | null;
+  /** Path only: its second lane turns `side × TURN / 4` from `angle`. */
+  readonly side: 1 | -1 | null;
+  /** Path only: [P0, P1, P2, P3], the ends of its three lanes from the boss's end. */
+  readonly points: readonly Point[] | null;
   /** Ticks: the warning starts at `start` and lands at `land`. */
   readonly start: number;
   readonly land: number;
+}
+
+/**
+ * A landed Streak path that burns (specs/024-bosses-streak-glyph data-model.md): it hurts heroes
+ * and regular enemies on ticks `land + 1` to `end`.
+ */
+export interface Burn {
+  /** Streak's id. */
+  readonly boss: number;
+  readonly angle: number;
+  readonly side: 1 | -1;
+  readonly length: number;
+  readonly halfWidth: number;
+  readonly points: readonly Point[];
+  /** Last tick it burns. */
+  readonly end: number;
 }
 
 /** The next boss of the run: due tick, and once its alarm started, arrival tick, side and point. */
@@ -356,6 +396,8 @@ export interface BossSchedule {
   readonly kind: BossKind;
   /** n of the next boss. */
   readonly cycle: number;
+  /** Its round: ⌈n / 3⌉, or the test-mode round for n = 1. */
+  readonly round: number;
   /** Arrival tick by the schedule. */
   readonly due: number;
   /** Tick the alarm started; null before. */
@@ -453,7 +495,8 @@ export type GameEventKind =
   | 'bossDefeat'
   | 'attackHit'
   | 'chest'
-  | 'revive';
+  | 'revive'
+  | 'burnHit';
 
 /** One kind of moment in a step: one entry per distinct (kind, player, enemy), with its count. */
 export interface GameEvent {
@@ -463,7 +506,10 @@ export interface GameEvent {
    * attackImpact, bossDefeat).
    */
   readonly player: number;
-  /** Enemy kind for hit and defeat; null otherwise. */
+  /**
+   * Enemy kind for hit and defeat; the boss's kind for attackWarn, attackImpact and burnHit; null
+   * otherwise.
+   */
   readonly enemy: EnemyKind | null;
   /** Occurrences in this step, at least 1. */
   count: number;
@@ -501,6 +547,8 @@ export interface RunState {
   bosses: Boss[];
   /** Locked warning areas, in start order. */
   warnings: Warning[];
+  /** Burning Streak paths, in land order. */
+  burns: Burn[];
   /** The next boss of the schedule. */
   bossNext: BossSchedule;
   /** Chests on the ground, ordered by id. */

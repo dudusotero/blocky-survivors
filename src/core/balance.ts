@@ -288,13 +288,47 @@ export const ANVIL_HALF = 30;
 export const ANVIL_SPEED = 1;
 export const ANVIL_CONTACT_DAMAGE = 3;
 /**
- * Anvil's health at arrival is `ANVIL_BASE_HEALTH × (1 + ANVIL_HEALTH_GROWTH × (n − 1)) × living
- * heroes` for cycle n (research.md R4); these two are the only numbers FR-007's tuning may change.
+ * A boss's health at arrival is `BOSS_BASE_HEALTH[kind] × (1 + BOSS_HEALTH_GROWTH × (r − 1)) ×
+ * living heroes` in round r (specs/024-bosses-streak-glyph research.md R2); only the Streak and
+ * Glyph bases are tunable (FR-008).
  */
-export const ANVIL_BASE_HEALTH = 90;
-export const ANVIL_HEALTH_GROWTH = 0.5;
+export const BOSS_BASE_HEALTH = Object.freeze({ anvil: 90, streak: 60, glyph: 120 });
+export const BOSS_HEALTH_GROWTH = 1.5;
 
-/** Walking pause before each attack: 120 ticks at cycle 1, 20 fewer per later cycle, at least 60. */
+/** Streak (specs/024-bosses-streak-glyph FR-002): body half side, flying speed and contact damage. */
+export const STREAK_HALF = 24;
+export const STREAK_SPEED = 2.4;
+export const STREAK_CONTACT_DAMAGE = 2;
+/** Streak keeps its centre `STREAK_NEAR` to `STREAK_FAR` units from its target, circling inside. */
+export const STREAK_NEAR = 160;
+export const STREAK_FAR = 200;
+/** Streak's path (FR-003): three lanes of half width 24, the first overshooting the target by 80. */
+export const STREAK_PATH_HALF_WIDTH = 24;
+export const STREAK_PATH_OVERSHOOT = 80;
+export const STREAK_PATH_TURN_LENGTH = 160;
+export const STREAK_PATH_END_LENGTH = 160;
+/** The path's warning, the stagger of its drawn segments, the dash and the burn after the land. */
+export const STREAK_WARN_TICKS = 60;
+export const STREAK_SEGMENT_STAGGER = 6;
+export const STREAK_DASH_TICKS = 30;
+export const STREAK_BURN_TICKS = 150;
+/** Health a burning path takes per tick from a hero (times its contact factor) and an enemy. */
+export const BURN_DAMAGE = 2;
+export const BURN_ENEMY_DAMAGE = 2;
+
+/** Glyph (FR-004): body half side and floating speed; it has no contact damage. */
+export const GLYPH_HALF = 26;
+export const GLYPH_SPEED = 1.2;
+/** Glyph keeps its centre `GLYPH_NEAR` to `GLYPH_FAR` units from its target. */
+export const GLYPH_NEAR = 200;
+export const GLYPH_FAR = 260;
+/** Runes: four circles; Beam: a lane from Glyph through the target (FR-005). */
+export const RUNES_RADIUS = 56;
+export const RUNES_SPREAD = 150;
+export const BEAM_HALF_WIDTH = 24;
+export const BEAM_MIN_LENGTH = 240;
+
+/** Walking pause before each attack: 120 ticks in round 1, 20 fewer per later round, at least 60. */
 export const ATTACK_PAUSE_TICKS = 120;
 export const ATTACK_PAUSE_STEP = 20;
 export const ATTACK_PAUSE_MIN = 60;
