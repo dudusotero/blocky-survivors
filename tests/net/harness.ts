@@ -1,0 +1,218 @@
+import { createRooms, type Connection, type Rooms } from '../../relay/rooms';
+import { createRun, stepRun } from '../../src/core/run';
+import type { HeroKind, InputCommand, RunState } from '../../src/core/types';
+import { createCoop, type Coop } from '../../src/net/coop';
+import type { RunSetup } from '../../src/net/protocol';
+import type { MoveInput } from '../../src/net/session';
+import type { Connect, SocketHandlers } from '../../src/net/socket';
+
+// Two browsers in one test (specs/021-online-coop research.md R15): two coop services linked
+// through the pure relay room table with in-memory connections (no sockets), a manual clock, and
+// two cores stepped from each coop's runnable steps. Messages travel through one FIFO queue that
+// `pump` empties, so delivery order is the order things were sent.
+
+export const VERSION = 'test';
+/** Milliseconds per frame of the manual clock. */
+export const FRAME_MS = 16;
+
+export type Who = 'host' | 'guest';
+
+export interface Browser {
+  readonly coop: Coop;
+  /** The core of the current run, or null before the first start. */
+  state: RunState | null;
+  /** Runs this browser has started a core for. */
+  runs: number;
+  /** Commands taken per step in the current run. */
+  readonly taken: InputCommand[][];
+  /** The axes this browser reads each frame. */
+  axes: MoveInput;
+  /** Drops the current socket as if the network broke. */
+  drop: (() => void) | null;
+}
+
+export interface Harness {
+  readonly rooms: Rooms;
+  readonly host: Browser;
+  readonly guest: Browser;
+  /** The manual clock, in milliseconds. */
+  now: number;
+  /** Delivers every queued message, including those sent while delivering. */
+  pump(): void;
+}
+
+export function createHarness(): Harness {
+  const queue: (() => void)[] = [];
+  let next = 0;
+  const rooms = createRooms(() => {
+    next += 1;
+    return next % 24;
+  });
+
+  function browser(): Browser {
+    const me: Browser = {
+      coop: undefined as unknown as Coop,
+      state: null,
+      runs: 0,
+      taken: [],
+      axes: { moveX: 0, moveY: 0 },
+      drop: null,
+    };
+    const connect: Connect = (_address, handlers: SocketHandlers) => {
+      let open = true;
+      const conn: Connection = {
+        send(text) {
+          queue.push(() => {
+            if (open) handlers.onMessage(text);
+          });
+        },
+        close() {
+          open = false;
+        },
+      };
+      queue.push(() => {
+        rooms.open(conn);
+        if (open) handlers.onOpen();
+      });
+      me.drop = () => {
+        if (!open) return;
+        open = false;
+        queue.push(() => rooms.close(conn));
+        handlers.onClose();
+      };
+      return {
+        send(text) {
+          if (open) queue.push(() => rooms.receive(conn, text));
+        },
+        close() {
+          if (!open) return;
+          open = false;
+          queue.push(() => rooms.close(conn));
+        },
+      };
+    };
+    (me as { coop: Coop }).coop = createCoop(
+      'ws://test',
+      VERSION,
+      () => harness.now,
+      connect,
+      'http://localhost/',
+    );
+    return me;
+  }
+
+  const harness: Harness = {
+    rooms,
+    host: undefined as unknown as Browser,
+    guest: undefined as unknown as Browser,
+    now: 0,
+    pump() {
+      for (let n = 0; n < 100_000 && queue.length > 0; n += 1) queue.shift()!();
+    },
+  };
+  (harness as { host: Browser }).host = browser();
+  (harness as { guest: Browser }).guest = browser();
+  return harness;
+}
+
+/** The host creates a room and the guest joins it (by `code` if given); returns the room code. */
+export function createAndJoin(h: Harness, code?: string): string | null {
+  h.host.coop.createRoom();
+  h.pump();
+  const created = h.host.coop.view().code;
+  h.guest.coop.joinRoom(code ?? created ?? '');
+  h.pump();
+  return h.guest.coop.view().code;
+}
+
+/** Both pick their heroes and the host starts; both browsers create their cores. */
+export function startRun(
+  h: Harness,
+  heroes: readonly [HeroKind, HeroKind] = ['dash', 'orbit'],
+  setup: Partial<RunSetup> = {},
+): boolean {
+  h.host.coop.pick(heroes[0]);
+  h.guest.coop.pick(heroes[1]);
+  h.pump();
+  const started = h.host.coop.start({
+    seed: 1,
+    heroes: [heroes[0], heroes[1]],
+    build: [],
+    invulnerable: false,
+    ...setup,
+  });
+  h.pump();
+  for (const me of [h.host, h.guest]) syncRun(me);
+  return started;
+}
+
+/** Creates the core of a run the coop started since the last frame. */
+function syncRun(me: Browser): void {
+  const view = me.coop.view();
+  if (view.runs === me.runs || view.setup === null) return;
+  me.runs = view.runs;
+  const { seed, heroes, build, firstBossDue, invulnerable } = view.setup;
+  me.state = createRun({ seed, heroes, invulnerable, startItems: build, firstBossDue });
+  me.taken.length = 0;
+}
+
+/** One frame of one browser: at most one runnable step, then its horizon refilled and sent. */
+function frame(h: Harness, me: Browser): void {
+  syncRun(me);
+  const session = me.coop.session;
+  if (session === null || me.state === null) return;
+  me.coop.tick();
+  if (session.ready(h.now)) {
+    const commands = session.take();
+    me.taken.push(commands);
+    stepRun(me.state, commands);
+    me.coop.send(session.afterTick(me.state));
+  }
+  me.coop.send(session.produce(me.axes));
+}
+
+/** Runs `frames` frames on both browsers, delivering after each. */
+export function runFrames(h: Harness, frames: number): void {
+  for (let n = 0; n < frames; n += 1) {
+    h.now += FRAME_MS;
+    frame(h, h.host);
+    frame(h, h.guest);
+    h.pump();
+  }
+}
+
+/** Runs frames until every browser with a live session has run `steps` more steps (or stalls). */
+export function runSteps(h: Harness, steps: number): void {
+  const live = [h.host, h.guest].filter(
+    (me) => me.coop.session !== null && me.coop.session.view(h.now).ended === null,
+  );
+  const goal = live.map((me) => me.coop.session!.nextStep + steps);
+  for (let n = 0; n < steps * 4 + 100; n += 1) {
+    if (live.every((me, i) => me.coop.session!.nextStep >= goal[i]!)) return;
+    runFrames(h, 1);
+  }
+}
+
+/** `who` presses card `index` of its offer. */
+export function chooseCard(h: Harness, who: Who, index: number, autoBreather = false): void {
+  h[who].coop.session?.choose(index, autoBreather);
+}
+
+/** `who` pauses (or resumes with `on` false). */
+export function pause(h: Harness, who: Who, on = true): void {
+  if (on) h[who].coop.pause();
+  else h[who].coop.resume();
+  h.pump();
+}
+
+/** `who` confirms Leave. */
+export function leave(h: Harness, who: Who): void {
+  h[who].coop.leave();
+  h.pump();
+}
+
+/** `who`'s connection breaks. */
+export function dropConnection(h: Harness, who: Who): void {
+  h[who].drop?.();
+  h.pump();
+}
