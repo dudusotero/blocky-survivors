@@ -26,8 +26,8 @@ description: "Task list for spec 023: co-op on the public site, put the relay on
 
 **Purpose**: the documents slice 1 carries.
 
-- [ ] T001 [P] Change the `inputDelay: 6` line to `inputDelay: 15` with a note "(15 since specs/023-relay-online)" in `specs/021-online-coop/contracts/debug-api.md` and `specs/022-coop-revive-four/contracts/debug-api.md` (FR-008; contracts/debug-api.md)
-- [ ] T002 [P] In `CLAUDE.md`, change the `src/net/` line's "input delay 6" to "input delay 15, commands sent in batches of 3 steps" and add `specs/023-relay-online/contracts/debug-api.md` to the debug contract list (FR-008)
+- [x] T001 [P] Change the `inputDelay: 6` line to `inputDelay: 15` with a note "(15 since specs/023-relay-online)" in `specs/021-online-coop/contracts/debug-api.md` and `specs/022-coop-revive-four/contracts/debug-api.md` (FR-008; contracts/debug-api.md)
+- [x] T002 [P] In `CLAUDE.md`, change the `src/net/` line's "input delay 6" to "input delay 15, commands sent in batches of 3 steps" and add `specs/023-relay-online/contracts/debug-api.md` to the debug contract list (FR-008)
 
 ---
 
@@ -39,17 +39,17 @@ description: "Task list for spec 023: co-op on the public site, put the relay on
 
 ### Tests
 
-- [ ] T003 [P] Add session tests in `tests/net/session.test.ts`: a command read after step s is taken at step s + 15 on both pages; at one step per frame `produce` returns one `cmds` batch of 3 commands every 3 steps and null otherwise, the first batch starting at step 15; every command leaves 13 to 15 steps before its step; `flush()` returns the unsent commands; `pause()` returns `[batch, pause]` with `pause.step` equal to `producedUpTo` and `[]` when held; `leave()` returns one batch of the unsent commands plus the give-up (data-model.md "Lockstep session": `delay`, `BATCH_STEPS`, `producedUpTo`, unsent list)
-- [ ] T004 [P] Add coop service tests in `tests/net/coop.test.ts`: `pause()` sends the flushed batch before `pause`; `endRun()` sends the flushed batch before `over`; a relay `alive` is answered with an `alive` when the page's last one is at least 1 s old and not otherwise (data-model.md "Coop service"; research.md R6)
-- [ ] T005 [P] Add a test in `tests/net/scenarios.test.ts` that the same seed, heroes and per-step commands give the same state hash run directly through `stepRun` and through two coop services with sessions (delay 15, batches of 3) after 600 steps (SC-001 "same state hash as before")
+- [x] T003 [P] Add session tests in `tests/net/session.test.ts`: a command read after step s is taken at step s + 15 on both pages; at one step per frame `produce` returns one `cmds` batch of 3 commands every 3 steps and null otherwise, the first batch starting at step 15; every command leaves 13 to 15 steps before its step; `flush()` returns the unsent commands; `pause()` returns `[batch, pause]` with `pause.step` equal to `producedUpTo` and `[]` when held; `leave()` returns one batch of the unsent commands plus the give-up (data-model.md "Lockstep session": `delay`, `BATCH_STEPS`, `producedUpTo`, unsent list)
+- [x] T004 [P] Add coop service tests in `tests/net/coop.test.ts`: `pause()` sends the flushed batch before `pause`; `endRun()` sends the flushed batch before `over`; a relay `alive` is answered with an `alive` when the page's last one is at least 1 s old and not otherwise (data-model.md "Coop service"; research.md R6)
+- [x] T005 [P] Add a test in `tests/net/scenarios.test.ts` that the same seed, heroes and per-step commands give the same state hash run directly through `stepRun` and through two coop services with sessions (delay 15, batches of 3) after 600 steps (SC-001 "same state hash as before")
 
 ### Implementation
 
-- [ ] T006 Set `INPUT_DELAY = 15`, add `BATCH_STEPS = 3`, the unsent list and the read-only `producedUpTo`, and make `produce` hold each new command at once but return a batch only when 3 or more are unsent, in `src/net/session.ts` (data-model.md "Lockstep session": `delay`, `BATCH_STEPS`, prefilled steps, `producedUpTo`, unsent list; research.md R7)
-- [ ] T007 Add `flush()`, make `pause()` return `PeerMessage[]` (flushed batch, then `pause { step: producedUpTo }`) and make `leave()` send the unsent commands plus the give-up as one batch, in `src/net/session.ts`, updating the `LockstepSession` interface docs (data-model.md "Lockstep session" operations)
-- [ ] T008 In `src/net/coop.ts`: send every message of `session.pause()` in order (in `pause()` and in `beginRun` for a hidden page), send `session.flush()` before `over` in `endRun()`, and answer a relay `alive` with the page's own when `now - lastAlive >= ALIVE_MS` (data-model.md "Coop service"; research.md R6)
-- [ ] T009 Update the existing tests to the new constants and batching without changing what they check: `tests/net/session.test.ts`, `tests/net/coop.test.ts`, `tests/net/harness.ts`, `tests/net/scenarios.test.ts`, `tests/net/scenarios022.test.ts`, and `inputDelay: 15` in `tests/debug/api.test.ts` (SC-001 "existing relay and session tests still pass with the new delay")
-- [ ] T010 Run `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, then Web QA quickstart.md "Slice 1" with `pnpm relay` (two contexts, desktop and phone: `room.inputDelay` 15, matching `hashCheck`, each hero moves; pause, resume and Leave as before)
+- [x] T006 Set `INPUT_DELAY = 15`, add `BATCH_STEPS = 3`, the unsent list and the read-only `producedUpTo`, and make `produce` hold each new command at once but return a batch only when 3 or more are unsent, in `src/net/session.ts` (data-model.md "Lockstep session": `delay`, `BATCH_STEPS`, prefilled steps, `producedUpTo`, unsent list; research.md R7)
+- [x] T007 Add `flush()`, make `pause()` return `PeerMessage[]` (flushed batch, then `pause { step: producedUpTo }`) and make `leave()` send the unsent commands plus the give-up as one batch, in `src/net/session.ts`, updating the `LockstepSession` interface docs (data-model.md "Lockstep session" operations)
+- [x] T008 In `src/net/coop.ts`: send every message of `session.pause()` in order (in `pause()` and in `beginRun` for a hidden page), send `session.flush()` before `over` in `endRun()`, and answer a relay `alive` with the page's own when `now - lastAlive >= ALIVE_MS` (data-model.md "Coop service"; research.md R6)
+- [x] T009 Update the existing tests to the new constants and batching without changing what they check: `tests/net/session.test.ts`, `tests/net/coop.test.ts`, `tests/net/harness.ts`, `tests/net/scenarios.test.ts`, `tests/net/scenarios022.test.ts`, and `inputDelay: 15` in `tests/debug/api.test.ts` (SC-001 "existing relay and session tests still pass with the new delay")
+- [x] T010 Run `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, then Web QA quickstart.md "Slice 1" with `pnpm relay` (two contexts, desktop and phone: `room.inputDelay` 15, matching `hashCheck`, each hero moves; pause, resume and Leave as before) — local checks done in slice 1; the Web QA part is left to the Web QA bot
 
 **Checkpoint**: slice 1 PR (risk high, label `ui`).
 
