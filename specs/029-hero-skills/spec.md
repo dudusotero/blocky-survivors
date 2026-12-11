@@ -1,6 +1,6 @@
 # Feature Specification: Hero skills: one active skill for each hero, on a single button with a recharge
 
-**Feature Branch**: `dudusotero/ruffe`
+**Feature Branch**: `dudusotero/spec-issue-1-spec`
 
 **Created**: 2026-12-11
 
