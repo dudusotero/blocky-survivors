@@ -1,0 +1,116 @@
+import { describe, expect, it } from 'vitest';
+import { type CharacterKey } from '../../src/assets/manifest';
+import { MAX_CHARACTERS, poseShot } from '../../src/render/opening/poses';
+import { BEAT, BEAT_ORIGIN, SHOTS } from '../../src/render/opening/shots';
+import { frameOf, openingLayout, wholeScale, type OpeningLayout } from '../../src/ui/openingLayout';
+import type { Rect } from '../../src/ui/selectLayout';
+
+const SIZES: readonly (readonly [number, number])[] = [
+  [1280, 720],
+  [390, 844],
+  [844, 390],
+];
+
+function inside(rect: Rect, width: number, height: number): void {
+  expect(rect.x).toBeGreaterThanOrEqual(0);
+  expect(rect.y).toBeGreaterThanOrEqual(0);
+  expect(rect.x + rect.width).toBeLessThanOrEqual(width);
+  expect(rect.y + rect.height).toBeLessThanOrEqual(height);
+}
+
+/** Every rectangle the layout places. */
+function rects(layout: OpeningLayout): Rect[] {
+  return [
+    ...Object.values(layout.panels).flatMap((p) => [p.heroRect, p.card]),
+    ...layout.trio.flatMap((p) => [p.heroRect, p.card]),
+    ...layout.bosses.flatMap((b) => [b.rect, b.banner]),
+    layout.logo.rect,
+    layout.prompt.rect,
+  ];
+}
+
+/** The drawn size of `key` at `scale` keeps the frame's proportions on both axes. */
+function wholeOnBothAxes(key: CharacterKey, rect: Rect): void {
+  const frame = frameOf(key);
+  const sx = rect.width / frame.width;
+  const sy = rect.height / frame.height;
+  expect(Number.isInteger(sx)).toBe(true);
+  expect(sx).toBe(sy);
+  expect(sx).toBeGreaterThanOrEqual(1);
+}
+
+describe('opening layout (specs/025-title-opening SC-001)', () => {
+  it('picks the largest whole scale, never under 1', () => {
+    expect(wholeScale(32, 32, 100, 100)).toBe(3);
+    expect(wholeScale(96, 64, 300, 1000)).toBe(3);
+    expect(wholeScale(72, 96, 1000, 200)).toBe(2);
+    expect(wholeScale(88, 88, 40, 40)).toBe(1);
+  });
+
+  for (const [width, height] of SIZES) {
+    describe(`at ${width}×${height}`, () => {
+      const layout = openingLayout(width, height);
+
+      it('keeps every rectangle inside the screen', () => {
+        for (const rect of rects(layout)) inside(rect, width, height);
+        for (const panel of [...Object.values(layout.panels), ...layout.trio]) {
+          for (const pt of panel.quad) {
+            expect(pt.x).toBeGreaterThanOrEqual(0);
+            expect(pt.x).toBeLessThanOrEqual(width);
+            expect(pt.y).toBeGreaterThanOrEqual(0);
+            expect(pt.y).toBeLessThanOrEqual(height);
+          }
+        }
+      });
+
+      it('draws every character at one whole scale on both axes', () => {
+        for (const scale of Object.values(layout.scales)) {
+          expect(Number.isInteger(scale)).toBe(true);
+          expect(scale).toBeGreaterThanOrEqual(1);
+        }
+        for (const panel of [...Object.values(layout.panels), ...layout.trio]) {
+          wholeOnBothAxes(`hero.${panel.hero}`, panel.heroRect);
+        }
+        // Streak (96×64) and Glyph (72×96) included.
+        for (const boss of layout.bosses) wholeOnBothAxes(`boss.${boss.kind}`, boss.rect);
+        for (const boss of layout.bosses) {
+          expect(boss.rect.width / frameOf(`boss.${boss.kind}`).width).toBe(layout.scales.boss);
+        }
+      });
+
+      it('keeps text readable on a phone', () => {
+        const sizes = [
+          ...Object.values(layout.panels).flatMap((p) => [p.nameSize, p.weaponSize]),
+          ...layout.trio.map((p) => p.nameSize),
+          ...layout.bosses.map((b) => b.bannerSize),
+          layout.logo.size,
+          layout.prompt.size,
+        ];
+        for (const size of sizes) expect(size).toBeGreaterThanOrEqual(14);
+      });
+
+      it('poses at most 40 characters on every beat of every shot (FR-007)', () => {
+        for (const shot of SHOTS) {
+          const k0 = Math.ceil((shot.start - BEAT_ORIGIN) / BEAT - 1e-9);
+          const times = [shot.start];
+          for (let k = Math.max(0, k0); BEAT_ORIGIN + BEAT * k < shot.end; k++) {
+            times.push(BEAT_ORIGIN + BEAT * k);
+          }
+          const counts = new Set<number>();
+          for (const time of times) {
+            const pose = poseShot(shot, time, layout);
+            expect(pose.characters.length).toBeLessThanOrEqual(MAX_CHARACTERS);
+            counts.add(pose.characters.length);
+            for (const c of pose.characters) {
+              expect(Number.isInteger(c.scale)).toBe(true);
+              expect(Number.isInteger(c.x)).toBe(true);
+              expect(Number.isInteger(c.y)).toBe(true);
+            }
+          }
+          // A shot's set of characters is fixed from its cut to its end.
+          expect(counts.size).toBe(1);
+        }
+      });
+    });
+  }
+});

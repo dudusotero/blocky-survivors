@@ -117,12 +117,11 @@ export class TitleScene extends Phaser.Scene {
   }
 
   /**
-   * Whether the idle count may start the opening. For now only in test mode with `?opening=1`: the
-   * opening draws nothing yet, so normal play never shows it (specs/025-title-opening tasks.md T012;
-   * T019 opens it to normal play).
+   * Whether the idle count may start the opening (specs/025-title-opening FR-001, FR-008): always in
+   * normal play; in test mode (`?debug=1`) only with `?opening=1`.
    */
   private idleStartsOpening(): boolean {
-    return this.openingFlags.debug && this.openingFlags.opening;
+    return !this.openingFlags.debug || this.openingFlags.opening;
   }
 
   init(data: TitleStartData): void {
@@ -205,7 +204,7 @@ export class TitleScene extends Phaser.Scene {
 
   create(): void {
     // `?debug=1&opening=1` starts the opening at once on the first create of the page load only.
-    const openAtOnce = this.idleStartsOpening() && !openedAtLoad;
+    const openAtOnce = this.openingFlags.debug && this.openingFlags.opening && !openedAtLoad;
     openedAtLoad = true;
     // A room link joins that room at once: the friend menu opens joining it (FR-001).
     const join = this.joinOnLoad;
@@ -479,8 +478,9 @@ export class TitleScene extends Phaser.Scene {
     // finger already down when the select appeared never chooses.
     this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
       restartIdle(this.idle);
-      // The press that closed Options or the opening never acts here (research.md R2).
-      if (pointer.downTime < ignoreKeysBefore) return;
+      // The press that closed Options or the opening never acts here (research.md R2). The press's
+      // own time: Phaser keeps `downTime` stale after a lost mouse up (PR #185 review).
+      if (pointer.event.timeStamp < ignoreKeysBefore) return;
       // A touch is the first sign of a touch screen: the run then shows its pause button.
       if (pointer.wasTouch) this.registry.set(TOUCH_SEEN, true);
       optionsPress = rectContains(optionsRect, pointer.x, pointer.y) ? pointer.id : null;
