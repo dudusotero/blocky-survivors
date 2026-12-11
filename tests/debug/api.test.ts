@@ -35,7 +35,18 @@ import { createAndJoin, createHarness, runFrames, runSteps, startRun } from '../
 
 /** A player with an audio context that starts every sound. */
 function fakePlayer(): SoundPlayer {
-  return { ready: true, unlock() {}, now: () => 0, setLevel() {}, start: () => true, stopAll() {} };
+  return {
+    ready: true,
+    unlock() {},
+    now: () => 0,
+    setLevel() {},
+    start: () => true,
+    stopAll() {},
+    decode: () => null,
+    startTheme: () => null,
+    fadeTheme() {},
+    themeState: () => 'off',
+  };
 }
 
 /** Upper bound for a run standing still to end (about 8,230 ticks today). */

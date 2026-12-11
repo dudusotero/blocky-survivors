@@ -6,8 +6,9 @@ import {
   type SoundSettings,
   type SoundSettingsStore,
 } from '../save/soundSettings';
-import type { SoundPlayer } from './player';
+import type { SoundPlayer, ThemeState } from './player';
 import { clearVoices, createVoices, selectSounds } from './select';
+import type { ThemeLoader } from './theme';
 
 /** The game's sound, shared by the scenes and the debug API (research.md R9). */
 export interface Sound {
@@ -22,8 +23,21 @@ export interface Sound {
   playEvents(events: readonly GameEvent[]): void;
   /** Plays one sound directly (run start, volume sample); nothing while silent. */
   play(key: SoundKey): void;
-  /** Stops every sound still playing. */
+  /** Stops every sound still playing, the opening theme included. */
   stopAll(): void;
+  /** Fetches the opening theme from `url`, once per page load (specs/025-title-opening R8). */
+  loadTheme(url: string): void;
+  /**
+   * Starts the opening theme; its start time on the audio clock, or null (nothing plays) at output
+   * level 0, before the first input, without Web Audio or before the theme is decoded (data-model.md
+   * `Opening status.music`). `onEnded` is called once when that theme stops.
+   */
+  startTheme(onEnded: () => void): number | null;
+  /** Fades the theme to silence over `seconds` and stops it; 0 stops it at once. */
+  fadeTheme(seconds: number): void;
+  themeState(): ThemeState;
+  /** The audio clock in seconds, 0 without a context. */
+  now(): number;
   /** Sounds actually started since the page loaded, per key (all 11 keys). */
   started(): Readonly<Record<SoundKey, number>>;
 }
@@ -34,7 +48,11 @@ function clampVolume(step: number, current: number): number {
   return Math.min(VOLUME_STEPS, Math.max(0, Math.round(step)));
 }
 
-export function createSound(player: SoundPlayer, store: SoundSettingsStore): Sound {
+export function createSound(
+  player: SoundPlayer,
+  store: SoundSettingsStore,
+  theme: ThemeLoader | null = null,
+): Sound {
   let settings = store.read();
   const voices = createVoices();
   const counts = {} as Record<SoundKey, number>;
@@ -74,6 +92,21 @@ export function createSound(player: SoundPlayer, store: SoundSettingsStore): Sou
       player.stopAll();
       clearVoices(voices);
     },
+    loadTheme(url: string): void {
+      theme?.load(url);
+    },
+    startTheme(onEnded: () => void): number | null {
+      if (theme === null || !player.ready) return null;
+      theme.prepare();
+      const buffer = theme.buffer();
+      if (level() === 0 || buffer === null) return null;
+      return player.startTheme(buffer, onEnded);
+    },
+    fadeTheme(seconds: number): void {
+      player.fadeTheme(seconds);
+    },
+    themeState: () => player.themeState(),
+    now: () => player.now(),
     started: () => ({ ...counts }),
   };
 }

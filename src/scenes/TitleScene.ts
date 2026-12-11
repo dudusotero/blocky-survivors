@@ -100,16 +100,20 @@ export class TitleScene extends Phaser.Scene {
   private readonly idle = createIdle();
   /** Starts the opening when the select is shown and nothing else is starting; null otherwise. */
   private startOpening: (() => void) | null = null;
+  /** Fetches the opening theme once the select is shown (specs/025-title-opening research.md R8). */
+  private readonly loadTheme: () => void;
 
   constructor(
     coop: Coop | null = null,
     joinOnLoad?: string,
     openingFlags: TitleOpeningFlags = { debug: false, opening: false },
+    loadTheme: () => void = () => undefined,
   ) {
     super(TitleScene.KEY);
     this.coop = coop;
     this.joinOnLoad = joinOnLoad ?? null;
     this.openingFlags = openingFlags;
+    this.loadTheme = loadTheme;
   }
 
   /**
@@ -385,6 +389,8 @@ export class TitleScene extends Phaser.Scene {
 
     layout(this.scale.width, this.scale.height);
     showHighlight();
+    // The theme is fetched once the select is shown, never delaying it (FR-005; once per page load).
+    this.loadTheme();
     const onResize = (size: Phaser.Structs.Size): void => layout(size.width, size.height);
     this.scale.on(Phaser.Scale.Events.RESIZE, onResize);
     // Back from Options or the opening: input older than its close and any press from before it

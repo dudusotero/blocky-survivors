@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import type { Sound } from '../audio/sound';
+import { openingTime } from '../audio/theme';
 import { EMPTY_DRAWN, type DrawnFrame, type OpeningSnapshot } from '../debug/api';
 import { OPENING_LENGTH, shotAt, type ShotName } from '../render/opening/shots';
 import type { Effects } from '../render/effects/service';
@@ -23,6 +24,12 @@ export function createOpeningStatus(): OpeningStatus {
   return { playing: false, shot: null, time: null, music: 'off' };
 }
 
+/** Seconds of the theme's fade when the opening is skipped (FR-005). */
+export const THEME_FADE_SECONDS = 0.5;
+
+/** How the opening ends: a key, tap or click; its natural end; or a hidden page. */
+type OpeningEnd = 'skip' | 'natural' | 'hidden';
+
 /**
  * The opening (specs/025-title-opening research.md R1, R2): launched over the paused character select
  * after it has been idle, it runs its clock through the ten shots of `SHOTS` and ends at
@@ -37,9 +44,16 @@ export class OpeningScene extends Phaser.Scene {
   readonly gameSound: Sound;
   readonly effects: Effects;
   private readonly status: OpeningStatus;
-  /** Seconds since the opening started, from the scene's frame deltas. */
+  /**
+   * Seconds since the opening started: the theme's playback position while it plays, else the sum
+   * of the scene's frame deltas (specs/025-title-opening research.md R8).
+   */
   private clock = 0;
   private ended = true;
+  /** The theme's start time on the audio clock, null when the opening plays silent. */
+  private themeStartAt: number | null = null;
+  /** Counts openings, so a theme that stops late never changes a later opening's status. */
+  private runs = 0;
 
   constructor(sound: Sound, effects: Effects, status: OpeningStatus) {
     super(OpeningScene.KEY);
@@ -52,7 +66,7 @@ export class OpeningScene extends Phaser.Scene {
     this.clock = 0;
     this.ended = false;
     this.status.playing = true;
-    this.status.music = 'silent';
+    this.startTheme();
     this.status.time = 0;
     this.status.shot = shotAt(0)?.name ?? null;
     // Input older than the opening never ends it.
@@ -67,13 +81,45 @@ export class OpeningScene extends Phaser.Scene {
       if (pointer.downTime < startedAt) return;
       this.end();
     });
+    this.listenForHiddenPage();
+  }
+
+  /**
+   * Starts the theme with the opening (FR-005): `playing` when it started, else `silent` (before the
+   * first input, without Web Audio, theme not decoded yet, muted or at volume 0).
+   */
+  private startTheme(): void {
+    const run = ++this.runs;
+    this.themeStartAt = this.gameSound.startTheme(() => {
+      // The theme stopped (its end, the skip's fade, or a hidden page): no theme plays any more.
+      if (this.runs !== run) return;
+      if (this.status.music === 'playing' || this.status.music === 'fading') {
+        this.status.music = 'off';
+      }
+    });
+    this.status.music = this.themeStartAt === null ? 'silent' : 'playing';
+  }
+
+  /** A page that becomes hidden ends the opening at once (FR-002; research.md R11). */
+  private listenForHiddenPage(): void {
+    const onHidden = (): void => this.end('hidden');
+    this.game.events.on(Phaser.Core.Events.HIDDEN, onHidden);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.game.events.off(Phaser.Core.Events.HIDDEN, onHidden);
+    });
   }
 
   override update(_time: number, delta: number): void {
     if (this.ended) return;
-    this.clock += delta / 1000;
+    // On the theme's beats while it plays; on the frame clock otherwise (research.md R8).
+    this.clock = openingTime(
+      this.themeStartAt,
+      this.gameSound.now(),
+      this.clock + delta / 1000,
+      this.status.music === 'playing',
+    );
     if (this.clock >= OPENING_LENGTH) {
-      this.end();
+      this.end('natural');
       return;
     }
     this.status.time = this.clock;
@@ -87,14 +133,26 @@ export class OpeningScene extends Phaser.Scene {
     return EMPTY_DRAWN;
   }
 
-  /** Back to the select: this scene stops, the select resumes and drops input older than now. */
-  private end(): void {
+  /**
+   * Back to the select: this scene stops, the select resumes and drops input older than now. A skip
+   * fades the theme out over 0.5 s (`fading`, then `off` once it has stopped); the natural end and a
+   * hidden page stop it at once (FR-005).
+   */
+  private end(how: OpeningEnd = 'skip'): void {
     if (this.ended) return;
     this.ended = true;
     this.status.playing = false;
     this.status.shot = null;
     this.status.time = null;
-    this.status.music = 'off';
+    const themePlays = this.status.music === 'playing';
+    if (how === 'skip' && themePlays) {
+      this.status.music = 'fading';
+      this.gameSound.fadeTheme(THEME_FADE_SECONDS);
+    } else {
+      this.status.music = 'off';
+      if (themePlays) this.gameSound.fadeTheme(0);
+    }
+    this.themeStartAt = null;
     const data: OptionsClosedData = { closedAt: performance.now() };
     this.scene.stop();
     this.scene.resume('title', data);
