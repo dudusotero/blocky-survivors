@@ -88,9 +88,9 @@ Done:
 
 Next, in the order the team builds them:
 
-1. Two more bosses, Streak and Glyph, and stronger returns of all three ([#83](https://github.com/dudusotero/blocky-survivors/issues/83)).
-2. An animated opening on the title screen, with the cast in a cartoon-style intro cut to our own theme ([#132](https://github.com/dudusotero/blocky-survivors/issues/132)).
-3. Online co-op with a friend ([#5](https://github.com/dudusotero/blocky-survivors/issues/5)), then reviving a downed friend and up to four players ([#6](https://github.com/dudusotero/blocky-survivors/issues/6)).
+1. Online co-op with a friend ([#5](https://github.com/dudusotero/blocky-survivors/issues/5)), then reviving a downed friend and up to four players ([#6](https://github.com/dudusotero/blocky-survivors/issues/6)).
+2. Two more bosses, Streak and Glyph, and stronger returns of all three ([#83](https://github.com/dudusotero/blocky-survivors/issues/83)).
+3. An animated opening on the title screen, with the cast in a cartoon-style intro cut to our own theme ([#132](https://github.com/dudusotero/blocky-survivors/issues/132)).
 
 ## Development
 
