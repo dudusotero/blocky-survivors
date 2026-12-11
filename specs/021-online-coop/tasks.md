@@ -30,9 +30,9 @@ description: "Tasks for online co-op (spec 021, issue #5)"
 
 **Purpose**: dependency, scripts, build constant and lint boundaries.
 
-- [ ] T001 Add the dev dependencies `ws` (8.x, a version older than pnpm's minimum release age) and `@types/ws`, and the script `"relay": "node relay/cli.mjs"`, in `package.json` and `pnpm-lock.yaml` (research.md R1). Risk: normal
-- [ ] T002 [P] Add `relay` to `include` in `tsconfig.json`; in `eslint.config.js` give `relay/**/*.{ts,mjs}` Node globals and forbid `src/**` from importing `**/relay/**` (message: the relay is a dev tool, the game never imports it); `src/core` already cannot import `src/net` (keep that rule). Risk: normal
-- [ ] T003 [P] Define `__GAME_VERSION__` from `package.json`'s version in `vite.config.ts` (and `vitest.config.ts` if tests read it) with its `declare const` in `src/net/version.ts` exporting `GAME_VERSION` (research.md R11). Risk: normal
+- [X] T001 Add the dev dependencies `ws` (8.x, a version older than pnpm's minimum release age) and `@types/ws`, and the script `"relay": "node relay/cli.mjs"`, in `package.json` and `pnpm-lock.yaml` (research.md R1). Risk: normal
+- [X] T002 [P] Add `relay` to `include` in `tsconfig.json`; in `eslint.config.js` give `relay/**/*.{ts,mjs}` Node globals and forbid `src/**` from importing `**/relay/**` (message: the relay is a dev tool, the game never imports it); `src/core` already cannot import `src/net` (keep that rule). Risk: normal
+- [X] T003 [P] Define `__GAME_VERSION__` from `package.json`'s version in `vite.config.ts` (and `vitest.config.ts` if tests read it) with its `declare const` in `src/net/version.ts` exporting `GAME_VERSION` (research.md R11). Risk: normal
 
 ---
 
