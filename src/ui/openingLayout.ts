@@ -86,6 +86,8 @@ export interface OpeningLayout {
 
 const HEROES: readonly HeroKind[] = ['dash', 'brick', 'orbit'];
 const BOSSES: readonly BossKind[] = ['anvil', 'streak', 'glyph'];
+/** Half the width of the warning contour under a boss, as a share of the boss's drawn width. */
+export const BOSS_WARNING_REACH = 0.55;
 const ENEMY_KEYS: readonly CharacterKey[] = ['enemy.cube', 'enemy.chip', 'enemy.slab'];
 
 /** A visual's frame width and height in art pixels (`frameSize`, `frameHeight ?? frameSize`). */
@@ -325,8 +327,9 @@ function bossPlaces(
   const keys = BOSSES.map((kind): CharacterKey => `boss.${kind}`);
   // Each boss fills about 60 % of the height, low on the screen. On portrait the width limits them,
   // so each may take most of it (scale 3 at 390×844 instead of 2) and they overlap more; they rise
-  // one after the other (PR #186 review note).
-  const boxW = portrait ? width * 0.8 : width / 3;
+  // one after the other (PR #186 review note). The height caps the portrait box, so short phones
+  // and tablets keep a scale at which Streak still shows between the other two (PR #187 review).
+  const boxW = portrait ? Math.min(width * 0.8, height * 0.375) : width / 3;
   const boxH = height * 0.6;
   const scale = groupScale(keys, boxW, boxH);
   const centres = portrait ? [0.25, 0.5, 0.75] : [1 / 6, 0.5, 5 / 6];
@@ -336,10 +339,12 @@ function bossPlaces(
   const bosses = BOSSES.map((kind, i): BossPlace => {
     // Streak flies: it rests higher than the other two.
     const lift = kind === 'streak' ? height * (portrait ? 0.24 : 0.14) : 0;
+    // The warning contour under a boss is 1.1 times its width: keep it inside the screen.
+    const reach = frameOf(keys[i]!).width * scale * BOSS_WARNING_REACH;
     const placed = placeCharacter(
       keys[i]!,
       scale,
-      width * centres[i]!,
+      clamp(width * centres[i]!, Math.ceil(reach), Math.floor(width - reach)),
       height - margin - lift,
       width,
       height,
