@@ -153,7 +153,8 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
       for (const other of others(room, conn)) send(other, { kind: 'left', player });
     }
     if (room.seats.every((seat) => seat === null)) {
-      byCode.delete(room.code);
+      // A newer room may already use the code (the host left first): never remove that one.
+      if (byCode.get(room.code) === room) byCode.delete(room.code);
       room.indexed = false;
     }
   }

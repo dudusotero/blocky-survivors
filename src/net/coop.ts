@@ -221,6 +221,16 @@ export function createCoop(
     if (message !== null && role !== null) sendClient({ kind: 'fwd', data: message });
   }
 
+  /** Leaves the room: the run (if any) is left, the relay hears `leave`, the room is forgotten. */
+  function leaveRoom(): void {
+    if (connection !== 'closed') {
+      sendPeer(session?.leave() ?? null);
+      if (role !== null) sendClient({ kind: 'leave' });
+    }
+    closeSocket();
+    resetRoom();
+  }
+
   /**
    * The run starts on this browser: one session player per hero of the setup (ids are seats); a seat
    * of the run that is empty here counts as a player who left at once (its give-up from the first step).
@@ -243,6 +253,13 @@ export function createCoop(
         return;
       case 'start':
         if (role !== 'guest' || from !== 0) return lose();
+        // The relay seated this join just before the host's begin: the run has no seat for this
+        // browser, so it leaves (freeing the seat for the host's next run) instead of waiting forever.
+        if (local >= data.setup.heroes.length) {
+          leaveRoom();
+          notice = 'started';
+          return;
+        }
         beginRun(data.setup);
         return;
       case 'back':
@@ -405,14 +422,7 @@ export function createCoop(
       players = players.map((p) => (p.present ? p : { ...p, hero: null }));
       sendPeer({ kind: 'back' });
     },
-    leave() {
-      if (connection !== 'closed') {
-        sendPeer(session?.leave() ?? null);
-        if (role !== null) sendClient({ kind: 'leave' });
-      }
-      closeSocket();
-      resetRoom();
-    },
+    leave: leaveRoom,
     send: sendPeer,
     pause() {
       sendPeer(session?.pause() ?? null);

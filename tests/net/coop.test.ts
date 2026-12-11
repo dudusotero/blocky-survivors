@@ -153,6 +153,41 @@ describe('coop service', () => {
     expect(h.browsers[2]!.coop.view()).toMatchObject({ role: 'guest', local: 2 });
   });
 
+  it('leaves with Run already started when its join lands just before the begin (no frozen run)', () => {
+    const h = createHarness(3);
+    h.host.coop.createRoom();
+    h.pump();
+    const code = h.host.coop.view().code!;
+    h.browsers[1]!.coop.joinRoom(code);
+    h.browsers[2]!.coop.joinRoom(code === 'ZZZZ' ? 'YYYY' : 'ZZZZ');
+    h.pump();
+    expect(h.browsers[2]!.coop.view()).toMatchObject({ role: null, notice: 'notFound' });
+    h.browsers[2]!.coop.clearNotice();
+    h.host.coop.pick('dash');
+    h.browsers[1]!.coop.pick('orbit');
+    h.pump();
+    // Browser 2's socket is open: its join reaches the relay before the host's begin and start.
+    h.browsers[2]!.coop.joinRoom(code);
+    expect(
+      h.host.coop.start({
+        seed: 1,
+        heroes: ['dash', 'orbit'],
+        build: [],
+        invulnerable: false,
+        down: [],
+      }),
+    ).toBe(true);
+    h.pump();
+    expect(h.browsers[2]!.coop.view()).toMatchObject({ role: null, notice: 'started', runs: 0 });
+    expect(h.browsers[2]!.coop.session).toBeNull();
+    // Its seat is free again, so the host's next run can start.
+    expect(h.host.coop.view().players[2]!.present).toBe(false);
+    h.host.coop.back();
+    h.browsers[1]!.coop.back();
+    h.pump();
+    expect(h.host.coop.canStart()).toBe(true);
+  });
+
   it('sends alive once a second from tick(), which keeps a quiet page present on the relay', () => {
     const h = createHarness();
     createAndJoin(h);
