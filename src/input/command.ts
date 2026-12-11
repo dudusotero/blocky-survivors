@@ -55,3 +55,25 @@ export function axesFromJoystick(
   }
   return moveX === 0 && moveY === 0 ? EMPTY_COMMAND : { moveX, moveY };
 }
+
+/** Which of one key set's four direction keys are held. */
+export interface HeldKeys {
+  readonly left: boolean;
+  readonly right: boolean;
+  readonly up: boolean;
+  readonly down: boolean;
+}
+
+/**
+ * The movement command from WASD and the arrow keys (specs/027-coop-quick-chat research.md R5):
+ * with `arrowsMove` false (the chat list is open and the arrows drive it) only WASD move.
+ */
+export function heldAxes(wasd: HeldKeys, arrows: HeldKeys, arrowsMove: boolean): InputCommand {
+  const a = arrowsMove;
+  return axesFromKeys(
+    wasd.left || (a && arrows.left),
+    wasd.right || (a && arrows.right),
+    wasd.up || (a && arrows.up),
+    wasd.down || (a && arrows.down),
+  );
+}

@@ -479,6 +479,8 @@ describe('chat routing (specs/027-coop-quick-chat T005, research.md R1, R2)', ()
     dropConnection(h, 2);
     runFor(h, RETRY_MS + 50);
     expect(h.browsers[2]!.coop.view().awaitingState).toBe(true);
+    // The waiting page itself sends nothing.
+    expect(h.browsers[2]!.coop.sendChat(6)).toBe(false);
     expect(h.host.coop.sendChat(5)).toBe(true);
     h.pump();
     expect(heard[1]).toEqual([[0, 5]]);
@@ -488,5 +490,27 @@ describe('chat routing (specs/027-coop-quick-chat T005, research.md R1, R2)', ()
     expect(heard[2]).toEqual([]);
     runSteps(h, 60);
     for (const b of h.browsers) expect(b.coop.sessionView()!.ended).toBeNull();
+  });
+
+  it('refuses an id outside 0 to 7 without using the second (PR #196 review)', () => {
+    const h = twoInRun();
+    const heard = listen(h);
+    for (const msg of [8, -1, 1.5, Number.NaN]) expect(h.host.coop.sendChat(msg)).toBe(false);
+    h.pump();
+    expect(heard).toEqual([[], []]);
+    expect(h.host.coop.sendChat(0)).toBe(true);
+    for (const b of h.browsers) expect(b.coop.sessionView()!.ended).toBeNull();
+  });
+
+  it('lets a page chat in a new room at once after leaving one (PR #196 review)', () => {
+    const h = createHarness();
+    createAndJoin(h);
+    expect(h.host.coop.sendChat(0)).toBe(true);
+    h.host.coop.leave();
+    h.guest.coop.leave();
+    h.pump();
+    h.now += 500;
+    createAndJoin(h);
+    expect(h.host.coop.sendChat(1)).toBe(true);
   });
 });

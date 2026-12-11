@@ -64,9 +64,17 @@ export function playerTagMarks(state: RunState, localId: number): PlayerTagMark[
     .map((p) => ({
       player: p.id,
       text: `P${p.id + 1}`,
-      // Clear of a revive ring around the same hero.
-      above:
-        Math.max(HERO_STATS[p.hero].half, REVIVE_RING.radius + REVIVE_RING.width / 2) +
-        PLAYER_TAG.gap,
+      above: tagAbove(p.hero),
     }));
+}
+
+/**
+ * Distance from a hero's centre up to its tag's bottom, in world units: clear of a revive ring
+ * around the same hero. The local hero, which has no tag, keeps its chat bubble at the same height
+ * (specs/027-coop-quick-chat research.md R8).
+ */
+export function tagAbove(hero: keyof typeof HERO_STATS): number {
+  return (
+    Math.max(HERO_STATS[hero].half, REVIVE_RING.radius + REVIVE_RING.width / 2) + PLAYER_TAG.gap
+  );
 }

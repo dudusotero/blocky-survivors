@@ -263,7 +263,7 @@ describe('offerCardParts (specs/013-pixel-art research.md R9)', () => {
     const slots = hudLayout(844, 390).slots.map((slot) => slot.icon);
     const cards = offerCards(844, 390, 3);
     expect(slots.some((slot) => cards.some((card) => overlaps(slot, card)))).toBe(true);
-    const play = { over: false, pauseScreen: false, confirm: false, offer: false };
+    const play = { over: false, pauseScreen: false, confirm: false, offer: false, chatOpen: false };
     expect(slotsShown(play)).toBe(true);
     expect(slotsShown({ ...play, offer: true })).toBe(false);
     expect(slotsShown({ ...play, pauseScreen: true })).toBe(false);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MOVE_AXIS_MAX } from '../../src/core/balance';
 import { EMPTY_COMMAND } from '../../src/core/types';
-import { axesFromJoystick, axesFromKeys, JOYSTICK_RADIUS } from '../../src/input/command';
+import { axesFromJoystick, axesFromKeys, heldAxes, JOYSTICK_RADIUS } from '../../src/input/command';
 
 const MAX = MOVE_AXIS_MAX;
 
@@ -47,5 +47,21 @@ describe('axesFromJoystick', () => {
       expect(length(command)).toBeLessThanOrEqual(MAX);
       expect(length(command)).toBeGreaterThan(MAX - 1.5);
     }
+  });
+});
+
+describe('heldAxes (specs/027-coop-quick-chat research.md R5)', () => {
+  const none = { left: false, right: false, up: false, down: false };
+  const right = { ...none, right: true };
+  const up = { ...none, up: true };
+
+  it('moves with WASD and the arrows while the arrows move the hero', () => {
+    expect(heldAxes(right, none, true)).toEqual({ moveX: MAX, moveY: 0 });
+    expect(heldAxes(none, up, true)).toEqual({ moveX: 0, moveY: -MAX });
+  });
+
+  it('moves with WASD only while the chat list takes the arrows', () => {
+    expect(heldAxes(none, up, false)).toEqual(EMPTY_COMMAND);
+    expect(heldAxes(right, up, false)).toEqual({ moveX: MAX, moveY: 0 });
   });
 });

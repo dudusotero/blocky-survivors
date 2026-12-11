@@ -121,13 +121,17 @@ export interface SlotsContext {
   readonly confirm: boolean;
   /** A level-up offer shows (its cards name each item's level). */
   readonly offer: boolean;
+  /** The co-op chat list is open in a run (specs/027-coop-quick-chat FR-006). */
+  readonly chatOpen: boolean;
 }
 
 /**
  * Whether the HUD build slots show: only during play, never under the results, the pause screen,
  * the confirmation or an offer, whose cards would cross them on a short landscape screen
- * (specs/013-pixel-art research.md R9).
+ * (specs/013-pixel-art research.md R9), nor while the co-op chat list is open (spec 027).
  */
 export function slotsShown(context: SlotsContext): boolean {
-  return !context.over && !context.pauseScreen && !context.confirm && !context.offer;
+  return (
+    !context.over && !context.pauseScreen && !context.confirm && !context.offer && !context.chatOpen
+  );
 }
