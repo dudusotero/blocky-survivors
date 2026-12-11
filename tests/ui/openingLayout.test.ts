@@ -2,13 +2,22 @@ import { describe, expect, it } from 'vitest';
 import { type CharacterKey } from '../../src/assets/manifest';
 import { MAX_CHARACTERS, poseShot } from '../../src/render/opening/poses';
 import { BEAT, BEAT_ORIGIN, SHOTS } from '../../src/render/opening/shots';
-import { frameOf, openingLayout, wholeScale, type OpeningLayout } from '../../src/ui/openingLayout';
+import {
+  BOSS_WARNING_REACH,
+  frameOf,
+  openingLayout,
+  wholeScale,
+  type OpeningLayout,
+} from '../../src/ui/openingLayout';
 import type { Rect } from '../../src/ui/selectLayout';
 
 const SIZES: readonly (readonly [number, number])[] = [
   [1280, 720],
   [390, 844],
   [844, 390],
+  [360, 640],
+  [375, 667],
+  [768, 1024],
 ];
 
 function inside(rect: Rect, width: number, height: number): void {
@@ -47,6 +56,13 @@ describe('opening layout (specs/025-title-opening SC-001)', () => {
     expect(wholeScale(88, 88, 40, 40)).toBe(1);
   });
 
+  it('caps the portrait boss scale by the height (PR #187 review)', () => {
+    expect(openingLayout(390, 844).scales.boss).toBe(3);
+    expect(openingLayout(375, 667).scales.boss).toBe(2);
+    expect(openingLayout(360, 640).scales.boss).toBe(2);
+    expect(openingLayout(768, 1024).scales.boss).toBe(4);
+  });
+
   for (const [width, height] of SIZES) {
     describe(`at ${width}×${height}`, () => {
       const layout = openingLayout(width, height);
@@ -75,6 +91,15 @@ describe('opening layout (specs/025-title-opening SC-001)', () => {
         for (const boss of layout.bosses) wholeOnBothAxes(`boss.${boss.kind}`, boss.rect);
         for (const boss of layout.bosses) {
           expect(boss.rect.width / frameOf(`boss.${boss.kind}`).width).toBe(layout.scales.boss);
+        }
+      });
+
+      it('keeps each boss warning contour inside the screen', () => {
+        for (const boss of layout.bosses) {
+          const cx = boss.rect.x + boss.rect.width / 2;
+          const reach = boss.rect.width * BOSS_WARNING_REACH;
+          expect(cx - reach).toBeGreaterThanOrEqual(0);
+          expect(cx + reach).toBeLessThanOrEqual(width);
         }
       });
 

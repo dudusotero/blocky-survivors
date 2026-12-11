@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
 import './style.css';
-import { BACKGROUND_COLOR } from './assets/manifest';
+import { BACKGROUND_COLOR, OPENING_THEME } from './assets/manifest';
 import { createSoundPlayer } from './audio/player';
 import { createSound } from './audio/sound';
+import { createThemeLoader } from './audio/theme';
 import { EMPTY_DRAWN, installDebugApi, roomSnapshot, topSceneKey } from './debug/api';
 import { readUrlFlags } from './debug/flags';
 import { isTextEntryTarget } from './input/textEntry';
@@ -29,8 +30,20 @@ const pageSeed = flags.seed ?? crypto.getRandomValues(new Uint32Array(1))[0] ?? 
 // The page's only audio: created inside the first user gesture (browsers refuse audio before one)
 // and resumed on every later gesture, which also covers iOS suspending it after an app switch.
 const player = createSoundPlayer();
-const sound = createSound(player, createSoundSettingsStore(browserStorage()));
-const unlockAudio = (): void => player.unlock();
+// The opening theme (specs/025-title-opening research.md R8): fetched once the select is shown,
+// decoded with the page's context as soon as one exists; any failure leaves the opening silent.
+const theme = createThemeLoader(
+  (url) =>
+    fetch(url).then((response) =>
+      response.ok ? response.arrayBuffer() : Promise.reject(new Error(String(response.status))),
+    ),
+  (bytes) => player.decode(bytes),
+);
+const sound = createSound(player, createSoundSettingsStore(browserStorage()), theme);
+const unlockAudio = (): void => {
+  player.unlock();
+  theme.prepare();
+};
 for (const type of ['pointerup', 'touchend', 'click', 'keydown']) {
   window.addEventListener(type, unlockAudio, { capture: true, passive: true });
 }
@@ -77,7 +90,12 @@ const gameOptions = {
 };
 const gameScene = new GameScene(gameOptions, sound, effects, coop);
 // A room link (`?room=<code>`) opens the friend menu joining that room once the select has loaded.
-const titleScene = new TitleScene(coop, flags.room, { debug: flags.debug, opening: flags.opening });
+const titleScene = new TitleScene(
+  coop,
+  flags.room,
+  { debug: flags.debug, opening: flags.opening },
+  () => sound.loadTheme(OPENING_THEME),
+);
 // The opening, launched by the select over itself after it has been idle (specs/025-title-opening).
 const openingScene = new OpeningScene(sound, effects, openingStatus);
 const roomScene = new RoomScene(coop, gameOptions);

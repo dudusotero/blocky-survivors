@@ -22,7 +22,7 @@ Original art made for this game in December 2026 with PixelLab, from description
 
 ## Opening theme
 
-`src/assets/audio/opening-theme.mp3`: the instrumental theme of the title screen's opening, 29 s at 150 BPM in G minor.
+`src/assets/audio/opening-theme.mp3`: the instrumental theme of the title screen's opening, 29 s at 150 BPM in G minor. It plays with the opening after 15 s idle on the character select, through the same volume and mute as the sound effects, and the opening's shots are cut on its beats.
 
 Original music made for this game in December 2026 with ACE-Step 1.5 (github.com/ACE-Music/ACE-Step-1.5), an AI music generation model whose code and weights are released under the MIT license, run locally from this description written for this project, with no lyrics: "Energetic 90s Saturday-morning cartoon opening theme, instrumental. Fast driving rock drums, crunchy palm-muted electric guitar riffs, a bright heroic synth lead with a catchy hook, chiptune arpeggios, punchy brass stabs and big orchestral hits, a rising build into a triumphant final hit. Fun, heroic, high energy." The owner picked it out of six takes; it was then trimmed and its loudness set to match the game's synthesized sound effects.
 

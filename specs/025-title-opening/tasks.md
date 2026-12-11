@@ -74,8 +74,8 @@ description: "Task list for spec 025, the animated opening on the title screen"
 
 **Independent Test**: quickstart B1 to B6.
 
-- [ ] T022 [US2] End on a hidden page in `src/scenes/OpeningScene.ts` (research.md R11): listen to the game's `HIDDEN` event (removed on shutdown) and end at once
-- [ ] T023 [US2] Run quickstart B1 to B6 locally (US2 AS1 to AS3; SC-003; SC-004's idle, pointer-move and Options parts) and fix what fails
+- [x] T022 [US2] End on a hidden page in `src/scenes/OpeningScene.ts` (research.md R11): listen to the game's `HIDDEN` event (removed on shutdown) and end at once
+- [x] T023 [US2] Run quickstart B1 to B6 locally (US2 AS1 to AS3; SC-003; SC-004's idle, pointer-move and Options parts) and fix what fails
 
 **Checkpoint**: US1 and US2 complete.
 
@@ -87,12 +87,12 @@ description: "Task list for spec 025, the animated opening on the title screen"
 
 **Independent Test**: unit tests for the loader and the clock; quickstart C1 to C3.
 
-- [ ] T024 [P] [US3] Create `src/audio/theme.ts` (research.md R8; data-model.md `Theme.state`): `loadTheme(url, fetch)` fetching at most once per page load, decoding with the player's context once it exists, failing silently; a pure `openingTime(startAt, now, clockSeconds, playing)` choosing the theme position or the scene clock
-- [ ] T025 [P] [US3] Create `tests/audio/theme.test.ts`: one fetch for two loads; no decode without a context; a failed fetch leaves it silent without throwing; `openingTime` uses the theme position while playing and the clock otherwise
-- [ ] T026 [US3] Extend `src/audio/player.ts`: `startTheme(buffer)` through the master gain via its own gain node, returning the start time; `fadeTheme(0.5)` ramping that gain to silence and stopping the source; `themeState()`; `stopAll()` also stops the theme (research.md R9)
-- [ ] T027 [US3] Extend `src/audio/sound.ts` with the theme: start refused at output level 0 or when the player is not ready or no buffer is decoded (data-model.md `Opening status.music` transitions); `stopAll()` covers it; update the fake players in the existing sound tests under `tests/audio/`
-- [ ] T028 [US3] Wire it: the select's first `create` calls `loadTheme(OPENING_THEME)` after its layout (`src/scenes/TitleScene.ts`); `src/scenes/OpeningScene.ts` starts the theme at create (`music` `'playing'` or `'silent'`), takes its time from `openingTime`, fades on a skip (`'fading'`, then `'off'` when the source stops), and sets `'off'` at the natural end or a hidden page
-- [ ] T029 [US3] Run quickstart C1 to C3 locally (US3 AS1, AS2; SC-005) and fix what fails
+- [x] T024 [P] [US3] Create `src/audio/theme.ts` (research.md R8; data-model.md `Theme.state`): `loadTheme(url, fetch)` fetching at most once per page load, decoding with the player's context once it exists, failing silently; a pure `openingTime(startAt, now, clockSeconds, playing)` choosing the theme position or the scene clock
+- [x] T025 [P] [US3] Create `tests/audio/theme.test.ts`: one fetch for two loads; no decode without a context; a failed fetch leaves it silent without throwing; `openingTime` uses the theme position while playing and the clock otherwise
+- [x] T026 [US3] Extend `src/audio/player.ts`: `startTheme(buffer)` through the master gain via its own gain node, returning the start time; `fadeTheme(0.5)` ramping that gain to silence and stopping the source; `themeState()`; `stopAll()` also stops the theme (research.md R9)
+- [x] T027 [US3] Extend `src/audio/sound.ts` with the theme: start refused at output level 0 or when the player is not ready or no buffer is decoded (data-model.md `Opening status.music` transitions); `stopAll()` covers it; update the fake players in the existing sound tests under `tests/audio/`
+- [x] T028 [US3] Wire it: the select's first `create` calls `loadTheme(OPENING_THEME)` after its layout (`src/scenes/TitleScene.ts`); `src/scenes/OpeningScene.ts` starts the theme at create (`music` `'playing'` or `'silent'`), takes its time from `openingTime`, fades on a skip (`'fading'`, then `'off'` when the source stops), and sets `'off'` at the natural end or a hidden page
+- [x] T029 [US3] Run quickstart C1 to C3 locally (US3 AS1, AS2; SC-005) and fix what fails
 
 **Checkpoint**: all stories complete.
 
@@ -100,9 +100,9 @@ description: "Task list for spec 025, the animated opening on the title screen"
 
 ## Phase 6: Polish and cross-cutting
 
-- [ ] T030 [P] Update `CLAUDE.md` (debug list: `?debug=1&opening=1`, `snapshot().opening`, scene `opening` and `drawn()` during the opening, the 025 contract), `README.md` (the opening among the features; Roadmap) and `CREDITS.md` (the theme now plays in the opening)
-- [ ] T031 Run quickstart D1 to D3 (SC-006: no `src/core/` change, storage unchanged, frame rate over a whole opening at 390×844 with 4× CPU throttling)
-- [ ] T032 Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build`
+- [x] T030 [P] Update `CLAUDE.md` (debug list: `?debug=1&opening=1`, `snapshot().opening`, scene `opening` and `drawn()` during the opening, the 025 contract), `README.md` (the opening among the features; Roadmap) and `CREDITS.md` (the theme now plays in the opening)
+- [x] T031 Run quickstart D1 to D3 (SC-006: no `src/core/` change, storage unchanged, frame rate over a whole opening at 390×844 with 4× CPU throttling)
+- [x] T032 Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build`
 
 ---
 

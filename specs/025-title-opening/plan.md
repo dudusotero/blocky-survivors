@@ -100,7 +100,7 @@ src/
 ├── assets/manifest.ts         # OPENING_THEME url (boss.streak / boss.glyph already present)
 ├── audio/
 │   ├── player.ts              # theme buffer, start, fade, position; stopAll stops it
-│   ├── sound.ts               # theme(): start/fade/state through the output level
+│   ├── sound.ts               # startTheme/fadeTheme/themeState/now through the output level
 │   └── theme.ts               # fetch once, decode when a context exists
 ├── render/opening/
 │   ├── shots.ts               # shot list, beat(k), hits (pure data)

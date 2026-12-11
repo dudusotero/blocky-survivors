@@ -10,7 +10,12 @@ import {
   WARNING_STYLE,
 } from '../../assets/manifest';
 import type { HeroKind } from '../../core/types';
-import type { OpeningLayout, PanelPlace, Spot } from '../../ui/openingLayout';
+import {
+  BOSS_WARNING_REACH,
+  type OpeningLayout,
+  type PanelPlace,
+  type Spot,
+} from '../../ui/openingLayout';
 import { bossBanner, bossName, HERO_TEXT, TEXT } from '../../ui/text';
 import { IDLE_FPS } from '../characterView';
 import { WARNING_DASH, WARNING_GAP } from '../warningShape';
@@ -729,7 +734,7 @@ function poseBosses(shot: Shot, time: number, layout: OpeningLayout): Pose {
     const r = place.rect;
     if (shown) {
       const cx = r.x + r.width / 2;
-      const rx = r.width * 0.55;
+      const rx = r.width * BOSS_WARNING_REACH;
       const ry = Math.max(8, r.width * 0.14);
       const cy = r.y + r.height - ry * 0.6;
       const fill = easeOut(progress(time, at, WARN_FILL));

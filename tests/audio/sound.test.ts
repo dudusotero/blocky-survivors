@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { SoundPlayer } from '../../src/audio/player';
+import type { SoundPlayer, ThemeState } from '../../src/audio/player';
+import type { ThemeLoader, ThemeState as ThemeLoaderState } from '../../src/audio/theme';
 import { createSound } from '../../src/audio/sound';
 import { createSoundSettingsStore, SOUND_SETTINGS_KEY } from '../../src/save/soundSettings';
 
@@ -17,17 +18,50 @@ function memoryStorage(): Storage {
   };
 }
 
-function fakePlayer(ready = true): SoundPlayer & { levels: number[] } {
+function fakePlayer(
+  ready = true,
+): SoundPlayer & { levels: number[]; themes: number; theme: ThemeState; stops: number } {
   const levels: number[] = [];
-  return {
+  const player = {
     ready,
     levels,
+    themes: 0,
+    theme: 'off' as ThemeState,
+    stops: 0,
     unlock() {},
     now: () => 0,
-    setLevel: (l) => void levels.push(l),
+    running: () => ready,
+    setLevel: (l: number) => void levels.push(l),
     start: () => true,
-    stopAll() {},
+    stopAll() {
+      player.stops += 1;
+      player.theme = 'off';
+    },
+    decode: () => null,
+    startTheme() {
+      player.themes += 1;
+      player.theme = 'playing' as ThemeState;
+      return 4;
+    },
+    fadeTheme(seconds: number) {
+      player.theme = seconds > 0 ? 'fading' : 'off';
+    },
+    themeState: () => player.theme,
   };
+  return player;
+}
+
+/** A theme loader that has already decoded (or never will). */
+function fakeTheme(decoded: boolean): ThemeLoader & { prepared: number; urls: string[] } {
+  const theme = {
+    prepared: 0,
+    urls: [] as string[],
+    state: (): ThemeLoaderState => (decoded ? 'decoded' : 'fetched'),
+    load: (url: string) => void theme.urls.push(url),
+    prepare: () => void (theme.prepared += 1),
+    buffer: () => (decoded ? ({ duration: 29.124 } as AudioBuffer) : null),
+  };
+  return theme;
 }
 
 describe('sound service (research.md R9)', () => {
@@ -64,5 +98,47 @@ describe('sound service (research.md R9)', () => {
     sound.playEvents([{ kind: 'gem', player: 0, enemy: null, count: 1 }]);
     sound.play('sound.start');
     expect(sound.started()['sound.gem'] + sound.started()['sound.start']).toBe(0);
+  });
+
+  it('starts the opening theme only when it can be heard (specs/025-title-opening FR-005)', () => {
+    const storage = memoryStorage();
+    const player = fakePlayer();
+    const theme = fakeTheme(true);
+    const sound = createSound(player, createSoundSettingsStore(storage), theme);
+    sound.loadTheme('theme.mp3');
+    expect(theme.urls).toEqual(['theme.mp3']);
+    expect(sound.startTheme(() => undefined)).toBe(4);
+    expect(sound.themeState()).toBe('playing');
+    sound.fadeTheme(0.5);
+    expect(sound.themeState()).toBe('fading');
+    // Muted, then at volume 0: silent, nothing started.
+    sound.toggleMute();
+    expect(sound.startTheme(() => undefined)).toBeNull();
+    sound.toggleMute();
+    sound.setVolume(0);
+    expect(sound.startTheme(() => undefined)).toBeNull();
+    expect(player.themes).toBe(1);
+  });
+
+  it('plays no theme before the first input or before it is decoded', () => {
+    const early = fakePlayer(false);
+    const before = createSound(early, createSoundSettingsStore(null), fakeTheme(true));
+    expect(before.startTheme(() => undefined)).toBeNull();
+    const notDecoded = fakePlayer();
+    const theme = fakeTheme(false);
+    const loading = createSound(notDecoded, createSoundSettingsStore(null), theme);
+    expect(loading.startTheme(() => undefined)).toBeNull();
+    // The opening start also asks for the decode, in case the first input came before the fetch.
+    expect(theme.prepared).toBe(1);
+    expect(early.themes + notDecoded.themes).toBe(0);
+  });
+
+  it('stopAll also stops the theme (a hidden page is silent)', () => {
+    const player = fakePlayer();
+    const sound = createSound(player, createSoundSettingsStore(null), fakeTheme(true));
+    sound.startTheme(() => undefined);
+    sound.stopAll();
+    expect(player.stops).toBe(1);
+    expect(sound.themeState()).toBe('off');
   });
 });
