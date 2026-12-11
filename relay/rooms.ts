@@ -16,10 +16,10 @@ export interface Connection {
 
 /** The room table's entry points. */
 export interface Rooms {
-  /** A new connection, in no room. */
-  open(conn: Connection, now?: number): void;
-  /** A text frame from `conn` (any frame counts as heard). */
-  receive(conn: Connection, text: string, now?: number): void;
+  /** A new connection, in no room; false (and nothing kept) when it is refused. */
+  open(conn: Connection, now?: number): boolean;
+  /** A text frame from `conn` at `now` (any frame counts as heard). */
+  receive(conn: Connection, text: string, now: number): void;
   /** `conn` closed: gone (a seated player; its seat held during a run), then forgotten. */
   close(conn: Connection, now?: number): void;
   /** A WebSocket pong (or any sign of life without a frame) from `conn`. */
@@ -296,13 +296,11 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
     }
   }
 
-  function receive(conn: Connection, text: string, now?: number): void {
+  function receive(conn: Connection, text: string, now: number): void {
     const record = open.get(conn);
     if (record === undefined) return;
-    if (now !== undefined) {
-      record.lastHeard = now;
-      clock = Math.max(clock, now);
-    }
+    record.lastHeard = now;
+    clock = Math.max(clock, now);
     const bytes = new TextEncoder().encode(text).length;
     if (bytes > MAX_STATE_BYTES) {
       send(conn, { kind: 'error', reason: 'tooLarge' });
@@ -392,6 +390,7 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
     open(conn, now = clock) {
       clock = Math.max(clock, now);
       open.set(conn, { lastHeard: now });
+      return true;
     },
     receive,
     close(conn, now = clock) {

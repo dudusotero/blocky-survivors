@@ -32,8 +32,8 @@ function table(): Rooms {
   });
 }
 
-function say(rooms: Rooms, from: Connection, message: object): void {
-  rooms.receive(from, JSON.stringify(message));
+function say(rooms: Rooms, from: Connection, message: object, now = 0): void {
+  rooms.receive(from, JSON.stringify(message), now);
 }
 
 /** Opens a host and a guest in one room; returns them with the room code. */
@@ -195,10 +195,10 @@ describe('relay rooms', () => {
       const text = JSON.stringify({ kind: 'fwd', data: { kind: 'back' } });
       return text.slice(0, -1) + ' '.repeat(bytes - text.length) + '}';
     };
-    rooms.receive(host, frame(1025));
+    rooms.receive(host, frame(1025), 0);
     expect(host.inbox.at(-1)).toEqual({ kind: 'error', reason: 'tooLarge' });
     expect(guest.inbox).toHaveLength(before);
-    rooms.receive(host, frame(1024));
+    rooms.receive(host, frame(1024), 0);
     expect(guest.inbox).toHaveLength(before + 1);
   });
 
@@ -206,7 +206,7 @@ describe('relay rooms', () => {
     const rooms = table();
     const lone = conn();
     rooms.open(lone);
-    rooms.receive(lone, 'not json');
+    rooms.receive(lone, 'not json', 0);
     say(rooms, lone, { kind: 'teleport' });
     say(rooms, lone, { kind: 'fwd', data: { kind: 'back' } });
     say(rooms, lone, { kind: 'leave' });
@@ -427,7 +427,7 @@ describe('held seats and the state message (specs/022-coop-revive-four SC-002)',
     const text = JSON.stringify({ kind: 'fwd', data: { kind: 'resume', pad: 'x'.repeat(900) } });
     const padded = text.slice(0, -2) + ' '.repeat(1025 - text.length) + '}}';
     expect(padded.length).toBe(1025);
-    rooms.receive(all[1], padded);
+    rooms.receive(all[1], padded, 0);
     expect(all[1].inbox.at(-1)).toEqual({ kind: 'error', reason: 'tooLarge' });
     expect(all[0].inbox.at(-1)).not.toMatchObject({ kind: 'fwd' });
   });
