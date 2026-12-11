@@ -2,6 +2,36 @@
 
 All notable changes to Blocky Survivors, newest first.
 
+## v0.23.0
+
+Co-op players can now talk with quick chat: a button and eight preset messages, in a run and on the room screen. Each message shows as a short bubble over the sender's hero.
+
+**Play it in the browser:** https://blocky-survivors.dudusotero.workers.dev
+
+### Quick chat
+
+- In a co-op room there is a chat button (56 px). Press T or tap it to open a list of eight messages: "Help!", "Revive me!", "Follow me!", "Wait for me!", "Ready!", "Nice!", "Thanks!" and "Good game!". Pick one with the keys 1 to 8, or with the arrow keys and Enter; tap a message on a touch screen. Escape, or a press or tap anywhere else, closes the list (#171, #198, #200).
+- A sent message shows for 3 seconds as a bubble such as "P1: Help!" over the sender's hero, on every player's screen, the sender's included. A new message from the same player replaces their bubble. If a hero is off screen, the bubble sits at the screen edge on the side of that hero, clear of the timer, the pause button and the chat button (#198).
+- You can send one message a second; the list only offers the eight presets, so no free text travels and nobody can type anything (#196, #198).
+- In a run, the arrow keys move the list's highlight instead of your hero while it is open. A touch on the button or the list never starts the joystick; a touch elsewhere closes the list and steers. The button is hidden while a level-up offer, the pause screen or the friend's offer is up (#198).
+- On the room screen the button sits beside the room code and the list opens over the hero cards. While it is open, A, D and Space neither pick a hero nor start the run, and Escape closes the list instead of leaving the room. A bubble shows at the top of the card of the hero its sender picked (above the status line when they have not picked) and does not carry over into the run (#200).
+- Chat is view and network only: it never enters the lockstep session or the run state, so runs and state hashes are the same with and without chat, and no file under `src/core/` or `relay/` changed. Reduce effects does not change chat, and there is no option to turn it off (#196, #198, #200).
+- Single-player runs have no chat button and T does nothing (#198).
+
+### Known limits
+
+- Mixed versions: pages pair in a room by game version, and a PR preview and the production site have shared the version 0.22.0 until this release. A chat sent from a preview of this change makes a production page that does not know chat end its session with "Connection lost". It needs someone to open a preview and the production page in one room; once v0.23.0 is live both sides know chat and it does not happen. Nothing was built for it (#196, spec 027 research R13).
+- Web QA played both chat PRs in Chromium only, on a computer, with two pages (keyboard and mouse, and touch emulation at 390×844, 375×548, 844×390 and 640×248). It could not check WebKit (Safari), two real phones on different networks, touch latency and feel, the frame rate or audio (#198, #200).
+- Part C of the quickstart (the room screen) was not re-run together with the long hash-equality run of part B; each was run once on its own PR (#198, #200).
+
+### Under the hood
+
+- Spec 027 and its plan docs (`specs/027-coop-quick-chat/`) ship with the feature. Slice 1 (#196) adds the `chat` peer message with exact parsing, the send rule and bubble table (`src/net/chat.ts`) and `Coop.sendChat` and `Coop.setChatListener`; slice 2 (#198) adds `src/ui/chatInput.ts`, `chatLayout.ts` and `chatBubbleLayout.ts` and the run's wiring; slice 3 (#200) adds the room screen's chat and `src/scenes/ChatView.ts`, which draws it for both scenes.
+- Test mode: `snapshot().chat` shows the chat as drawn (`open`, `highlight`, the `button` and `list` rectangles and each bubble) in a run in a room or on the room screen, else null. Unit tests cover the keys, the layouts at several sizes, the send rule and the protocol check (#198, #200).
+- The README describes the quick chat in how to play and controls and moves it from Next to Done on the Roadmap; `CLAUDE.md` lists the architecture and debug fields (#200).
+- Spec 028 for the opening-first title flow (#191, #195): spec only, it is not in the game yet. The opening would play when the page opens, end on a title screen and play again while it waits.
+- Constitution 1.0.2 (#197): principle I (Simplicity) now says an attract animation that one input at any moment skips to the title screen counts as the title screen's own animation. A clarification (PATCH), no principle added or removed.
+
 ## v0.22.0
 
 The health and experience bars now show numbers: your health out of its maximum and the experience gathered out of what the next level needs. The bars are a little bigger to make room for them.
