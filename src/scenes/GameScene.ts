@@ -2420,7 +2420,12 @@ export class GameScene extends Phaser.Scene implements GameSession {
     }
     this.drawnRings = rings;
     const tags = playerTagMarks(this.state, this.localId);
-    for (const text of this.tagTexts) text.setVisible(false);
+    // The tag keeps its size in CSS pixels whatever the camera zoom.
+    const fontSize = `${Math.round(PLAYER_TAG.fontSize / this.cameras.main.zoom)}px`;
+    for (const text of this.tagTexts) {
+      text.setVisible(false);
+      if (text.style.fontSize !== fontSize) text.setFontSize(fontSize);
+    }
     for (const tag of tags) {
       const at = this.heroPositions[tag.player];
       const text = this.tagTexts[tag.player];

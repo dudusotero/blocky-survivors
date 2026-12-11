@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { REVIVE_TICKS } from '../../src/core/balance';
 import { HERO_STATS } from '../../src/core/heroes';
 import { createRun } from '../../src/core/run';
-import { playerTagMarks, reviveRingMarks } from '../../src/render/coopMarks';
+import { playerTagMarks, REVIVE_RING, reviveRingMarks } from '../../src/render/coopMarks';
 
 // specs/022-coop-revive-four research.md R13: the revive ring and the player tags.
 
@@ -41,5 +41,7 @@ describe('co-op marks', () => {
       [3, 'P4'],
     ]);
     expect(tags[1]!.above).toBeGreaterThan(HERO_STATS.orbit.half);
+    // Clear of a ring around the same hero.
+    expect(tags[0]!.above).toBeGreaterThan(REVIVE_RING.radius + REVIVE_RING.width / 2);
   });
 });

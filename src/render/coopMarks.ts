@@ -20,7 +20,10 @@ export const REVIVE_RING = {
   alpha: 1,
 } as const;
 
-/** Style of a player tag: font size and colour in world units, gap above the hero's top. */
+/**
+ * Style of a player tag: font size in CSS pixels (the scene divides it by the camera zoom, so the tag
+ * reads the same on a phone), colour, and gap above the hero's top or the ring, in world units.
+ */
 export const PLAYER_TAG = {
   fontSize: 12,
   color: '#ffffff',
@@ -61,6 +64,9 @@ export function playerTagMarks(state: RunState, localId: number): PlayerTagMark[
     .map((p) => ({
       player: p.id,
       text: `P${p.id + 1}`,
-      above: HERO_STATS[p.hero].half + PLAYER_TAG.gap,
+      // Clear of a revive ring around the same hero.
+      above:
+        Math.max(HERO_STATS[p.hero].half, REVIVE_RING.radius + REVIVE_RING.width / 2) +
+        PLAYER_TAG.gap,
     }));
 }
