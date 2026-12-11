@@ -292,7 +292,7 @@ export const ANVIL_CONTACT_DAMAGE = 3;
  * living heroes` in round r (specs/024-bosses-streak-glyph research.md R2); only the Streak and
  * Glyph bases are tunable (FR-008).
  */
-export const BOSS_BASE_HEALTH = Object.freeze({ anvil: 90, streak: 60, glyph: 120 });
+export const BOSS_BASE_HEALTH = Object.freeze({ anvil: 90, streak: 75, glyph: 160 });
 export const BOSS_HEALTH_GROWTH = 1.5;
 
 /** Streak (specs/024-bosses-streak-glyph FR-002): body half side, flying speed and contact damage. */

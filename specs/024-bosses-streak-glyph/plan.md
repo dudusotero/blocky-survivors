@@ -22,7 +22,7 @@ Streak and Glyph join Anvil as boss kinds of the existing boss system: an enemy 
 
 **Project Type**: static single-page browser game plus the dev-only lab
 
-**Performance Goals**: spec 012 SC-005's frame measure (median ≤ 18 ms, none > 50 ms at 4× CPU throttling) with 100 enemies and a Streak warning (SC-005); at most one boss, five warning areas, one burn, four rune tiles, one afterimage trail and four ghost copies at a time, inside spec 017's caps
+**Performance Goals**: spec 012 SC-005's frame measure (median ≤ 18 ms, none > 50 ms at 4× CPU throttling) with 100 enemies and a Streak warning (SC-005); at most one boss, five warning areas, one burn (two for one tick from round 4), four rune tiles, one afterimage trail and four ghost copies at a time, inside spec 017's caps
 
 **Constraints**: core rules only in `src/core/` with `+ − × /`, `Math.abs`, `Math.max`, `Math.sqrt`, `Math.floor`, `turnCosSin` and `turnAngle` (constitution III; 90° = 1260, 60° = 840 turn units); no new draws from the run's generator; strings in `src/ui/text.ts`; keys in `src/assets/manifest.ts`; tuning changes only `BOSS_BASE_HEALTH.streak` and `.glyph` (FR-008); the lab stays out of the bundle
 
