@@ -146,8 +146,15 @@ export class GiveUpPanel {
       .setPosition(layout.heading.x, layout.heading.y);
     this.hint.setWordWrapWidth(layout.hint.wrapWidth).setPosition(layout.hint.x, layout.hint.y);
     this.rects = layout.buttons;
+    if (!this.backShown) {
+      // Alone, the confirm button sits in the middle of the room both buttons take.
+      const { giveUp, back } = layout.buttons;
+      const left = Math.min(giveUp.x, back.x);
+      const right = Math.max(giveUp.x + giveUp.width, back.x + back.width);
+      this.rects = { giveUp: { ...giveUp, x: (left + right - giveUp.width) / 2 }, back };
+    }
     for (const name of ['giveUp', 'back'] as const) {
-      const rect = layout.buttons[name];
+      const rect = this.rects[name];
       const x = rect.x + rect.width / 2;
       const y = rect.y + rect.height / 2;
       this.buttons[name].setSize(rect.width, rect.height).setPosition(x, y);

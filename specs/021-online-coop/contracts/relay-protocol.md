@@ -32,7 +32,7 @@ The relay also closes no connection for `closed`; it closes a connection only wh
 |---|---|---|
 | `pick` | `hero: HeroKind` | a player picks a hero on the room screen (also sent again on `joined` so a new guest sees the host's pick) |
 | `start` | `seed: u32`, `heroes: [HeroKind, HeroKind]`, `build: { item, level }[]`, `firstBossDue?: 600`, `invulnerable: boolean` | the host presses Start; both create the run from it |
-| `back` | none | a player returns to the room screen from the results (Back to room) |
+| `back` | none | a player returns to the room screen from the results (Back to room); the host can start the next run only once the friend's `back` has arrived (or a new guest joined), so a start never replaces a run still going on the friend's side |
 | `cmds` | `from: step`, `list: Command[]` (1 to 64) | each frame with produced commands; `list[i]` is for step `from + i` |
 | `pause` | `step` | the sender holds the pause from `step` |
 | `resume` | none | the sender releases its pause |

@@ -28,6 +28,14 @@ Every weapon has a partner passive item. Once a weapon reaches level 8 (its top 
 - Sound: short synthesized sound effects play during a run. M mutes and unmutes at any time on desktop, and the pause screen has a quick Sound button. Options, opened with O or its button on the character select and on the pause screen, sets the effects volume (Left/Right or A/D, or the − and + buttons) and mute, and has a Reduce effects switch (Up/Down to reach it and Enter or Space, or a tap) that turns off camera shake and light flashes and shows far fewer particles, for a calmer screen or a slower phone; Escape or Back returns. The volume, mute and Reduce effects are kept for your next visit.
 - Portrait and landscape both work, and rotating the phone does not interrupt the run.
 
+### Play with a friend
+
+Two players on two devices can play the same run together. On the character select, press F or Play with a friend, then Create room: the room screen shows a four-letter code and a Copy link button. Your friend presses Play with a friend, types the code and joins, or simply opens the copied link. Each of you picks a hero (you may both pick the same one), marked You or Friend on both screens, and the host presses Start (Enter).
+
+Both of you play in the same world: each screen follows its own hero and its HUD shows its own health, experience and build, and both see the same enemies, gems and bosses. A gem either of you collects gives experience to both. At a level-up each of you chooses from your own cards, and the run waits until both have chosen ("Waiting for your friend to choose…"). Pausing, or a phone hiding the page, pauses the run on both screens ("Your friend paused"), and it goes on once whoever paused resumes. A hero whose health runs out is down: it stays where it fell, faded, and its player watches the friend play on; the run ends when both are down, and the results show both heroes and levels with Back to room and Leave room (co-op runs keep no best time). In a room the pause screen's Give up is Leave (Q, then Y): you return to the character select and your friend plays on alone, as they do when your connection drops. The two games check every second that they are still identical; if they ever drift apart, the run ends on both screens with "Out of sync".
+
+Co-op needs a relay, a tiny server that forwards the players' inputs and stores nothing. It is not deployed yet, so co-op is not playable on the public site or between two phones over the internet: the Play with a friend button shows only on a page served from `localhost`. To try it on one computer, run `pnpm relay` next to `pnpm dev` (or `pnpm preview`) and open the game in two browser windows.
+
 ## Heroes
 
 | Hero | Look | Starting weapon | Passive |
@@ -85,10 +93,11 @@ Done:
 - Fusions: each weapon evolves into a fused form with its partner passive.
 - Bosses whose attacks are marked on the ground before they land, so you can dodge them, starting with Anvil.
 - Pulse's area visibly grows when it gets bigger, so a Wide Grid pick shows.
+- Online co-op with a friend through a room code or link, playable locally until the relay is deployed.
 
 Next, in the order the team builds them:
 
-1. Online co-op with a friend ([#5](https://github.com/dudusotero/blocky-survivors/issues/5)), then reviving a downed friend and up to four players ([#6](https://github.com/dudusotero/blocky-survivors/issues/6)).
+1. Reviving a downed friend and up to four players ([#6](https://github.com/dudusotero/blocky-survivors/issues/6)).
 2. Two more bosses, Streak and Glyph, and stronger returns of all three ([#83](https://github.com/dudusotero/blocky-survivors/issues/83)).
 3. An animated opening on the title screen, with the cast in a cartoon-style intro cut to our own theme ([#132](https://github.com/dudusotero/blocky-survivors/issues/132)).
 
@@ -105,16 +114,19 @@ pnpm typecheck    # TypeScript, strict
 pnpm build        # production bundle in dist/
 pnpm preview      # serve dist/ at http://localhost:4173
 pnpm balance      # balance lab: a bot plays every hero on seeds 1-20 and prints a report
+pnpm relay        # local co-op relay at ws://localhost:8787
 ```
 
 ### Debug and test mode
 
-Open the game with `?debug=1` to get a debug API as `window.__blocky`, used by automated browser tests: `snapshot()` returns the scene, the seed and the run state (tick, phase, players with their hero, level, experience, build of weapons and passive items and pending offer cards and the auto-pick Breather setting, enemies in total and per kind, gems with each one's value and the last step's gem merges, kills and a state hash), `effects` (the Reduce effects setting, live, peak and limit counts of particles, trails and lights, and how many of each effect have started), `drawn()` describes what the screen draws (each character's frame, facing and animation, the item icons shown and the weapon shapes on screen), and `pause()`, `resume()` and `step(ticks)` control the run; `step` stops at a level-up whose offer holds the run until a choice (an auto-picked Breather level-up does not). In this mode every run starts paused at tick 0. Add `&seed=<number>` to give every run in the page the same seed, `&invulnerable=1` (only with `debug=1`) so the hero takes no damage and collects no gems (gems still merge), and `&build=<item:level,...>` (only with `debug=1`) to start every run with those items, for example `&build=swath:8,emberstep:8,tagalong:8`; a fused form is given at level 1, as in `&build=rivetstorm:1,cinderpath:1`. The only data the game saves is one best time per hero, the sound settings (volume and mute) and the Reduce effects setting, in the browser's local storage under `blocky-survivors.best`, `blocky-survivors.sound` and `blocky-survivors.effects`.
+Open the game with `?debug=1` to get a debug API as `window.__blocky`, used by automated browser tests: `snapshot()` returns the scene, the seed and the run state (tick, phase, players with their hero, level, experience, build of weapons and passive items and pending offer cards and the auto-pick Breather setting, enemies in total and per kind, gems with each one's value and the last step's gem merges, kills and a state hash), `effects` (the Reduce effects setting, live, peak and limit counts of particles, trails and lights, and how many of each effect have started), `drawn()` describes what the screen draws (each character's frame, facing and animation, the item icons shown and the weapon shapes on screen), and `pause()`, `resume()` and `step(ticks)` control the run; `step` stops at a level-up whose offer holds the run until a choice (an auto-picked Breather level-up does not). In this mode every run starts paused at tick 0. Add `&seed=<number>` to give every run in the page the same seed, `&invulnerable=1` (only with `debug=1`) so the hero takes no damage and collects no gems (gems still merge), and `&build=<item:level,...>` (only with `debug=1`) to start every run with those items, for example `&build=swath:8,emberstep:8,tagalong:8`; a fused form is given at level 1, as in `&build=rivetstorm:1,cinderpath:1`. In a room, `snapshot()` also gives `room` (code, link, role, players, the shared pause, whether the friend is gone and the last compared state hashes) and, on the friend menu and room screen, `roomScreen`; runs in a room do not start paused, and `pause()`, `resume()` and `step()` change nothing there, since one browser cannot step a shared run. `?room=<code>` joins that room at once. The only data the game saves is one best time per hero, the sound settings (volume and mute) and the Reduce effects setting, in the browser's local storage under `blocky-survivors.best`, `blocky-survivors.sound` and `blocky-survivors.effects`.
 
 ## Architecture
 
 - `src/core/`: the game rules, deterministic and engine-free (fixed ticks, a seeded random number generator, input commands per player), unit-tested with Vitest. The core supports several players, so online co-op can run the same simulation on every player's device.
 - `src/scenes/`: Phaser 4 scenes that draw the state and collect input.
+- `src/net/`: online co-op without the engine: the wire protocol and its checks, the lockstep session (both browsers step the same commands, 0.1 s after they are read) and the room service; only `src/net/socket.ts` touches the WebSocket.
+- `relay/`: the local relay behind `pnpm relay`, for development only: rooms of two players, forwarding each player's messages to the other, nothing logged or stored.
 - `src/render/effects/`: the light and glow effects, view-only: they read the run state after each tick and never change a run.
 - `src/assets/manifest.ts`: visual keys, each mapped to a flat shape or to a sprite of the pixel-art atlases in `src/assets/sprites/`.
 - `lab/`: the balance lab behind `pnpm balance`, for development only: a standard bot plays the core in Node and reports survival times and damage per weapon.
