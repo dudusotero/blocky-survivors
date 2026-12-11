@@ -39,6 +39,7 @@ function fakePlayer(): SoundPlayer {
     ready: true,
     unlock() {},
     now: () => 0,
+    running: () => true,
     setLevel() {},
     start: () => true,
     stopAll() {},

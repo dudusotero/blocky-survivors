@@ -111,13 +111,22 @@ export class OpeningScene extends Phaser.Scene {
 
   override update(_time: number, delta: number): void {
     if (this.ended) return;
-    // On the theme's beats while it plays; on the frame clock otherwise (research.md R8).
+    // On the theme's beats while it plays; on the frame clock otherwise (research.md R8). A context
+    // suspended or interrupted without a hidden page (a phone call) freezes the audio clock: the
+    // opening then goes on silent on the frame clock, and the theme stops.
+    const running = this.gameSound.running();
     this.clock = openingTime(
       this.themeStartAt,
       this.gameSound.now(),
       this.clock + delta / 1000,
       this.status.music === 'playing',
+      running,
     );
+    if (this.status.music === 'playing' && !running) {
+      this.status.music = 'silent';
+      this.themeStartAt = null;
+      this.gameSound.fadeTheme(0);
+    }
     if (this.clock >= OPENING_LENGTH) {
       this.end('natural');
       return;

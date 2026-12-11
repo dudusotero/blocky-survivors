@@ -38,6 +38,8 @@ export interface Sound {
   themeState(): ThemeState;
   /** The audio clock in seconds, 0 without a context. */
   now(): number;
+  /** True while the audio context runs, so `now()` advances. */
+  running(): boolean;
   /** Sounds actually started since the page loaded, per key (all 11 keys). */
   started(): Readonly<Record<SoundKey, number>>;
 }
@@ -107,6 +109,7 @@ export function createSound(
     },
     themeState: () => player.themeState(),
     now: () => player.now(),
+    running: () => player.running(),
     started: () => ({ ...counts }),
   };
 }

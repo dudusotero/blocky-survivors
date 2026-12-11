@@ -74,15 +74,17 @@ export function createThemeLoader(fetchBytes: FetchBytes, decodeBytes: DecodeByt
 }
 
 /**
- * The opening's time in seconds (research.md R8): the theme's playback position while it plays
- * (`now - startAt` on the audio clock), so the cuts stay on its beats; the scene clock otherwise.
+ * The opening's time in seconds (research.md R8): the theme's playback position while it plays on a
+ * running audio context (`now - startAt` on the audio clock), so the cuts stay on its beats; the
+ * scene clock otherwise, also when the context is suspended or interrupted and its clock stands still.
  */
 export function openingTime(
   startAt: number | null,
   now: number,
   clockSeconds: number,
   playing: boolean,
+  running: boolean,
 ): number {
-  if (!playing || startAt === null) return clockSeconds;
+  if (!playing || !running || startAt === null) return clockSeconds;
   return Math.max(0, now - startAt);
 }

@@ -8,6 +8,8 @@ export interface SoundPlayer {
   readonly ready: boolean;
   /** The audio clock in seconds, 0 without a context. */
   now(): number;
+  /** True while the context exists and runs (its clock advances). */
+  running(): boolean;
   /** Sets the master gain, ramped over about 15 ms so a change also applies to sounds playing. */
   setLevel(level: number): void;
   /** Starts one sound; true when a source was started. */
@@ -146,6 +148,9 @@ export function createSoundPlayer(): SoundPlayer {
     },
     now(): number {
       return context?.currentTime ?? 0;
+    },
+    running(): boolean {
+      return context?.state === 'running';
     },
     setLevel(next: number): void {
       level = next;

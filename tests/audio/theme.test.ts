@@ -95,8 +95,12 @@ describe('opening theme loader (specs/025-title-opening research.md R8)', () => 
 
 describe('opening time (research.md R8)', () => {
   it('follows the theme position while it plays and the scene clock otherwise', () => {
-    expect(openingTime(10, 17.3, 7.25, true)).toBeCloseTo(7.3, 9);
-    expect(openingTime(10, 17.3, 7.25, false)).toBe(7.25);
-    expect(openingTime(null, 17.3, 7.25, true)).toBe(7.25);
+    expect(openingTime(10, 17.3, 7.25, true, true)).toBeCloseTo(7.3, 9);
+    expect(openingTime(10, 17.3, 7.25, false, true)).toBe(7.25);
+    expect(openingTime(null, 17.3, 7.25, true, true)).toBe(7.25);
+  });
+
+  it('falls back to the scene clock while the audio context is not running (frozen clock)', () => {
+    expect(openingTime(10, 17.3, 7.4, true, false)).toBe(7.4);
   });
 });

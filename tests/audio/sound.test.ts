@@ -30,6 +30,7 @@ function fakePlayer(
     stops: 0,
     unlock() {},
     now: () => 0,
+    running: () => ready,
     setLevel: (l: number) => void levels.push(l),
     start: () => true,
     stopAll() {

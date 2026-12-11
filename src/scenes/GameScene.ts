@@ -719,6 +719,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
   }
 
   create(): void {
+    // A theme still fading after a skip of the opening never plays over the run (specs/025-title-opening FR-005).
+    this.gameSound.fadeTheme(0);
     this.createGridTexture();
     this.grid = this.add.tileSprite(0, 0, 1, 1, GRID_TEXTURE).setOrigin(0, 0);
     this.effectsLayer = new EffectsLayer(this);
