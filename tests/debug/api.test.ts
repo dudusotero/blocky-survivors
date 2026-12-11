@@ -176,6 +176,38 @@ describe('debug API (contracts/debug-api.md)', () => {
     expect(during.opening).not.toBe(status);
   });
 
+  it('reports the title screen as a frozen copy, null on every scene by default (spec 028)', () => {
+    const sound = createSound(fakePlayer(), createSoundSettingsStore(null));
+    const plain = createDebugApi(
+      () => 'title',
+      () => null,
+      7,
+      sound,
+    );
+    expect(plain.snapshot().titleScreen).toBeNull();
+    const screen = {
+      width: 1280,
+      height: 720,
+      name: { x: 64, y: 58, width: 1152, height: 120 },
+      prompt: { x: 440, y: 636, width: 400, height: 41 },
+    };
+    const held = createDebugApi(
+      () => 'opening',
+      () => null,
+      7,
+      sound,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      () => screen,
+    ).snapshot();
+    expect(held).toMatchObject({ scene: 'opening', select: null, run: null, titleScreen: screen });
+    expect(held.titleScreen).not.toBe(screen);
+    expect(Object.isFrozen(held.titleScreen) && Object.isFrozen(held.titleScreen!.name)).toBe(true);
+  });
+
   it('steps a paused run exactly and reports its seed, phase and hash', () => {
     const session = fakeSession(12345);
     const api = createDebugApi(

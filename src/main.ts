@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import './style.css';
-import { BACKGROUND_COLOR, OPENING_THEME } from './assets/manifest';
+import { BACKGROUND_COLOR } from './assets/manifest';
 import { createSoundPlayer } from './audio/player';
 import { createSound } from './audio/sound';
 import { createThemeLoader } from './audio/theme';
@@ -21,6 +21,7 @@ import { createOpeningStatus, OpeningScene } from './scenes/OpeningScene';
 import { OptionsScene } from './scenes/OptionsScene';
 import { RoomScene } from './scenes/RoomScene';
 import { TitleScene } from './scenes/TitleScene';
+import { firstScreen } from './ui/firstScreen';
 
 const flags = readUrlFlags(window.location.search);
 // Randomness is picked here, in the adapter; the game rules only ever receive the seed. Each run
@@ -30,8 +31,9 @@ const pageSeed = flags.seed ?? crypto.getRandomValues(new Uint32Array(1))[0] ?? 
 // The page's only audio: created inside the first user gesture (browsers refuse audio before one)
 // and resumed on every later gesture, which also covers iOS suspending it after an app switch.
 const player = createSoundPlayer();
-// The opening theme (specs/025-title-opening research.md R8): fetched once the select is shown,
-// decoded with the page's context as soon as one exists; any failure leaves the opening silent.
+// The opening theme (specs/025-title-opening research.md R8): fetched once the first opening
+// has started, decoded with the page's context as soon as one exists; any failure leaves the opening
+// silent.
 const theme = createThemeLoader(
   (url) =>
     fetch(url).then((response) =>
@@ -47,18 +49,18 @@ const unlockAudio = (): void => {
 for (const type of ['pointerup', 'touchend', 'click', 'keydown']) {
   window.addEventListener(type, unlockAudio, { capture: true, passive: true });
 }
-// The opening's status (specs/025-title-opening data-model.md), shared by its scene, the M key and
-// the debug API.
+// The status of the opening and its title screen (specs/028-opening-first data-model.md), shared by
+// their scene, the M key and the debug API.
 const openingStatus = createOpeningStatus();
 // M mutes and unmutes on every screen, except while typing in a text field (the room code) and
-// while the opening plays: there M only ends the opening, like any other key (research.md R3). This
-// listener runs before Phaser's, while the opening is still playing.
+// while the opening plays or the title screen shows: there M only does what any other key does
+// (specs/028-opening-first research.md R5). This listener runs before Phaser's, so before M acts.
 window.addEventListener('keydown', (event) => {
   if (event.code !== 'KeyM' || event.repeat || event.ctrlKey || event.metaKey || event.altKey) {
     return;
   }
   if (event.target instanceof HTMLElement && isTextEntryTarget(event.target)) return;
-  if (openingStatus.playing) return;
+  if (openingStatus.playing || openingStatus.titleScreen !== null) return;
   sound.toggleMute();
 });
 
@@ -90,15 +92,16 @@ const gameOptions = {
 };
 const gameScene = new GameScene(gameOptions, sound, effects, coop);
 // A room link (`?room=<code>`) opens the friend menu joining that room once the select has loaded.
-const titleScene = new TitleScene(
-  coop,
-  flags.room,
-  { debug: flags.debug, opening: flags.opening },
-  () => sound.loadTheme(OPENING_THEME),
-);
-// The opening, launched by the select over itself after it has been idle (specs/025-title-opening).
+const titleScene = new TitleScene(coop, flags.room);
+// The opening and the title screen, which start the select (specs/028-opening-first).
 const openingScene = new OpeningScene(sound, effects, openingStatus);
 const roomScene = new RoomScene(coop, gameOptions);
+// Phaser starts the first scene of its list: the opening or the select (specs/028-opening-first R3).
+const opensOn = firstScreen({
+  debug: flags.debug,
+  opening: flags.opening,
+  joinsRoom: coop !== null && flags.room !== undefined,
+});
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
@@ -112,7 +115,12 @@ const game = new Phaser.Game({
   // The light pool's size is compiled into the lighting shader (specs/017-power-glow R1).
   render: { maxLights: LIGHT_CAP },
   // Options is last, so it is drawn over the select or the paused run it opens from.
-  scene: [titleScene, openingScene, gameScene, roomScene, new OptionsScene(sound, effects)],
+  scene: [
+    ...(opensOn === 'opening' ? [openingScene, titleScene] : [titleScene, openingScene]),
+    gameScene,
+    roomScene,
+    new OptionsScene(sound, effects),
+  ],
 });
 
 // A hidden page is silent: whatever still plays stops at once.
@@ -163,5 +171,6 @@ if (flags.debug) {
       drop: () => coop?.dropConnection(),
     },
     () => openingStatus,
+    () => openingStatus.titleScreen,
   );
 }

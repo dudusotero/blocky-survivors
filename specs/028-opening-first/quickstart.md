@@ -32,7 +32,7 @@ B2. New context: the first opening has `S().opening.music` `silent`; Enter skips
 
 B3. On the title screen, move the mouse every 5 s for 20 s: `S().titleScreen` stays non-null and no opening starts.
 
-B4. During an opening bring another tab to the front for 2 s, then back: `S().opening.playing` false, `S().opening.music` `off`, `S().titleScreen` non-null.
+B4. During an opening bring another tab to the front for 2 s, then back: `S().opening.playing` false, `S().opening.music` `off`, `S().titleScreen` non-null. Playwright keeps every page visible (focus emulation), so `bringToFront` hides nothing: start its Chromium with `--remote-debugging-port` and `--headless=new`, drive the page over plain CDP and switch tabs with `/json/activate/<id>`; check that `document.hidden` turned true.
 
 ## C. Every other start (US3, SC-004)
 
@@ -40,7 +40,7 @@ C1. `?debug=1` alone: `S().select` is non-null at load; over 20 s `S().opening.p
 
 C2. With `pnpm relay` running and a room created in another context: `?debug=1&opening=1&room=<code>` opens the friend menu (`S().roomScreen` non-null), and `S().opening.playing` never turns true nor `S().titleScreen` non-null.
 
-C3. Base URL: skip to the select, start a run, give up (Q, Y), choose Change hero: 20 s on the select leave `S().opening.playing` false.
+C3. Base URL: skip to the select, start a run, give up (Escape, Q, then Y once the confirmation has been up for a moment), choose Change hero: 20 s on the select leave `S().opening.playing` false.
 
 ## D. The version and the links (US4, SC-005, SC-002)
 

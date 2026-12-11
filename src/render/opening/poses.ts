@@ -19,7 +19,7 @@ import {
 import { bossBanner, bossName, HERO_TEXT, TEXT } from '../../ui/text';
 import { IDLE_FPS } from '../characterView';
 import { WARNING_DASH, WARNING_GAP } from '../warningShape';
-import { ACCENT_BRACE, BEAT, BEAT_ORIGIN, type Shot } from './shots';
+import { ACCENT_BRACE, BEAT, BEAT_ORIGIN, OPENING_LENGTH, type Shot, SHOTS } from './shots';
 
 /**
  * The opening's shots posed as pure functions of the opening's time and the layout
@@ -856,6 +856,14 @@ function poseLogo(shot: Shot, time: number, layout: OpeningLayout): Pose {
     });
   });
   return { characters, shapes, texts: [logoText, promptText] };
+}
+
+/**
+ * The title screen's held frame (specs/028-opening-first research.md R2): the logo shot at the
+ * opening's end, when its lightning, flashes and slam are over. It never advances.
+ */
+export function holdPose(layout: OpeningLayout): Pose {
+  return poseLogo(SHOTS[SHOTS.length - 1]!, OPENING_LENGTH, layout);
 }
 
 /** The pose of `shot` at `time` seconds since the opening started. */

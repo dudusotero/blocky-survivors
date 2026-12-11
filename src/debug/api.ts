@@ -372,15 +372,30 @@ export interface DebugSnapshot {
    */
   readonly chat: ChatSnapshot | null;
   /**
-   * The opening on the title screen; present on every scene, before and after any run
+   * The opening; present on every scene, before and after any run
    * (specs/025-title-opening/contracts/debug-api.md).
    */
   readonly opening: OpeningSnapshot;
+  /**
+   * The title screen while it is shown (scene `opening`, with `opening.playing` false); null
+   * otherwise (specs/028-opening-first/contracts/debug-api.md).
+   */
+  readonly titleScreen: TitleScreenSnapshot | null;
+}
+
+/** The title screen as drawn, in CSS px (specs/028-opening-first/contracts/debug-api.md). */
+export interface TitleScreenSnapshot {
+  /** Screen (game canvas) size. */
+  readonly width: number;
+  readonly height: number;
+  /** Drawn bounds of the game's name and of the prompt. */
+  readonly name: Rect;
+  readonly prompt: Rect;
 }
 
 /** The opening as the page reports it (specs/025-title-opening/contracts/debug-api.md). */
 export interface OpeningSnapshot {
-  /** The opening scene is shown. */
+  /** The opening plays; false on the title screen, which the same scene shows. */
   readonly playing: boolean;
   /** The shot playing; null when not playing. */
   readonly shot: ShotName | null;
@@ -773,6 +788,16 @@ function openingSnapshot(opening: OpeningSnapshot): OpeningSnapshot {
   });
 }
 
+/** A frozen copy of the title screen. */
+function freezeTitleScreen(screen: TitleScreenSnapshot): TitleScreenSnapshot {
+  return Object.freeze({
+    width: screen.width,
+    height: screen.height,
+    name: Object.freeze({ ...screen.name }),
+    prompt: Object.freeze({ ...screen.prompt }),
+  });
+}
+
 function effectsSnapshot(effects: Effects): EffectsSnapshot {
   return Object.freeze({
     reduce: effects.reduce(),
@@ -796,7 +821,7 @@ function soundSnapshot(sound: Sound): SoundSnapshot {
 
 /**
  * Builds the frozen debug API over the scene key, the active game session, the sound and the
- * character select's drawn layout and the page's effects.
+ * character select's drawn layout, the page's effects, the opening and the title screen.
  */
 export function createDebugApi(
   getScene: () => string | undefined,
@@ -808,10 +833,12 @@ export function createDebugApi(
   effects: Effects = createEffects(),
   rooms: RoomSource = NO_ROOM,
   getOpening: () => OpeningSnapshot = () => NO_OPENING,
+  getTitleScreen: () => TitleScreenSnapshot | null = () => null,
 ): DebugApi {
   const snapshot = (): DebugSnapshot => {
     const session = getSession();
     const scene = getScene();
+    const titleScreen = getTitleScreen();
     const select = scene === 'title' ? getSelect() : null;
     const pause = scene === 'game' ? (session?.pauseView() ?? null) : null;
     const offerScreen = scene === 'game' ? (session?.offerScreen() ?? null) : null;
@@ -844,6 +871,7 @@ export function createDebugApi(
       roomScreen: roomScreen === null ? null : freezeRoomScreen(roomScreen),
       chat: chat === null ? null : freezeChat(chat),
       opening: openingSnapshot(getOpening()),
+      titleScreen: titleScreen === null ? null : freezeTitleScreen(titleScreen),
     });
   };
   // In a room one browser cannot pause or step a shared run: these change nothing there.
@@ -998,6 +1026,7 @@ export function installDebugApi(
   effects: Effects = createEffects(),
   rooms: RoomSource = NO_ROOM,
   getOpening: () => OpeningSnapshot = () => NO_OPENING,
+  getTitleScreen: () => TitleScreenSnapshot | null = () => null,
 ): DebugApi {
   const api = createDebugApi(
     getScene,
@@ -1009,6 +1038,7 @@ export function installDebugApi(
     effects,
     rooms,
     getOpening,
+    getTitleScreen,
   );
   window.__blocky = api;
   return api;

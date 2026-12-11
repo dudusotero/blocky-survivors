@@ -56,7 +56,7 @@ export type Visual = ShapeVisual | SpriteVisual;
 
 /**
  * The opening's theme (specs/025-title-opening research.md R8): the URL of the recorded theme, fetched
- * once after the select is shown. Original music, its source and license in `CREDITS.md`.
+ * once the first opening has started. Original music, its source and license in `CREDITS.md`.
  */
 export const OPENING_THEME: string = openingTheme;
 

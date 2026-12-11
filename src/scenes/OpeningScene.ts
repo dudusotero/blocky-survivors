@@ -1,31 +1,41 @@
 import Phaser from 'phaser';
 import type { Sound } from '../audio/sound';
 import { openingTime } from '../audio/theme';
-import { BACKGROUND_COLOR, EFFECT_STYLE, UI_COLORS } from '../assets/manifest';
-import { EMPTY_DRAWN, type DrawnFrame, type OpeningSnapshot } from '../debug/api';
+import { BACKGROUND_COLOR, EFFECT_STYLE, OPENING_THEME, UI_COLORS } from '../assets/manifest';
+import {
+  EMPTY_DRAWN,
+  type DrawnFrame,
+  type OpeningSnapshot,
+  type TitleScreenSnapshot,
+} from '../debug/api';
 import { OpeningDrawing } from '../render/opening/draw';
-import { poseShot } from '../render/opening/poses';
+import { holdPose, poseShot } from '../render/opening/poses';
 import { OPENING_LENGTH, SHOTS, shotAt, type Shot, type ShotName } from '../render/opening/shots';
 import type { Effects } from '../render/effects/service';
+import { advanceIdle, createIdle, restartIdle } from '../ui/openingIdle';
 import { openingLayout, type OpeningLayout } from '../ui/openingLayout';
-import type { OptionsClosedData } from './OptionsScene';
+import { loadAtlases } from './atlases';
+import { TitleScene } from './TitleScene';
 
 /** The theme's state as the opening reports it (specs/025-title-opening data-model.md). */
 export type OpeningMusic = OpeningSnapshot['music'];
 
 /**
- * The opening's status, shared by the page (`src/main.ts`): the M listener reads `playing` and the
- * debug API reports all of it (contracts/debug-api.md `snapshot().opening`).
+ * The status of the opening and its title screen, shared by the page (`src/main.ts`): the M listener
+ * reads `playing` and `titleScreen`, and the debug API reports all of it (contracts/debug-api.md
+ * `snapshot().opening`, `snapshot().titleScreen`).
  */
 export interface OpeningStatus {
   playing: boolean;
   shot: ShotName | null;
   time: number | null;
   music: OpeningMusic;
+  /** The title screen as drawn; null unless it is shown, so never while `playing` is true. */
+  titleScreen: TitleScreenSnapshot | null;
 }
 
 export function createOpeningStatus(): OpeningStatus {
-  return { playing: false, shot: null, time: null, music: 'off' };
+  return { playing: false, shot: null, time: null, music: 'off', titleScreen: null };
 }
 
 /** Seconds of the theme's fade when the opening is skipped (FR-005). */
@@ -33,6 +43,12 @@ export const THEME_FADE_SECONDS = 0.5;
 
 /** How the opening ends: a key, tap or click; its natural end; or a hidden page. */
 type OpeningEnd = 'skip' | 'natural' | 'hidden';
+
+/**
+ * The scene's phase (specs/028-opening-first data-model.md `Opening phases`): the opening plays, the
+ * title screen is held, or the select is starting and nothing here acts any more.
+ */
+type Phase = 'playing' | 'held' | 'left';
 
 /** A light flash of the opening (research.md R10): when, and its strength at the start. */
 interface FlashCue {
@@ -62,11 +78,13 @@ const FLASH_CUES: readonly FlashCue[] = SHOTS.flatMap((shot) =>
 );
 
 /**
- * The opening (specs/025-title-opening research.md R1, R2): launched over the paused character select
- * after it has been idle, it runs its clock through the ten shots of `SHOTS` and ends at
- * `OPENING_LENGTH` or on the first key press, tap or click. Ending stops this scene and resumes the
- * select with the moment of the end as its `closedAt`, so the ending input never acts on the select.
- * View only: it never creates or steps a run.
+ * The opening and the title screen (specs/025-title-opening, specs/028-opening-first research.md R1):
+ * the first scene of a page load, except in test mode or for a room link (`firstScreen`). While
+ * `playing` it runs its clock through the ten shots of `SHOTS`; at `OPENING_LENGTH`, on the first key
+ * press, tap or click, or when the page is hidden it becomes the title screen, the logo shot's last
+ * frame `held`. There 15 s without input play the opening again, and a key press, tap or click starts
+ * the select, after which this scene never starts again in the page load. Each input takes one step
+ * only. View only: it never creates or steps a run.
  */
 export class OpeningScene extends Phaser.Scene {
   static readonly KEY = 'opening';
@@ -80,12 +98,16 @@ export class OpeningScene extends Phaser.Scene {
    * of the scene's frame deltas (specs/025-title-opening research.md R8).
    */
   private clock = 0;
-  private ended = true;
+  private phase: Phase = 'left';
+  /** Time without input on the title screen (specs/028-opening-first research.md R6). */
+  private readonly idle = createIdle();
+  /** Input older than this never acts: raised whenever a phase starts (research.md R5). */
+  private ignoreBefore = 0;
   /** The theme's start time on the audio clock, null when the opening plays silent. */
   private themeStartAt: number | null = null;
   /** Counts openings, so a theme that stops late never changes a later opening's status. */
   private runs = 0;
-  /** The current shot's objects, its layout and which shot they belong to. */
+  /** The objects of the current shot or held frame, the layout and which shot they belong to. */
   private drawing: OpeningDrawing | null = null;
   private layout: OpeningLayout | null = null;
   private builtShot: Shot | null = null;
@@ -102,28 +124,106 @@ export class OpeningScene extends Phaser.Scene {
     this.status = status;
   }
 
+  /** The opening and the select draw the atlases, so they load before the opening (FR-001). */
+  preload(): void {
+    loadAtlases(this);
+  }
+
   create(): void {
+    this.createDrawing();
+    this.listenForInput();
+    this.listenForPage();
+    this.play();
+    // Fetched once per page load, after the first opening's first frame, never delaying it (FR-007).
+    this.gameSound.loadTheme(OPENING_THEME);
+  }
+
+  /** Plays the opening from its start, at page load and after 15 s without input (FR-001, FR-006). */
+  private play(): void {
+    this.phase = 'playing';
+    this.ignoreBefore = performance.now();
     this.clock = 0;
-    this.ended = false;
+    this.builtShot = null;
+    this.flashCue = null;
+    this.shownTime = -1;
+    this.status.titleScreen = null;
     this.status.playing = true;
     this.startTheme();
     this.status.time = 0;
     this.status.shot = shotAt(0)?.name ?? null;
-    // Input older than the opening never ends it.
-    const startedAt = performance.now();
+    this.showTime(0);
+  }
 
-    // The first key press (not an auto-repeat), tap or click ends the opening and does nothing else.
+  /**
+   * Ends the opening on the title screen (FR-002, FR-003). A skip fades the theme out over 0.5 s
+   * (`fading`, then `off` once it has stopped); the natural end and a hidden page stop it at once.
+   */
+  private hold(how: OpeningEnd): void {
+    if (this.phase !== 'playing') return;
+    this.phase = 'held';
+    this.ignoreBefore = performance.now();
+    restartIdle(this.idle);
+    this.status.playing = false;
+    this.status.shot = null;
+    this.status.time = null;
+    const themePlays = this.status.music === 'playing';
+    if (how === 'skip' && themePlays) {
+      this.status.music = 'fading';
+      this.gameSound.fadeTheme(THEME_FADE_SECONDS);
+    } else {
+      this.status.music = 'off';
+      if (themePlays) this.gameSound.fadeTheme(0);
+    }
+    this.themeStartAt = null;
+    // A skip in the middle of the logo shot may leave a flash or its shake running.
+    this.flashCue = null;
+    this.flash?.setVisible(false);
+    this.cameras.main.resetFX();
+    this.showTitleScreen();
+  }
+
+  /** Draws the held frame from the current layout and reports it as drawn. */
+  private showTitleScreen(): void {
+    const { layout, drawing } = this;
+    if (layout === null || drawing === null) return;
+    drawing.build(holdPose(layout));
+    this.crt?.setVisible(true);
+    const [name, prompt] = drawing.textRects();
+    if (name === undefined || prompt === undefined) return;
+    this.status.titleScreen = { width: layout.width, height: layout.height, name, prompt };
+  }
+
+  /** Leaves the title screen for the select, as a fresh page load shows it (FR-005). */
+  private leave(): void {
+    this.phase = 'left';
+    this.status.titleScreen = null;
+    this.scene.start(TitleScene.KEY);
+  }
+
+  /**
+   * A key press (not an auto-repeat), tap or click ends the opening, or leaves the title screen, and
+   * does nothing else (research.md R5): input older than the phase never acts, and one event acts
+   * once, though Phaser replays its key queue and reports a two-finger tap as two presses.
+   */
+  private listenForInput(): void {
+    const handled = new WeakSet<Event>();
+    const act = (event: Event): void => {
+      if (event.timeStamp < this.ignoreBefore || handled.has(event)) return;
+      handled.add(event);
+      if (this.phase === 'playing') this.hold('skip');
+      else if (this.phase === 'held') this.leave();
+    };
+    // Every key, pointer press and pointer move counts as input for the idle count (FR-006).
     this.input.keyboard?.on(Phaser.Input.Keyboard.Events.ANY_KEY_DOWN, (event: KeyboardEvent) => {
-      if (event.repeat || event.timeStamp < startedAt) return;
-      this.end();
+      restartIdle(this.idle);
+      if (!event.repeat) act(event);
     });
     // The press's own time: Phaser keeps `downTime` stale after a lost mouse up (PR #185 review).
     this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
-      if (pointer.event.timeStamp < startedAt) return;
-      this.end();
+      restartIdle(this.idle);
+      act(pointer.event);
     });
-    this.listenForHiddenPage();
-    this.createShots();
+    this.input.on(Phaser.Input.Events.POINTER_MOVE, () => restartIdle(this.idle));
   }
 
   /**
@@ -142,27 +242,29 @@ export class OpeningScene extends Phaser.Scene {
     this.status.music = this.themeStartAt === null ? 'silent' : 'playing';
   }
 
-  /** A page that becomes hidden ends the opening at once (FR-002; research.md R11). */
-  private listenForHiddenPage(): void {
-    const onHidden = (): void => this.end('hidden');
+  /**
+   * A page that becomes hidden ends the opening at once and changes nothing on the title screen; a
+   * page shown again counts its 15 s from 0 (FR-006; research.md R6).
+   */
+  private listenForPage(): void {
+    const onHidden = (): void => this.hold('hidden');
+    const onVisible = (): void => restartIdle(this.idle);
     this.game.events.on(Phaser.Core.Events.HIDDEN, onHidden);
+    this.game.events.on(Phaser.Core.Events.VISIBLE, onVisible);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.game.events.off(Phaser.Core.Events.HIDDEN, onHidden);
+      this.game.events.off(Phaser.Core.Events.VISIBLE, onVisible);
     });
   }
 
   /**
-   * The shots' drawing (tasks.md T019, T020): an opaque background over the paused select, the
-   * current shot built at its cut and posed every frame, the flashes and the logo's CRT look; a
-   * resize lays the current shot out again from the new size.
+   * What both phases draw with: an opaque background, the objects of the current shot or of the held
+   * frame, the flash and the CRT look; a resize lays the current one out again from the new size.
    */
-  private createShots(): void {
+  private createDrawing(): void {
     this.cameras.main.setBackgroundColor(BACKGROUND_COLOR);
     this.layout = openingLayout(this.scale.width, this.scale.height);
     this.drawing = new OpeningDrawing(this);
-    this.builtShot = null;
-    this.flashCue = null;
-    this.shownTime = -1;
     this.flash = this.add
       .rectangle(0, 0, 1, 1, EFFECT_STYLE.shatter.core)
       .setOrigin(0, 0)
@@ -170,11 +272,13 @@ export class OpeningScene extends Phaser.Scene {
       .setDepth(300_000)
       .setVisible(false);
     this.crt = this.add.graphics().setDepth(200_000).setVisible(false);
+    this.drawCrt();
     const onResize = (size: Phaser.Structs.Size): void => {
       this.layout = openingLayout(size.width, size.height);
       this.builtShot = null;
       this.drawCrt();
-      if (!this.ended) this.showTime(this.status.time ?? 0);
+      if (this.phase === 'playing') this.showTime(this.clock);
+      else if (this.phase === 'held') this.showTitleScreen();
     };
     this.scale.on(Phaser.Scale.Events.RESIZE, onResize);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -186,8 +290,6 @@ export class OpeningScene extends Phaser.Scene {
       this.flash = null;
       this.crt = null;
     });
-    this.drawCrt();
-    this.showTime(0);
   }
 
   /** Draws the opening at `time` seconds: the shot's pose, the flashes and the CRT look. */
@@ -240,7 +342,10 @@ export class OpeningScene extends Phaser.Scene {
       .setVisible(true);
   }
 
-  /** The logo shot's CRT look: a dark scanline every few px and edges darkened most at the corners. */
+  /**
+   * The CRT look of the logo shot and the title screen: a dark scanline every few px and edges
+   * darkened most at the corners.
+   */
   private drawCrt(): void {
     const crt = this.crt;
     if (crt === null) return;
@@ -262,7 +367,11 @@ export class OpeningScene extends Phaser.Scene {
   }
 
   override update(_time: number, delta: number): void {
-    if (this.ended) return;
+    if (this.phase === 'held') {
+      if (advanceIdle(this.idle, delta)) this.play();
+      return;
+    }
+    if (this.phase !== 'playing') return;
     // On the theme's beats while it plays; on the frame clock otherwise (research.md R8). A context
     // suspended or interrupted without a hidden page (a phone call) freezes the audio clock: the
     // opening then goes on silent on the frame clock, and the theme stops.
@@ -280,7 +389,7 @@ export class OpeningScene extends Phaser.Scene {
       this.gameSound.fadeTheme(0);
     }
     if (this.clock >= OPENING_LENGTH) {
-      this.end('natural');
+      this.hold('natural');
       return;
     }
     this.status.time = this.clock;
@@ -289,35 +398,10 @@ export class OpeningScene extends Phaser.Scene {
   }
 
   /**
-   * What the opening draws, for test mode (contracts/debug-api.md `drawn()`): the characters it
-   * shows now; the other fields are empty.
+   * What the opening or the title screen draws, for test mode (contracts/debug-api.md `drawn()`):
+   * the characters it shows now; the other fields are empty.
    */
   drawnFrame(): DrawnFrame {
     return { ...EMPTY_DRAWN, characters: this.drawing?.drawn() ?? [] };
-  }
-
-  /**
-   * Back to the select: this scene stops, the select resumes and drops input older than now. A skip
-   * fades the theme out over 0.5 s (`fading`, then `off` once it has stopped); the natural end and a
-   * hidden page stop it at once (FR-005).
-   */
-  private end(how: OpeningEnd = 'skip'): void {
-    if (this.ended) return;
-    this.ended = true;
-    this.status.playing = false;
-    this.status.shot = null;
-    this.status.time = null;
-    const themePlays = this.status.music === 'playing';
-    if (how === 'skip' && themePlays) {
-      this.status.music = 'fading';
-      this.gameSound.fadeTheme(THEME_FADE_SECONDS);
-    } else {
-      this.status.music = 'off';
-      if (themePlays) this.gameSound.fadeTheme(0);
-    }
-    this.themeStartAt = null;
-    const data: OptionsClosedData = { closedAt: performance.now() };
-    this.scene.stop();
-    this.scene.resume('title', data);
   }
 }

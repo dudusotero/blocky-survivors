@@ -33,9 +33,9 @@ Slice 1 stays whole on purpose: moving the opening to the front, the title scree
 
 **Purpose**: the pure rule and the shared loading the new start needs. Nothing changes for players yet.
 
-- [ ] T001 [P] Create `src/ui/firstScreen.ts` (`firstScreen({ debug, opening, joinsRoom })`, data-model.md "First screen") and `tests/ui/firstScreen.test.ts` with the table's four rows, a room link winning over `debug` and `opening` (FR-001, FR-008; US3 AS1)
-- [ ] T002 [P] Move the atlas loading and the texture filters from `TitleScene.preload` to `loadAtlases(scene)` in `src/scenes/atlases.ts`, unchanged, and call it from `src/scenes/TitleScene.ts` (research.md R4)
-- [ ] T003 [P] Export `holdPose(layout)` from `src/render/opening/poses.ts` (research.md R2) and test it in `tests/render/openingPoses.test.ts` at 1280×720, 390×844 and 844×390: the name and the prompt visible with alpha at least 0.9, three heroes at alpha 1, no visible shape (FR-003)
+- [x] T001 [P] Create `src/ui/firstScreen.ts` (`firstScreen({ debug, opening, joinsRoom })`, data-model.md "First screen") and `tests/ui/firstScreen.test.ts` with the table's four rows, a room link winning over `debug` and `opening` (FR-001, FR-008; US3 AS1)
+- [x] T002 [P] Move the atlas loading and the texture filters from `TitleScene.preload` to `loadAtlases(scene)` in `src/scenes/atlases.ts`, unchanged, and call it from `src/scenes/TitleScene.ts` (research.md R4)
+- [x] T003 [P] Export `holdPose(layout)` from `src/render/opening/poses.ts` (research.md R2) and test it in `tests/render/openingPoses.test.ts` at 1280×720, 390×844 and 844×390: the name and the prompt visible with alpha at least 0.9, three heroes at alpha 1, no visible shape (FR-003)
 
 ---
 
@@ -43,9 +43,9 @@ Slice 1 stays whole on purpose: moving the opening to the front, the title scree
 
 **Purpose**: the title screen's place in the page's status and in test mode.
 
-- [ ] T004 Add `TitleScreenSnapshot` (for now data-model.md `Title screen snapshot.width`, `Title screen snapshot.height`, `Title screen snapshot.name`, `Title screen snapshot.prompt`) and the top-level `titleScreen` to `src/debug/api.ts`, read through a new last parameter of `createDebugApi` and `installDebugApi` that defaults to null, returned as a frozen copy; extend `tests/debug/api.test.ts`: null on every scene by default, and the given screen with `select` null while scene `opening` is on top (contracts/debug-api.md; FR-008)
-- [ ] T005 Add `titleScreen` (data-model.md `Opening status.titleScreen`) to `OpeningStatus` and `createOpeningStatus` in `src/scenes/OpeningScene.ts`, starting null, and pass `() => openingStatus.titleScreen` to the debug API in `src/main.ts`
-- [ ] T006 [P] Add `textRects()` to `OpeningDrawing` in `src/render/opening/draw.ts`: the bounds of the shot's texts as drawn, in pose order (the name, then the prompt on the logo shot)
+- [x] T004 Add `TitleScreenSnapshot` (for now data-model.md `Title screen snapshot.width`, `Title screen snapshot.height`, `Title screen snapshot.name`, `Title screen snapshot.prompt`) and the top-level `titleScreen` to `src/debug/api.ts`, read through a new last parameter of `createDebugApi` and `installDebugApi` that defaults to null, returned as a frozen copy; extend `tests/debug/api.test.ts`: null on every scene by default, and the given screen with `select` null while scene `opening` is on top (contracts/debug-api.md; FR-008)
+- [x] T005 Add `titleScreen` (data-model.md `Opening status.titleScreen`) to `OpeningStatus` and `createOpeningStatus` in `src/scenes/OpeningScene.ts`, starting null, and pass `() => openingStatus.titleScreen` to the debug API in `src/main.ts`
+- [x] T006 [P] Add `textRects()` to `OpeningDrawing` in `src/render/opening/draw.ts`: the bounds of the shot's texts as drawn, in pose order (the name, then the prompt on the logo shot)
 
 **Checkpoint**: the game plays exactly as before; `snapshot().titleScreen` is null everywhere.
 
@@ -57,13 +57,13 @@ Slice 1 stays whole on purpose: moving the opening to the front, the title scree
 
 **Independent Test**: quickstart A1 to A4.
 
-- [ ] T007 [US1] Split `src/scenes/OpeningScene.ts` into the phases of data-model.md "Opening phases" (research.md R1, R2): `create` builds what both share and calls `play()`; `play()` starts the opening from 0 with its theme; `hold()` replaces the stop-and-resume of `end()`: it sets the music as today for a skip, the natural end and a hidden page, hides the flash, resets the camera effects, builds `holdPose`, shows the CRT overlay and sets `status.titleScreen` from `textRects()`; a resize in `held` lays it out and reports it again
-- [ ] T008 [US1] Input in `src/scenes/OpeningScene.ts` (research.md R5): `ignoreBefore` raised at `create`, `play()` and `hold()`; a key (not a repeat, not older, not already handled) or a press (by `pointer.event.timeStamp`) ends the opening in `playing` and leaves in `held`; leaving acts once, sets `status.titleScreen` null and calls `scene.start(TitleScene.KEY)` (FR-002, FR-005)
-- [ ] T009 [US1] Load ahead of the opening in `src/scenes/OpeningScene.ts` (research.md R4): `preload` calls `loadAtlases`; `create` calls `gameSound.loadTheme(OPENING_THEME)` after the first frame is laid out (FR-001, FR-007)
-- [ ] T010 [US1] In `src/main.ts`, put the scene `firstScreen` names first in the Phaser scene list, with `joinsRoom` true only for a valid `?room=` code and a known relay address, Options still last (research.md R3); update the comment of `opening` in `src/debug/flags.ts`
-- [ ] T011 [US1] In `src/main.ts`, the M listener returns before `toggleMute()` also while `openingStatus.titleScreen` is not null (research.md R5)
-- [ ] T012 [US1] Remove from `src/scenes/TitleScene.ts` everything about the opening: the opening flags, `openedAtLoad`, the idle count and its restarts, `startOpening`, the `loadTheme` parameter, the `VISIBLE` and `POINTER_MOVE` listeners and the `OpeningScene` import, with the matching arguments in `src/main.ts`; keep the resume from Options and the key and pointer guards on input older than the scene, which now also drop the input that left the title screen (FR-005, FR-006)
-- [ ] T013 [US1] Run quickstart A1 to A4 on `pnpm preview` (US1 AS1, AS2; SC-001, SC-002) and fix what fails
+- [x] T007 [US1] Split `src/scenes/OpeningScene.ts` into the phases of data-model.md "Opening phases" (research.md R1, R2): `create` builds what both share and calls `play()`; `play()` starts the opening from 0 with its theme; `hold()` replaces the stop-and-resume of `end()`: it sets the music as today for a skip, the natural end and a hidden page, hides the flash, resets the camera effects, builds `holdPose`, shows the CRT overlay and sets `status.titleScreen` from `textRects()`; a resize in `held` lays it out and reports it again
+- [x] T008 [US1] Input in `src/scenes/OpeningScene.ts` (research.md R5): `ignoreBefore` raised at `create`, `play()` and `hold()`; a key (not a repeat, not older, not already handled) or a press (by `pointer.event.timeStamp`) ends the opening in `playing` and leaves in `held`; leaving acts once, sets `status.titleScreen` null and calls `scene.start(TitleScene.KEY)` (FR-002, FR-005)
+- [x] T009 [US1] Load ahead of the opening in `src/scenes/OpeningScene.ts` (research.md R4): `preload` calls `loadAtlases`; `create` calls `gameSound.loadTheme(OPENING_THEME)` after the first frame is laid out (FR-001, FR-007)
+- [x] T010 [US1] In `src/main.ts`, put the scene `firstScreen` names first in the Phaser scene list, with `joinsRoom` true only for a valid `?room=` code and a known relay address, Options still last (research.md R3); update the comment of `opening` in `src/debug/flags.ts`
+- [x] T011 [US1] In `src/main.ts`, the M listener returns before `toggleMute()` also while `openingStatus.titleScreen` is not null (research.md R5)
+- [x] T012 [US1] Remove from `src/scenes/TitleScene.ts` everything about the opening: the opening flags, `openedAtLoad`, the idle count and its restarts, `startOpening`, the `loadTheme` parameter, the `VISIBLE` and `POINTER_MOVE` listeners and the `OpeningScene` import, with the matching arguments in `src/main.ts`; keep the resume from Options and the key and pointer guards on input older than the scene, which now also drop the input that left the title screen (FR-005, FR-006)
+- [x] T013 [US1] Run quickstart A1 to A4 on `pnpm preview` (US1 AS1, AS2; SC-001, SC-002) and fix what fails
 
 **Checkpoint**: three inputs from page load to a run on desktop and touch.
 
@@ -75,9 +75,9 @@ Slice 1 stays whole on purpose: moving the opening to the front, the title scree
 
 **Independent Test**: quickstart B1 to B4.
 
-- [ ] T014 [US2] Run the idle count in the `held` phase of `src/scenes/OpeningScene.ts` (research.md R6; data-model.md "Idle count"): advanced in `update`, restarted by `hold()`, every key press, `POINTER_DOWN` and `POINTER_MOVE`; when due, `play()`; update the comments of `src/ui/openingIdle.ts` (FR-006)
-- [ ] T015 [US2] A hidden page in `src/scenes/OpeningScene.ts`: `HIDDEN` in `playing` goes to `hold()` with the theme stopped at once, in `held` it changes nothing; `VISIBLE` restarts the count; both listeners removed on shutdown (FR-006)
-- [ ] T016 [US2] Run quickstart B1 to B4 (US2 AS1, AS2; SC-003; SC-006's hidden page) and fix what fails
+- [x] T014 [US2] Run the idle count in the `held` phase of `src/scenes/OpeningScene.ts` (research.md R6; data-model.md "Idle count"): advanced in `update`, restarted by `hold()`, every key press, `POINTER_DOWN` and `POINTER_MOVE`; when due, `play()`; update the comments of `src/ui/openingIdle.ts` (FR-006)
+- [x] T015 [US2] A hidden page in `src/scenes/OpeningScene.ts`: `HIDDEN` in `playing` goes to `hold()` with the theme stopped at once, in `held` it changes nothing; `VISIBLE` restarts the count; both listeners removed on shutdown (FR-006)
+- [x] T016 [US2] Run quickstart B1 to B4 (US2 AS1, AS2; SC-003; SC-006's hidden page) and fix what fails
 
 **Checkpoint**: the attract loop runs by itself.
 
@@ -89,8 +89,8 @@ Slice 1 stays whole on purpose: moving the opening to the front, the title scree
 
 **Independent Test**: quickstart C1 to C3.
 
-- [ ] T017 [US3] Run quickstart C1 to C3 with `pnpm relay` (US3 AS1, AS2; SC-004) and fix what fails
-- [ ] T018 [US3] Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build`, and check that `git diff --stat origin/main -- src/core` is empty
+- [x] T017 [US3] Run quickstart C1 to C3 with `pnpm relay` (US3 AS1, AS2; SC-004) and fix what fails
+- [x] T018 [US3] Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build`, and check that `git diff --stat origin/main -- src/core` is empty
 
 **Checkpoint**: slice 1 is complete and can be released on its own.
 

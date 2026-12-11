@@ -1,0 +1,29 @@
+import { describe, expect, it } from 'vitest';
+import { holdPose } from '../../src/render/opening/poses';
+import { openingLayout } from '../../src/ui/openingLayout';
+import { TEXT } from '../../src/ui/text';
+
+describe('held frame of the title screen (specs/028-opening-first FR-003)', () => {
+  it.each([
+    [1280, 720],
+    [390, 844],
+    [844, 390],
+  ])('shows the name, the prompt and three heroes with no lightning at %d×%d', (width, height) => {
+    const pose = holdPose(openingLayout(width, height));
+    const [name, prompt] = pose.texts;
+    expect(pose.texts).toHaveLength(2);
+    expect(name!.text.replace('\n', ' ')).toBe(TEXT.title.toUpperCase());
+    expect(prompt!.text).toBe(TEXT.openingPrompt);
+    for (const text of pose.texts) {
+      expect(text.visible).toBe(true);
+      expect(text.alpha).toBeGreaterThanOrEqual(0.9);
+      expect(text.scale).toBe(1);
+    }
+    expect(pose.characters.map((c) => [c.key, c.visible, c.alpha])).toEqual([
+      ['hero.dash', true, 1],
+      ['hero.brick', true, 1],
+      ['hero.orbit', true, 1],
+    ]);
+    expect(pose.shapes.filter((shape) => shape.alpha > 0)).toEqual([]);
+  });
+});

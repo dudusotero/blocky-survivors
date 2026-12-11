@@ -42,8 +42,8 @@ export interface UrlFlags {
    */
   readonly down: readonly number[];
   /**
-   * `?opening=1`, honoured only with `?debug=1` (specs/025-title-opening/contracts/debug-api.md): the
-   * opening starts at once when the select is first shown in the page load.
+   * `?opening=1`, honoured only with `?debug=1` (specs/028-opening-first/contracts/debug-api.md): the
+   * page opens on the opening and its title screen, as in normal play, instead of on the select.
    */
   readonly opening: boolean;
 }
