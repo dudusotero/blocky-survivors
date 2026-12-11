@@ -1063,6 +1063,7 @@ describe('drawn() (specs/013-pixel-art/contracts/debug-api.md)', () => {
       texture: 'characters',
       frame: 'chip/walk/3',
       flipX: true,
+      angle: 0,
       animation: 'walk',
       frameRate: 13.2,
       tint: null,

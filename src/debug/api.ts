@@ -477,11 +477,13 @@ export interface DrawnCharacterEntry {
   /** Atlas frame shown. */
   readonly frame: string;
   readonly flipX: boolean;
+  /** Rotation in degrees (Streak, specs/024-bosses-streak-glyph research.md R12); 0 for every other character. */
+  readonly angle: number;
   readonly animation: 'walk' | 'idle';
   /** Frames per second of that animation now. */
   readonly frameRate: number;
   readonly tint: null | 'hit' | 'hurt';
-  /** Feet point (middle of the square's bottom edge), CSS px. */
+  /** Feet point (middle of the square's bottom edge; a rotating sprite's centre), CSS px. */
   readonly x: number;
   readonly y: number;
   /** Drawn frame size, CSS px. */

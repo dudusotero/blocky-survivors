@@ -1,6 +1,7 @@
 import { type CharacterKey, type SpriteVisual, VISUALS } from '../assets/manifest';
 import { TICKS_PER_SECOND } from '../core/balance';
 import { isBossKind } from '../core/enemies';
+import { TURN } from '../core/trig';
 import type { EnemyKind, HeroKind } from '../core/types';
 
 /**
@@ -23,6 +24,11 @@ export const FACING_DEAD_ZONE = 4;
 export interface DrawnCharacter {
   /** Mirrored: the art faces right, so a mirrored character faces left. */
   flipX: boolean;
+  /**
+   * Rotation in degrees, clockwise on screen from the art's right-facing direction; only a sprite
+   * with `rotate` (Streak, specs/024-bosses-streak-glyph research.md R12) turns, every other is 0.
+   */
+  angle: number;
   animation: 'walk' | 'idle';
   /** Frames elapsed in the current animation. */
   phase: number;
@@ -51,6 +57,12 @@ export interface ViewState {
   readonly tick: number;
   readonly players: readonly (CharacterState & { readonly hero: HeroKind })[];
   readonly enemies: readonly (CharacterState & { readonly kind: EnemyKind })[];
+  /** Boss warnings: a rotating boss faces its path's first lane while it warns. */
+  readonly warnings?: readonly {
+    readonly boss: number;
+    readonly shape: string;
+    readonly angle: number | null;
+  }[];
 }
 
 /** The view memory of every character alive, by id; heroes and enemies apart (ids may repeat). */
@@ -102,6 +114,7 @@ function advance(
   if (known === undefined) {
     const drawn: DrawnCharacter = {
       flipX: false,
+      angle: 0,
       animation,
       phase: c.id % frameCount(visual, animation),
       frameRate,
@@ -149,13 +162,39 @@ export function applyTick(memory: CharacterMemory, state: ViewState): void {
   }
   forgetGone(memory.heroes, state.players);
   for (const enemy of state.enemies) {
-    const drawn = advance(memory.enemies, enemy, VISUALS[enemyKey(enemy.kind)], state.tick, ticks);
+    const visual = VISUALS[enemyKey(enemy.kind)];
+    const drawn = advance(memory.enemies, enemy, visual, state.tick, ticks);
+    if (visual.rotate === true) {
+      turnToward(drawn, enemy, state.warnings ?? []);
+      continue;
+    }
     const hero = nearestLivingHero(state.players, enemy);
     if (hero === null) continue;
     if (hero.x < enemy.x - FACING_DEAD_ZONE) drawn.flipX = true;
     else if (hero.x > enemy.x + FACING_DEAD_ZONE) drawn.flipX = false;
   }
   forgetGone(memory.enemies, state.enemies);
+}
+
+/**
+ * Turns a rotating character (never mirrored): toward its path's first lane while it warns, else
+ * toward its last move, keeping the last angle while it stands (research.md R12). `Math.atan2` is
+ * fine here: the view never feeds the core.
+ */
+function turnToward(
+  drawn: DrawnCharacter,
+  c: CharacterState,
+  warnings: NonNullable<ViewState['warnings']>,
+): void {
+  drawn.flipX = false;
+  const path = warnings.find((w) => w.boss === c.id && w.shape === 'path' && w.angle !== null);
+  if (path !== undefined) {
+    drawn.angle = (path.angle! * 360) / TURN;
+    return;
+  }
+  const dx = c.x - c.px;
+  const dy = c.y - c.py;
+  if (dx !== 0 || dy !== 0) drawn.angle = (Math.atan2(dy, dx) * 180) / Math.PI;
 }
 
 /**

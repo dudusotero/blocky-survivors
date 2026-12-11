@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createRun, stepRun } from '../../src/core/run';
 import { type Card, EMPTY_COMMAND, type Enemy } from '../../src/core/types';
 import { createBot, type PickPolicy } from '../../lab/bot';
+import { pathPoints } from '../../src/core/areas';
 import { damageDealt, runOne } from '../../lab/play';
 import { parseOptions } from '../../lab/main';
 import { renderReport, type LabOptions } from '../../lab/report';
@@ -176,6 +177,45 @@ describe('the bot leaves boss warnings first (specs/019-bosses-anvil research.md
     const command = createBot('brick', 1, 'first').next(state);
     expect(command.moveX).toBe(0);
     expect(command.moveY).toBe(-127);
+  });
+});
+
+describe('the bot leaves Streak paths and burns (specs/024-bosses-streak-glyph research.md R14)', () => {
+  // A path from (0, 0) at angle 0: lane 1 to (200, 0), lane 2 down to (200, 160), lane 3 to (360, 160).
+  const points = pathPoints(0, 0, 0, 200, 1);
+
+  it('steps sideways out of the nearest overlapped lane of a path warning, even with a gem ahead', () => {
+    const state = createRun({ seed: 1, heroes: ['brick'], invulnerable: false });
+    state.players[0]!.x = 205;
+    state.players[0]!.y = 100;
+    state.gems.push({ id: 50, x: 100, y: 100, px: 100, py: 100, target: -1, value: 1, waited: 0 });
+    state.warnings.push({
+      boss: 1,
+      radius: null,
+      start: 0,
+      land: 60,
+      attack: 'path',
+      shape: 'path',
+      x: 0,
+      y: 0,
+      angle: 0,
+      length: 200,
+      halfWidth: 24,
+      side: 1,
+      points,
+    });
+    const command = createBot('brick', 1, 'first').next(state);
+    // Lane 2 runs down along +y at x = 200; Brick is right of its centre line, so out to +x.
+    expect([command.moveX, Math.abs(command.moveY)]).toEqual([127, 0]);
+  });
+
+  it('steps sideways out of a burning path it stands on', () => {
+    const state = createRun({ seed: 1, heroes: ['dash'], invulnerable: false });
+    state.players[0]!.x = 100;
+    state.players[0]!.y = -5;
+    state.burns.push({ boss: 1, angle: 0, side: 1, length: 200, halfWidth: 24, points, end: 150 });
+    const command = createBot('dash', 1, 'first').next(state);
+    expect([Math.abs(command.moveX), command.moveY]).toEqual([0, -127]);
   });
 });
 

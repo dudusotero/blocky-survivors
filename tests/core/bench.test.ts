@@ -103,9 +103,12 @@ describe('ordinary runs keep their hashes (the bench adds no state)', () => {
       delete rest.away;
       return rest;
     });
-    const rest: Partial<RunState> = { ...state, players, bossNext: { ...state.bossNext } };
+    const bossNext: Partial<{ -readonly [K in keyof RunState['bossNext']]: unknown }> = {
+      ...state.bossNext,
+    };
+    delete bossNext.round;
+    const rest: Record<string, unknown> = { ...state, players, bossNext };
     delete rest.burns;
-    delete (rest.bossNext as Partial<RunState['bossNext']>).round;
     return hashState(rest as unknown as RunState);
   }
 

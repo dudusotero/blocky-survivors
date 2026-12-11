@@ -975,10 +975,14 @@ export class GameScene extends Phaser.Scene implements GameSession {
   ): void {
     const visual = VISUALS[sprite.key];
     const feet = y + half;
+    // A rotating sprite (Streak) flies: drawn at the body's centre, turned, never mirrored and with
+    // no shadow (specs/024-bosses-streak-glyph research.md R12).
+    const rotate = visual.rotate === true;
     sprite.image
-      .setPosition(x, feet)
+      .setPosition(x, rotate ? y : feet)
       .setFrame(frame ?? (drawn === undefined ? visual.still : shownFrame(visual, drawn)))
-      .setFlipX(drawn?.flipX ?? false)
+      .setFlipX(rotate ? false : (drawn?.flipX ?? false))
+      .setAngle(rotate ? (drawn?.angle ?? 0) : 0)
       .setDepth(feet + id * DEPTH_PER_ID)
       .setVisible(true);
     // Tints come from run ticks, so they hold whenever the run does.
@@ -989,7 +993,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     sprite.shadow
       .setPosition(x, feet)
       .setScale((visual.shadow ?? shadowSize) / shadowSize)
-      .setVisible(true);
+      .setVisible(!rotate);
   }
 
   /** The hero of each player: the room's picks in a room, else the one hero of the select. */
@@ -1916,6 +1920,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
           texture: image.texture.key,
           frame: image.frame.name,
           flipX: image.flipX,
+          angle: image.angle,
           // The pause screen's hero idles on real time whatever it did last.
           animation: realTime ? 'idle' : (drawn?.animation ?? 'idle'),
           frameRate: realTime ? IDLE_FPS : (drawn?.frameRate ?? IDLE_FPS),
@@ -1923,7 +1928,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
           x: camera.x + camera.width / 2 + (image.x - this.cameraCentre.x) * zoom,
           y: camera.y + camera.height / 2 + (image.y - this.cameraCentre.y) * zoom,
           width: visual.frameSize * zoom,
-          height: visual.frameSize * zoom,
+          height: (visual.frameHeight ?? visual.frameSize) * zoom,
         },
       });
     };

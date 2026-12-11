@@ -146,7 +146,13 @@ describe('Brick escapes every warning walking out after the reaction margin (SC-
 
 /** A run whose boss stands far away with a hand-made Slam warning at (0, 0) landing this tick. */
 function landingSlam(hero: 'dash' | 'brick'): RunState {
-  const { state, boss } = runWithBoss({ heroes: [hero], x: 900, y: 900, attack: 'slam', attacks: 1 });
+  const { state, boss } = runWithBoss({
+    heroes: [hero],
+    x: 900,
+    y: 900,
+    attack: 'slam',
+    attacks: 1,
+  });
   boss.phase = 'warn';
   boss.phaseEnd = state.tick;
   state.warnings.push({
@@ -377,7 +383,9 @@ describe('Brick walks out of every Streak path after the reaction margin (SC-002
               const b = points[segment]!;
               const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
               if (!escapes(state, warning, middle)) {
-                failures.push(`bearing ${bearing} distance ${distance} side ${warning.side} segment ${segment}`);
+                failures.push(
+                  `bearing ${bearing} distance ${distance} side ${warning.side} segment ${segment}`,
+                );
               }
             }
           }

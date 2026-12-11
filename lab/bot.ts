@@ -1,9 +1,16 @@
-import { overlapsWarning } from '../src/core/areas';
+import {
+  overlapsLane,
+  overlapsWarning,
+  pathLanes,
+  type PathArea,
+  type PathLane,
+} from '../src/core/areas';
 import { ENEMY_STATS } from '../src/core/enemies';
 import { HERO_STATS } from '../src/core/heroes';
 import { createRng, nextInt } from '../src/core/rng';
 import { turnCosSin } from '../src/core/trig';
 import type {
+  Burn,
   Card,
   HeroKind,
   InputCommand,
@@ -43,22 +50,78 @@ export interface Bot {
 export function escapeDirection(
   warning: Warning,
   player: Pick<Player, 'x' | 'y' | 'facing'>,
+  half = 0,
 ): Point {
   const dx = player.x - warning.x;
   const dy = player.y - warning.y;
   if (warning.shape === 'circle') {
     return dx === 0 && dy === 0 ? player.facing : { x: dx, y: dy };
   }
-  const { cos, sin } = turnCosSin(warning.angle ?? 0);
-  const across = dy * cos - dx * sin;
+  if (warning.shape === 'path') return pathEscape(warning, warning.halfWidth ?? 0, player, half);
+  return sideways({ x: warning.x, y: warning.y, angle: warning.angle ?? 0 }, player);
+}
+
+/** Sideways out of `lane`, along ±v by the sign of the offset across it (+v on the centre line). */
+function sideways(
+  lane: Pick<PathLane, 'x' | 'y' | 'angle'>,
+  player: Pick<Player, 'x' | 'y'>,
+): Point {
+  const { cos, sin } = turnCosSin(lane.angle);
+  const across = (player.y - lane.y) * cos - (player.x - lane.x) * sin;
   const sign = across < 0 ? -1 : 1;
   return { x: -sin * sign, y: cos * sign };
+}
+
+/** Distance from `player`'s centre to the centre segment of `lane`. */
+function laneDistance(lane: PathLane, player: Pick<Player, 'x' | 'y'>): number {
+  const { cos, sin } = turnCosSin(lane.angle);
+  const dx = player.x - lane.x;
+  const dy = player.y - lane.y;
+  const along = Math.min(lane.length, Math.max(0, dx * cos + dy * sin));
+  const ex = dx - along * cos;
+  const ey = dy - along * sin;
+  return Math.sqrt(ex * ex + ey * ey);
+}
+
+/**
+ * The way out of a path area (a path warning or a burning path, specs/024-bosses-streak-glyph
+ * research.md R14): sideways out of the nearest lane the body of `half` overlaps; none, nowhere.
+ */
+export function pathEscape(
+  area: PathArea,
+  halfWidth: number,
+  player: Pick<Player, 'x' | 'y'>,
+  half: number,
+): Point {
+  let nearest: PathLane | undefined;
+  let best = Infinity;
+  for (const lane of pathLanes(area)) {
+    if (
+      !overlapsLane(lane.x, lane.y, lane.angle, lane.length, halfWidth, player.x, player.y, half)
+    ) {
+      continue;
+    }
+    const distance = laneDistance(lane, player);
+    if (distance < best) {
+      best = distance;
+      nearest = lane;
+    }
+  }
+  return nearest === undefined ? { x: 0, y: 0 } : sideways(nearest, player);
+}
+
+/** Whether `player`'s body of `half` overlaps the burning path `burn`. */
+function onBurn(burn: Burn, player: Pick<Player, 'x' | 'y'>, half: number): boolean {
+  return pathLanes(burn).some((lane) =>
+    overlapsLane(lane.x, lane.y, lane.angle, lane.length, burn.halfWidth, player.x, player.y, half),
+  );
 }
 
 /**
  * The standard bot of the balance lab (research.md R2), the same for every hero: first step out of
  * any boss warning area its body overlaps by the shortest way (specs/019-bosses-anvil research.md
- * R14), else flee from the enemies within `BOT_GAP` of the hero's body, otherwise walk to the
+ * R14; a path by its nearest overlapped lane), else out of any burning path it overlaps, sideways
+ * (specs/024-bosses-streak-glyph research.md R14), else flee from the enemies within `BOT_GAP` of the hero's body, otherwise walk to the
  * nearest boss chest, otherwise to the nearest gem, otherwise stand;
  * the move is recomputed on even ticks and scaled to the full axis range. Offers are answered in the
  * same step by `pick`.
@@ -96,8 +159,13 @@ export function createBot(hero: HeroKind, seed: number, pick: PickPolicy): Bot {
     let toX = 0;
     let toY = 0;
     const warning = state.warnings.find((w) => overlapsWarning(w, player.x, player.y, heroHalf));
+    const burn = state.burns.find((b) => onBurn(b, player, heroHalf));
     if (warning !== undefined) {
-      const out = escapeDirection(warning, player);
+      const out = escapeDirection(warning, player, heroHalf);
+      toX = out.x;
+      toY = out.y;
+    } else if (burn !== undefined) {
+      const out = pathEscape(burn, burn.halfWidth, player, heroHalf);
       toX = out.x;
       toY = out.y;
     } else if (near) {
