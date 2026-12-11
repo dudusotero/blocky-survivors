@@ -1,6 +1,6 @@
 # Feature Specification: Bosses (part 2): Streak and Glyph, then the three return stronger
 
-**Feature Branch**: `dudusotero/spec-083-bosses-part`
+**Feature Branch**: `spec/024-bosses-streak-glyph`
 
 **Created**: 2026-12-11
 
