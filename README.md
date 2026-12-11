@@ -105,6 +105,9 @@ Next, in the order the team builds them:
 
 1. Two more bosses, Streak and Glyph, and stronger returns of all three ([#83](https://github.com/dudusotero/blocky-survivors/issues/83)).
 2. An animated opening on the title screen, with the cast in a cartoon-style intro cut to our own theme ([#132](https://github.com/dudusotero/blocky-survivors/issues/132)).
+3. Numbers on the health and experience bars, with slightly bigger bars ([#170](https://github.com/dudusotero/blocky-survivors/issues/170)).
+4. Quick chat in co-op: short preset messages in a bubble over your hero ([#171](https://github.com/dudusotero/blocky-survivors/issues/171)).
+5. Harder runs: a retuned difficulty so long runs stay a challenge, alone and in co-op ([#172](https://github.com/dudusotero/blocky-survivors/issues/172)).
 
 ## Development
 
