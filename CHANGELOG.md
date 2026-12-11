@@ -21,7 +21,7 @@ Co-op players can now talk with quick chat: a button and eight preset messages, 
 ### Known limits
 
 - Mixed versions: pages pair in a room by game version, and a PR preview and the production site have shared the version 0.22.0 until this release. A chat sent from a preview of this change makes a production page that does not know chat end its session with "Connection lost". It needs someone to open a preview and the production page in one room; once v0.23.0 is live both sides know chat and it does not happen. Nothing was built for it (#196, spec 027 research R13).
-- Web QA played both chat PRs in Chromium only, on a computer, with two pages (keyboard and mouse, and touch emulation at 390×844, 375×548, 844×390 and 640×248 or 640×280). It could not check WebKit (Safari), two real phones on different networks, touch latency and feel, the frame rate or audio (#198, #200).
+- Web QA played both chat PRs in Chromium only, on a computer, with two pages (keyboard and mouse, and touch emulation at 390×844, 375×548, 844×390 and 640×248). It could not check WebKit (Safari), two real phones on different networks, touch latency and feel, the frame rate or audio (#198, #200).
 - Part C of the quickstart (the room screen) was not re-run together with the long hash-equality run of part B; each was run once on its own PR (#198, #200).
 
 ### Under the hood
