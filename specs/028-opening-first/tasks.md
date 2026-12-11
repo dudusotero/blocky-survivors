@@ -116,10 +116,10 @@ Slice 1 stays whole on purpose: moving the opening to the front, the title scree
 
 ## Phase 7: Polish and cross-cutting
 
-- [ ] T026 [P] Update `README.md`: How to play (the page opens on the opening, the title screen, the loop, the version and links; the select no longer starts the opening), Debug and test mode (`&opening=1`, `snapshot().titleScreen`) and the Roadmap (move "Opening first" from Next to Done and renumber)
-- [ ] T027 [P] Update `CLAUDE.md`: the opening's lines under `src/render/`, `src/audio/` and Debug and test mode (the opening starts the page, the title screen phase, the flags' table, `titleScreen`, the theme fetched by the opening), the files added here and the 028 contract in the lists of contracts
-- [ ] T028 Run quickstart E1 and E2 (SC-006)
-- [ ] T029 Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build`
+- [x] T026 [P] Update `README.md`: How to play (the page opens on the opening, the title screen, the loop, the version and links; the select no longer starts the opening), Debug and test mode (`&opening=1`, `snapshot().titleScreen`) and the Roadmap (move "Opening first" from Next to Done and renumber)
+- [x] T027 [P] Update `CLAUDE.md`: the opening's lines under `src/render/`, `src/audio/` and Debug and test mode (the opening starts the page, the title screen phase, the flags' table, `titleScreen`, the theme fetched by the opening), the files added here and the 028 contract in the lists of contracts
+- [x] T028 Run quickstart E1 and E2 (SC-006)
+- [x] T029 Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build`
 
 ---
 
