@@ -2,12 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { HERO_KINDS } from '../../src/core/heroes';
 import { FUSED_KINDS, PASSIVE_KINDS, PASSIVE_STATS, WEAPON_KINDS } from '../../src/core/items';
 import { BREATHER } from '../../src/core/offers';
+import { CHAT_IDS } from '../../src/net/protocol';
 import {
   bossBanner,
   bossName,
   BREATHER_TEXT,
   buildRow,
   cardText,
+  CHAT_COUNT,
+  CHAT_MESSAGES,
+  chatBubbleText,
   formatTime,
   FUSED_TEXT,
   fusionPair,
@@ -394,5 +398,28 @@ describe('HUD bar numbers (specs/026-hud-bar-numbers SC-001)', () => {
     expect(xpBarText(0, 1)).toBe('0 / 5');
     expect(xpBarText(3.5, 2)).toBe('3 / 9');
     expect(xpBarText(12.96, 10)).toBe('12 / 41');
+  });
+});
+
+describe('chat messages (specs/027-coop-quick-chat T001)', () => {
+  it('lists the eight presets in order, as many as the protocol accepts', () => {
+    expect(CHAT_MESSAGES).toEqual([
+      'Help!',
+      'Revive me!',
+      'Follow me!',
+      'Wait for me!',
+      'Ready!',
+      'Nice!',
+      'Thanks!',
+      'Good game!',
+    ]);
+    expect(CHAT_COUNT).toBe(CHAT_MESSAGES.length);
+    expect(CHAT_IDS).toBe(CHAT_COUNT);
+  });
+
+  it('tags a bubble with the player', () => {
+    expect(chatBubbleText(0, 0)).toBe('P1: Help!');
+    expect(chatBubbleText(1, 1)).toBe('P2: Revive me!');
+    expect(chatBubbleText(3, 7)).toBe('P4: Good game!');
   });
 });
