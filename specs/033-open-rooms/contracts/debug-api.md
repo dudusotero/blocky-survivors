@@ -15,6 +15,8 @@ openSwitch: { on: boolean; rect: Rect } | null;   // null on the menu, for guest
 
 `rows` has only the rows drawn, in their order.
 
+On the menu, `notice` is "Rejoining…" and the buttons `create` and `join` have `enabled` false while a reloaded page asks for its saved seat, up to 8 s, also in a private room.
+
 ## `snapshot().room`
 
 ```ts

@@ -296,15 +296,15 @@ export class RoomScene extends Phaser.Scene {
     };
 
     /**
-     * The run's setup from the host's flags (research.md R9): one hero per seat up to the highest
-     * present one (a seat emptied on the room screen counts as a player who left at once, with a
-     * placeholder hero); `?down` ids of the run, ignored when they name every player.
+     * The run's setup from the host's flags (research.md R9): one hero per seat up to the highest of
+     * the starters (a seat emptied on the room screen, or in an open room left out at Start, counts
+     * as a player who left at once, with a placeholder hero); `?down` ids of the run, ignored when they name every player.
      */
     const hostSetup = (v: CoopView): Omit<RunSetup, 'present'> | null => {
-      const last = v.players.reduce((top, p) => (p.present ? p.id : top), -1);
-      const seats = v.players.slice(0, last + 1);
-      if (seats.some((p) => p.present && p.hero === null)) return null;
-      const heroes = seats.map((p) => (p.present ? p.hero! : HERO_KINDS[0]!));
+      const ids = coop.starters();
+      const seats = v.players.slice(0, (ids.at(-1) ?? -1) + 1);
+      if (seats.some((p) => ids.includes(p.id) && p.hero === null)) return null;
+      const heroes = seats.map((p) => (ids.includes(p.id) ? p.hero! : HERO_KINDS[0]!));
       const { debug, seed, build, firstBoss, invulnerable, down } = this.options;
       const runDown = debug ? down.filter((id) => id < heroes.length) : [];
       return {
@@ -426,7 +426,9 @@ export class RoomScene extends Phaser.Scene {
           ? coopNoticeText(v.notice)
           : v.awaitingState
             ? COOP_LINES.rejoining(v.rejoinSeconds ?? 0)
-            : '';
+            : v.retakingSeat
+              ? COOP_TEXT.retakingSeat
+              : '';
       notice.setText(shownNotice);
       placeInput(menu);
       const host = v.role === 'host';
@@ -462,8 +464,10 @@ export class RoomScene extends Phaser.Scene {
           ? COOP_TEXT.linkCopied
           : COOP_TEXT.copyLink,
       );
-      buttons.create.enabled = v.connection !== 'connecting';
-      buttons.join.enabled = v.connection !== 'connecting';
+      // With a create or join on its way, or a seat whose run is still to come, the service takes no other.
+      const free = !v.busy && !v.awaitingState;
+      buttons.create.enabled = free;
+      buttons.join.enabled = free;
       for (const b of Object.values(buttons)) b.back.setAlpha(b.enabled ? 1 : 0.5);
       const own = v.players[v.local]?.hero ?? null;
       cards.forEach((card, i) => {

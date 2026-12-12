@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { hashState } from '../../src/core/hash';
-import { REJOIN_MS, RELAY_SILENCE_MS, RETRY_MS, STATE_WAIT_MS } from '../../src/net/coop';
+import {
+  createCoop,
+  REJOIN_MS,
+  RELAY_SILENCE_MS,
+  RETRY_MS,
+  SAVED_SEAT_MS,
+  STATE_WAIT_MS,
+} from '../../src/net/coop';
 import type { LockstepSession } from '../../src/net/session';
+import type { Connect, SocketHandlers } from '../../src/net/socket';
 import {
   createAndJoin,
   createHarness,
@@ -393,15 +401,14 @@ describe('the seat of a run (specs/031-coop-wait-reconnect research.md R8)', () 
     const code = h.host.coop.view().code!;
     h.guest.coop.joinRoom(code);
     h.pump();
-    expect(startRun(h, ['dash', 'orbit'])).toBe(true);
+    expect(startRun(h, ['dash', 'orbit'], { invulnerable: true })).toBe(true);
     runSteps(h, 30);
     const copy = h.browsers[2]!.coop;
     copy.joinRoom(code, 1);
-    h.pump();
-    expect(copy.view()).toMatchObject({ notice: 'started', role: null, runSeat: null });
     const { nextStep } = h.host.coop.session!;
-    runFrames(h, 60);
-    expect(h.host.coop.session!.nextStep).toBeGreaterThan(nextStep + 50);
+    runFor(h, SAVED_SEAT_MS + 100);
+    expect(copy.view()).toMatchObject({ notice: 'started', role: null, runSeat: null });
+    expect(h.host.coop.session!.nextStep).toBeGreaterThan(nextStep + 400);
     for (const b of [h.host, h.guest]) {
       expect(b.coop.sessionView()).toMatchObject({ status: ['here', 'here'], ended: null });
       expect(b.coop.view().connection).toBe('open');
@@ -597,5 +604,320 @@ describe('chat routing (specs/027-coop-quick-chat T005, research.md R1, R2)', ()
     h.now += 500;
     createAndJoin(h);
     expect(h.host.coop.sendChat(1)).toBe(true);
+  });
+});
+
+describe('open rooms (specs/033-open-rooms T011 to T014)', () => {
+  /** One page with a relay the test plays: what it sent with the time, and the socket's handlers. */
+  function scripted() {
+    let now = 0;
+    const sockets: SocketHandlers[] = [];
+    const sent: { at: number; socket: number; kind: string; [field: string]: unknown }[] = [];
+    const connect: Connect = (_address, handlers) => {
+      const socket = sockets.push(handlers) - 1;
+      return {
+        send: (text) => sent.push({ at: now, socket, ...(JSON.parse(text) as { kind: string }) }),
+        close() {},
+      };
+    };
+    const coop = createCoop('ws://test', '1', () => now, connect, '', 'game.example');
+    return {
+      coop,
+      sockets,
+      sent,
+      /** Ticks every 250 ms until `to`, as main.ts does; `each` runs after every tick. */
+      until(to: number, each = () => {}) {
+        while (now < to) {
+          now += 250;
+          coop.tick();
+          each();
+        }
+      },
+      say: (message: object) => sockets.at(-1)!.onMessage(JSON.stringify(message)),
+      asked: () => sent.filter((m) => m.kind === 'list').map((m) => m.at),
+    };
+  }
+
+  const ROOMS = [{ code: 'ABCD', players: 2 }];
+
+  it('takes a relay that leaves open out for one without open rooms, and marks its own messages', () => {
+    const page = scripted();
+    expect(page.coop.view()).toMatchObject({ knowsOpen: null, open: false, runOpen: false });
+    page.coop.createRoom();
+    page.sockets[0]!.onOpen();
+    page.say({ kind: 'created', code: 'ABCD', player: 0 });
+    expect(page.coop.view()).toMatchObject({ role: 'host', knowsOpen: false, open: false });
+    page.coop.setOpen(true);
+    expect(page.coop.view().open).toBe(false);
+    expect(page.sent).toEqual([
+      { at: 0, socket: 0, kind: 'create', version: '1', site: 'game.example' },
+    ]);
+  });
+
+  it("shows the host's switch on every page and keeps it after a run", () => {
+    const h = createHarness(3);
+    createAndJoin(h);
+    const views = () => h.browsers.map((b) => b.coop.view());
+    expect(views().map(({ knowsOpen, open }) => [knowsOpen, open])).toEqual(
+      Array(3).fill([true, false]),
+    );
+    h.guest.coop.setOpen(true);
+    h.pump();
+    expect(views().map(({ open }) => open)).toEqual([false, false, false]);
+    h.host.coop.setOpen(true);
+    h.pump();
+    expect(views().map(({ open }) => open)).toEqual([true, true, true]);
+    expect(startRun(h)).toBe(true);
+    for (const { coop } of h.browsers) {
+      coop.endRun();
+      coop.back();
+    }
+    h.pump();
+    expect(views().map(({ open }) => open)).toEqual([true, true, true]);
+    h.host.coop.setOpen(false);
+    h.pump();
+    expect(views().map(({ open }) => open)).toEqual([false, false, false]);
+  });
+
+  it.each([true, false])('knows after a reload whether the run began open: %s', (open) => {
+    const h = createHarness();
+    createAndJoin(h);
+    h.host.coop.setOpen(open);
+    h.pump();
+    expect(startRun(h)).toBe(true);
+    runSteps(h, 30);
+    const back = h.reload('guest');
+    runFor(h, 3000);
+    expect(back.coop.view()).toMatchObject({ connection: 'open', runSeat: 1, runOpen: open });
+    expect(h.host.coop.view().runOpen).toBe(open);
+    h.host.coop.leave();
+    expect(h.host.coop.view()).toMatchObject({ open: false, runOpen: false });
+  });
+
+  it('asks at once and then every 4 s on one connection, for 60 s', () => {
+    const page = scripted();
+    page.until(1000);
+    expect(page.sockets).toHaveLength(0);
+    page.coop.browse(true);
+    page.sockets[0]!.onOpen();
+    page.say({ kind: 'rooms', list: ROOMS });
+    expect(page.coop.view()).toMatchObject({ knowsOpen: true, rooms: ROOMS, busy: false });
+    page.until(61_000);
+    expect(page.asked()).toEqual(Array.from({ length: 16 }, (_, i) => 1000 + i * 4000));
+    expect(page.sockets).toHaveLength(1);
+    expect(page.sent[0]).toMatchObject({ kind: 'list', version: '1', site: 'game.example' });
+  });
+
+  it('asks nothing while hidden, off the menu or in a room', () => {
+    const page = scripted();
+    page.coop.browse(true);
+    page.sockets[0]!.onOpen();
+    page.coop.setPageHidden(true);
+    page.until(20_000);
+    expect(page.asked()).toEqual([0]);
+    page.coop.setPageHidden(false);
+    expect(page.asked()).toEqual([0, 20_000]);
+    page.coop.browse(false);
+    page.until(40_000);
+    page.coop.browse(true);
+    expect(page.asked()).toEqual([0, 20_000, 40_000]);
+    for (let n = 0; n < 3; n += 1) page.say({ kind: 'rooms', list: ROOMS });
+    page.coop.createRoom();
+    expect(page.coop.view().busy).toBe(true);
+    page.until(50_000);
+    page.say({ kind: 'created', code: 'ABCD', player: 0, open: false });
+    expect(page.coop.view()).toMatchObject({ busy: false, role: 'host' });
+    page.until(60_000);
+    expect(page.asked()).toEqual([0, 20_000, 40_000]);
+    expect(page.sockets).toHaveLength(1);
+  });
+
+  it('is quiet about a connection that closes on the menu and asks again after 10 s', () => {
+    const page = scripted();
+    page.coop.browse(true);
+    page.sockets[0]!.onOpen();
+    page.say({ kind: 'rooms', list: ROOMS });
+    page.until(2000);
+    page.sockets[0]!.onClose();
+    expect(page.coop.view()).toMatchObject({ notice: null, rooms: ROOMS });
+    page.until(11_750);
+    expect(page.sockets).toHaveLength(1);
+    page.until(12_000);
+    expect(page.sockets).toHaveLength(2);
+    // The next connection fails, and then one with a join on its way does.
+    page.sockets[1]!.onClose();
+    expect(page.coop.view().notice).toBeNull();
+    page.until(22_000);
+    page.coop.joinRoom('ABCD');
+    page.sockets[2]!.onClose();
+    expect(page.coop.view()).toMatchObject({ notice: 'connectionLost', busy: false });
+  });
+
+  it('takes a list off after 15 s', () => {
+    const page = scripted();
+    page.coop.browse(true);
+    page.sockets[0]!.onOpen();
+    page.say({ kind: 'rooms', list: ROOMS });
+    page.until(15_000);
+    expect(page.coop.view().rooms).toEqual(ROOMS);
+    page.until(15_250);
+    expect(page.coop.view().rooms).toBeNull();
+  });
+
+  it('stops asking a relay that does not know the question, and the create after it goes on', () => {
+    const page = scripted();
+    page.coop.browse(true);
+    page.coop.createRoom();
+    page.sockets[0]!.onOpen();
+    page.say({ kind: 'error', reason: 'bad' });
+    expect(page.coop.view()).toMatchObject({ knowsOpen: false, notice: null, busy: true });
+    page.say({ kind: 'created', code: 'ABCD', player: 0 });
+    expect(page.coop.view().role).toBe('host');
+    page.coop.leave();
+    page.coop.browse(false);
+    page.coop.browse(true);
+    page.until(20_000);
+    expect(page.asked()).toEqual([0]);
+  });
+
+  it('keeps the list when a join on the same connection is refused, and sends no seat', () => {
+    const page = scripted();
+    page.coop.browse(true);
+    page.sockets[0]!.onOpen();
+    page.say({ kind: 'rooms', list: ROOMS });
+    page.coop.joinRoom('ABCD');
+    page.say({ kind: 'error', reason: 'started' });
+    expect(page.coop.view()).toMatchObject({ notice: 'started', rooms: ROOMS, busy: false });
+    page.until(4000);
+    expect(page.sent).toEqual([
+      { at: 0, socket: 0, kind: 'list', version: '1', site: 'game.example' },
+      { at: 0, socket: 0, kind: 'join', code: 'ABCD', version: '1', site: 'game.example' },
+      { at: 4000, socket: 0, kind: 'list', version: '1', site: 'game.example' },
+    ]);
+  });
+
+  it('asks again for 8 s after started only when the join named a saved seat (PR #232 review)', () => {
+    const page = scripted();
+    page.coop.joinRoom('ABCD', 1);
+    page.sockets[0]!.onOpen();
+    const refuse = () => page.say({ kind: 'error', reason: 'started' });
+    const joins = () => page.sent.filter((m) => m.kind === 'join');
+    refuse();
+    let answered = 1;
+    page.until(20_000, () => {
+      if (joins().length === answered) return;
+      answered = joins().length;
+      expect(page.coop.view()).toMatchObject({ notice: null, busy: true, retakingSeat: true });
+      refuse();
+    });
+    expect(joins().map(({ at, seat }) => [at, seat])).toEqual(
+      [0, 2000, 4000, 6000, 8000].map((at) => [at, 1]),
+    );
+    expect(page.coop.view()).toMatchObject({ notice: 'started', busy: false, retakingSeat: false });
+    page.coop.joinRoom('ABCD');
+    expect(page.coop.view()).toMatchObject({ busy: true, retakingSeat: false });
+  });
+
+  /** An open room of three on the room screen, nobody picked. */
+  function openRoom(): Harness {
+    const h = createHarness(3);
+    createAndJoin(h);
+    h.host.coop.setOpen(true);
+    h.pump();
+    return h;
+  }
+
+  /** The room plays a run to its results; every page but `slow` is back on the room screen. */
+  function playedOnce(h: Harness, slow: number): void {
+    expect(startRun(h)).toBe(true);
+    runSteps(h, 20);
+    for (const { coop } of h.browsers) coop.endRun();
+    h.browsers.forEach(({ coop }, i) => i !== slow && coop.back());
+    h.pump();
+  }
+
+  /** The pages `ids` play `steps` more steps with equal hashes. */
+  function playOn(h: Harness, ids: readonly number[], steps: number): void {
+    const pages = ids.map((id) => h.browsers[id]!);
+    const from = pages[0]!.coop.session!.nextStep;
+    runSteps(h, steps);
+    expect(pages[0]!.coop.session!.nextStep).toBeGreaterThanOrEqual(from + steps);
+    for (const { coop } of pages) {
+      expect(coop.view()).toMatchObject({ connection: 'open', notice: null });
+      const { hashCheck, desync } = coop.sessionView()!;
+      expect(desync).toBeNull();
+      expect(hashCheck!.remote.map(({ hash }) => hash)).toEqual([hashCheck!.local]);
+    }
+  }
+
+  it('starts with the host and one more who picked; the third reads Run already started (FR-005)', () => {
+    const h = openRoom();
+    const [host, second, third] = h.browsers.map((b) => b.coop);
+    second!.pick('orbit');
+    h.pump();
+    expect(host!.starters()).toEqual([1]);
+    expect(host!.canStart()).toBe(false);
+    host!.pick('dash');
+    expect(host!.starters()).toEqual([0, 1]);
+    expect(host!.canStart()).toBe(true);
+    // A private room still waits for everybody.
+    host!.setOpen(false);
+    expect(host!.starters()).toEqual([0, 1, 2]);
+    expect(host!.canStart()).toBe(false);
+    host!.setOpen(true);
+    h.pump();
+    // A first pick and a changed one that reach the host after Start are too late.
+    third!.pick('brick');
+    second!.pick('brick');
+    const setup = { seed: 1, build: [], invulnerable: false, down: [] };
+    expect(host!.start({ ...setup, heroes: ['dash', 'orbit'] })).toBe(true);
+    h.pump();
+    expect(third!.view()).toMatchObject({ role: null, notice: 'started', runs: 0 });
+    for (const coop of [host!, second!]) {
+      expect(coop.view().setup).toMatchObject({ heroes: ['dash', 'orbit'], present: [0, 1] });
+      expect(coop.view().players[2]!.present).toBe(false);
+    }
+  });
+
+  it('tells a returning page who started, also from a page that was told itself (FR-005, trap 2)', () => {
+    const h = openRoom();
+    playedOnce(h, 1);
+    expect(startRun(h, [null, null, null])).toBe(true);
+    runSteps(h, 30);
+    const same = () => {
+      for (const id of [0, 2]) {
+        expect(h.browsers[id]!.coop.view().setup!.present).toEqual([0, 2]);
+        expect(h.browsers[id]!.coop.sessionView()!.status).toEqual(['here', 'left', 'here']);
+      }
+      playOn(h, [0, 2], 120);
+    };
+    h.reload(2);
+    runFor(h, 3000);
+    same();
+    h.reload(0);
+    runFor(h, 3000);
+    same();
+    dropConnection(h, 2);
+    runFor(h, 5000);
+    same();
+  });
+});
+
+describe('a reload while the relay still holds the old connection (PR #232 review)', () => {
+  it.each([false, true])('gets its seat back within 8 s (hub: %s)', (hub) => {
+    const h = createHarness(2, { hub });
+    createAndJoin(h);
+    expect(startRun(h)).toBe(true);
+    runSteps(h, 30);
+    h.guest.cut!();
+    const back = h.reload('guest');
+    expect(back.coop.view()).toMatchObject({ notice: null, busy: true });
+    runFor(h, SAVED_SEAT_MS + 2000);
+    expect(back.coop.view()).toMatchObject({
+      connection: 'open',
+      runSeat: 1,
+      notice: null,
+      retakingSeat: false,
+    });
   });
 });

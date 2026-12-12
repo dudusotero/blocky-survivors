@@ -87,6 +87,7 @@ const coop =
         () => performance.now(),
         connect,
         window.location.origin + window.location.pathname,
+        window.location.host,
       );
 
 const gameOptions = {
@@ -157,11 +158,15 @@ const syncAddress = (code: string | null, seat: number | null): void => {
   const address = `${window.location.pathname}${query === '' ? '' : `?${query}`}${window.location.hash}`;
   window.history.replaceState(withSeat(window.history.state, code, seat), '', address);
 };
+// The room and the seat of the address stay until the join they ask for has its answer, up to 8 s after
+// a reload (`SAVED_SEAT_MS` in src/net/coop.ts), so another reload meanwhile asks for the same seat.
+let asked = flags.room === undefined;
 if (coop !== null) {
   setInterval(() => {
     coop.tick();
-    const { code, runSeat } = coop.view();
-    syncAddress(code, runSeat);
+    const { code, runSeat, busy, notice } = coop.view();
+    asked ||= busy || code !== null || notice !== null;
+    if (asked && !busy) syncAddress(code, runSeat);
   }, 250);
 }
 

@@ -131,6 +131,8 @@ export const COOP_TEXT = {
   runEnded: 'The run has ended.',
   /** The run state of a rejoin did not match (specs/022-coop-revive-four FR-005). */
   couldNotRejoin: 'Could not rejoin.',
+  /** The friend menu of a reloaded page that asks for its seat again (specs/033-open-rooms). */
+  retakingSeat: 'Rejoining…',
   /** Keys of the rejoining screen. */
   rejoiningHint: 'Q to leave',
 } as const;

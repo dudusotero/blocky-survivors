@@ -79,6 +79,8 @@ interface Seat {
   heldUntil: number | null;
   /** Rejoined and no state forwarded to it yet. */
   awaitingState: boolean;
+  /** While `awaitingState`: the player named to answer (specs/033-open-rooms research.md R9). */
+  namer: number | null;
 }
 
 interface Room {
@@ -200,7 +202,7 @@ function send(conn: Connection | null | undefined, message: object): void {
 const ALIVE = JSON.stringify({ kind: 'alive' });
 
 function emptySeat(): Seat {
-  return { conn: null, heldUntil: null, awaitingState: false };
+  return { conn: null, heldUntil: null, awaitingState: false, namer: null };
 }
 
 /**
@@ -281,15 +283,21 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
     live.delete(room);
   }
 
+  /** The page that answers a returned `player`: the lowest other id, as every page computes it. */
+  function namerOf(room: Room, player: number): number | null {
+    return presentIds(room).find((id) => id !== player) ?? null;
+  }
+
   /**
    * Player `lost` of a running room is out: every player who still waits for the run and whom that
-   * one was to answer (the lowest other id answers) is named again with `returned`, so the next page
-   * answers (specs/033-open-rooms research.md R9).
+   * one was named to answer is named again with `returned`, so the next page answers
+   * (specs/033-open-rooms research.md R9). Nobody else's loss counts: a page named twice would play
+   * the returning player from another step than the run it sends.
    */
   function askAgain(room: Room, lost: number): void {
     room.seats.forEach((seat, player) => {
-      if (!seat.awaitingState) return;
-      if (presentIds(room).some((id) => id !== player && id < lost)) return;
+      if (!seat.awaitingState || seat.namer !== lost) return;
+      seat.namer = namerOf(room, player);
       for (const other of others(room, seat.conn)) send(other, { kind: 'returned', player });
     });
   }
@@ -328,7 +336,12 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
     if (room !== undefined && room.phase === 'run') {
       byConn.delete(conn);
       const player = room.seats.findIndex((seat) => seat.conn === conn);
-      room.seats[player] = { conn: null, heldUntil: now + HOLD_MS, awaitingState: false };
+      room.seats[player] = {
+        conn: null,
+        heldUntil: now + HOLD_MS,
+        awaitingState: false,
+        namer: null,
+      };
       for (const other of others(room, conn)) send(other, { kind: 'gone', player });
       askAgain(room, player);
     } else {
@@ -356,16 +369,24 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
         closeRoom(target);
         return;
       }
-      // In an open room only the page that names its own held seat gets one: a stranger would get
-      // another player's place (specs/033-open-rooms FR-003).
-      const lowest = target.open ? -1 : target.seats.findIndex((_, id) => held(id));
-      const seat = held(message.seat) ? message.seat! : lowest;
+      // A page that names a seat gets that one or none: while the relay still holds its dead
+      // connection it asks again, and with another player's seat the two would swap. Naming none, it
+      // gets the lowest held one, but not in an open room, where it may be a stranger
+      // (specs/033-open-rooms FR-003).
+      const asked =
+        message.seat ?? (target.open ? -1 : target.seats.findIndex((_, id) => held(id)));
+      const seat = asked >= 0 && held(asked) ? asked : -1;
       if (seat < 0) {
         send(conn, { kind: 'error', reason: 'started' });
         return;
       }
       const present = others(target, conn);
-      target.seats[seat] = { conn, heldUntil: null, awaitingState: true };
+      target.seats[seat] = {
+        conn,
+        heldUntil: null,
+        awaitingState: true,
+        namer: namerOf(target, seat),
+      };
       byConn.set(conn, target);
       send(conn, {
         kind: 'joined',
@@ -395,7 +416,7 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
       send(conn, { kind: 'error', reason: 'full' });
     } else {
       const present = others(target, conn);
-      target.seats[free] = { conn, heldUntil: null, awaitingState: false };
+      target.seats[free] = { conn, heldUntil: null, awaitingState: false, namer: null };
       byConn.set(conn, target);
       send(conn, {
         kind: 'joined',
@@ -498,7 +519,7 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
           site: message.site,
           open: false,
           seats: [
-            { conn, heldUntil: null, awaitingState: false },
+            { conn, heldUntil: null, awaitingState: false, namer: null },
             emptySeat(),
             emptySeat(),
             emptySeat(),
