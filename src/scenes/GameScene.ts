@@ -3371,7 +3371,6 @@ export class GameScene extends Phaser.Scene implements GameSession {
         back: true,
       });
     }
-    this.setFriendTexts();
     return [
       ...this.chatBubblesView.objects(),
       this.healthBack,
