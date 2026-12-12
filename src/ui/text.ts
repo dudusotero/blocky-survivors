@@ -47,6 +47,9 @@ export const TEXT = {
   levelReached: 'Level reached',
   /** The opening's prompt on its logo shot (specs/025-title-opening FR-003). */
   openingPrompt: 'Tap or press a key to play',
+  /** The title screen's prompts before its first opening and while that waits (specs/032-opening-sound FR-007). */
+  startPrompt: 'Tap or press a key to start',
+  loadingPrompt: 'Loading the music…',
   /** The title screen's links (specs/028-opening-first FR-004). */
   sourceLink: 'Source on GitHub',
   authorLink: 'by Eduardo Sotero',

@@ -26,4 +26,16 @@ describe('held frame of the title screen (specs/028-opening-first FR-003)', () =
     ]);
     expect(pose.shapes.filter((shape) => shape.alpha > 0)).toEqual([]);
   });
+
+  it('draws each prompt at the same place, size and alpha (specs/032-opening-sound FR-007)', () => {
+    const layout = openingLayout(1280, 720);
+    const pose = holdPose(layout);
+    for (const prompt of [TEXT.openingPrompt, TEXT.startPrompt, TEXT.loadingPrompt]) {
+      const [name, drawn] = pose.texts;
+      expect(holdPose(layout, prompt)).toEqual({
+        ...pose,
+        texts: [name, { ...drawn, text: prompt }],
+      });
+    }
+  });
 });

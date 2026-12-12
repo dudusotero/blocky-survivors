@@ -795,7 +795,12 @@ function poseBosses(shot: Shot, time: number, layout: OpeningLayout): Pose {
 const SLAM = 0.15;
 const LIGHTNING_TIME = 0.3;
 
-function poseLogo(shot: Shot, time: number, layout: OpeningLayout): Pose {
+function poseLogo(
+  shot: Shot,
+  time: number,
+  layout: OpeningLayout,
+  promptLine: string = TEXT.openingPrompt,
+): Pose {
   const { width } = layout;
   const slamAt = hitAt(shot, 'slam');
   const promptAt = hitAt(shot, 'prompt');
@@ -837,7 +842,7 @@ function poseLogo(shot: Shot, time: number, layout: OpeningLayout): Pose {
   );
   const prompt = layout.prompt;
   const promptText = text(
-    TEXT.openingPrompt,
+    promptLine,
     width / 2,
     prompt.rect.y + prompt.rect.height / 2,
     prompt.size,
@@ -861,9 +866,10 @@ function poseLogo(shot: Shot, time: number, layout: OpeningLayout): Pose {
 /**
  * The title screen's held frame (specs/028-opening-first research.md R2): the logo shot at the
  * opening's end, when its lightning, flashes and slam are over. It never advances.
+ * `prompt` is drawn in the prompt's place (specs/032-opening-sound FR-007).
  */
-export function holdPose(layout: OpeningLayout): Pose {
-  return poseLogo(SHOTS[SHOTS.length - 1]!, OPENING_LENGTH, layout);
+export function holdPose(layout: OpeningLayout, prompt: string = TEXT.openingPrompt): Pose {
+  return poseLogo(SHOTS[SHOTS.length - 1]!, OPENING_LENGTH, layout, prompt);
 }
 
 /** The pose of `shot` at `time` seconds since the opening started. */
