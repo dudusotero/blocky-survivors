@@ -35,7 +35,8 @@ Operations, changed or new:
 | `CoopView.open` | the room is open now (room screen); false outside a room |
 | `CoopView.runOpen` | the current run is an open room's; set from `open` in `beginRun` and at a `joined` with `rejoin`; false again in `resetRoom` |
 | `CoopView.rooms` | the list, or null: none yet, older than `LIST_OLD_MS` (15000), or `browse` is off |
-| `CoopView.busy` | a create or join is on its way |
+| `CoopView.busy` | a create or join is on its way; Create and Join, and Enter, are off meanwhile |
+| `CoopView.retakingSeat` | that join names the seat the page had before a reload (`joinRoom` with a seat); the menu shows "Rejoining…" meanwhile |
 | `joinRoom(code, seat)` | with a saved seat only: after `started` it asks again every 2 s until `SAVED_SEAT_MS` (8000) after the first join, `busy` meanwhile, and only then shows the notice, since the relay may still hold the connection the page had before its reload (PR #232 review) |
 | `browse(on)` | the menu's list is on screen. While on, the page visible, no room, nothing on its way and `knowsOpen` not false: asks at once and then `LIST_MS` (4000) after the last question; after a closed or failed connection waits `LIST_RETRY_MS` (10000). Off forgets the list |
 | `setOpen(on)` | host only, `knowsOpen` true, no run live: sets `open` and sends it |

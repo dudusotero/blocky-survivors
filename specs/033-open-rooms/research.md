@@ -72,7 +72,7 @@ The task asked whether open rooms make the two older problems reachable in norma
 
 **Decision**: when the relay loses a player of a running room, it says `returned` again for every player who still waits for the run, if the lost one was the one named to answer, which the relay remembers with the waiting seat: the lowest other id connected when `returned` was sent. The next page then answers. `returned` is an ordinary message that today's pages handle, and a player may be named twice since spec 031. **Tried**: 0 of 126, and all 113 tests of the related files pass. A first version that repeated it at every loss broke a test of spec 031, because it named another step for a player who was about to get the run; hence the condition. Its first form, "no lower id connected", also held for a lower id that came back later and was never named: with two players lost together and the lower one lost again, the healthy page named a second step and ended in Connection lost (review of PR #232). It applies to every room, since a condition on open rooms would only add code.
 
-**The relay gives a returning page another lost player's seat: no.** In an open room's run a join gets only the seat it names (FR-003). Private rooms keep the rule and the problem; nothing changes there.
+**The relay gives a returning page another lost player's seat: no.** In every room a join that names a seat gets that one or `started`, so a page that knows its seat never gets another player's. A join that names none (a typed code or a link in a new tab) gets nothing in an open room's run (FR-003) and, as before, the lowest held seat in a private one, where it can still be another lost player's.
 
 ## R10. The two early returns that failed
 

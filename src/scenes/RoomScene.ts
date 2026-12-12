@@ -426,7 +426,9 @@ export class RoomScene extends Phaser.Scene {
           ? coopNoticeText(v.notice)
           : v.awaitingState
             ? COOP_LINES.rejoining(v.rejoinSeconds ?? 0)
-            : '';
+            : v.retakingSeat
+              ? COOP_TEXT.retakingSeat
+              : '';
       notice.setText(shownNotice);
       placeInput(menu);
       const host = v.role === 'host';
@@ -462,8 +464,10 @@ export class RoomScene extends Phaser.Scene {
           ? COOP_TEXT.linkCopied
           : COOP_TEXT.copyLink,
       );
-      buttons.create.enabled = v.connection !== 'connecting';
-      buttons.join.enabled = v.connection !== 'connecting';
+      // With a create or join on its way, or a seat whose run is still to come, the service takes no other.
+      const free = !v.busy && !v.awaitingState;
+      buttons.create.enabled = free;
+      buttons.join.enabled = free;
       for (const b of Object.values(buttons)) b.back.setAlpha(b.enabled ? 1 : 0.5);
       const own = v.players[v.local]?.hero ?? null;
       cards.forEach((card, i) => {

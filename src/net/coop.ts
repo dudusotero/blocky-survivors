@@ -138,6 +138,8 @@ export interface CoopView {
   readonly rooms: readonly ListedRoom[] | null;
   /** A create or join is on its way. */
   readonly busy: boolean;
+  /** That join is for the seat this page had before a reload, up to 8 s; the menu says so. */
+  readonly retakingSeat: boolean;
 }
 
 export interface Coop {
@@ -891,6 +893,7 @@ export function createCoop(
         runOpen,
         rooms: listed !== null && now - listedAt <= LIST_OLD_MS ? listed : null,
         busy: pending,
+        retakingSeat: savedJoin !== null,
       };
     },
     get session() {

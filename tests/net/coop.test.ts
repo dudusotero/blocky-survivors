@@ -807,13 +807,15 @@ describe('open rooms (specs/033-open-rooms T011 to T014)', () => {
     page.until(20_000, () => {
       if (joins().length === answered) return;
       answered = joins().length;
-      expect(page.coop.view()).toMatchObject({ notice: null, busy: true });
+      expect(page.coop.view()).toMatchObject({ notice: null, busy: true, retakingSeat: true });
       refuse();
     });
     expect(joins().map(({ at, seat }) => [at, seat])).toEqual(
       [0, 2000, 4000, 6000, 8000].map((at) => [at, 1]),
     );
-    expect(page.coop.view()).toMatchObject({ notice: 'started', busy: false });
+    expect(page.coop.view()).toMatchObject({ notice: 'started', busy: false, retakingSeat: false });
+    page.coop.joinRoom('ABCD');
+    expect(page.coop.view()).toMatchObject({ busy: true, retakingSeat: false });
   });
 
   /** An open room of three on the room screen, nobody picked. */
@@ -911,6 +913,11 @@ describe('a reload while the relay still holds the old connection (PR #232 revie
     const back = h.reload('guest');
     expect(back.coop.view()).toMatchObject({ notice: null, busy: true });
     runFor(h, SAVED_SEAT_MS + 2000);
-    expect(back.coop.view()).toMatchObject({ connection: 'open', runSeat: 1, notice: null });
+    expect(back.coop.view()).toMatchObject({
+      connection: 'open',
+      runSeat: 1,
+      notice: null,
+      retakingSeat: false,
+    });
   });
 });
