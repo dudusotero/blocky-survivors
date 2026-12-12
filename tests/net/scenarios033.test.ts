@@ -420,6 +420,35 @@ describe('the 30 s clock (T019)', () => {
     playOnTogether(h);
   });
 
+  it('takes two choices in a row together, 30 s after the first was offered', () => {
+    const h = openRun(2);
+    for (const me of h.browsers) me.state!.players[0]!.offersOwed = 2;
+    const { build } = h.host.state!.players[0]!;
+    const levels = () => build.weapons.concat(build.passives).reduce((n, i) => n + i.level, 0);
+    const before = levels();
+    until(h, 2, () => h.guest.state!.players[0]!.offer !== null);
+    const { tick } = h.guest.state!;
+    const took = until(h, 40, () => h.guest.state!.tick > tick);
+    expect(took).toBeGreaterThan(29);
+    expect(took).toBeLessThan(32);
+    expect(levels()).toBe(before + 2);
+    playOnTogether(h);
+  });
+
+  it('counts a choice and a pause over it as one hold', () => {
+    const h = openRun(2);
+    for (const me of h.browsers) me.state!.players[0]!.offersOwed = 1;
+    until(h, 2, () => h.guest.state!.players[0]!.offer !== null);
+    const { tick } = h.guest.state!;
+    seconds(h, 12);
+    pause(h, 'host');
+    const took = 12 + until(h, 40, () => h.guest.state!.tick > tick);
+    expect(took).toBeGreaterThan(29);
+    expect(took).toBeLessThan(32);
+    expect(pausedBy(h)).toEqual([]);
+    playOnTogether(h);
+  });
+
   it('shows every page the same countdown, and none in a private room', () => {
     const h = openRun(3);
     pause(h, 'guest');
@@ -511,6 +540,62 @@ describe('the hidden page (T020)', () => {
     const took = 25 + until(h, 8, () => !choosing());
     expect(took).toBeGreaterThan(29.5);
     expect(took).toBeLessThan(31);
+    playOnTogether(h);
+  });
+
+  it('drops again after another 30 s when hidden again before its run arrives', () => {
+    const h = openRun(2);
+    const guest = () => h.guest.coop.view();
+    hide(h, 'guest');
+    until(h, 31, () => guest().connection === 'rejoining');
+    seconds(h, 5);
+    hide(h, 'guest', false);
+    expect(guest().awaitingState).toBe(true);
+    hide(h, 'guest');
+    until(h, 3, () => guest().connection === 'open');
+    const took = until(h, 40, () => guest().connection === 'rejoining');
+    expect(took).toBeGreaterThan(29);
+    expect(took).toBeLessThan(32);
+    const { tick } = h.host.state!;
+    seconds(h, 2);
+    expect(h.host.state!.tick).toBeGreaterThan(tick);
+    hide(h, 'guest', false);
+    until(h, 3, () => guest().connection === 'open');
+    expect(guest().rejoin).toMatchObject({ matched: true });
+    playOnTogether(h);
+  });
+
+  it('brings both back when the second page is hidden and loses its connection while the first is gone', () => {
+    const h = openRun(3);
+    hide(h, 'host');
+    until(h, 31, () => h.host.coop.view().connection === 'rejoining');
+    seconds(h, 2);
+    hide(h, 'guest');
+    seconds(h, 10);
+    dropConnection(h, 'guest');
+    seconds(h, 5);
+    // Both are away now; P3 alone has the run. They come back 3 s apart.
+    hide(h, 'host', false);
+    seconds(h, 3);
+    hide(h, 'guest', false);
+    until(h, 5, () => h.browsers.every((b) => b.coop.view().connection === 'open'));
+    playOnTogether(h);
+  });
+
+  it('keeps the run of two with the hidden page when the other one drops and returns meanwhile', () => {
+    const h = openRun(2);
+    hide(h, 'guest');
+    until(h, 31, () => h.guest.coop.view().connection === 'rejoining');
+    hide(h, 'host');
+    seconds(h, 10);
+    hide(h, 'guest', false);
+    // P1 alone has the run and cannot play: P2 waits, with the same seat, for more than 60 s.
+    seconds(h, 70);
+    expect(h.guest.coop.view()).toMatchObject({ connection: 'rejoining', notice: null });
+    expect(h.host.coop.view().connection).toBe('open');
+    hide(h, 'host', false);
+    pause(h, 'host', false);
+    until(h, 10, () => h.guest.coop.view().connection === 'open');
     playOnTogether(h);
   });
 
