@@ -5,6 +5,7 @@ import { ENEMY_STATS, isBoss } from './enemies';
 import { recordEvent } from './events';
 import { fireEmberstep } from './emberstep';
 import { dropGem } from './gems';
+import { contactGrowth } from './growth';
 import { fireHopwire } from './hopwire';
 import { baseWeapon } from './items';
 import { bulwarkOn } from './skills';
@@ -288,17 +289,22 @@ export function fireWeapons(state: RunState): void {
 
 /**
  * Each living player loses, for every enemy touching its hero's body (overlapping it or within
- * CONTACT_MARGIN, see `touches`), that kind's contact damage times its hero's contact factor
- * (floored at 0), unless invulnerable or under Bulwark; a hero whose health went down records `hurt` once.
+ * CONTACT_MARGIN, see `touches`), that kind's contact damage times `contactGrowth` times its
+ * hero's contact factor (floored at 0), unless invulnerable or under Bulwark; a hero whose health went
+ * down records `hurt` once. The living heroes are counted once, before the loop, so a hero that falls
+ * here changes the growth only from the next tick (specs/030-harder-runs FR-001).
  */
 export function applyContactDamage(state: RunState): void {
   if (state.invulnerable) return;
+  const growth = contactGrowth(state.tick, state.players.filter(isLiving).length);
   for (const player of state.players) {
     if (!isLiving(player) || bulwarkOn(player)) continue;
     const factor = contactFactor(player);
     let damage = 0;
     for (const enemy of state.enemies) {
-      if (touches(player, enemy)) damage += ENEMY_STATS[enemy.kind].contactDamage * factor;
+      if (touches(player, enemy)) {
+        damage += ENEMY_STATS[enemy.kind].contactDamage * growth * factor;
+      }
     }
     const health = Math.max(0, player.health - damage);
     if (health < player.health) recordEvent(state, 'hurt', player.id);
