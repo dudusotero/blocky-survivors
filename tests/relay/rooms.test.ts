@@ -711,6 +711,8 @@ describe('the list of open rooms (specs/033-open-rooms FR-003)', () => {
     const dead = openHost();
     const reader = conn();
     hub.open(reader, 900);
+    const menu = conn();
+    hub.open(menu, 900);
     const seen: string[][] = [];
     for (let now = 900; now <= 100_900; now += 4000) {
       hub.frame(reader, JSON.stringify({ kind: 'list', version: V, site: SITE }), now);
@@ -723,6 +725,8 @@ describe('the list of open rooms (specs/033-open-rooms FR-003)', () => {
     // The question that counts comes with the second answer; two answers later the dead host is off.
     expect(seen.slice(0, 3)).toEqual(Array(3).fill([quiet.code, dead.code]));
     expect(seen.slice(3)).toEqual(Array(23).fill([quiet.code]));
+    // Without a seat, never answering closes nothing.
+    expect([dead.host.closed, menu.closed]).toEqual([true, false]);
   });
 });
 
@@ -772,10 +776,28 @@ describe('the answer to a returned player (specs/033-open-rooms research.md R9)'
     expect(back.inbox.at(-1)).toEqual({ kind: 'gone', player: 0 });
     say(rooms, second, { kind: 'leave' });
     expect(fourth.inbox.slice(-2)).toEqual([{ kind: 'left', player: 1 }, returned]);
-    // A lower id is connected, so the lost one was not to answer.
+    // The fourth was asked last: a lower id that came back since does not change who was to answer.
     const first = joiner(rooms, code, { site: SITE, seat: 0 });
     say(rooms, fourth, { kind: 'leave' });
-    expect(first.inbox.at(-1)).toEqual({ kind: 'left', player: 3 });
+    expect(first.inbox.slice(-2)).toEqual([{ kind: 'left', player: 3 }, returned]);
+  });
+
+  it('is not asked again when a lower id that came back later is lost again', () => {
+    const rooms = table();
+    const { host, code } = openRoom(rooms, false);
+    const [second, third] = [1, 2].map(() => joiner(rooms, code)) as [TestConn, TestConn];
+    say(rooms, host, { kind: 'begin' });
+    rooms.close(host);
+    rooms.close(second);
+    // The third, who never lost its connection, is asked for the second and is still to answer it.
+    joiner(rooms, code, { site: SITE, seat: 1 });
+    const first = joiner(rooms, code, { site: SITE, seat: 0 });
+    rooms.close(first);
+    expect(third.inbox.slice(-3)).toEqual([
+      { kind: 'returned', player: 1 },
+      { kind: 'returned', player: 0 },
+      { kind: 'gone', player: 0 },
+    ]);
   });
 
   it('is not asked again once the returned player has the run', () => {

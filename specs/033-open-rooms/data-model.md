@@ -8,6 +8,7 @@ Everything here is memory of the relay or of a page. Nothing is saved, the run s
 |---|---|
 | `Room.open` | boolean, false at `create`. Set only by seat 0's `open` in phase `lobby`; constant during a run, so in phase `run` it means "this run began open" (R4) |
 | `Room.site` | string of at most 64 characters from `create`, or null for an unmarked page. Compared, never sent |
+| `Seat.namer` | player id or null: while `awaitingState`, the connected player who was named to answer, the lowest other id at that `returned` (R9) |
 | `Record.knowsOpen` | boolean, false at first; true once the connection sent a valid `site`. Only then may it get `open`, `rooms` or the kind `open` |
 | `Record.askedAt` | ms or null: the first unanswered question that counts. Set by `beat` when null and `now - lastHeard >= ASK_AFTER_MS` (1000); null again at any frame or pong |
 
@@ -16,7 +17,7 @@ Operations, changed or new:
 - `beat(now)`: `tick(now)`, then the relay's `alive` to every open connection, with `askedAt` as above. Replaces the sending in `relay/hub.ts` and `relay/server.ts`.
 - `tick(now)`: a seated connection is gone when `askedAt !== null && now - askedAt >= SILENCE_MS`; held seats as today.
 - `open(conn, now)`: with `MAX_CONNECTIONS` open, closes and forgets the oldest connection without a seat and takes the new one; false only when every one holds a seat.
-- `gone` and `leave` in phase `run`: after the notice about player `p`, `returned { player }` again to the others for every seat with `awaitingState`, unless a connected player other than that one has an id below `p` (R9).
+- `gone` and `leave` in phase `run`: after the notice about player `p`, `returned { player }` again to the others for every seat with `awaitingState` whose `namer` is `p`, and its `namer` is chosen anew (R9).
 
 **Listed room**: `open`, phase `lobby`, `indexed`, version and site of the asker, and at least one seat neither connected nor held.
 
