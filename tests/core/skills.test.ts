@@ -13,6 +13,7 @@ import { createRun, stepRun } from '../../src/core/run';
 import { SKILL_STATS } from '../../src/core/skills';
 import { TURN } from '../../src/core/trig';
 import type {
+  Boss,
   Enemy,
   GameEventKind,
   HeroKind,
@@ -141,6 +142,22 @@ function addEnemy(state: RunState, kind: RegularKind, x: number, y: number, heal
   return enemy;
 }
 
+/** A path that burns around (x, 0) in the next step only. */
+function burnAt(state: RunState, x: number): void {
+  state.burns.push({
+    boss: -1,
+    angle: 0,
+    side: 1,
+    length: 100,
+    halfWidth: 24,
+    points: [
+      { x: x - 50, y: 0 },
+      { x: x + 50, y: 0 },
+    ],
+    end: state.tick,
+  });
+}
+
 function count(state: RunState, kind: GameEventKind, player = 0): number {
   return state.events
     .filter((event) => event.kind === kind && event.player === player)
@@ -216,22 +233,50 @@ describe('using a skill (FR-001)', () => {
   });
 
   it('a fall ends the effect and not the recharge', () => {
-    const ways: Record<string, (state: RunState) => InputCommand> = {
+    const ways: Record<string, (state: RunState, boss: Boss) => InputCommand> = {
       contact: (state) => {
         addEnemy(state, 'cube', 1000, 0);
         return STILL;
       },
       'give-up': () => ({ ...STILL, giveUp: true }),
+      'boss attack': (state, boss) => {
+        // A Slam that lands on Orbit in this tick.
+        boss.phase = 'warn';
+        boss.phaseEnd = state.tick;
+        state.warnings.push({
+          boss: boss.id,
+          attack: 'slam',
+          shape: 'circle',
+          x: 1000,
+          y: 0,
+          radius: SLAM_RADIUS,
+          angle: null,
+          length: null,
+          halfWidth: null,
+          side: null,
+          points: null,
+          start: 0,
+          land: state.tick,
+        });
+        return STILL;
+      },
+      'burning path': (state) => {
+        burnAt(state, 1000);
+        return STILL;
+      },
     };
     for (const [way, fall] of Object.entries(ways)) {
-      const state = quietRun('brick', 'orbit');
+      // The boss stands far away: only its attack matters, in one of the ways.
+      const { state, boss } = runWithBoss({ heroes: ['brick', 'orbit'], x: 5000, attack: 'slam' });
       const orbit = state.players[1]!;
       orbit.x = 1000;
       stepRun(state, [STILL, PRESS]);
       const { recharge } = orbit.skill!;
       orbit.health = 0.001;
-      stepRun(state, [STILL, fall(state)]);
+      stepRun(state, [STILL, fall(state, boss)]);
       expect(orbit.health, way).toBe(0);
+      expect(count(state, 'attackHit', 1), way).toBe(way === 'boss attack' ? 1 : 0);
+      expect(count(state, 'burnHit', 1), way).toBe(way === 'burning path' ? 1 : 0);
       expect(orbit.skill, way).toEqual({ effect: 0, recharge: recharge - 1 });
       stepRun(state, [STILL, STILL]);
       expect(orbit.skill, way).toEqual({ effect: 0, recharge: recharge - 2 });
@@ -313,20 +358,7 @@ describe('Bulwark (US2 AS1, FR-002)', () => {
       state.enemies = state.enemies.filter((enemy) => Math.abs(enemy.x - x) > 200);
       addEnemy(state, 'cube', x + 20, 0);
     },
-    burn: (state, x) => {
-      state.burns.push({
-        boss: -1,
-        angle: 0,
-        side: 1,
-        length: 100,
-        halfWidth: 24,
-        points: [
-          { x: x - 50, y: 0 },
-          { x: x + 50, y: 0 },
-        ],
-        end: state.tick,
-      });
-    },
+    burn: burnAt,
   };
 
   it.each(Object.keys(harms))(
@@ -398,6 +430,16 @@ describe('Bulwark (US2 AS1, FR-002)', () => {
       return { x: fight.body.x, y: fight.body.y };
     });
     expect(positions[0]).toEqual(positions[1]);
+  });
+
+  it('never pushes a Cube through the one behind it', () => {
+    const state = quietRun('brick');
+    state.players[0]!.build.weapons = [];
+    const near = addEnemy(state, 'cube', 32, 0);
+    const far = addEnemy(state, 'cube', 55, 0);
+    stepRun(state, [PRESS]);
+    expect(near.x).toBeGreaterThan(40);
+    expect(far.x).toBeGreaterThan(near.x);
   });
 });
 

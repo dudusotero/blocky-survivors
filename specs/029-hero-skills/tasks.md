@@ -51,14 +51,14 @@ No setup: no new dependency, folder or configuration. The first slice PR also ca
 
 **Independent Test**: quickstart.md part B.
 
-- [ ] T011 [US6] Save the full `pnpm balance` report of the branch before any change, as the "before" of the PR (per-hero table, band line, boss table and damage bench)
-- [ ] T012 [US6] Add `BOT_CROWD` (5) and `wantsSkill(state)` to `lab/bot.ts` by contracts/lab-cli.md and research R13: run state only, no random number; reuse the steering's overlap helpers (depends on T011)
-- [ ] T013 [US6] Add `skill: true` to the bot's command after its move for the tick is known, also on a held move and never with an offer's answer, in `lab/bot.ts` (and where `lab/` builds its commands) (depends on T012)
-- [ ] T014 [US6] Test the rule in `tests/lab/play.test.ts`: each hero presses in its cases and not when recharging, Dash not without a move, Orbit at 300 units from a boss and not at 301, crowded at 5 and not at 4; the same seed gives the same run twice (depends on T013)
-- [ ] T015 [US6] Run the full lab (`pnpm balance`, seeds 1 to 20) with FR-001's starting numbers and check `Band` for Brick and Orbit, `Spread` and `Boss targets`. All pass: keep the numbers. One fails: tune in the order of research R12, one number at a time, inside FR-001's ranges and crowded 4 to 6, and judge each value by the full lab only. Never touch waves, enemies, bosses, weapons or hero stats (depends on T013)
-- [ ] T016 [US6] **STOP if T015 cannot meet the targets inside those ranges**: change nothing outside them, push the branch, escalate to `bot:Coordinator` with the report and the values tried, and end the turn (FR-008). When T015 passes, tick this task with the note "not needed" (depends on T015)
-- [ ] T017 [US6] Run `tests/lab` and confirm the CI bands pass on their seeds with the final numbers; if T015 changed a number, update it in data-model.md (the spec keeps its starting values) (depends on T015)
-- [ ] T018 [US6] Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build`; run `pnpm balance` twice and confirm equal reports; paste the before and after per-hero table, band line, boss table and damage bench in the PR (SC-006) (depends on T014, T016, T017)
+- [x] T011 [US6] Save the full `pnpm balance` report of the branch before any change, as the "before" of the PR (per-hero table, band line, boss table and damage bench)
+- [x] T012 [US6] Add `BOT_CROWD` (5) and `wantsSkill(state)` to `lab/bot.ts` by contracts/lab-cli.md and research R13: run state only, no random number; reuse the steering's overlap helpers (depends on T011)
+- [x] T013 [US6] Add `skill: true` to the bot's command after its move for the tick is known, also on a held move and never with an offer's answer, in `lab/bot.ts` (and where `lab/` builds its commands) (depends on T012)
+- [x] T014 [US6] Test the rule in `tests/lab/play.test.ts`: each hero presses in its cases and not when recharging, Dash not without a move, Orbit at 300 units from a boss and not at 301, crowded at 5 and not at 4; the same seed gives the same run twice (depends on T013)
+- [x] T015 [US6] Run the full lab (`pnpm balance`, seeds 1 to 20) with FR-001's starting numbers and check `Band` for Brick and Orbit, `Spread` and `Boss targets`. All pass: keep the numbers. One fails: tune in the order of research R12, one number at a time, inside FR-001's ranges and crowded 4 to 6, and judge each value by the full lab only. Never touch waves, enemies, bosses, weapons or hero stats (depends on T013)
+- [x] T016 [US6] **STOP if T015 cannot meet the targets inside those ranges**: change nothing outside them, push the branch, escalate to `bot:Coordinator` with the report and the values tried, and end the turn (FR-008). When T015 passes, tick this task with the note "not needed" (depends on T015) — not needed: T015 passes with the starting numbers
+- [x] T017 [US6] Run `tests/lab` and confirm the CI bands pass on their seeds with the final numbers; if T015 changed a number, update it in data-model.md (the spec keeps its starting values) (depends on T015)
+- [x] T018 [US6] Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build`; run `pnpm balance` twice and confirm equal reports; paste the before and after per-hero table, band line, boss table and damage bench in the PR (SC-006) (depends on T014, T016, T017)
 
 **Checkpoint**: the numbers are final; players still see the same game.
 
