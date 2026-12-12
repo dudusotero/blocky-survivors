@@ -424,7 +424,8 @@ describe('the 30 s clock (T019)', () => {
     const h = openRun(2);
     for (const me of h.browsers) me.state!.players[0]!.offersOwed = 2;
     const { build } = h.host.state!.players[0]!;
-    const levels = () => build.weapons.concat(build.passives).reduce((n, i) => n + i.level, 0);
+    const levels = () =>
+      [...build.weapons, ...build.passives].reduce((sum, item) => sum + item.level, 0);
     const before = levels();
     until(h, 2, () => h.guest.state!.players[0]!.offer !== null);
     const { tick } = h.guest.state!;
