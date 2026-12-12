@@ -1,8 +1,8 @@
 // The local relay's WebSocket adapter (specs/021-online-coop research.md R1): one `ws` server per
 // loopback address, so nothing outside this machine can reach it, each frame handed to the pure
-// room table. Every second it pings every connection (a pong counts as heard), sends each one the
-// relay's `alive` and lets the room table count silence and held seats (specs/022-coop-revive-four
-// research.md R6, R8). The room table's limits hold here too (specs/023-relay-online research.md
+// room table. Every second it pings every connection (a pong counts as heard) and lets the room table
+// beat: count silence and held seats, then send each one the relay's `alive`
+// (specs/022-coop-revive-four research.md R6, R8, specs/033-open-rooms research.md R3). The room table's limits hold here too (specs/023-relay-online research.md
 // R4): a connection the table refuses (100 open) is closed at once, and one closed by a limit is
 // gone as any closed connection.
 // It prints one start-up line and nothing about rooms, messages or addresses.
@@ -18,9 +18,8 @@ export const RELAY_PORT = 8787;
  */
 const MAX_PAYLOAD = 270336;
 const HOSTS = ['127.0.0.1', '::1'];
-/** Ping, `alive` and silence check period. */
+/** Period of the pings and of the room table's beat. */
 const BEAT_MS = 1000;
-const ALIVE = JSON.stringify({ kind: 'alive' });
 
 /** The port from `--port <n>`, `RELAY_PORT` without it, or an error message. */
 export function parsePort(args: readonly string[]): number | string {
@@ -83,11 +82,9 @@ export async function startRelay(port: number): Promise<() => void> {
   }
   const beat = setInterval(() => {
     for (const socket of sockets) {
-      if (socket.readyState !== socket.OPEN) continue;
-      socket.ping();
-      socket.send(ALIVE);
+      if (socket.readyState === socket.OPEN) socket.ping();
     }
-    rooms.tick(Date.now());
+    rooms.beat(Date.now());
   }, BEAT_MS);
   process.stdout.write(`Relay listening on ws://localhost:${port}\n`);
   return () => {

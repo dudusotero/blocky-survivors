@@ -2,8 +2,8 @@
 // specs/022-coop-revive-four data-model.md "Relay room table", contracts/relay-protocol.md): rooms
 // with 4-letter codes, up to four seats each, forwarding of `fwd` messages to every other seat, a
 // room phase (`lobby` or `run`) from the browsers' `begin` and `over` notices, the relay's own rule
-// for a gone player (closed, or 5 s without a frame or pong), a gone player's seat held 60 s during
-// a run for its rejoin, the run state of a rejoin forwarded once to that seat, and the limits of
+// for a gone player (closed, or 5 s without a frame or pong after the relay asked it for a sign of
+// life, specs/033-open-rooms research.md R3), a gone player's seat held 60 s during a run for its rejoin, the run state of a rejoin forwarded once to that seat, and the limits of
 // specs/023-relay-online (research.md R4: 100 connections, 25 rooms, 60 frames a second from one
 // connection), the same in both relays. Pure: no sockets,
 // the clock comes in as `now` (milliseconds), codes from an injected random source, and nothing
@@ -28,10 +28,15 @@ export interface Rooms {
   /** A WebSocket pong (or any sign of life without a frame) from `conn`. */
   heard(conn: Connection, now: number): void;
   /**
-   * Counts silence and held seats: a seated connection silent for `SILENCE_MS` is gone, a seat held
-   * for `HOLD_MS` is left. Call about once a second.
+   * Counts silence and held seats: a seated connection that left a question that counts unanswered
+   * for `SILENCE_MS` is gone, a seat held for `HOLD_MS` is left.
    */
   tick(now: number): void;
+  /**
+   * `tick`, then the relay's `alive` to every open connection: the question a page answers with a
+   * sign of life. Call about once a second.
+   */
+  beat(now: number): void;
   /** Rooms held, joinable or not (for tests). */
   size(): number;
 }
@@ -42,8 +47,14 @@ export const MAX_MESSAGE_BYTES = 1024;
 export const MAX_STATE_BYTES = 262144;
 /** Seats of a room (specs/022-coop-revive-four FR-002). */
 export const MAX_SEATS = 4;
-/** A seated connection silent this long is gone (specs/022-coop-revive-four FR-004). */
+/** A seated connection silent this long after a question that counts is gone (specs/033-open-rooms FR-003). */
 export const SILENCE_MS = 5000;
+/**
+ * A question counts only when nothing came from the connection for this long: a page leaves one
+ * unanswered that comes less than 1 s after its own last sign of life (specs/033-open-rooms
+ * research.md R3).
+ */
+export const ASK_AFTER_MS = 1000;
 /** A gone player's seat is held this long during a run (specs/022-coop-revive-four FR-005). */
 export const HOLD_MS = 60000;
 /** Open connections at most: `open` refuses the next one (specs/023-relay-online FR-004). */
@@ -79,6 +90,8 @@ interface Room {
 interface Record {
   /** Last frame or pong, in ms. */
   lastHeard: number;
+  /** The first unanswered question that counts, in ms, or null (specs/033-open-rooms research.md R3). */
+  askedAt: number | null;
   /** Times of the last `MAX_FRAMES_PER_SECOND` frames, a ring (ms). */
   readonly frames: number[];
   /** Where the ring's oldest time is (the next one to replace once it is full). */
@@ -145,6 +158,8 @@ function parseClient(text: string): ClientMessage | null {
 function send(conn: Connection | null | undefined, message: object): void {
   conn?.send(JSON.stringify(message));
 }
+
+const ALIVE = JSON.stringify({ kind: 'alive' });
 
 function emptySeat(): Seat {
   return { conn: null, heldUntil: null, awaitingState: false };
@@ -321,10 +336,24 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
     }
   }
 
+  function heard(record: Record, now: number): void {
+    record.lastHeard = now;
+    record.askedAt = null;
+  }
+
+  /** Silence first, then held seats. */
+  function tick(now: number): void {
+    clock = Math.max(clock, now);
+    for (const [conn, { askedAt }] of [...open]) {
+      if (byConn.has(conn) && askedAt !== null && now - askedAt >= SILENCE_MS) gone(conn, now);
+    }
+    expireHeld(now);
+  }
+
   function receive(conn: Connection, text: string, now: number): void {
     const record = open.get(conn);
     if (record === undefined) return;
-    record.lastHeard = now;
+    heard(record, now);
     clock = Math.max(clock, now);
     // The 61st frame within one second: its 60th predecessor came less than 1000 ms earlier.
     if (
@@ -437,7 +466,7 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
     open(conn, now = clock) {
       if (open.size >= MAX_CONNECTIONS) return false;
       clock = Math.max(clock, now);
-      open.set(conn, { lastHeard: now, frames: [], next: 0 });
+      open.set(conn, { lastHeard: now, askedAt: null, frames: [], next: 0 });
       return true;
     },
     receive,
@@ -448,14 +477,16 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
     },
     heard(conn, now) {
       const record = open.get(conn);
-      if (record !== undefined) record.lastHeard = now;
+      if (record !== undefined) heard(record, now);
     },
-    tick(now) {
-      clock = Math.max(clock, now);
+    tick,
+    beat(now) {
+      // Counting comes before asking: past silence is never held against a page that still answers.
+      tick(now);
       for (const [conn, record] of [...open]) {
-        if (byConn.has(conn) && now - record.lastHeard >= SILENCE_MS) gone(conn, now);
+        if (now - record.lastHeard >= ASK_AFTER_MS) record.askedAt ??= now;
+        conn.send(ALIVE);
       }
-      expireHeld(now);
     },
     size() {
       return live.size;

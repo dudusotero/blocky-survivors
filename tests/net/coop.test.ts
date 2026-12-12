@@ -208,8 +208,9 @@ describe('coop service', () => {
       h.tickRelay(0);
     }
     expect(h.host.coop.view().players[1]!.present).toBe(true);
-    // The guest stops its timer: 5 s later the relay counts it gone and the host sees it leave.
-    for (let n = 0; n < 24; n += 1) {
+    // The guest's page is dead: within 7 s the relay counts it gone and the host sees it leave.
+    h.guest.frozen = true;
+    for (let n = 0; n < 28; n += 1) {
       h.now += 250;
       h.host.coop.tick();
       h.tickRelay(0);

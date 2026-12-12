@@ -1,13 +1,12 @@
 // The relay Worker's pure core (specs/023-relay-online data-model.md "Relay hub", research.md R5):
 // the room table plus a beat driven by incoming frames instead of a timer. When a frame arrives at
-// least `BEAT_MS` after the last beat, every open connection hears the relay's `alive` and the room
-// table counts silence and held seats; with no frames there is no beat (no alarm, no interval).
+// least `BEAT_MS` after the last beat, the room table beats: it counts silence and held seats, then
+// asks every open connection for a sign of life; with no frames there is no beat (no alarm, no interval).
 // No sockets, the clock comes in as `now` (milliseconds), nothing logged or stored.
 import type { Connection, Rooms } from './rooms';
 
-/** Least time between two beats (`alive` to everyone, then the room table's `tick`). */
+/** Least time between two beats of the room table. */
 export const BEAT_MS = 1000;
-const ALIVE = JSON.stringify({ kind: 'alive' });
 
 /** The hub's entry points, one per socket event. */
 export interface Hub {
@@ -43,8 +42,7 @@ export function createHub(rooms: Rooms): Hub {
       if (view !== undefined) rooms.receive(view, text, now);
       if (now - lastBeat < BEAT_MS) return;
       lastBeat = now;
-      for (const open of [...wrapped.keys()]) open.send(ALIVE);
-      rooms.tick(now);
+      rooms.beat(now);
     },
     close(conn, now) {
       const view = wrapped.get(conn);

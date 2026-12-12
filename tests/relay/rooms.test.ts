@@ -9,7 +9,8 @@ import {
 } from '../../relay/rooms';
 
 // specs/021-online-coop SC-002, contracts/relay-protocol.md, research.md R2, with the changes of
-// specs/022-coop-revive-four SC-002 (four seats, broadcast, room phase, the 5 s silence rule).
+// specs/022-coop-revive-four SC-002 (four seats, broadcast, room phase) and
+// of specs/033-open-rooms (the silence rule, the mark and the switch, the list, the seats of open rooms).
 
 interface TestConn extends Connection {
   readonly inbox: unknown[];
@@ -123,31 +124,36 @@ describe('relay rooms', () => {
     expect(late.inbox.at(-1)).toEqual({ kind: 'joined', code, player: 2, present: [0, 1, 2] });
   });
 
-  it('counts a silent player gone after 5 s, after forwarding everything it sent', () => {
+  it('counts a silent player gone 5 s after a question that counts, within 7 s of its last message', () => {
     const rooms = table();
     const { host, guest, code } = pair(rooms);
     const third = conn();
     rooms.open(third, 0);
     say(rooms, third, { kind: 'join', code, version: '1.0.0' });
     say(rooms, host, { kind: 'begin' });
-    rooms.receive(guest, JSON.stringify({ kind: 'fwd', data: { kind: 'resume' } }), 1000);
-    rooms.receive(host, JSON.stringify({ kind: 'alive' }), 4000);
-    rooms.receive(third, JSON.stringify({ kind: 'alive' }), 4000);
-    rooms.heard(host, 5500);
-    rooms.heard(third, 5500);
-    rooms.tick(5999);
+    rooms.receive(guest, JSON.stringify({ kind: 'fwd', data: { kind: 'resume' } }), 1001);
+    const beat = (now: number) => {
+      rooms.heard(host, now - 10);
+      rooms.heard(third, now - 10);
+      rooms.beat(now);
+    };
+    // The question at 2 s comes 999 ms after the guest's message, so it does not count; the one at
+    // 3 s does.
+    for (let now = 2000; now <= 7000; now += 1000) beat(now);
     expect(guest.closed).toBe(false);
-    rooms.tick(6000);
+    beat(8000);
     expect(guest.closed).toBe(true);
     for (const other of [host, third]) {
-      expect(other.inbox.slice(-2)).toEqual([
-        { kind: 'fwd', from: 1, data: { kind: 'resume' } },
-        { kind: 'gone', player: 1 },
-      ]);
+      expect(other.inbox.filter((m) => (m as { kind: string }).kind !== 'alive').slice(-2)).toEqual(
+        [
+          { kind: 'fwd', from: 1, data: { kind: 'resume' } },
+          { kind: 'gone', player: 1 },
+        ],
+      );
     }
     // Anything still arriving on the gone connection is ignored.
     const before = host.inbox.length;
-    rooms.receive(guest, JSON.stringify({ kind: 'fwd', data: { kind: 'back' } }), 6100);
+    rooms.receive(guest, JSON.stringify({ kind: 'fwd', data: { kind: 'back' } }), 8100);
     expect(host.inbox).toHaveLength(before);
     expect(guest.inbox.at(-1)).not.toEqual({ kind: 'error', reason: 'bad' });
   });
