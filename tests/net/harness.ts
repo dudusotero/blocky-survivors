@@ -15,6 +15,7 @@ import type { Connect, SocketHandlers } from '../../src/net/socket';
 export const VERSION = 'test';
 /** Milliseconds per frame of the manual clock. */
 export const FRAME_MS = 16;
+const ALIVE = JSON.stringify({ kind: 'alive' });
 
 /** A browser by role (`host` is browser 0, `guest` browser 1) or by index. */
 export type Who = 'host' | 'guest' | number;
@@ -40,7 +41,7 @@ export interface Browser {
   cut: (() => void) | null;
   /** The relay's side of the current socket, or null. */
   conn: Connection | null;
-  /** The page is frozen: it answers no relay ping (so the relay counts it silent). */
+  /** The page is frozen: it answers no relay ping and no `alive` (so the relay counts it silent). */
   frozen: boolean;
   /** The page is hidden: no frame runs, but its clock and its socket go on. */
   hidden: boolean;
@@ -58,11 +59,11 @@ export interface Harness {
   now: number;
   /** Delivers every queued message, including those sent while delivering. */
   pump(): void;
-  /** Moves the clock on by `ms` and lets the relay count silence, then delivers. */
+  /** Moves the clock on by `ms` and lets the relay beat (without pings), then delivers. */
   tickRelay(ms: number): void;
   /**
    * The relay's beat (relay/server.ts), at most once a second of the clock: every page that is not
-   * frozen answers its ping, every page gets `alive`, the relay counts silence and held seats.
+   * frozen answers its ping, the relay counts silence and held seats, every page gets `alive`.
    */
   beat(): void;
   /**
@@ -119,6 +120,8 @@ export function createHarness(count = 2): Harness {
       }
       const conn: Connection = {
         send(text) {
+          // A frozen page answers no question of the relay.
+          if (me.frozen && text === ALIVE) return;
           queue.push(() => {
             if (open) handlers.onMessage(text);
           });
@@ -182,7 +185,7 @@ export function createHarness(count = 2): Harness {
     },
     tickRelay(ms) {
       harness.now += ms;
-      rooms.tick(harness.now);
+      rooms.beat(harness.now);
       harness.pump();
     },
     beat() {
@@ -191,9 +194,8 @@ export function createHarness(count = 2): Harness {
       for (const me of browsers) {
         if (me.conn === null || me.frozen) continue;
         rooms.heard(me.conn, harness.now);
-        me.conn.send(JSON.stringify({ kind: 'alive' }));
       }
-      rooms.tick(harness.now);
+      rooms.beat(harness.now);
       harness.pump();
     },
     reload(who) {

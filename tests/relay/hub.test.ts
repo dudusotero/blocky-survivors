@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { BEAT_MS, createHub } from '../../relay/hub';
-import { SILENCE_MS, createRooms, type Connection } from '../../relay/rooms';
+import { BEAT_MS, createHub, type Hub } from '../../relay/hub';
+import { MAX_CONNECTIONS, SILENCE_MS, createRooms, type Connection } from '../../relay/rooms';
+import { createCoop, type Coop } from '../../src/net/coop';
+import type { Connect } from '../../src/net/socket';
 
 // specs/023-relay-online data-model.md "Relay hub", research.md R5: the Worker's beat comes from
 // incoming frames, never from a timer.
@@ -70,6 +72,16 @@ describe('relay hub', () => {
     expect([alives(a), alives(b)]).toEqual([3, 2]);
   });
 
+  it('forgets a connection the room table closed to take another one', () => {
+    const hub = setup();
+    const all = Array.from({ length: MAX_CONNECTIONS + 1 }, () => conn());
+    for (const c of all) expect(hub.open(c, 0)).toBe(true);
+    expect(all[0]!.closed).toBe(true);
+    hub.frame(all[0]!, say({ kind: 'create', version: '1' }), 10);
+    expect(all.map(alives)).toEqual([0, ...Array<number>(MAX_CONNECTIONS).fill(1)]);
+    expect(all[0]!.inbox).toEqual([]);
+  });
+
   it('never beats without frames', () => {
     const hub = setup();
     const a = conn();
@@ -79,7 +91,7 @@ describe('relay hub', () => {
     expect(alives(a)).toBe(0);
   });
 
-  it('counts silence only at a beat: a seated connection silent 5 s is gone at the next one', () => {
+  it('counts silence only at a beat: a seated connection silent 5 s after its question is gone at the next one', () => {
     const hub = setup();
     const host = conn();
     const other = conn();
@@ -87,17 +99,75 @@ describe('relay hub', () => {
     hub.open(other, 0);
     hub.frame(host, say({ kind: 'create', version: '1' }), 0);
     // `other` is in no room, so it is never gone for silence; its frames drive the beat.
-    hub.frame(other, say({ kind: 'alive' }), 4500);
+    // This one asks the host, long silent by now, for the first time: the past does not count.
+    const asked = 60000;
+    hub.frame(other, say({ kind: 'alive' }), asked);
+    hub.frame(other, say({ kind: 'alive' }), asked + SILENCE_MS - 500);
     expect(host.closed).toBe(false);
-    // Silent over 5 s, but the frame comes less than a second after the last beat: no count yet.
-    hub.frame(other, say({ kind: 'alive' }), SILENCE_MS + 200);
+    // 5 s without an answer, but the frame comes less than a second after the last beat: no count yet.
+    hub.frame(other, say({ kind: 'alive' }), asked + SILENCE_MS + 200);
     expect(host.closed).toBe(false);
-    hub.frame(other, say({ kind: 'alive' }), 4500 + BEAT_MS);
+    hub.frame(other, say({ kind: 'alive' }), asked + SILENCE_MS - 500 + BEAT_MS);
     expect(host.closed).toBe(true);
     // A closed connection hears no more beats.
     const before = alives(host);
-    hub.frame(other, say({ kind: 'alive' }), SILENCE_MS + 2000);
+    hub.frame(other, say({ kind: 'alive' }), asked + SILENCE_MS + 2000);
     expect(alives(host)).toBe(before);
     expect(alives(other)).toBeGreaterThan(0);
+  });
+});
+
+/** A page with the game's real room service on the hub; `pump` delivers what is on its way. */
+function page(hub: Hub, queue: (() => void)[], clock: () => number): Coop {
+  const connect: Connect = (_address, handlers) => {
+    let live = true;
+    const server: Connection = {
+      send: (text) => queue.push(() => live && handlers.onMessage(text)),
+      close: () =>
+        queue.push(() => {
+          if (!live) return;
+          live = false;
+          handlers.onClose();
+        }),
+    };
+    queue.push(() => {
+      hub.open(server, clock());
+      handlers.onOpen();
+    });
+    return {
+      send: (text) => queue.push(() => hub.frame(server, text, clock())),
+      close: () => {
+        live = false;
+        queue.push(() => hub.close(server, clock()));
+      },
+    };
+  };
+  return createCoop('ws://test', '1', clock, connect);
+}
+
+describe('a quiet host and a friend who joins (specs/033-open-rooms research.md R3)', () => {
+  it('keeps the room of a host whose page was silent for 100 s', () => {
+    let now = 0;
+    const queue: (() => void)[] = [];
+    const pump = () => {
+      while (queue.length > 0) queue.shift()!();
+    };
+    const hub = setup();
+    const host = page(hub, queue, () => now);
+    const friend = page(hub, queue, () => now);
+    host.createRoom();
+    pump();
+    // The host's page is hidden: its timers stand still, but it still answers the relay.
+    now = 100_000;
+    friend.joinRoom(host.view().code!);
+    pump();
+    const seen = [host, friend].map((coop) => {
+      const { notice, players } = coop.view();
+      return { notice, present: players.filter((p) => p.present).map((p) => p.id) };
+    });
+    expect(seen).toEqual([
+      { notice: null, present: [0, 1] },
+      { notice: null, present: [0, 1] },
+    ]);
   });
 });

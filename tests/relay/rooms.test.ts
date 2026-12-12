@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { createHub } from '../../relay/hub';
 import {
   MAX_CONNECTIONS,
   MAX_FRAMES_PER_SECOND,
+  MAX_MESSAGE_BYTES,
   MAX_ROOMS,
   createRooms,
   type Connection,
@@ -9,7 +11,8 @@ import {
 } from '../../relay/rooms';
 
 // specs/021-online-coop SC-002, contracts/relay-protocol.md, research.md R2, with the changes of
-// specs/022-coop-revive-four SC-002 (four seats, broadcast, room phase, the 5 s silence rule).
+// specs/022-coop-revive-four SC-002 (four seats, broadcast, room phase) and of
+// specs/033-open-rooms (the silence rule, the mark, the switch, the list, the seats of open rooms).
 
 interface TestConn extends Connection {
   readonly inbox: unknown[];
@@ -36,6 +39,15 @@ function table(): Rooms {
   return createRooms((n) => {
     next += 1;
     return next % n;
+  });
+}
+
+/** A room table for many rooms: the counter repeats codes after a few, a small LCG does not. */
+function manyCodes(): Rooms {
+  let seed = 1;
+  return createRooms((n) => {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    return seed % n;
   });
 }
 
@@ -123,31 +135,36 @@ describe('relay rooms', () => {
     expect(late.inbox.at(-1)).toEqual({ kind: 'joined', code, player: 2, present: [0, 1, 2] });
   });
 
-  it('counts a silent player gone after 5 s, after forwarding everything it sent', () => {
+  it('counts a silent player gone 5 s after a question that counts, within 7 s of its last message', () => {
     const rooms = table();
     const { host, guest, code } = pair(rooms);
     const third = conn();
     rooms.open(third, 0);
     say(rooms, third, { kind: 'join', code, version: '1.0.0' });
     say(rooms, host, { kind: 'begin' });
-    rooms.receive(guest, JSON.stringify({ kind: 'fwd', data: { kind: 'resume' } }), 1000);
-    rooms.receive(host, JSON.stringify({ kind: 'alive' }), 4000);
-    rooms.receive(third, JSON.stringify({ kind: 'alive' }), 4000);
-    rooms.heard(host, 5500);
-    rooms.heard(third, 5500);
-    rooms.tick(5999);
+    rooms.receive(guest, JSON.stringify({ kind: 'fwd', data: { kind: 'resume' } }), 1001);
+    const beat = (now: number) => {
+      rooms.heard(host, now - 10);
+      rooms.heard(third, now - 10);
+      rooms.beat(now);
+    };
+    // The question at 2 s comes 999 ms after the guest's message, so it does not count; the one at
+    // 3 s does.
+    for (let now = 2000; now <= 7000; now += 1000) beat(now);
     expect(guest.closed).toBe(false);
-    rooms.tick(6000);
+    beat(8000);
     expect(guest.closed).toBe(true);
     for (const other of [host, third]) {
-      expect(other.inbox.slice(-2)).toEqual([
-        { kind: 'fwd', from: 1, data: { kind: 'resume' } },
-        { kind: 'gone', player: 1 },
-      ]);
+      expect(other.inbox.filter((m) => (m as { kind: string }).kind !== 'alive').slice(-2)).toEqual(
+        [
+          { kind: 'fwd', from: 1, data: { kind: 'resume' } },
+          { kind: 'gone', player: 1 },
+        ],
+      );
     }
     // Anything still arriving on the gone connection is ignored.
     const before = host.inbox.length;
-    rooms.receive(guest, JSON.stringify({ kind: 'fwd', data: { kind: 'back' } }), 6100);
+    rooms.receive(guest, JSON.stringify({ kind: 'fwd', data: { kind: 'back' } }), 8100);
     expect(host.inbox).toHaveLength(before);
     expect(guest.inbox.at(-1)).not.toEqual({ kind: 'error', reason: 'bad' });
   });
@@ -454,26 +471,39 @@ describe('held seats and the state message (specs/022-coop-revive-four SC-002)',
 // specs/023-relay-online SC-001, data-model.md "Relay room table", research.md R4.
 describe('relay limits', () => {
   const V = '1.0.0';
-  it('refuses the 101st connection while 100 are open, and admits one again after a close', () => {
+  it('closes the oldest connection without a seat for the 101st, never one in a room', () => {
     const rooms = table();
-    const all = Array.from({ length: MAX_CONNECTIONS }, () => conn());
-    for (const c of all) expect(rooms.open(c, 0)).toBe(true);
+    const { host, guest } = pair(rooms);
+    const idle = Array.from({ length: MAX_CONNECTIONS - 2 }, () => conn());
+    for (const c of idle) expect(rooms.open(c, 0)).toBe(true);
+    const extra = conn();
+    expect(rooms.open(extra, 10)).toBe(true);
+    expect([host, guest, ...idle].filter((c) => c.closed)).toEqual([idle[0]]);
+    say(rooms, idle[0]!, { kind: 'create', version: V }, 10);
+    expect(idle[0]!.inbox).toEqual([]);
+    say(rooms, extra, { kind: 'create', version: V }, 10);
+    expect(extra.inbox[0]).toMatchObject({ kind: 'created' });
+  });
+
+  it('refuses the 101st connection while all 100 hold seats, and admits one again after a close', () => {
+    const rooms = manyCodes();
+    const all: TestConn[] = [];
+    while (all.length < MAX_CONNECTIONS) {
+      const { host, guest, code } = pair(rooms, V);
+      all.push(host, guest, joiner(rooms, code), joiner(rooms, code));
+    }
     const extra = conn();
     expect(rooms.open(extra, 0)).toBe(false);
     // Refused means nothing kept: its frames are ignored.
     rooms.receive(extra, JSON.stringify({ kind: 'create', version: V }), 0);
     expect(extra.inbox).toEqual([]);
+    expect(all.filter((c) => c.closed)).toEqual([]);
     rooms.close(all[0]!, 10);
     expect(rooms.open(extra, 10)).toBe(true);
   });
 
   it('closes the connection of a create while 25 rooms live', () => {
-    // A counter repeats codes after a few rooms; a small LCG draws enough different ones.
-    let seed = 1;
-    const rooms = createRooms((n) => {
-      seed = (seed * 1103515245 + 12345) % 2147483648;
-      return seed % n;
-    });
+    const rooms = manyCodes();
     for (let i = 0; i < MAX_ROOMS; i += 1) {
       const host = conn();
       rooms.open(host, 0);
@@ -490,11 +520,7 @@ describe('relay limits', () => {
   });
 
   it('does not count rooms whose held seats expired before a create, without a tick between', () => {
-    let seed = 1;
-    const rooms = createRooms((n) => {
-      seed = (seed * 1103515245 + 12345) % 2147483648;
-      return seed % n;
-    });
+    const rooms = manyCodes();
     // 25 rooms in a run, each with its only seat held from 1 s on (until 61 s).
     for (let i = 0; i < MAX_ROOMS; i += 1) {
       const host = conn();
@@ -529,5 +555,296 @@ describe('relay limits', () => {
       say(rooms, steady, { kind: 'alive' }, i * 17);
     // The 61st frame comes 1020 ms after the first.
     expect(steady.closed).toBe(false);
+  });
+});
+
+// specs/033-open-rooms contracts/relay-protocol.md, data-model.md "Relay room table".
+const V = '1.0.0';
+const SITE = 'game.test';
+
+/** A page that knows open rooms joins `code`; returns its connection. */
+function joiner(rooms: Rooms, code: string, extra: object = { site: SITE }): TestConn {
+  const page = conn();
+  rooms.open(page);
+  say(rooms, page, { kind: 'join', code, version: V, ...extra });
+  return page;
+}
+
+/** A room created by a page that knows open rooms, opened to everyone unless `open` is false. */
+function openRoom(rooms: Rooms, open = true, version = V, site = SITE) {
+  const host = conn();
+  rooms.open(host);
+  say(rooms, host, { kind: 'create', version, site });
+  if (open) say(rooms, host, { kind: 'open', open: true });
+  return { host, code: (host.inbox[0] as { code: string }).code };
+}
+
+describe('the switch of an open room (specs/033-open-rooms FR-002, FR-003)', () => {
+  it('belongs to the host, reaches the others and is kept for the next run', () => {
+    const rooms = table();
+    const { host, code } = openRoom(rooms, false);
+    expect(host.inbox).toEqual([{ kind: 'created', code, player: 0, open: false }]);
+    const guest = joiner(rooms, code);
+    expect(guest.inbox).toEqual([
+      { kind: 'joined', code, player: 1, present: [0, 1], open: false },
+    ]);
+    const bad = { kind: 'error', reason: 'bad' };
+    say(rooms, guest, { kind: 'open', open: true });
+    expect(guest.inbox.at(-1)).toEqual(bad);
+    say(rooms, host, { kind: 'open', open: true });
+    expect(guest.inbox.at(-1)).toEqual({ kind: 'open', open: true });
+    expect(host.inbox.at(-1)).toEqual({ kind: 'arrived', player: 1 });
+    expect(joiner(rooms, code).inbox[0]).toMatchObject({ kind: 'joined', player: 2, open: true });
+    // Ignored during a run, without an answer; the room is open again after it.
+    say(rooms, host, { kind: 'begin' });
+    const before = [host.inbox.length, guest.inbox.length];
+    say(rooms, host, { kind: 'open', open: false });
+    expect([host.inbox.length, guest.inbox.length]).toEqual(before);
+    say(rooms, guest, { kind: 'over' });
+    expect(joiner(rooms, code).inbox[0]).toMatchObject({ kind: 'joined', player: 3, open: true });
+  });
+
+  it('refuses a site over 64 characters and an open that is not a boolean with bad', () => {
+    const rooms = table();
+    const { host, code } = openRoom(rooms, false);
+    const bad = { kind: 'error', reason: 'bad' };
+    say(rooms, host, { kind: 'open', open: 1 });
+    expect(host.inbox.at(-1)).toEqual(bad);
+    expect(joiner(rooms, code, { site: 'x'.repeat(65) }).inbox).toEqual([bad]);
+    expect(joiner(rooms, code, { site: 'x'.repeat(64) }).inbox[0]).toMatchObject({ open: false });
+  });
+});
+
+describe('the list of open rooms (specs/033-open-rooms FR-003)', () => {
+  /** What a page on the menu that asks at `now` is answered. */
+  function listed(rooms: Rooms, now = 0, version = V, site = SITE): unknown {
+    const reader = conn();
+    rooms.open(reader, now);
+    say(rooms, reader, { kind: 'list', version, site }, now);
+    rooms.close(reader, now);
+    expect(reader.inbox).toHaveLength(1);
+    return (reader.inbox[0] as { list: unknown }).list;
+  }
+
+  it('has a room exactly while a join would get into it', () => {
+    const rooms = table();
+    const { host, code } = openRoom(rooms, false);
+    const row = (players: number) => [{ code, players }];
+    expect(listed(rooms)).toEqual([]);
+    say(rooms, host, { kind: 'open', open: true });
+    expect(listed(rooms)).toEqual(row(1));
+    const guests = [1, 2, 3].map(() => joiner(rooms, code));
+    // Full.
+    expect(listed(rooms)).toEqual([]);
+    say(rooms, guests[2]!, { kind: 'leave' });
+    expect(listed(rooms)).toEqual(row(3));
+    // Running, also while the host is gone and its seat is held.
+    say(rooms, host, { kind: 'begin' });
+    expect(listed(rooms)).toEqual([]);
+    rooms.close(guests[1]!);
+    // The run is over: the gone player's held seat is not free, the fourth one is.
+    say(rooms, guests[0]!, { kind: 'over' });
+    expect(listed(rooms)).toEqual(row(2));
+    const fourth = joiner(rooms, code);
+    expect(fourth.inbox[0]).toMatchObject({ kind: 'joined', player: 3 });
+    expect(listed(rooms)).toEqual([]);
+    say(rooms, fourth, { kind: 'leave' });
+    // The host loses the connection on the room screen.
+    rooms.close(host);
+    expect(listed(rooms)).toEqual([]);
+  });
+
+  it('never has a room again whose host was out when its run ended', () => {
+    const rooms = table();
+    const { host, code } = openRoom(rooms);
+    const guest = joiner(rooms, code);
+    say(rooms, host, { kind: 'begin' });
+    rooms.close(host);
+    expect(listed(rooms)).toEqual([]);
+    say(rooms, guest, { kind: 'over' });
+    expect(listed(rooms)).toEqual([]);
+    expect(joiner(rooms, code).inbox).toEqual([{ kind: 'error', reason: 'notFound' }]);
+  });
+
+  it("has only rooms of the asker's version and site, and is refused inside a room", () => {
+    const rooms = table();
+    const { host, code } = openRoom(rooms);
+    expect(listed(rooms, 0, '1.0.1')).toEqual([]);
+    expect(listed(rooms, 0, V, 'pr-1.test')).toEqual([]);
+    expect(listed(rooms)).toEqual([{ code, players: 1 }]);
+    say(rooms, host, { kind: 'list', version: V, site: SITE });
+    expect(host.inbox.at(-1)).toEqual({ kind: 'error', reason: 'bad' });
+    const page = conn();
+    rooms.open(page);
+    say(rooms, page, { kind: 'list', version: V });
+    expect(page.inbox).toEqual([{ kind: 'error', reason: 'bad' }]);
+  });
+
+  it('puts the fullest rooms first, then the oldest, and 25 of them stay under 1 KB', () => {
+    const rooms = manyCodes();
+    const codes = Array.from({ length: MAX_ROOMS }, () => openRoom(rooms).code);
+    joiner(rooms, codes[3]!);
+    joiner(rooms, codes[7]!);
+    joiner(rooms, codes[7]!);
+    const list = listed(rooms) as { code: string }[];
+    expect(list.slice(0, 2)).toEqual([
+      { code: codes[7], players: 3 },
+      { code: codes[3], players: 2 },
+    ]);
+    expect(list.slice(2).map(({ code }) => code)).toEqual(
+      codes.filter((_, i) => i !== 3 && i !== 7),
+    );
+    expect(JSON.stringify({ kind: 'rooms', list }).length).toBeLessThan(MAX_MESSAGE_BYTES);
+  });
+
+  it('loses a host whose network died on the second answer 8 s later, never one that answers', () => {
+    // Only the reader's questions, every 4 s, drive the beat, as in the relay Worker.
+    const hub = createHub(table());
+    const openHost = () => {
+      const host = conn();
+      hub.open(host, 0);
+      hub.frame(host, JSON.stringify({ kind: 'create', version: V, site: SITE }), 0);
+      hub.frame(host, JSON.stringify({ kind: 'open', open: true }), 0);
+      return { host, code: (host.inbox[0] as { code: string }).code };
+    };
+    const quiet = openHost();
+    const dead = openHost();
+    const reader = conn();
+    hub.open(reader, 900);
+    const seen: string[][] = [];
+    for (let now = 900; now <= 100_900; now += 4000) {
+      hub.frame(reader, JSON.stringify({ kind: 'list', version: V, site: SITE }), now);
+      const answer = reader.inbox.findLast((m) => (m as { kind: string }).kind === 'rooms');
+      seen.push((answer as { list: { code: string }[] }).list.map(({ code }) => code));
+      // A page leaves the question unanswered that comes within 1 s of its own last message, so the
+      // first one, at 0.9 s, does not count.
+      if (now > 1000) hub.frame(quiet.host, JSON.stringify({ kind: 'alive' }), now);
+    }
+    // The question that counts comes with the second answer; two answers later the dead host is off.
+    expect(seen.slice(0, 3)).toEqual(Array(3).fill([quiet.code, dead.code]));
+    expect(seen.slice(3)).toEqual(Array(23).fill([quiet.code]));
+  });
+});
+
+describe("the seats during an open room's run (specs/033-open-rooms FR-003)", () => {
+  it.each([true, false])('open %s: who gets a held seat', (open) => {
+    const rooms = table();
+    const { host, code } = openRoom(rooms, open);
+    const guests = [1, 2].map(() => joiner(rooms, code));
+    say(rooms, host, { kind: 'begin' });
+    for (const guest of guests) rooms.close(guest);
+    const started = [{ kind: 'error', reason: 'started' }];
+    const back = (player: number, present: number[]) => [
+      { kind: 'joined', code, player, present, rejoin: true, open },
+    ];
+    expect(joiner(rooms, code, { site: SITE, seat: 2 }).inbox).toEqual(back(2, [0, 2]));
+    if (open) {
+      // Naming none, a connected seat or a free one.
+      for (const seat of [undefined, 2, 3]) {
+        expect(joiner(rooms, code, { site: SITE, seat }).inbox).toEqual(started);
+      }
+      expect(joiner(rooms, code, { site: SITE, seat: 1 }).inbox).toEqual(back(1, [0, 1, 2]));
+    } else {
+      expect(joiner(rooms, code).inbox).toEqual(back(1, [0, 1, 2]));
+    }
+    expect(joiner(rooms, code).inbox).toEqual(started);
+  });
+});
+
+describe('the answer to a returned player (specs/033-open-rooms research.md R9)', () => {
+  it('is asked of the next page when the one that was to give it is lost, and only then', () => {
+    const rooms = table();
+    const { host, code } = openRoom(rooms, false);
+    const [second, third, fourth] = [1, 2, 3].map(() => joiner(rooms, code)) as [
+      TestConn,
+      TestConn,
+      TestConn,
+    ];
+    say(rooms, host, { kind: 'begin' });
+    rooms.close(third);
+    const back = joiner(rooms, code, { site: SITE, seat: 2 });
+    const returned = { kind: 'returned', player: 2 };
+    expect(fourth.inbox.at(-1)).toEqual(returned);
+    // The host was to answer: the others are asked again, whether it is gone or has left.
+    rooms.close(host);
+    expect(second.inbox.slice(-2)).toEqual([{ kind: 'gone', player: 0 }, returned]);
+    expect(fourth.inbox.slice(-2)).toEqual([{ kind: 'gone', player: 0 }, returned]);
+    expect(back.inbox.at(-1)).toEqual({ kind: 'gone', player: 0 });
+    say(rooms, second, { kind: 'leave' });
+    expect(fourth.inbox.slice(-2)).toEqual([{ kind: 'left', player: 1 }, returned]);
+    // A lower id is connected, so the lost one was not to answer.
+    const first = joiner(rooms, code, { site: SITE, seat: 0 });
+    say(rooms, fourth, { kind: 'leave' });
+    expect(first.inbox.at(-1)).toEqual({ kind: 'left', player: 3 });
+  });
+
+  it('is not asked again once the returned player has the run', () => {
+    const rooms = table();
+    const { host, code } = openRoom(rooms, false);
+    const [second, third] = [1, 2].map(() => joiner(rooms, code)) as [TestConn, TestConn];
+    say(rooms, host, { kind: 'begin' });
+    rooms.close(second);
+    joiner(rooms, code, { site: SITE, seat: 1 });
+    say(rooms, host, { kind: 'state', to: 1, data: {} });
+    rooms.close(host);
+    expect(third.inbox.at(-1)).toEqual({ kind: 'gone', player: 0 });
+  });
+});
+
+describe('a page from before open rooms (specs/033-open-rooms contracts/relay-protocol.md)', () => {
+  it.each([
+    ['alone with pages like it', {}],
+    ['in a room with pages that know open rooms', { site: SITE }],
+  ])('gets the messages and fields of v0.26.0: %s', (_name, others) => {
+    const rooms = table();
+    const marked = 'site' in others;
+    const host = conn();
+    rooms.open(host);
+    say(rooms, host, { kind: 'create', version: V, ...others });
+    const { code } = host.inbox[0] as { code: string };
+    const old = joiner(rooms, code, {});
+    const third = joiner(rooms, code, others);
+    if (marked) {
+      for (const open of [true, false, true]) say(rooms, host, { kind: 'open', open });
+      expect(third.inbox.at(-1)).toEqual({ kind: 'open', open: true });
+    }
+    rooms.beat(500);
+    say(rooms, host, { kind: 'fwd', data: { kind: 'resume' } }, 600);
+    say(rooms, host, { kind: 'begin' }, 600);
+    expect(old.inbox).toEqual([
+      { kind: 'joined', code, player: 1, present: [0, 1] },
+      { kind: 'arrived', player: 2 },
+      { kind: 'alive' },
+      { kind: 'fwd', from: 0, data: { kind: 'resume' } },
+    ]);
+    rooms.close(old, 1000);
+    const back = joiner(rooms, code, { seat: 1 });
+    say(rooms, host, { kind: 'state', to: 1, data: { step: 9 } }, 1100);
+    rooms.close(third, 1200);
+    joiner(rooms, code, { ...others, seat: 2 });
+    say(rooms, host, { kind: 'over' }, 1300);
+    say(rooms, host, { kind: 'open', open: false }, 1400);
+    say(rooms, host, { kind: 'leave' }, 1500);
+    expect(back.inbox).toEqual([
+      { kind: 'joined', code, player: 1, present: [0, 1, 2], rejoin: true },
+      { kind: 'state', data: { step: 9 } },
+      { kind: 'gone', player: 2 },
+      { kind: 'returned', player: 2 },
+      { kind: 'closed' },
+    ]);
+  });
+
+  it('creates a room as before, which nobody finds in the list', () => {
+    const rooms = table();
+    const { host, guest, code } = pair(rooms, V);
+    expect(host.inbox).toEqual([
+      { kind: 'created', code, player: 0 },
+      { kind: 'arrived', player: 1 },
+    ]);
+    expect(guest.inbox).toEqual([{ kind: 'joined', code, player: 1, present: [0, 1] }]);
+    const reader = conn();
+    rooms.open(reader);
+    say(rooms, reader, { kind: 'list', version: V, site: SITE });
+    expect(reader.inbox).toEqual([{ kind: 'rooms', list: [] }]);
   });
 });
