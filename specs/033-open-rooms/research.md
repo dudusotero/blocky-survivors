@@ -48,7 +48,7 @@ Decisions for [plan.md](./plan.md). "Tried" means throwaway code on the commit t
 
 **Trap 2, confirmed.** Tried with the middle seat empty at Start: after a reload the page has `present` `[0, 1, 2]` and reads that player as `gone`; the host has `[0, 2]` and `left`. **Fix**: the run's message says who started (`present`), only when a seat was empty, so the usual message stays as it is; the reloaded page marks the others as left. `GameScene.skipped()` already hides such a player from the field, the tags and the results.
 
-**Not built**: `over` from a left-out player whose page is seconds behind could arrive after `begin` and open the running room. The others need at least a second on the results and a press each to get that far, so this is hypothetical timing.
+**A late `over`** (PR #233 review, repaired in slice 3): `over` from a left-out player whose page is behind can arrive after `begin` and put the running room back in its lobby: a newcomer is then seated in it, and a player of the run who drops reads "Connection lost". The host's `begin` therefore names who is in an open room's run, and the relay ignores an `over` from anybody else.
 
 ## R7. The 30 s clock
 
@@ -63,6 +63,18 @@ Decisions for [plan.md](./plan.md). "Tried" means throwaway code on the commit t
 **Decision**: at 30 s hidden, the service drops its connection as `dropConnection()` does, if another player is connected *who has the run*. A player has the run from the start of the run, or after a return from the first session message they send (`cmds`, `pause`, `resume`, `hash` or `rejoinAt`); those only leave a page that has a session. While hidden in an open room's run the page makes no attempt; shown again it tries at once, then every 2 s, until its 60 s are over.
 
 **A page hidden again before it has its run** ("not verified" in the spec): today `beginRun` holds the shared pause when the page is hidden, but `stateArrived` does not. Such a page would send no command and hold nothing, so the others would wait for it without any clock. It now holds the pause there too, in every room, as spec 021 FR-005 says for any hidden page.
+
+## R8a. A return while a pause holds the run (T037)
+
+**Cause**: the page that answers a return names a step 60 ahead (`nextStep + REJOIN_LEAD`) and sends the run on reaching it. A pause holds the run before that step. The returning page closes and asks again every 7 s, gets its seat and the same promise each time, and gave up 60 s after its loss although the relay still held its seat.
+
+**Decision**: its 60 s begin again with each `rejoinAt` for it. Only a page that has the run sends one, so the run is still there. The seat alone is no sign: two pages that wait for each other, neither with the run, would go on forever; they still give up after 60 s. A page that stays away gets no `rejoinAt`, so page and relay give its seat up after 60 s as before. The wait of spec 031 is counted by the other pages and answers at the stopped step, so it does not change.
+
+**Two pages away together**: with three or four players, two who drop at the same moment (one network) come back in step, and the lowest id, named to answer the other, has no run to send. Without a pause it gets the run within about a second and answers then; with one, the other never got a `rejoinAt`. The relay knows who has the run (`awaitingState`), and in the same order for every page, so it names the lowest other id that has it. Pages cannot tell that alike by themselves, and two that answer name two steps. It sends the name only where it differs from what the pages work out, and not while a page from before this is in the room.
+
+**Alternative**: the run at the stopped step at once, as in a wait. Refused: a pause ends with one message, and the player who paused may run on before the answer reaches them, from a step they have already passed for the returning player.
+
+**What it means for T019 and T020**: a page that waits for its run has no session, holds nothing and is not in `withRun`. While a hidden page holds the pause and no other connected page has the run, the returning page waits as long as the hidden one answers the relay, where the spec's Edge Cases let it give up after its own 60 s.
 
 ## R9. Two players who are away at overlapping times (known from #199)
 

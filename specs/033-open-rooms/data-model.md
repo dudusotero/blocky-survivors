@@ -8,7 +8,8 @@ Everything here is memory of the relay or of a page. Nothing is saved, the run s
 |---|---|
 | `Room.open` | boolean, false at `create`. Set only by seat 0's `open` in phase `lobby`; constant during a run, so in phase `run` it means "this run began open" (R4) |
 | `Room.site` | string of at most 64 characters from `create`, or null for an unmarked page. Compared, never sent |
-| `Seat.namer` | player id or null: while `awaitingState`, the connected player who was named to answer, the lowest other id at that `returned` (R9) |
+| `Room.starters` | the ids of `begin.present`, or null when `begin` named nobody. In phase `run` an `over` from a seat not among them is ignored; null lets every seat end the run |
+| `Seat.namer` | player id or null: while `awaitingState`, the connected player who was named to answer at that `returned` (R9): the lowest other id not itself `awaitingState`, or the lowest other id while the room has an unmarked page or nobody has the run. Sent as `returned.namer` only when it is not the lowest other id (R8a) |
 | `Record.knowsOpen` | boolean, false at first; true once the connection sent a valid `site`. Only then may it get `open`, `rooms` or the kind `open` |
 | `Record.askedAt` | ms or null: the first unanswered question that counts. Set by `beat` when null and `now - lastHeard >= ASK_AFTER_MS` (1000); null again at any frame or pong |
 
@@ -38,6 +39,9 @@ Operations, changed or new:
 | `CoopView.busy` | a create or join is on its way; Create and Join, and Enter, are off meanwhile |
 | `CoopView.retakingSeat` | that join names the seat the page had before a reload (`joinRoom` with a seat); the menu shows "Rejoining…" meanwhile |
 | `joinRoom(code, seat)` | with a saved seat only: after `started` it asks again every 2 s until `SAVED_SEAT_MS` (8000) after the first join, `busy` meanwhile, and only then shows the notice, since the relay may still hold the connection the page had before its reload (PR #232 review) |
+| `ANSWER_MS` | 10000: a create or join not answered this long after it was sent, and again after the connection opened, ends as "Connection lost". Each question for a saved seat counts anew, and nothing counts between two of them. An attempt to take the seat back in a run closes instead and is made again `RETRY_MS` later |
+| a seat being taken back | 60 s without an answer (`REJOIN_MS`) end it, counted from the loss and again from every `rejoinAt` for this page; it closes and asks again every `STATE_WAIT_MS` until the run arrives (R8a) |
+| `CoopView.awaitingState` | the seat is back and the run is to come; for a reloaded page also between two attempts, so it shows no room screen before it has the run |
 | `browse(on)` | the menu's list is on screen. While on, the page visible, no room, nothing on its way and `knowsOpen` not false: asks at once and then `LIST_MS` (4000) after the last question; after a closed or failed connection waits `LIST_RETRY_MS` (10000). Off forgets the list |
 | `setOpen(on)` | host only, `knowsOpen` true, no run live: sets `open` and sends it |
 | `starters()` | ids in order. Private: every present player. Open: present, picked, and local or `inRoom` |
