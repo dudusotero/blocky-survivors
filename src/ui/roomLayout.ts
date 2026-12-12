@@ -73,6 +73,34 @@ export interface MenuLayout {
   readonly fieldSize: number;
 }
 
+/** The code field with Join room at its right, in a column `column` px wide. */
+function fieldRow(left: number, y: number, column: number): Pick<MenuLayout, 'field' | 'join'> {
+  return {
+    field: { x: left, y, width: column - GAP - JOIN_WIDTH, height: MENU_BUTTON_HEIGHT },
+    join: { x: left + column - JOIN_WIDTH, y, width: JOIN_WIDTH, height: MENU_BUTTON_HEIGHT },
+  };
+}
+
+/** Back in the top-right corner of a short screen. */
+function cornerBack(width: number): Rect {
+  return {
+    x: width - MENU_MARGIN - BUTTON_WIDTH,
+    y: MENU_MARGIN,
+    width: BUTTON_WIDTH,
+    height: MENU_BUTTON_HEIGHT,
+  };
+}
+
+/** The heading of a short screen, left of Back in the corner. */
+function cornerHeading(back: Rect): Rect {
+  return {
+    x: MENU_MARGIN,
+    y: MENU_MARGIN + (MENU_BUTTON_HEIGHT - SMALL_HEADING) / 2,
+    width: back.x - GAP - MENU_MARGIN,
+    height: SMALL_HEADING,
+  };
+}
+
 /**
  * The friend menu on a `width` × `height` screen: a centred column (heading, Create room, the code
  * field beside Join room, Back, the notice line) when it fits; else Back moves to the top-right
@@ -81,15 +109,6 @@ export interface MenuLayout {
 export function menuLayout(width: number, height: number): MenuLayout {
   const column = Math.min(MENU_COLUMN, width - 2 * MENU_MARGIN);
   const left = Math.round((width - column) / 2);
-  const fieldRow = (y: number) => ({
-    field: { x: left, y, width: column - GAP - JOIN_WIDTH, height: MENU_BUTTON_HEIGHT },
-    join: {
-      x: left + column - JOIN_WIDTH,
-      y,
-      width: JOIN_WIDTH,
-      height: MENU_BUTTON_HEIGHT,
-    },
-  });
   const regular = HEADING + GAP + 3 * MENU_BUTTON_HEIGHT + 2 * GAP + GAP + LINE;
   if (regular <= height - 2 * MENU_MARGIN) {
     const top = Math.round((height - regular) / 2);
@@ -99,7 +118,7 @@ export function menuLayout(width: number, height: number): MenuLayout {
     return {
       heading: { rect: { x: left, y: top, width: column, height: HEADING }, size: 28 },
       create: { x: left, y: createY, width: column, height: MENU_BUTTON_HEIGHT },
-      ...fieldRow(fieldY),
+      ...fieldRow(left, fieldY, column),
       back: { x: left, y: backY, width: column, height: MENU_BUTTON_HEIGHT },
       notice: {
         rect: { x: left, y: backY + MENU_BUTTON_HEIGHT + GAP, width: column, height: LINE },
@@ -109,29 +128,15 @@ export function menuLayout(width: number, height: number): MenuLayout {
     };
   }
   // Short: Back in the top-right corner, the heading left of it, the rest under them.
-  const back = {
-    x: width - MENU_MARGIN - BUTTON_WIDTH,
-    y: MENU_MARGIN,
-    width: BUTTON_WIDTH,
-    height: MENU_BUTTON_HEIGHT,
-  };
-  const headingLeft = MENU_MARGIN;
+  const back = cornerBack(width);
   const compact = 2 * MENU_BUTTON_HEIGHT + 2 * TIGHT_GAP + LINE;
   const below = back.y + back.height + TIGHT_GAP;
   const top = below + Math.max(0, Math.round((height - MENU_MARGIN - below - compact) / 2));
   const fieldY = top + MENU_BUTTON_HEIGHT + TIGHT_GAP;
   return {
-    heading: {
-      rect: {
-        x: headingLeft,
-        y: MENU_MARGIN + (MENU_BUTTON_HEIGHT - SMALL_HEADING) / 2,
-        width: back.x - GAP - headingLeft,
-        height: SMALL_HEADING,
-      },
-      size: 22,
-    },
+    heading: { rect: cornerHeading(back), size: 22 },
     create: { x: left, y: top, width: column, height: MENU_BUTTON_HEIGHT },
-    ...fieldRow(fieldY),
+    ...fieldRow(left, fieldY, column),
     back,
     notice: {
       rect: { x: left, y: fieldY + MENU_BUTTON_HEIGHT + TIGHT_GAP, width: column, height: LINE },
@@ -139,6 +144,131 @@ export function menuLayout(width: number, height: number): MenuLayout {
     },
     fieldSize: 22,
   };
+}
+
+/** Height of a row of the list of open rooms and of the switch "Open to everyone". */
+const ROW_HEIGHT = 44;
+/** Rows of the list a screen should have room for; with fewer the menu takes its short form. */
+const ROWS_WANTED = 3;
+/** Narrowest landscape screen with the list beside the column; under it both would be too narrow. */
+const BESIDE_WIDTH = 560;
+/** Gap between the column and the list beside it, and the tighter one on a short screen. */
+const BESIDE_GAP = 32;
+/** Padding of a row and the width of its code, 20 px bold. */
+const ROW_PADDING = 12;
+const ROW_CODE_WIDTH = 80;
+/** Widest the switch gets. */
+const SWITCH_WIDTH = 320;
+
+/** One row of the list of open rooms: its touch area and its two texts, both left-aligned. */
+export interface OpenRoomRow {
+  readonly rect: Rect;
+  readonly code: TextBox;
+  /** "1 of 4 players". */
+  readonly players: TextBox;
+}
+
+/** The co-op menu with the list of open rooms (specs/033-open-rooms FR-001). */
+export interface OpenMenuLayout extends MenuLayout {
+  /** "Open rooms", centred in its box. */
+  readonly listHeading: TextBox;
+  /**
+   * The list's area: every row lies in it. The text shown instead of rows wraps in it, centred and
+   * from its top (like the notice), since the area can be much taller than the text.
+   */
+  readonly list: TextBox;
+  /** As many rows as fit, from the top; the first rooms of the list go in them. */
+  readonly rows: readonly OpenRoomRow[];
+}
+
+function openRoomRow(rect: Rect): OpenRoomRow {
+  const codeX = rect.x + ROW_PADDING;
+  const playersX = codeX + ROW_CODE_WIDTH + TIGHT_GAP;
+  const line = { y: rect.y + (rect.height - LINE) / 2, height: LINE };
+  return {
+    rect,
+    code: { rect: { x: codeX, width: ROW_CODE_WIDTH, ...line }, size: 20 },
+    players: {
+      rect: { x: playersX, width: rect.x + rect.width - ROW_PADDING - playersX, ...line },
+      size: 16,
+    },
+  };
+}
+
+/** The co-op menu in its regular form or in its short one (Back in the corner, tighter gaps). */
+function openMenuForm(width: number, height: number, short: boolean): OpenMenuLayout {
+  const beside = width > height && width >= BESIDE_WIDTH;
+  const gap = short ? TIGHT_GAP : GAP;
+  const columnGap = short ? GAP : BESIDE_GAP;
+  const free = width - 2 * MENU_MARGIN;
+  const column = Math.min(MENU_COLUMN, beside ? Math.floor((free - columnGap) / 2) : free);
+  const left = Math.round((width - (beside ? 2 * column + columnGap : column)) / 2);
+  // The longest notice takes two lines, and below the column the list follows it.
+  const noticeSize = short || column < 330 ? 14 : 16;
+  const noticeHeight = short ? 36 : 40;
+  const regularHeight = HEADING + 3 * MENU_BUTTON_HEIGHT + 4 * GAP + noticeHeight;
+  const corner = cornerBack(width);
+  // The heading's top in the regular form; in the short form the heading is beside Back.
+  const top = beside
+    ? Math.max(MENU_MARGIN, Math.round((height - regularHeight) / 2))
+    : MENU_MARGIN;
+  const createY = short ? corner.y + corner.height + gap : top + HEADING + gap;
+  const fieldY = createY + MENU_BUTTON_HEIGHT + gap;
+  const underField = fieldY + MENU_BUTTON_HEIGHT + gap;
+  const noticeY = short ? underField : underField + MENU_BUTTON_HEIGHT + gap;
+  const cornerBox = cornerHeading(corner);
+  const row = fieldRow(left, fieldY, column);
+
+  const listX = beside ? left + column + columnGap : left;
+  // Beside the column, the list's heading is level with the menu's, or with Create room when short.
+  const listHeadingY = beside ? (short ? createY : top) : noticeY + noticeHeight + gap;
+  const listHeadingHeight = short ? LINE : beside ? HEADING : SMALL_HEADING;
+  const listY = listHeadingY + listHeadingHeight + (beside ? gap : TIGHT_GAP);
+  const listHeight = Math.max(0, height - MENU_MARGIN - listY);
+  const count = Math.floor((listHeight + TIGHT_GAP) / (ROW_HEIGHT + TIGHT_GAP));
+  return {
+    heading: short
+      ? { rect: cornerBox, size: cornerBox.width < 180 ? 16 : 22 }
+      : { rect: { x: left, y: top, width: column, height: HEADING }, size: 28 },
+    create: { x: left, y: createY, width: column, height: MENU_BUTTON_HEIGHT },
+    ...row,
+    back: short ? corner : { x: left, y: underField, width: column, height: MENU_BUTTON_HEIGHT },
+    notice: {
+      rect: { x: left, y: noticeY, width: column, height: noticeHeight },
+      size: noticeSize,
+    },
+    // Four wide letters fit the field of the narrowest landscape phones too.
+    fieldSize: row.field.width < 120 ? 18 : short ? 22 : 24,
+    listHeading: {
+      rect: { x: listX, y: listHeadingY, width: column, height: listHeadingHeight },
+      size: short ? 16 : 20,
+    },
+    list: {
+      rect: { x: listX, y: listY, width: column, height: listHeight },
+      size: short ? 14 : 16,
+    },
+    rows: Array.from({ length: count }, (_, i) =>
+      openRoomRow({
+        x: listX,
+        y: listY + i * (ROW_HEIGHT + TIGHT_GAP),
+        width: column,
+        height: ROW_HEIGHT,
+      }),
+    ),
+  };
+}
+
+/**
+ * The co-op menu with the list of open rooms (specs/033-open-rooms data-model.md "Screens"): the
+ * parts of `menuLayout`, with the list beside the column on a landscape screen and below it on a
+ * portrait one. When the regular form does not fit, or leaves fewer than three rows, Back moves to
+ * the top-right corner and the gaps tighten. `menuLayout` stays for a relay without open rooms.
+ */
+export function openMenuLayout(width: number, height: number): OpenMenuLayout {
+  const regular = openMenuForm(width, height, false);
+  const { rect } = regular.notice;
+  const fits = rect.y + rect.height <= height - MENU_MARGIN;
+  return fits && regular.rows.length >= ROWS_WANTED ? regular : openMenuForm(width, height, true);
 }
 
 /** One hero card of the room screen and where its parts go. */
@@ -163,6 +293,8 @@ export interface RoomLayout {
   readonly copy: Rect;
   /** The co-op chat button, between the code and Copy link (specs/027-coop-quick-chat R11). */
   readonly chat: Rect;
+  /** The host's switch "Open to everyone", right above the cards; null without it. */
+  readonly openSwitch: Rect | null;
   readonly cards: readonly RoomCard[];
   /** "Waiting for a friend to join" and the like, centred in its box. */
   readonly status: TextBox;
@@ -214,9 +346,11 @@ function roomCard(hero: HeroKind, rect: Rect): RoomCard {
  * button and Copy link at the right; a bottom band with Start and Leave at the right and the status line at their
  * left (on a narrow screen the status line takes its own row above them); the three hero cards in
  * between, stacked on a portrait screen and side by side otherwise. The keys hint sits under the
- * cards when there is room for it, never on a narrow screen (a phone, which has no keys).
+ * cards when there is room for it, never on a narrow screen (a phone, which has no keys). With
+ * `withSwitch` (the host, with a relay that knows open rooms, specs/033-open-rooms FR-002) the
+ * switch takes a row above the cards; without it nothing moves.
  */
-export function roomLayout(width: number, height: number): RoomLayout {
+export function roomLayout(width: number, height: number, withSwitch = false): RoomLayout {
   const gap = roomGap(height);
   const top = MENU_MARGIN;
   const copy = {
@@ -264,7 +398,7 @@ export function roomLayout(width: number, height: number): RoomLayout {
         },
         size: 16,
       };
-  const areaTop = top + MENU_BUTTON_HEIGHT + gap;
+  const areaTop = top + MENU_BUTTON_HEIGHT + gap + (withSwitch ? ROW_HEIGHT + gap : 0);
   const areaBottom = (ownRow ? status.rect.y : bottomY) - gap;
   // The hint takes a line under the cards when the cards keep their least height with it.
   const count = HERO_KINDS.length;
@@ -298,6 +432,15 @@ export function roomLayout(width: number, height: number): RoomLayout {
       rects.push({ x: x0 + i * (cardWidth + GAP), y, width: cardWidth, height: cardHeight });
     }
   }
+  const switchWidth = Math.min(SWITCH_WIDTH, width - 2 * MENU_MARGIN);
+  const openSwitch: Rect | null = withSwitch
+    ? {
+        x: Math.round((width - switchWidth) / 2),
+        y: rects[0]!.y - gap - ROW_HEIGHT,
+        width: switchWidth,
+        height: ROW_HEIGHT,
+      }
+    : null;
   const lastCard = rects[rects.length - 1]!;
   const hint: TextBox | null = withHint
     ? {
@@ -314,6 +457,7 @@ export function roomLayout(width: number, height: number): RoomLayout {
     code,
     copy,
     chat,
+    openSwitch,
     cards: HERO_KINDS.map((hero, i) => roomCard(hero, rects[i]!)),
     status,
     hint,

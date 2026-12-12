@@ -216,7 +216,7 @@ export interface SelectSnapshot {
   readonly hint: Rect;
   /** The Options button (its touch area). */
   readonly options: Rect;
-  /** The Play with a friend button, or null when no relay address is known (specs/021-online-coop). */
+  /** The Play together button, or null when no relay address is known (specs/021-online-coop). */
   readonly friend: Rect | null;
   /** Connection lost or The room was closed, shown in the hint's place; null otherwise. */
   readonly notice: string | null;
@@ -447,7 +447,8 @@ export const NO_OPENING: OpeningSnapshot = Object.freeze({
 
 /**
  * The room this browser is in (specs/021-online-coop/contracts/debug-api.md, changed by
- * specs/022-coop-revive-four/contracts/debug-api.md and specs/031-coop-wait-reconnect/contracts/debug-api.md).
+ * specs/022-coop-revive-four/contracts/debug-api.md, specs/031-coop-wait-reconnect/contracts/debug-api.md
+ * and specs/033-open-rooms/contracts/debug-api.md).
  */
 export interface RoomSnapshot {
   readonly code: string | null;
@@ -486,9 +487,26 @@ export interface RoomSnapshot {
     readonly hash: number;
     readonly matched: boolean;
   } | null;
+  /** In a run: it is an open room's run. Else: the room is open now. */
+  readonly open: boolean;
+  /** The countdown of a pause or choice in an open room's run, only while it is drawn. */
+  readonly hold: HoldSnapshot | null;
 }
 
-/** The friend menu or the room screen as drawn (specs/021-online-coop/contracts/debug-api.md). */
+/** A hold's countdown as drawn (specs/033-open-rooms/contracts/debug-api.md). */
+export interface HoldSnapshot {
+  /** The holders the line is about, in id order; on the holder's own screen the local player. */
+  readonly players: readonly number[];
+  /** Whole seconds left, 0 to 10. */
+  readonly seconds: number;
+  /** The line as drawn, e.g. "Player 2 paused… 10" or "Resuming in 10". */
+  readonly text: string;
+}
+
+/**
+ * The friend menu or the room screen as drawn (specs/021-online-coop/contracts/debug-api.md, changed
+ * by specs/033-open-rooms/contracts/debug-api.md).
+ */
 export interface RoomScreenSnapshot {
   readonly screen: 'menu' | 'room';
   readonly width: number;
@@ -511,6 +529,22 @@ export interface RoomScreenSnapshot {
     /** "P1" to "P4" of each player who picked this hero, and "You" for the local one. */
     readonly tags: readonly string[];
   }[];
+  /** The menu's list of open rooms; null on the room screen and with a relay without open rooms. */
+  readonly openRooms: {
+    /** The rows drawn, in their order. */
+    readonly rows: readonly {
+      readonly code: string;
+      readonly players: number;
+      readonly text: string;
+      readonly rect: Rect;
+    }[];
+    /** The highlighted row's room code. */
+    readonly highlighted: string | null;
+    /** The line shown instead of rows. */
+    readonly text: string | null;
+  } | null;
+  /** The host's switch; null on the menu, for guests and with a relay without open rooms. */
+  readonly openSwitch: { readonly on: boolean; readonly rect: Rect } | null;
 }
 
 /** Where the debug API reads the room from: the coop service's view and the room scene. */
@@ -529,12 +563,14 @@ const NO_ROOM: RoomSource = { room: () => null, screen: () => null };
 
 /**
  * The room from the coop service's view, its roster (the run's players with their status, or the
- * seated players) and its run's session view; null outside a room.
+ * seated players), its run's session view and the countdown the run screen draws (`hold`); null
+ * outside a room.
  */
 export function roomSnapshot(
   view: CoopView,
   session: SessionView | null,
   roster: RoomSnapshot['players'],
+  hold: HoldSnapshot | null = null,
 ): RoomSnapshot | null {
   if (view.role === null) return null;
   return {
@@ -551,6 +587,8 @@ export function roomSnapshot(
     hashCheck: session?.hashCheck ?? null,
     desync: session?.desync ?? null,
     rejoin: view.rejoin,
+    open: session === null ? view.open : view.runOpen,
+    hold,
   };
 }
 
@@ -1004,6 +1042,10 @@ function freezeRoom(room: RoomSnapshot): RoomSnapshot {
           }),
     pausedBy: Object.freeze([...room.pausedBy]),
     rejoin: room.rejoin === null ? null : Object.freeze({ ...room.rejoin }),
+    hold:
+      room.hold === null
+        ? null
+        : Object.freeze({ ...room.hold, players: Object.freeze([...room.hold.players]) }),
     hashCheck:
       room.hashCheck === null
         ? null
@@ -1030,6 +1072,24 @@ function freezeRoomScreen(screen: RoomScreenSnapshot): RoomScreenSnapshot {
         }),
       ),
     ),
+    openRooms:
+      screen.openRooms === null
+        ? null
+        : Object.freeze({
+            ...screen.openRooms,
+            rows: Object.freeze(
+              screen.openRooms.rows.map((row) =>
+                Object.freeze({ ...row, rect: Object.freeze({ ...row.rect }) }),
+              ),
+            ),
+          }),
+    openSwitch:
+      screen.openSwitch === null
+        ? null
+        : Object.freeze({
+            ...screen.openSwitch,
+            rect: Object.freeze({ ...screen.openSwitch.rect }),
+          }),
   });
 }
 

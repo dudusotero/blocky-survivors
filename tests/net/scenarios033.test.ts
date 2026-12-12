@@ -450,6 +450,30 @@ describe('the 30 s clock (T019)', () => {
     playOnTogether(h);
   });
 
+  it('tells the 30 s used up on a tick, whose next hold ends at once, until the run moves on', () => {
+    const h = openRun(2);
+    const usedUp = () => h.host.coop.hold().usedUp(0);
+    for (const me of h.browsers) me.state!.players[0]!.offersOwed = 1;
+    until(h, 2, () => h.host.state!.players[0]!.offer !== null);
+    seconds(h, 20);
+    pause(h, 'guest');
+    seconds(h, 9);
+    expect([h.host.coop.sessionView()!.chosen, usedUp()]).toEqual([false, false]);
+    seconds(h, 5);
+    // P1's card is taken, but P2's pause still keeps the run on the same tick.
+    expect([h.host.coop.sessionView()!.chosen, usedUp()]).toEqual([true, true]);
+    pause(h, 'host');
+    expect(pausedBy(h)).toEqual([0, 1]);
+    runFrames(h, 2);
+    expect([pausedBy(h), usedUp()]).toEqual([[1], true]);
+    pause(h, 'guest', false);
+    seconds(h, 1);
+    expect(usedUp()).toBe(false);
+    pause(h, 'host');
+    seconds(h, 5);
+    expect(pausedBy(h)).toEqual([0]);
+  });
+
   it('shows every page the same countdown, and none in a private room', () => {
     const h = openRun(3);
     pause(h, 'guest');
@@ -578,6 +602,51 @@ describe('the hidden page (T020)', () => {
     until(h, 3, () => guest().connection === 'open');
     expect(guest().rejoin).toMatchObject({ matched: true });
     playOnTogether(h);
+  });
+
+  /** P2 is back in its seat, hidden again before its run arrives, and loses its connection after 4 s. */
+  function lostBeforeItsRun(): Harness {
+    const h = openRun(3);
+    pause(h, 'host');
+    dropConnection(h, 'guest');
+    until(h, 3, () => h.guest.coop.view().awaitingState);
+    hide(h, 'guest');
+    seconds(h, 4);
+    dropConnection(h, 'guest');
+    pause(h, 'host', false);
+    return h;
+  }
+
+  it('tries when shown after its own 60 s while the relay still holds its seat', () => {
+    const h = lostBeforeItsRun();
+    // Its 60 s count from the answer to its return, 4 s before the relay's.
+    seconds(h, 58);
+    expect(h.guest.coop.view()).toMatchObject({ connection: 'rejoining', rejoinSeconds: 0 });
+    expect(h.host.coop.sessionView()!.status[1]).toBe('gone');
+    hide(h, 'guest', false);
+    expect(h.guest.coop.view().awaitingState).toBe(true);
+    until(h, 3, () => h.guest.coop.view().connection === 'open');
+    playOnTogether(h);
+  });
+
+  it('reads Connection lost when shown after the relay has given its seat up', () => {
+    const h = lostBeforeItsRun();
+    seconds(h, 62);
+    expect(h.host.coop.sessionView()!.status[1]).toBe('left');
+    hide(h, 'guest', false);
+    runFrames(h, 2);
+    expect(h.guest.coop.view()).toMatchObject({ role: null, notice: 'connectionLost' });
+  });
+
+  it('comes back by itself while hidden in a private room', () => {
+    const h = createHarness(2);
+    createAndJoin(h);
+    expect(startRun(h, undefined, { invulnerable: true })).toBe(true);
+    runSteps(h, 30);
+    hide(h, 'guest');
+    dropConnection(h, 'guest');
+    until(h, 5, () => h.guest.coop.view().connection === 'open');
+    expect(h.guest.coop.view().rejoin).toMatchObject({ matched: true });
   });
 
   it('keeps the connection of a hidden page that has the run alone while its clock hardly runs', () => {

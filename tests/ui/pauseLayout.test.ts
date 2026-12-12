@@ -513,7 +513,7 @@ describe.each([
   [
     'waiting screen',
     'specs/031-coop-wait-reconnect FR-005',
-    COOP_LINES.waitingForGone(4, [1, 2, 3], 60),
+    COOP_LINES.waitingForGone({ players: 4, open: false }, [1, 2, 3], 60),
   ],
 ])('%s at the Web QA sizes (%s)', (_screen, _spec, heading) => {
   /** About 0.6 of the font size per character of the longest heading, as the game font draws it. */

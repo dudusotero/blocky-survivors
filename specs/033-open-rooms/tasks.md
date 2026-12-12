@@ -97,25 +97,25 @@ No setup: no new dependency, folder or configuration. The first slice PR also ca
 
 ### Step 4a: pure modules and the run screen
 
-- [ ] T024 [P] [US1] In `src/ui/text.ts`, every text of data-model.md "Texts": "Play together", the list, the switch, `COOP_LINES` by `{ players, open }`, the countdowns. Tests in `tests/ui/text.test.ts`: each row of the spec's table for two players in a private and an open room, three and four players in both
-- [ ] T025 [P] [US1] In `src/ui/roomLayout.ts`, `openMenuLayout` and the switch's row (data-model.md "Screens"; FR-008). Tests in the layout's test file under `tests/ui/`: at the four sizes everything inside the screen, nothing overlapping, the least sizes of FR-008, three rows or more at the three sizes, at least one at 640×280; without the new parameter today's rectangles
-- [ ] T026 [P] [US1] Create `src/ui/openListInput.ts` (data-model.md "Screens"; FR-001) with `tests/ui/openListInput.test.ts`: the highlight stays with its room when the list changes and goes with it, Enter with and without letters in the field, a press whose room has moved or left
-- [ ] T027 [P] [US1] In `src/debug/api.ts`, `openRooms`, `openSwitch`, `room.open` and `room.hold` (contracts/debug-api.md), frozen like the rest, with tests in `tests/debug/api.test.ts`
-- [ ] T028 [US3] In `src/scenes/GameScene.ts`, the hold listener (research R7): closes Options and the confirmation, resumes, takes the highlighted card; removed at shutdown. It must work while `src/scenes/OptionsScene.ts` has paused the scene (depends on T024)
-- [ ] T029 [US3] In `src/scenes/GameScene.ts` and `src/scenes/OfferPanel.ts`, the names and the countdowns on both sides (FR-004, FR-006; data-model.md "Texts"), and `room.hold` as drawn (depends on T027, T028)
-- [ ] T030 [US2] In `src/scenes/GameScene.ts`, a player left out while on the results goes to the co-op menu, which shows the notice `started` (FR-005) (depends on T029)
+- [x] T024 [P] [US1] In `src/ui/text.ts`, every text of data-model.md "Texts": "Play together", the list, the switch, `COOP_LINES` by `{ players, open }`, the countdowns. Tests in `tests/ui/text.test.ts`: each row of the spec's table for two players in a private and an open room, three and four players in both
+- [x] T027 [P] [US1] In `src/debug/api.ts`, `openRooms`, `openSwitch`, `room.open` and `room.hold` (contracts/debug-api.md), frozen like the rest, with tests in `tests/debug/api.test.ts`
+- [x] T025 [P] [US1] In `src/ui/roomLayout.ts`, `openMenuLayout` and the switch's row (data-model.md "Screens"; FR-008). Tests in the layout's test file under `tests/ui/`: at the four sizes everything inside the screen, nothing overlapping, the least sizes of FR-008, three rows or more at the three sizes, at least one at 640×280; without the new parameter today's rectangles
+- [x] T026 [P] [US1] Create `src/ui/openListInput.ts` (data-model.md "Screens"; FR-001) with `tests/ui/openListInput.test.ts`: the highlight stays with its room when the list changes and goes with it, Enter with and without letters in the field, a press whose room has moved or left
+- [x] T028 [US3] In `src/scenes/GameScene.ts`, the hold listener (research R7): closes Options and the confirmation, resumes, takes the highlighted card; removed at shutdown. It must work while `src/scenes/OptionsScene.ts` has paused the scene (depends on T024)
+- [x] T029 [US3] In `src/scenes/GameScene.ts` and `src/scenes/OfferPanel.ts`, the names and the countdowns on both sides (FR-004, FR-006; data-model.md "Texts"), and `room.hold` as drawn (depends on T027, T028)
+- [x] T030 [US2] In `src/scenes/GameScene.ts`, a player left out while on the results goes to the co-op menu, which shows the notice `started` (FR-005) (depends on T029)
 
 ### Step 4b: the co-op screens
 
-- [ ] T031 [US1] In `src/scenes/RoomScene.ts`, the list on the menu: `browse` while it is shown, rows, texts, highlight, keys, taps and clicks; buttons follow `busy`; today's layout when `knowsOpen` is false (FR-001) (depends on T024, T025, T026, T027)
-- [ ] T032 [US2] In `src/scenes/RoomScene.ts`, the switch (tap, click, O; host only, with `knowsOpen`), the status lines of data-model.md "Texts" and Start in an open room (FR-002, FR-005) (depends on T031)
-- [ ] T033 [P] [US1] "Play together" on the select's button in `src/scenes/TitleScene.ts` and in the measure of `src/ui/selectLayout.ts`, with the tests and comments that name the old text (depends on T024)
+- [x] T031 [US1] In `src/scenes/RoomScene.ts`, the list on the menu: `browse` while it is shown, rows, texts, highlight, keys, taps and clicks; buttons follow `busy`; today's layout when `knowsOpen` is false (FR-001) (depends on T024, T025, T026, T027)
+- [x] T032 [US2] In `src/scenes/RoomScene.ts`, the switch (tap, click, O; host only, with `knowsOpen`), the status lines of data-model.md "Texts" and Start in an open room (FR-002, FR-005) (depends on T031)
+- [x] T033 [P] [US1] "Play together" on the select's button in `src/scenes/TitleScene.ts` and in the measure of `src/ui/selectLayout.ts`, with the tests and comments that name the old text (depends on T024)
 
 ### Step 4c: documents and final checks
 
-- [ ] T034 [P] Update `README.md`: the co-op section ("Play together", the list, the switch, the start without everybody, the 30 s), the line on the relay (it also lists open rooms), the Debug section, and in the Roadmap open rooms from Next to Done. Update `CLAUDE.md`: `src/net/` (list, `holdClock.ts`, start rule, hidden page), `relay/` (`site`, list, switch, the seats during an open room's run; slice 1 has already brought the silence rule and the 101st connection up to date), `src/ui/openListInput.ts`, the new snapshot fields and the contract link, and "Play together" wherever it says "Play with a friend" (depends on T032)
-- [ ] T035 Play quickstart.md C1, C5, C6, C7 and C8 once, the author's check before Web QA, and fix what they show in `src/scenes/RoomScene.ts` and `src/scenes/GameScene.ts`. The width of every new text at 390×844 and the return of a hidden page are what nobody has seen yet (depends on T030, T032, T033)
-- [ ] T036 Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build`; confirm that `src/core` is unchanged. The PR says that its preview shows "Play together" without list and switch until the new relay is released, and that Web QA plays quickstart.md C on the local relay Worker (depends on T034, T035)
+- [x] T034 [P] Update `README.md`: the co-op section ("Play together", the list, the switch, the start without everybody, the 30 s), the line on the relay (it also lists open rooms), the Debug section, and in the Roadmap open rooms from Next to Done. Update `CLAUDE.md`: `src/net/` (list, `holdClock.ts`, start rule, hidden page), `relay/` (`site`, list, switch, the seats during an open room's run; slice 1 has already brought the silence rule and the 101st connection up to date), `src/ui/openListInput.ts`, the new snapshot fields and the contract link, and "Play together" wherever it says "Play with a friend" (depends on T032)
+- [x] T035 Play quickstart.md C1, C5, C6, C7 and C8 once, the author's check before Web QA, and fix what they show in `src/scenes/RoomScene.ts` and `src/scenes/GameScene.ts`. The width of every new text at 390×844 and the return of a hidden page are what nobody has seen yet (depends on T030, T032, T033)
+- [x] T036 Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build`; confirm that `src/core` is unchanged. The PR says that its preview shows "Play together" without list and switch until the new relay is released, and that Web QA plays quickstart.md C on the local relay Worker (depends on T034, T035)
 
 ---
 

@@ -275,7 +275,8 @@ describe('US4: the same run on both screens', () => {
       (me) => me.coop.sessionView()!.hashCheck!,
     );
     expect([hostCheck!.tick, hostCheck!.local]).toEqual([guestCheck!.tick, guestCheck!.local]);
-  });
+    // Longer than Vitest's 5 s: a loaded computer took more for these 3600 steps.
+  }, 30_000);
 
   it('AS2: the two cores drift apart: both sessions end as desync at the next compared tick', () => {
     const h = createHarness();

@@ -66,6 +66,16 @@ export function openOptions(scene: Phaser.Scene, from: OptionsFrom): void {
 }
 
 /**
+ * Closes Options over the paused run, as Back does, for a run that has to go on
+ * (specs/033-open-rooms FR-006). Both happen at the next frame; a second call before it is harmless.
+ */
+export function closeOptions(scene: Phaser.Scene): void {
+  const data: OptionsClosedData = { closedAt: performance.now() };
+  scene.scene.resume(undefined, data);
+  scene.scene.stop(OptionsScene.KEY);
+}
+
+/**
  * The Options screen (FR-005): effects volume with − and + and a bar of `VOLUME_STEPS` cells, a
  * mute toggle, the Reduce effects toggle (specs/017-power-glow FR-005) and Back, over the paused
  * select or pause screen. Keys: Up/Down or W/S move the highlight, Left/Right or A/D change the

@@ -5,15 +5,25 @@ import type { HeroKind } from '../core/types';
 import type { ChatSnapshot, RoomScreenSnapshot } from '../debug/api';
 import { type ActiveBubble, createChatBubbles } from '../net/chat';
 import type { Coop, CoopView } from '../net/coop';
-import type { RunSetup } from '../net/protocol';
+import type { ListedRoom, RunSetup } from '../net/protocol';
 import { addCharacter, heroVisual } from '../render/visuals';
 import { placeRoomBubbles, type PlacedRoomBubble } from '../ui/chatBubbleLayout';
 import { CHAT_CLOSED, type ChatInputState, chatKey, chatKeyName } from '../ui/chatInput';
 import { chatList, chatTargetAt, type ChatItemRect, type ChatTarget } from '../ui/chatLayout';
+import {
+  keepHighlight,
+  type ListHighlight,
+  menuEnter,
+  moveHighlight,
+  releasedRoom,
+  roomAt,
+} from '../ui/openListInput';
 import { rectContains } from '../ui/optionsLayout';
 import { codeFromInput } from '../ui/roomCode';
 import {
   menuLayout,
+  openMenuLayout,
+  type OpenMenuLayout,
   rectAt,
   roomCardTags,
   roomChatArea,
@@ -21,7 +31,16 @@ import {
   type Rect,
   type TextBox,
 } from '../ui/roomLayout';
-import { COOP_LINES, COOP_TEXT, coopNoticeText, HERO_TEXT, roomCodeLabel } from '../ui/text';
+import {
+  COOP_LINES,
+  COOP_TEXT,
+  coopNoticeText,
+  HERO_TEXT,
+  openRoomRow,
+  type LineRoom,
+  roomCodeLabel,
+  TEXT,
+} from '../ui/text';
 import { ChatBubblesView, ChatControls, chatSnapshot } from './ChatView';
 import { GameScene, TOUCH_SEEN, type GameOptions, type GameStartData } from './GameScene';
 import { TitleScene } from './TitleScene';
@@ -37,6 +56,8 @@ const HIGHLIGHT_WIDTH = 4;
 const COPIED_MS = 1500;
 
 type ButtonName = 'create' | 'join' | 'back' | 'copy' | 'start' | 'leave';
+/** What a press on this screen can be on: a button, the host's switch or a hero card (its index). */
+type PressTarget = ButtonName | 'openSwitch' | number;
 
 interface Button {
   readonly back: Phaser.GameObjects.Rectangle;
@@ -51,6 +72,13 @@ interface RoomCardObjects {
   readonly name: Phaser.GameObjects.Text;
   readonly tags: Phaser.GameObjects.Text;
   rect: Rect;
+}
+
+/** A drawn row of the list of open rooms. */
+interface RoomRowObjects {
+  readonly back: Phaser.GameObjects.Rectangle;
+  readonly code: Phaser.GameObjects.Text;
+  readonly players: Phaser.GameObjects.Text;
 }
 
 function textStyle(
@@ -77,15 +105,18 @@ function randomSeed(): number {
 }
 
 /**
- * The friend menu and the room screen (specs/021-online-coop FR-001, research.md R10), one scene
+ * The co-op menu and the room screen (specs/021-online-coop FR-001, research.md R10), one scene
  * for both so the room's lifecycle stays in one place; the room itself lives in the coop service.
  * **Menu**: Create room, a code field (an HTML input placed over the layout's field, so a phone
- * raises its keyboard) with Join room, Back and a notice line; Enter joins the typed code or
- * creates a room, Escape goes back. **Room**: the code with Copy link, the three hero cards with
+ * raises its keyboard) with Join room, Back, a notice line and, unless the relay does not know open
+ * rooms, the list of open rooms (specs/033-open-rooms FR-001): a tap or click on a row joins it, Up
+ * and Down highlight one; Enter joins the typed code, else the highlighted room, else creates a room;
+ * Escape goes back. **Room**: the code with Copy link, the three hero cards with
  * each player's pick tagged P1 to P4 (and You for this page's player, specs/022-coop-revive-four
  * FR-002), a status line, Start (host only, Enter) and Leave
- * (Escape); the arrows or A/D pick. T or the chat button opens the co-op chat list over the cards,
- * which takes every key and tap until it closes (specs/027-coop-quick-chat FR-003). The host's
+ * (Escape); the arrows or A/D pick. The host also has the switch "Open to everyone" (O), unless the
+ * relay does not know open rooms (specs/033-open-rooms FR-002). T or the chat button opens the co-op
+ * chat list over the cards, which takes every key and tap until it closes (specs/027-coop-quick-chat FR-003). The host's
  * Start builds the run setup from its own flags (research.md R9); every browser starts the run when
  * the coop service reports it started.
  */
@@ -147,10 +178,11 @@ export class RoomScene extends Phaser.Scene {
       start: button(COOP_TEXT.start),
       leave: button(COOP_TEXT.leave),
     };
+    const openSwitch = button('');
     const menuButtons: ButtonName[] = ['create', 'join', 'back'];
     const roomButtons: ButtonName[] = ['copy', 'start', 'leave'];
     const heading = this.add
-      .text(0, 0, COOP_TEXT.playWithFriend, textStyle(28, TEXT_STYLE.color, true))
+      .text(0, 0, COOP_TEXT.playTogether, textStyle(28, TEXT_STYLE.color, true))
       .setOrigin(0.5);
     const fieldBack = this.add
       .rectangle(0, 0, 1, 1, UI_COLORS.card)
@@ -159,6 +191,14 @@ export class RoomScene extends Phaser.Scene {
     const notice = this.add
       .text(0, 0, '', { ...textStyle(16, TEXT_STYLE.mutedColor), align: 'center' })
       .setOrigin(0.5, 0);
+    const listHeading = this.add
+      .text(0, 0, COOP_TEXT.openRooms, textStyle(20, TEXT_STYLE.color, true))
+      .setOrigin(0.5);
+    const listText = this.add
+      .text(0, 0, '', { ...textStyle(16, TEXT_STYLE.mutedColor), align: 'center' })
+      .setOrigin(0.5, 0);
+    /** One entry per row the screen has had room for, made by `layout`. */
+    const roomRows: RoomRowObjects[] = [];
     const codeText = this.add
       .text(0, 0, '', textStyle(28, TEXT_STYLE.color, true))
       .setOrigin(0, 0.5);
@@ -238,8 +278,18 @@ export class RoomScene extends Phaser.Scene {
     const view = (): CoopView => coop.view();
     let mode: 'menu' | 'room' = view().role === null ? 'menu' : 'room';
     let screen = { width: this.scale.width, height: this.scale.height };
-    let room = roomLayout(screen.width, screen.height);
+    /** Only the host has the switch, and only with a relay that knows open rooms (FR-002). */
+    const hasSwitch = (): boolean => view().role === 'host' && view().knowsOpen === true;
+    let room = roomLayout(screen.width, screen.height, hasSwitch());
     let highlight = Math.max(0, HERO_KINDS.indexOf(view().players[view().local]?.hero ?? 'dash'));
+
+    // The list of open rooms (specs/033-open-rooms FR-001): its layout, or null with a relay that does
+    // not know open rooms; the rooms in its rows; the highlight and the press, both by room code.
+    const hasList = (): boolean => view().knowsOpen !== false;
+    let list: OpenMenuLayout | null = null;
+    let drawnRooms: readonly ListedRoom[] = [];
+    let listHighlight: ListHighlight = null;
+    let rowPress: { readonly pointerId: number; readonly code: string } | null = null;
 
     const placeButton = (b: Button, rect: Rect): void => {
       b.rect = rect;
@@ -254,7 +304,8 @@ export class RoomScene extends Phaser.Scene {
 
     const layout = (width: number, height: number): void => {
       screen = { width, height };
-      const menu = menuLayout(width, height);
+      list = hasList() ? openMenuLayout(width, height) : null;
+      const menu = list ?? menuLayout(width, height);
       placeText(heading, menu.heading);
       placeButton(buttons.create, menu.create);
       placeButton(buttons.join, menu.join);
@@ -266,7 +317,29 @@ export class RoomScene extends Phaser.Scene {
         .setFontSize(menu.notice.size)
         .setWordWrapWidth(menu.notice.rect.width)
         .setPosition(menu.notice.rect.x + menu.notice.rect.width / 2, menu.notice.rect.y);
-      room = roomLayout(width, height);
+      if (list !== null) {
+        placeText(listHeading, list.listHeading);
+        // From the top of its area, which can be much taller than the text.
+        listText
+          .setFontSize(list.list.size)
+          .setWordWrapWidth(list.list.rect.width)
+          .setPosition(list.list.rect.x + list.list.rect.width / 2, list.list.rect.y);
+        list.rows.forEach((place, i) => {
+          const row = (roomRows[i] ??= {
+            back: this.add.rectangle(0, 0, 1, 1, UI_COLORS.card).setOrigin(0, 0),
+            code: this.add.text(0, 0, '', textStyle(20, TEXT_STYLE.color, true)).setOrigin(0, 0.5),
+            players: this.add
+              .text(0, 0, '', textStyle(16, TEXT_STYLE.mutedColor))
+              .setOrigin(0, 0.5),
+          });
+          row.back
+            .setPosition(place.rect.x, place.rect.y)
+            .setSize(place.rect.width, place.rect.height);
+          placeText(row.code, place.code, true);
+          placeText(row.players, place.players, true);
+        });
+      }
+      room = roomLayout(width, height, hasSwitch());
       const chatArea = roomChatArea(width, height, room);
       chatItems = chatList(width, height, chatArea);
       chatControls.layout(room.chat, chatItems, chatArea);
@@ -275,6 +348,7 @@ export class RoomScene extends Phaser.Scene {
       placeButton(buttons.copy, room.copy);
       placeButton(buttons.start, room.start);
       placeButton(buttons.leave, room.leave);
+      if (room.openSwitch !== null) placeButton(openSwitch, room.openSwitch);
       placeText(status, room.status);
       if (room.hint !== null) placeText(hint, room.hint);
       hint.setData('shown', room.hint !== null);
@@ -340,6 +414,11 @@ export class RoomScene extends Phaser.Scene {
       coop.pick(hero);
       draw();
     };
+    const turnSwitch = (): void => {
+      if (leaving || mode !== 'room' || room.openSwitch === null) return;
+      coop.setOpen(!view().open);
+      draw();
+    };
     const act = (name: ButtonName): void => {
       if (leaving || !buttons[name].enabled) return;
       if (name === 'create') {
@@ -363,6 +442,14 @@ export class RoomScene extends Phaser.Scene {
         const setup = hostSetup(view());
         if (setup !== null) coop.start(setup);
       }
+      draw();
+    };
+
+    /** With a create or join on its way, or a seat whose run is still to come, the service takes no other. */
+    const free = (v: CoopView): boolean => !v.busy && !v.awaitingState;
+    const joinListed = (code: string): void => {
+      if (leaving || !free(view())) return;
+      coop.joinRoom(code);
       draw();
     };
 
@@ -402,6 +489,32 @@ export class RoomScene extends Phaser.Scene {
       return chatSnapshot(room.chat, chat, chatItems, active, placeBubbles(view(), active));
     };
 
+    const lineRoom = (v: CoopView): LineRoom => ({
+      players: v.players.filter((p) => p.present).length,
+      open: v.open,
+    });
+    const guestStatus = (v: CoopView): string =>
+      v.players[v.local]?.hero === null
+        ? COOP_LINES.pickHeroes(lineRoom(v))
+        : COOP_TEXT.waitingForHost;
+    /**
+     * What Start still needs (specs/033-open-rooms data-model.md "Texts"). An open room waits only
+     * for those who have picked, so a player on the results counts there only with a pick, and only
+     * once the host has one.
+     */
+    const hostStatus = (v: CoopView): string => {
+      const line = lineRoom(v);
+      if (line.players < 2) return COOP_LINES.waitingForJoin(line);
+      if (startEnabled()) return '';
+      const away = v.players
+        .filter((p) => p.present && p.id !== v.local && !v.inRoom[p.id])
+        .filter((p) => !v.open || (p.hero !== null && v.players[v.local]?.hero !== null))
+        .map((p) => p.id);
+      return away.length > 0
+        ? COOP_LINES.waitingForReturn(line, away)
+        : COOP_LINES.pickHeroes(line);
+    };
+
     const draw = (): void => {
       const v = view();
       // A reloaded page that got its seat back waits on the menu for the run state, then goes
@@ -409,6 +522,7 @@ export class RoomScene extends Phaser.Scene {
       mode = v.role === null || v.awaitingState ? 'menu' : 'room';
       const menu = mode === 'menu';
       listen(!menu);
+      coop.browse(menu);
       for (const name of menuButtons) {
         buttons[name].back.setVisible(menu);
         buttons[name].label.setVisible(menu);
@@ -431,6 +545,7 @@ export class RoomScene extends Phaser.Scene {
               : '';
       notice.setText(shownNotice);
       placeInput(menu);
+      drawList(v, menu);
       const host = v.role === 'host';
       for (const name of roomButtons) {
         const shown = !menu && (name !== 'start' || host);
@@ -443,31 +558,21 @@ export class RoomScene extends Phaser.Scene {
       hint.setVisible(
         !menu && hint.getData('shown') === true && this.registry.get(TOUCH_SEEN) !== true,
       );
-      const present = v.players.filter((p) => p.present);
-      const away = present.some((p) => p.id !== v.local && !v.inRoom[p.id]);
-      status.setText(
-        !host
-          ? v.players[v.local]?.hero === null
-            ? COOP_LINES.pickHeroes(present.length)
-            : COOP_TEXT.waitingForHost
-          : present.length < 2
-            ? COOP_TEXT.waitingForJoin
-            : away
-              ? COOP_LINES.waitingForReturn(present.length)
-              : startEnabled()
-                ? ''
-                : COOP_LINES.pickHeroes(present.length),
-      );
+      const switchShown = !menu && room.openSwitch !== null;
+      openSwitch.back.setVisible(switchShown);
+      openSwitch.label
+        .setVisible(switchShown)
+        .setText(`${COOP_TEXT.openToEveryone}: ${v.open ? TEXT.on : TEXT.off}`);
+      hint.setText(switchShown ? COOP_TEXT.roomHintOpen : COOP_TEXT.roomHint);
+      status.setText(host ? hostStatus(v) : guestStatus(v));
       buttons.start.enabled = startEnabled();
       buttons.copy.label.setText(
         copiedAt !== null && this.time.now - copiedAt < COPIED_MS
           ? COOP_TEXT.linkCopied
           : COOP_TEXT.copyLink,
       );
-      // With a create or join on its way, or a seat whose run is still to come, the service takes no other.
-      const free = !v.busy && !v.awaitingState;
-      buttons.create.enabled = free;
-      buttons.join.enabled = free;
+      buttons.create.enabled = free(v);
+      buttons.join.enabled = free(v);
       for (const b of Object.values(buttons)) b.back.setAlpha(b.enabled ? 1 : 0.5);
       const own = v.players[v.local]?.hero ?? null;
       cards.forEach((card, i) => {
@@ -480,6 +585,33 @@ export class RoomScene extends Phaser.Scene {
       chatControls.draw(!menu, chat);
       bubblesView.draw(placeBubbles(v, bubbles.active(performance.now())));
       publish(v, shownNotice);
+    };
+
+    /** The list of open rooms on the menu: the first rooms, or the line shown instead of rows. */
+    const drawList = (v: CoopView, menu: boolean): void => {
+      const shown = menu && list !== null;
+      drawnRooms = shown ? (v.rooms ?? []).slice(0, list?.rows.length) : [];
+      listHighlight = keepHighlight(listHighlight, drawnRooms);
+      listHeading.setVisible(shown);
+      listText
+        .setVisible(shown && drawnRooms.length === 0)
+        .setText(v.rooms === null ? COOP_TEXT.lookingForRooms : COOP_TEXT.noOpenRooms);
+      roomRows.forEach((row, i) => {
+        const entry = drawnRooms[i];
+        for (const part of [row.back, row.code, row.players]) part.setVisible(entry !== undefined);
+        if (entry === undefined) return;
+        row.back.setAlpha(free(v) ? 1 : 0.5);
+        if (entry.code === listHighlight) {
+          row.back.setStrokeStyle(HIGHLIGHT_WIDTH, UI_COLORS.cardHighlight);
+        } else {
+          row.back.setStrokeStyle();
+        }
+        // One line of text in two styles: the code, then " · 1 of 4 players" right after it.
+        row.code.setText(entry.code);
+        row.players
+          .setText(openRoomRow(entry.code, entry.players).slice(entry.code.length))
+          .setX(row.code.x + row.code.width);
+      });
     };
 
     const publish = (v: CoopView, shownNotice: string): void => {
@@ -509,8 +641,31 @@ export class RoomScene extends Phaser.Scene {
                 tags: cardTags(v, kind),
               };
             }),
+        openRooms:
+          menu && list !== null
+            ? {
+                rows: drawnRooms.map(({ code, players }, i) => ({
+                  code,
+                  players,
+                  text: openRoomRow(code, players),
+                  rect: { ...list!.rows[i]!.rect },
+                })),
+                highlighted: listHighlight,
+                text: drawnRooms.length === 0 ? listText.text : null,
+              }
+            : null,
+        openSwitch:
+          menu || room.openSwitch === null ? null : { on: v.open, rect: { ...room.openSwitch } },
       };
     };
+
+    // A room link joins at once (`?room=<code>`), once per page load, so only this join names the seat;
+    // before the first drawing, which asks for the open rooms when no join is on its way.
+    if (this.joinCode !== null && view().role === null) {
+      input.value = this.joinCode;
+      coop.joinRoom(this.joinCode, this.reloadSeat);
+      this.joinCode = null;
+    }
 
     layout(this.scale.width, this.scale.height);
     const onResize = (size: Phaser.Structs.Size): void => layout(size.width, size.height);
@@ -521,15 +676,9 @@ export class RoomScene extends Phaser.Scene {
       this.snapshot = null;
       // Nothing carries over to the next screen (spec 027).
       listen(false);
+      coop.browse(false);
       this.chat = null;
     });
-
-    // A room link joins at once (`?room=<code>`), once per page load, so only this join names the seat.
-    if (this.joinCode !== null && view().role === null) {
-      input.value = this.joinCode;
-      coop.joinRoom(this.joinCode, this.reloadSeat);
-      this.joinCode = null;
-    }
 
     const ignoreKeysBefore = performance.now();
     const handledKeys = new WeakSet<KeyboardEvent>();
@@ -547,9 +696,16 @@ export class RoomScene extends Phaser.Scene {
       if (code === KEY.ESC) {
         leave();
       } else if (mode === 'menu') {
-        // A typed code, even a partial one, joins (a partial one gives "Room not found"); Enter on
-        // an empty field creates a room (PR #152 review).
-        if (code === KEY.ENTER) act(input.value.length > 0 ? 'join' : 'create');
+        if (code === KEY.UP || code === KEY.DOWN) {
+          listHighlight = moveHighlight(listHighlight, code === KEY.DOWN ? 1 : -1, drawnRooms);
+          draw();
+        } else if (code === KEY.ENTER) {
+          // A typed code, even a partial one, joins (a partial one gives "Room not found"); Enter on
+          // an empty field with no highlighted room creates a room (PR #152 review).
+          const enter = menuEnter(input.value, listHighlight, drawnRooms);
+          if (enter.action === 'joinRoom') joinListed(enter.code);
+          else act(enter.action === 'joinTyped' ? 'join' : 'create');
+        }
       } else if (code === KEY.LEFT || code === KEY.UP || code === KEY.A) {
         pick(Math.max(0, highlight - 1));
       } else if (code === KEY.RIGHT || code === KEY.DOWN || code === KEY.D) {
@@ -557,17 +713,20 @@ export class RoomScene extends Phaser.Scene {
       } else if (code === KEY.ENTER || code === KEY.SPACE) {
         if (view().role === 'host') act('start');
         else pick(highlight);
+      } else if (code === KEY.O) {
+        turnSwitch();
       }
     });
 
-    // A button or card acts when the same pointer goes down and up on it.
-    let press: { readonly pointerId: number; readonly target: ButtonName | number } | null = null;
-    const targetAt = (x: number, y: number): ButtonName | number | null => {
+    // A button, the switch or a card acts when the same pointer goes down and up on it.
+    let press: { readonly pointerId: number; readonly target: PressTarget } | null = null;
+    const targetAt = (x: number, y: number): PressTarget | null => {
       const names = mode === 'menu' ? menuButtons : roomButtons;
       for (const name of names) {
         if (buttons[name].back.visible && rectContains(buttons[name].rect, x, y)) return name;
       }
       if (mode !== 'room') return null;
+      if (room.openSwitch !== null && rectContains(room.openSwitch, x, y)) return 'openSwitch';
       const index = rectAt(
         cards.map((card) => card.rect),
         x,
@@ -578,6 +737,7 @@ export class RoomScene extends Phaser.Scene {
     this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
       if (pointer.wasTouch) this.registry.set(TOUCH_SEEN, true);
       press = null;
+      rowPress = null;
       if (mode === 'room') {
         const onChat = chatTarget(pointer);
         chatPress = onChat === null ? null : { pointerId: pointer.id, target: onChat };
@@ -590,6 +750,8 @@ export class RoomScene extends Phaser.Scene {
       }
       const target = targetAt(pointer.x, pointer.y);
       press = target === null ? null : { pointerId: pointer.id, target };
+      const row = roomAt(list?.rows ?? [], drawnRooms, pointer.x, pointer.y);
+      rowPress = row === null ? null : { pointerId: pointer.id, code: row };
       // A tap outside the field closes the phone's keyboard.
       if (document.activeElement === input) input.blur();
     });
@@ -603,11 +765,20 @@ export class RoomScene extends Phaser.Scene {
         else chat = { open: true, highlight: 0 };
         return;
       }
+      if (rowPress !== null && rowPress.pointerId === pointer.id) {
+        // The room the press began on, also when its row has moved since.
+        const listed = releasedRoom(rowPress.code, view().rooms ?? []);
+        rowPress = null;
+        if (pointer.wasCanceled || list === null || listed === null) return;
+        if (rectContains(list.list.rect, pointer.x, pointer.y)) joinListed(listed);
+        return;
+      }
       const pressed = press;
       if (pressed === null || pressed.pointerId !== pointer.id) return;
       press = null;
       if (pointer.wasCanceled || targetAt(pointer.x, pointer.y) !== pressed.target) return;
       if (typeof pressed.target === 'number') pick(pressed.target);
+      else if (pressed.target === 'openSwitch') turnSwitch();
       else act(pressed.target);
     };
     this.input.on(Phaser.Input.Events.POINTER_UP, onUp);
@@ -632,7 +803,11 @@ export class RoomScene extends Phaser.Scene {
         this.scene.start(GameScene.KEY, data);
         return;
       }
-      draw();
+      // The relay has just shown that it does not know open rooms, so the menu has no list, or this
+      // page has become a host, who has the switch.
+      if (hasList() !== (list !== null) || hasSwitch() !== (room.openSwitch !== null))
+        layout(screen.width, screen.height);
+      else draw();
     };
     this.events.on(Phaser.Scenes.Events.UPDATE, onUpdate);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {

@@ -187,7 +187,9 @@ if (flags.debug) {
     effects,
     {
       room: () =>
-        coop === null ? null : roomSnapshot(coop.view(), coop.sessionView(), coop.roster()),
+        coop === null
+          ? null
+          : roomSnapshot(coop.view(), coop.sessionView(), coop.roster(), gameScene.holdView()),
       screen: () => roomScene.roomScreen(),
       chat: () => roomScene.chatView(),
       drop: () => coop?.dropConnection(),
