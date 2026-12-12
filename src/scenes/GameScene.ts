@@ -2936,9 +2936,11 @@ export class GameScene extends Phaser.Scene implements GameSession {
       );
       this.friendPanel.show();
     } else if (!friendScreen && this.friendPanel.shown) this.friendPanel.hide();
-    // "Waiting for your friend to choose…" gives way to either pause screen.
+    // "Waiting for your friend to choose…" gives way to the pause screens and the confirmation.
     this.offerPanel.container.setAlpha(
-      this.offerPanel.waiting && (this.pausedOverlay.visible || friendScreen) ? 0 : 1,
+      this.offerPanel.waiting && (this.pausedOverlay.visible || friendScreen || confirmShown)
+        ? 0
+        : 1,
     );
     // The paused screen lists the build, so the slots give way to it, to the confirmation (which
     // may use the left half), to an offer (whose cards name each level) and to the results.
