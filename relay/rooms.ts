@@ -20,7 +20,10 @@ export interface Connection {
 
 /** The room table's entry points. */
 export interface Rooms {
-  /** A new connection, in no room; false (and nothing kept) when it is refused. */
+  /**
+   * A new connection, in no room. With `MAX_CONNECTIONS` open it takes the place of the oldest one
+   * without a seat, which is closed; false (and nothing kept) when every one holds a seat.
+   */
   open(conn: Connection, now?: number): boolean;
   /** A text frame from `conn` at `now` (any frame counts as heard). */
   receive(conn: Connection, text: string, now: number): void;
@@ -58,7 +61,7 @@ export const SILENCE_MS = 5000;
 export const ASK_AFTER_MS = 1000;
 /** A gone player's seat is held this long during a run (specs/022-coop-revive-four FR-005). */
 export const HOLD_MS = 60000;
-/** Open connections at most: `open` refuses the next one (specs/023-relay-online FR-004). */
+/** Open connections at most (specs/023-relay-online FR-004, specs/033-open-rooms FR-003). */
 export const MAX_CONNECTIONS = 100;
 /** Rooms alive at most: a `create` beyond it closes that connection (specs/023-relay-online FR-004). */
 export const MAX_ROOMS = 25;
@@ -574,8 +577,13 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
 
   return {
     open(conn, now = clock) {
-      if (open.size >= MAX_CONNECTIONS) return false;
       clock = Math.max(clock, now);
+      if (open.size >= MAX_CONNECTIONS) {
+        // `open` keeps the order of arrival.
+        const idle = [...open.keys()].find((other) => !byConn.has(other));
+        if (idle === undefined) return false;
+        gone(idle, now);
+      }
       open.set(conn, { lastHeard: now, askedAt: null, knowsOpen: false, frames: [], next: 0 });
       return true;
     },

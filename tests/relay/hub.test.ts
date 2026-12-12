@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BEAT_MS, createHub, type Hub } from '../../relay/hub';
-import { SILENCE_MS, createRooms, type Connection } from '../../relay/rooms';
+import { MAX_CONNECTIONS, SILENCE_MS, createRooms, type Connection } from '../../relay/rooms';
 import { createCoop, type Coop } from '../../src/net/coop';
 import type { Connect } from '../../src/net/socket';
 
@@ -70,6 +70,16 @@ describe('relay hub', () => {
     hub.close(b, BEAT_MS + 10);
     hub.frame(a, say({ kind: 'alive' }), 2 * BEAT_MS);
     expect([alives(a), alives(b)]).toEqual([3, 2]);
+  });
+
+  it('forgets a connection the room table closed to take another one', () => {
+    const hub = setup();
+    const all = Array.from({ length: MAX_CONNECTIONS + 1 }, () => conn());
+    for (const c of all) expect(hub.open(c, 0)).toBe(true);
+    expect(all[0]!.closed).toBe(true);
+    hub.frame(all[0]!, say({ kind: 'create', version: '1' }), 10);
+    expect(all.map(alives)).toEqual([0, ...Array<number>(MAX_CONNECTIONS).fill(1)]);
+    expect(all[0]!.inbox).toEqual([]);
   });
 
   it('never beats without frames', () => {

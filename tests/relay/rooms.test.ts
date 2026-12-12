@@ -42,6 +42,15 @@ function table(): Rooms {
   });
 }
 
+/** A room table for many rooms: the counter repeats codes after a few, a small LCG does not. */
+function manyCodes(): Rooms {
+  let seed = 1;
+  return createRooms((n) => {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    return seed % n;
+  });
+}
+
 function say(rooms: Rooms, from: Connection, message: object, now = 0): void {
   rooms.receive(from, JSON.stringify(message), now);
 }
@@ -462,26 +471,39 @@ describe('held seats and the state message (specs/022-coop-revive-four SC-002)',
 // specs/023-relay-online SC-001, data-model.md "Relay room table", research.md R4.
 describe('relay limits', () => {
   const V = '1.0.0';
-  it('refuses the 101st connection while 100 are open, and admits one again after a close', () => {
+  it('closes the oldest connection without a seat for the 101st, never one in a room', () => {
     const rooms = table();
-    const all = Array.from({ length: MAX_CONNECTIONS }, () => conn());
-    for (const c of all) expect(rooms.open(c, 0)).toBe(true);
+    const { host, guest } = pair(rooms);
+    const idle = Array.from({ length: MAX_CONNECTIONS - 2 }, () => conn());
+    for (const c of idle) expect(rooms.open(c, 0)).toBe(true);
+    const extra = conn();
+    expect(rooms.open(extra, 10)).toBe(true);
+    expect([host, guest, ...idle].filter((c) => c.closed)).toEqual([idle[0]]);
+    say(rooms, idle[0]!, { kind: 'create', version: V }, 10);
+    expect(idle[0]!.inbox).toEqual([]);
+    say(rooms, extra, { kind: 'create', version: V }, 10);
+    expect(extra.inbox[0]).toMatchObject({ kind: 'created' });
+  });
+
+  it('refuses the 101st connection while all 100 hold seats, and admits one again after a close', () => {
+    const rooms = manyCodes();
+    const all: TestConn[] = [];
+    while (all.length < MAX_CONNECTIONS) {
+      const { host, guest, code } = pair(rooms, V);
+      all.push(host, guest, joiner(rooms, code), joiner(rooms, code));
+    }
     const extra = conn();
     expect(rooms.open(extra, 0)).toBe(false);
     // Refused means nothing kept: its frames are ignored.
     rooms.receive(extra, JSON.stringify({ kind: 'create', version: V }), 0);
     expect(extra.inbox).toEqual([]);
+    expect(all.filter((c) => c.closed)).toEqual([]);
     rooms.close(all[0]!, 10);
     expect(rooms.open(extra, 10)).toBe(true);
   });
 
   it('closes the connection of a create while 25 rooms live', () => {
-    // A counter repeats codes after a few rooms; a small LCG draws enough different ones.
-    let seed = 1;
-    const rooms = createRooms((n) => {
-      seed = (seed * 1103515245 + 12345) % 2147483648;
-      return seed % n;
-    });
+    const rooms = manyCodes();
     for (let i = 0; i < MAX_ROOMS; i += 1) {
       const host = conn();
       rooms.open(host, 0);
@@ -498,11 +520,7 @@ describe('relay limits', () => {
   });
 
   it('does not count rooms whose held seats expired before a create, without a tick between', () => {
-    let seed = 1;
-    const rooms = createRooms((n) => {
-      seed = (seed * 1103515245 + 12345) % 2147483648;
-      return seed % n;
-    });
+    const rooms = manyCodes();
     // 25 rooms in a run, each with its only seat held from 1 s on (until 61 s).
     for (let i = 0; i < MAX_ROOMS; i += 1) {
       const host = conn();
@@ -663,11 +681,7 @@ describe('the list of open rooms (specs/033-open-rooms FR-003)', () => {
   });
 
   it('puts the fullest rooms first, then the oldest, and 25 of them stay under 1 KB', () => {
-    let seed = 1;
-    const rooms = createRooms((n) => {
-      seed = (seed * 1103515245 + 12345) % 2147483648;
-      return seed % n;
-    });
+    const rooms = manyCodes();
     const codes = Array.from({ length: MAX_ROOMS }, () => openRoom(rooms).code);
     joiner(rooms, codes[3]!);
     joiner(rooms, codes[7]!);

@@ -3,7 +3,7 @@
 // room table. Every second it pings every connection (a pong counts as heard) and lets the room table
 // beat: count silence and held seats, then send each one the relay's `alive`
 // (specs/022-coop-revive-four research.md R6, R8, specs/033-open-rooms research.md R3). The room table's limits hold here too (specs/023-relay-online research.md
-// R4): a connection the table refuses (100 open) is closed at once, and one closed by a limit is
+// R4): a connection the table refuses (100 open, all with a seat) is closed at once, and one closed by a limit is
 // gone as any closed connection.
 // It prints one start-up line and nothing about rooms, messages or addresses.
 import { randomInt } from 'node:crypto';

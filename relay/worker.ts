@@ -2,7 +2,7 @@
 // Worker", research.md R1, R2): the Worker hands every WebSocket upgrade to one Durable Object,
 // which holds the shared room table (relay/rooms.ts) through the frame-driven hub (relay/hub.ts).
 // Pages from other origins get 403 before the object is reached (relay/origin.ts); when the room
-// table refuses a connection (100 open) the object answers 503 without a socket
+// table refuses a connection (100 open, all with a seat) the object answers 503 without a socket
 // (contracts/relay-worker.md "Connection").
 // Standard WebSocket API (no hibernation, so the rooms stay in memory while any socket is open),
 // no storage, no console output, no alarm or interval.
