@@ -85,6 +85,8 @@ export const TEXT = {
 export const COOP_TEXT = {
   /** The select's button (F) and the friend menu's heading. */
   playWithFriend: 'Play with a friend',
+  /** The name of both from specs/033-open-rooms FR-004 on, also with a relay without open rooms. */
+  playTogether: 'Play together',
   createRoom: 'Create room',
   joinRoom: 'Join room',
   /** Placeholder of the friend menu's code field. */
@@ -119,6 +121,8 @@ export const COOP_TEXT = {
   outOfSyncLine: 'Your games drifted apart, so the run ended.',
   /** Keys of the room screen. */
   roomHint: 'Arrows to pick · Enter to start · Esc to leave',
+  /** The same keys for a host who has the switch (specs/033-open-rooms FR-002). */
+  roomHintOpen: 'Arrows to pick · O to open or close · Enter to start · Esc to leave',
   /** Host with a friend still on the last run's results. */
   waitingForReturn: 'Waiting for your friend to come back',
   /** The pause screen's hint in a room: Q leaves instead of giving up (FR-005). */
@@ -133,6 +137,17 @@ export const COOP_TEXT = {
   couldNotRejoin: 'Could not rejoin.',
   /** The friend menu of a reloaded page that asks for its seat again (specs/033-open-rooms). */
   retakingSeat: 'Rejoining…',
+  /** The menu's list (specs/033-open-rooms FR-001): its heading, and its lines without rows. */
+  openRooms: 'Open rooms',
+  lookingForRooms: 'Looking for rooms…',
+  noOpenRooms: 'No open rooms right now. Create a room and open it to everyone.',
+  /** The host's switch on the room screen (specs/033-open-rooms FR-002). */
+  openToEveryone: 'Open to everyone',
+  /**
+   * The player whose pause or choice ended at once, because their 30 s (`HOLD_MS`) were used up and
+   * the run had not moved on since (specs/033-open-rooms FR-006).
+   */
+  holdUsedUp: 'Your 30 s are used up. The run goes on.',
   /** Keys of the rejoining screen. */
   rejoiningHint: 'Q to leave',
 } as const;
@@ -142,30 +157,49 @@ export function playerName(id: number): string {
   return `Player ${id + 1}`;
 }
 
-/** "P2 and P3" or "P2, P3 and P4": several players by the tags above their heroes. */
-function playerTags(ids: readonly number[]): string {
+/** "Player 2", "P2 and P3" or "P2, P3 and P4": several players by the tags above their heroes. */
+function playerNames(ids: readonly number[]): string {
+  if (ids.length === 1) return playerName(ids[0]!);
   const tags = ids.map((id) => `P${id + 1}`);
   return `${tags.slice(0, -1).join(', ')} and ${tags.at(-1)}`;
 }
 
+/** The room a line is for: its player count (the run's, or the room's) and whether it is open. */
+export interface LineRoom {
+  readonly players: number;
+  /** An open room, or an open room's run (specs/033-open-rooms FR-004). */
+  readonly open: boolean;
+}
+
+/** Spec 021's "your friend" wording: a private room with two players. */
+function friends({ players, open }: LineRoom): boolean {
+  return !open && players <= 2;
+}
+
 /**
- * The lines that name another player (specs/022-coop-revive-four "Lines about other players"): with
- * two players spec 021's "your friend" wording, with more the player's name or "your friends".
- * `players` is the run's (or room's) player count.
+ * The lines that name another player (specs/022-coop-revive-four "Lines about other players",
+ * specs/033-open-rooms "Texts"): in a private room with two players spec 021's "your friend"
+ * wording, with more the player's name or "your friends"; in an open room always the names. The
+ * lists of ids are in id order and name at least one player.
  */
 export const COOP_LINES = {
-  /** "Your friend paused" or "Player 3 paused". */
-  paused: (players: number, id: number): string =>
-    players <= 2 ? COOP_TEXT.friendPaused : `${playerName(id)} paused`,
+  /**
+   * "Your friend paused" or "Player 3 paused", with the seconds of the countdown in an open room's
+   * run: "Player 2 paused… 10".
+   */
+  paused: (room: LineRoom, id: number, seconds: number | null = null): string => {
+    const line = friends(room) ? COOP_TEXT.friendPaused : `${playerName(id)} paused`;
+    return seconds === null ? line : `${line}… ${seconds}`;
+  },
   /** "Your friend lost the connection" or "Player 3 lost the connection". */
-  gone: (players: number, id: number): string =>
-    `${players <= 2 ? 'Your friend' : playerName(id)} lost the connection`,
+  gone: (room: LineRoom, id: number): string =>
+    `${friends(room) ? 'Your friend' : playerName(id)} lost the connection`,
   /** "Your friend is back" or "Player 3 is back". */
-  back: (players: number, id: number): string =>
-    `${players <= 2 ? 'Your friend' : playerName(id)} is back`,
+  back: (room: LineRoom, id: number): string =>
+    `${friends(room) ? 'Your friend' : playerName(id)} is back`,
   /** "Waiting for your friend…" or "Waiting for Player 3…" at a rejoin step. */
-  waitingFor: (players: number, id: number): string =>
-    players <= 2 ? COOP_TEXT.waitingForFriend : `Waiting for ${playerName(id)}…`,
+  waitingFor: (room: LineRoom, id: number): string =>
+    friends(room) ? COOP_TEXT.waitingForFriend : `Waiting for ${playerName(id)}…`,
   /** The rejoining screen's heading with the whole seconds left: "Connection lost. Rejoining… 58". */
   rejoining: (seconds: number): string => `Connection lost. Rejoining… ${seconds}`,
   /**
@@ -173,27 +207,57 @@ export const COOP_LINES = {
    * seconds left (specs/031-coop-wait-reconnect FR-005): "Waiting for your friend… 57",
    * "Waiting for Player 3… 57" or "Waiting for P2 and P3… 57".
    */
-  waitingForGone: (players: number, ids: readonly number[], seconds: number): string => {
-    const who =
-      players <= 2 ? 'your friend' : ids.length === 1 ? playerName(ids[0]!) : playerTags(ids);
-    return `Waiting for ${who}… ${seconds}`;
-  },
+  waitingForGone: (room: LineRoom, ids: readonly number[], seconds: number): string =>
+    `Waiting for ${friends(room) ? 'your friend' : playerNames(ids)}… ${seconds}`,
   /** "Your friend left" or "Player 3 left". */
-  left: (players: number, id: number): string =>
-    players <= 2 ? COOP_TEXT.friendLeft : `${playerName(id)} left`,
-  /** The run waits for other players' commands. */
-  waiting: (players: number): string =>
-    players <= 2 ? COOP_TEXT.waitingForFriend : 'Waiting for your friends…',
-  /** The run waits for other players' choices. */
-  waitingForChoice: (players: number): string =>
-    players <= 2 ? COOP_TEXT.waitingForChoice : 'Waiting for your friends to choose…',
-  /** Host on the room screen: what Start still needs. */
-  pickHeroes: (players: number): string =>
-    players <= 2 ? COOP_TEXT.pickHeroes : 'Every player picks a hero',
-  /** Host with players still on the last run's results. */
-  waitingForReturn: (players: number): string =>
-    players <= 2 ? COOP_TEXT.waitingForReturn : 'Waiting for your friends to come back',
+  left: (room: LineRoom, id: number): string =>
+    friends(room) ? COOP_TEXT.friendLeft : `${playerName(id)} left`,
+  /** The run waits for the commands of the players `ids`, named only in an open room. */
+  waiting: (room: LineRoom, ids: readonly number[]): string => {
+    if (room.open) return `Waiting for ${playerNames(ids)}…`;
+    return friends(room) ? COOP_TEXT.waitingForFriend : 'Waiting for your friends…';
+  },
+  /**
+   * The run waits for the choices of the players `ids`, named only in an open room, there with the
+   * seconds of the countdown: "Waiting for P2 and P3 to choose… 10".
+   */
+  waitingForChoice: (
+    room: LineRoom,
+    ids: readonly number[],
+    seconds: number | null = null,
+  ): string => {
+    if (room.open) {
+      const line = `Waiting for ${playerNames(ids)} to choose…`;
+      return seconds === null ? line : `${line} ${seconds}`;
+    }
+    return friends(room) ? COOP_TEXT.waitingForChoice : 'Waiting for your friends to choose…';
+  },
+  /** The local hero is down and another player's stands. */
+  youAreDown: (room: LineRoom): string =>
+    room.open ? 'You are down. Another player can revive you.' : COOP_TEXT.youAreDown,
+  /** Host alone on the room screen. */
+  waitingForJoin: (room: LineRoom): string =>
+    room.open ? 'Waiting for a player to join' : COOP_TEXT.waitingForJoin,
+  /** On the room screen: what Start still needs. */
+  pickHeroes: (room: LineRoom): string => {
+    if (room.open) return 'You and one more player pick a hero';
+    return friends(room) ? COOP_TEXT.pickHeroes : 'Every player picks a hero';
+  },
+  /** Host with the players `ids` still on the last run's results, named only in an open room. */
+  waitingForReturn: (room: LineRoom, ids: readonly number[]): string => {
+    if (room.open) return `Waiting for ${playerNames(ids)} to come back`;
+    return friends(room) ? COOP_TEXT.waitingForReturn : 'Waiting for your friends to come back';
+  },
+  /** The own pause's last seconds, in place of the pause screen's hint (specs/033-open-rooms FR-006). */
+  resumingIn: (seconds: number): string => `Resuming in ${seconds}`,
+  /** The own choice's last seconds, in place of the offer's hint (specs/033-open-rooms FR-006). */
+  choosingIn: (seconds: number): string => `Choosing in ${seconds}`,
 } as const;
+
+/** A row of the list of open rooms: "ABCD · 1 of 4 players" (specs/033-open-rooms FR-001). */
+export function openRoomRow(code: string, players: number): string {
+  return `${code} · ${players} of 4 players`;
+}
 
 /**
  * The results' heading: "You gave up" after giving up alone, else "Game over". In a room always

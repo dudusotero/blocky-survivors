@@ -444,19 +444,20 @@ export class RoomScene extends Phaser.Scene {
         !menu && hint.getData('shown') === true && this.registry.get(TOUCH_SEEN) !== true,
       );
       const present = v.players.filter((p) => p.present);
-      const away = present.some((p) => p.id !== v.local && !v.inRoom[p.id]);
+      const away = present.filter((p) => p.id !== v.local && !v.inRoom[p.id]).map((p) => p.id);
+      const lineRoom = { players: present.length, open: false };
       status.setText(
         !host
           ? v.players[v.local]?.hero === null
-            ? COOP_LINES.pickHeroes(present.length)
+            ? COOP_LINES.pickHeroes(lineRoom)
             : COOP_TEXT.waitingForHost
           : present.length < 2
             ? COOP_TEXT.waitingForJoin
-            : away
-              ? COOP_LINES.waitingForReturn(present.length)
+            : away.length > 0
+              ? COOP_LINES.waitingForReturn(lineRoom, away)
               : startEnabled()
                 ? ''
-                : COOP_LINES.pickHeroes(present.length),
+                : COOP_LINES.pickHeroes(lineRoom),
       );
       buttons.start.enabled = startEnabled();
       buttons.copy.label.setText(
@@ -509,6 +510,8 @@ export class RoomScene extends Phaser.Scene {
                 tags: cardTags(v, kind),
               };
             }),
+        openRooms: null,
+        openSwitch: null,
       };
     };
 

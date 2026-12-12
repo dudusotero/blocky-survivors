@@ -78,7 +78,8 @@ The spec's table "Texts" and FR-001, FR-002 and FR-004 have the wording. `COOP_L
 
 - Countdown of others: the line, a space and the number: "Player 2 paused… 10", "Waiting for Player 2 to choose… 10".
 - Own countdown, in place of the hint line of that screen: "Resuming in 10", "Choosing in 10".
-- Row of the list: code and "1 of 4 players".
+- A pause or a choice that ends at once, because the player's 30 s are used up and the run has not moved on since (PR #234 review), on that player's screen: "Your 30 s are used up. The run goes on."
+- Row of the list: "ABCD · 1 of 4 players".
 - Keys hint of a host with the switch: "Arrows to pick · O to open or close · Enter to start · Esc to leave".
 
 **Host's status line in an open room**, first that fits: alone, "Waiting for a player to join"; Start works, nothing; the host has picked and somebody else who has picked is still on the results, "Waiting for Player 2 to come back"; else "You and one more player pick a hero", which a guest without a pick reads too.
