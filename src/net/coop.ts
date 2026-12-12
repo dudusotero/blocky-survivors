@@ -51,6 +51,12 @@ export type CoopConnection = 'connecting' | 'open' | 'rejoining' | 'closed';
 export const ALIVE_MS = 1000;
 /** A page that hears nothing from the relay this long during a run has lost it (research.md R10). */
 export const RELAY_SILENCE_MS = 5000;
+/**
+ * Readings of the clock further apart than this say nothing about the relay: the page itself was
+ * quiet, and the relay Worker speaks only when somebody has spoken. A browser reads the clock of a
+ * page hidden for about a minute only every half a minute or so (specs/033-open-rooms research.md R10).
+ */
+const SLOW_TICK_MS = 2000;
 /** The first rejoin attempt waits this long after the loss, and so does each next one (R10). */
 export const RETRY_MS = 2000;
 /**
@@ -346,6 +352,8 @@ export function createCoop(
   let runLive = false;
   /** Last frame from the relay, in ms (research.md R10). */
   let lastFromRelay = 0;
+  /** The last reading of the clock (`tick`). */
+  let lastTick = -Infinity;
   /** The page lost the relay during a run and is getting its seat back. */
   let rejoining = false;
   let rejoinDeadline: number | null = null;
@@ -961,6 +969,8 @@ export function createCoop(
   function tick(): void {
     askForRooms();
     const now = clock();
+    if (now - lastTick > SLOW_TICK_MS) lastFromRelay = now;
+    lastTick = now;
     if (savedJoin !== null && savedJoin.next !== null && now >= savedJoin.next) {
       savedJoin.next = null;
       sendJoin(savedJoin.code, savedJoin.seat);

@@ -580,6 +580,27 @@ describe('the hidden page (T020)', () => {
     playOnTogether(h);
   });
 
+  it('keeps the connection of a hidden page that has the run alone while its clock hardly runs', () => {
+    // As the relay Worker, which speaks only when somebody has spoken (T022).
+    const h = createHarness(2, { hub: true });
+    openRoom(h, 2);
+    expect(startRun(h, undefined, { invulnerable: true })).toBe(true);
+    runSteps(h, 30);
+    hide(h, 'guest');
+    hide(h, 'host');
+    until(h, 31, () => h.host.coop.view().connection === 'rejoining');
+    // After about a minute a browser runs the timer of a hidden page only every half a minute or so.
+    h.now += 29_000;
+    h.guest.coop.tick();
+    h.pump();
+    expect(h.guest.coop.view().connection).toBe('open');
+    hide(h, 'host', false);
+    seconds(h, 2);
+    hide(h, 'guest', false);
+    until(h, 8, () => h.host.coop.view().connection === 'open');
+    playOnTogether(h);
+  });
+
   it('brings both back when the second page is hidden and loses its connection while the first is gone', () => {
     const h = openRun(3);
     hide(h, 'host');
