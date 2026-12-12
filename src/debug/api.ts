@@ -5,6 +5,7 @@ import type { Sound } from '../audio/sound';
 import { collisionStats } from '../core/collision';
 import { hashState } from '../core/hash';
 import { PASSIVE_SLOTS, WEAPON_SLOTS } from '../core/balance';
+import { SKILL_STATS } from '../core/skills';
 import { maxHealth, xpToNext } from '../core/stats';
 import type {
   BossAttack,
@@ -19,6 +20,7 @@ import type {
   OfferSource,
   PassiveKind,
   RegularKind,
+  SkillKind,
   SlotWeapon,
   WarningShape,
 } from '../core/types';
@@ -30,6 +32,7 @@ import type { CoopView } from '../net/coop';
 import { INPUT_DELAY, type PlayerStatus, type SessionView } from '../net/session';
 import type { GameSession } from '../scenes/GameScene';
 import type { PauseRow } from '../ui/pauseLayout';
+import type { SkillHud } from '../ui/skillLayout';
 
 /** The current run as automated checks see it (contracts/debug-api.md). */
 export interface RunSnapshot {
@@ -70,6 +73,16 @@ export interface RunSnapshot {
     readonly revive: number;
     /** Away: a give-up request in a multi-player run until the next ordinary command. */
     readonly away: boolean;
+    /** The hero's skill after the last step (specs/029-hero-skills/contracts/debug-api.md). */
+    readonly skill: {
+      readonly name: SkillKind;
+      /** A press now would work: no recharge left and the hero lives. */
+      readonly ready: boolean;
+      /** Ticks left of the effect, 0 when none (always 0 for Zip). */
+      readonly effectLeft: number;
+      /** Ticks left of the recharge, 0 when none. */
+      readonly rechargeLeft: number;
+    };
     /** Crowd speed factor of the player's last move (`Player.crowd`); 1 while standing still. */
     readonly crowdFactor: number;
     /** Integer axes of the player's last command with a non-zero move; `{ x: 1, y: 0 }` at the start. */
@@ -356,6 +369,11 @@ export interface DebugSnapshot {
   readonly bossHud: BossHudSnapshot | null;
   /** The numbers on the health and experience bars while scene `game` is on top; null otherwise (spec 026). */
   readonly hudBars: HudBarsSnapshot | null;
+  /**
+   * The local hero's skill in the HUD as drawn while scene `game` is on top and it is shown; null
+   * otherwise (specs/029-hero-skills/contracts/debug-api.md).
+   */
+  readonly skillHud: SkillHud | null;
   /**
    * The effects' setting, counts and limits; present on every scene, before any run
    * (specs/017-power-glow/contracts/debug-api.md).
@@ -696,6 +714,12 @@ function runSnapshot(session: GameSession): RunSnapshot {
           autoBreather: p.autoBreather,
           revive: p.revive,
           away: p.away,
+          skill: Object.freeze({
+            name: SKILL_STATS[p.hero].name,
+            ready: p.health > 0 && (p.skill?.recharge ?? 0) === 0,
+            effectLeft: p.skill?.effect ?? 0,
+            rechargeLeft: p.skill?.recharge ?? 0,
+          }),
           crowdFactor: p.crowd,
           facing: Object.freeze({ x: p.facing.x, y: p.facing.y }),
           touching: collisions.players[index]!.touching,
@@ -858,6 +882,7 @@ export function createDebugApi(
     const joystick = scene === 'game' ? (session?.joystickView() ?? null) : null;
     const bossHud = scene === 'game' ? (session?.bossHud() ?? null) : null;
     const hudBars = scene === 'game' ? (session?.hudBars() ?? null) : null;
+    const skillHud = scene === 'game' ? (session?.skillHud() ?? null) : null;
     const room = rooms.room();
     const chat =
       room === null
@@ -879,6 +904,10 @@ export function createDebugApi(
       joystick: joystick === null ? null : Object.freeze({ ...joystick }),
       bossHud: bossHud === null ? null : freezeBossHud(bossHud),
       hudBars: hudBars === null ? null : freezeHudBars(hudBars),
+      skillHud:
+        skillHud === null
+          ? null
+          : Object.freeze({ ...skillHud, rect: Object.freeze({ ...skillHud.rect }) }),
       effects: effectsSnapshot(effects),
       room: room === null ? null : freezeRoom(room),
       roomScreen: roomScreen === null ? null : freezeRoomScreen(roomScreen),

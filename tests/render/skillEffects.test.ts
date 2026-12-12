@@ -7,6 +7,7 @@ import { createViewRandom } from '../../src/render/effects/random';
 import { createEffects } from '../../src/render/effects/service';
 import {
   detectSkills,
+  paintOverclockHeroes,
   paintShells,
   shellAlpha,
   SKILL_BURST_TICKS,
@@ -97,6 +98,33 @@ describe('hero skill effects (specs/029-hero-skills FR-006, SC-001)', () => {
       }
     },
   );
+
+  it("draws neither Bulwark's shell nor Overclock's glow once a give-up ended the run", () => {
+    for (const hero of ['brick', 'orbit'] as const) {
+      const { state, step } = scene([hero]);
+      let painted = 0;
+      const count = () => void painted++;
+      const painter: Painter = {
+        fillStyle: count,
+        fillRect: count,
+        fillTriangle: count,
+        lineStyle: count,
+        lineBetween: count,
+        strokeRect: count,
+      };
+      const paint = () => {
+        painted = 0;
+        paintShells(painter, state, state.tick, false, (id) => state.players[id]);
+        paintOverclockHeroes(painter, state, (id) => state.players[id]);
+        return painted;
+      };
+      step(SKILL);
+      expect(paint()).toBeGreaterThan(0);
+      step({ ...IDLE, giveUp: true });
+      expect(state.phase).toBe('over');
+      expect(paint()).toBe(0);
+    }
+  });
 
   it("draws Bulwark's shell for as long as the effect runs, at constant brightness under Reduce effects", () => {
     const { state, step } = scene(['brick', 'orbit']);

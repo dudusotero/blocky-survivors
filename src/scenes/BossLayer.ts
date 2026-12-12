@@ -31,6 +31,7 @@ import {
   warningPulse,
 } from '../render/warningShape';
 import { bossArrow, bossHudLayout, edgeBand } from '../ui/bossHudLayout';
+import type { SkillPart } from '../ui/skillLayout';
 import type { ChatItemRect } from '../ui/chatLayout';
 import { bossBanner, bossName } from '../ui/text';
 import type { PlacedLight } from './EffectsLayer';
@@ -340,7 +341,8 @@ export class BossLayer {
    * Draws the boss HUD on a `width` × `height` screen and returns what it shows: the banner and the
    * edge pulse while the alarm runs (`alarm ≤ tick < arrive`), the magenta health bar with the
    * boss's name while a boss lives, and the arrow while that boss's centre, at `bossScreen` in CSS
-   * pixels, is outside the screen. `shown` false (results, pause screen, offer) hides it all but
+   * pixels, is outside the screen. `skill` is the hero skill's part the page uses, which the bar and
+   * the arrow keep clear of. `shown` false (results, pause screen, offer) hides it all but
    * still reports it.
    */
   drawHud(
@@ -351,10 +353,11 @@ export class BossLayer {
     shown: boolean,
     coop = false,
     chatItems?: readonly ChatItemRect[],
+    skill: SkillPart | null = null,
   ): BossHudView {
     const g = this.hud;
     g.clear();
-    const layout = bossHudLayout(width, height, coop, chatItems);
+    const layout = bossHudLayout(width, height, coop, chatItems, skill);
     const next = state.bossNext;
     const alarm =
       next.alarm !== null && next.arrive !== null && next.side !== null && state.tick >= next.alarm

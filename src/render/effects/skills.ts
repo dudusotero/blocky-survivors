@@ -84,7 +84,10 @@ export function shellAlpha(at: number, reduce: boolean): number {
   return reduce ? 0.8 : 0.8 + 0.2 * Math.sin((at / SHELL_PERIOD) * 2 * Math.PI);
 }
 
-/** Draws Bulwark's shell, two square rings, around every hero under it, where the hero is drawn. */
+/**
+ * Draws Bulwark's shell, two square rings, around every hero under it, where the hero is drawn. A
+ * give-up ends the run with the effect still counted in the state: nothing is drawn once it is over.
+ */
 export function paintShells(
   air: Painter,
   state: RunState,
@@ -92,6 +95,7 @@ export function paintShells(
   reduce: boolean,
   heroAt: HeroAt,
 ): void {
+  if (state.phase === 'over') return;
   for (const player of state.players) {
     if (!bulwarkOn(player)) continue;
     const hero = heroAt(player.id);
@@ -112,9 +116,10 @@ export function paintShells(
 
 /**
  * Draws the glow around the body of every hero under Overclock, where the hero is drawn: on the
- * floor, under the characters, so the hero stays readable.
+ * floor, under the characters, so the hero stays readable, and not once the run is over.
  */
 export function paintOverclockHeroes(floor: Painter, state: RunState, heroAt: HeroAt): void {
+  if (state.phase === 'over') return;
   for (const player of state.players) {
     if (!overclockOn(player)) continue;
     const hero = heroAt(player.id);

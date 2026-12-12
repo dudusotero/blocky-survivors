@@ -62,6 +62,7 @@ import {
 import { JOYSTICK_RADIUS } from '../input/command';
 import { TouchJoystick } from '../input/joystick';
 import { KeyboardInput } from '../input/keyboard';
+import { SkillPress } from '../input/skillPress';
 import { swathSummary } from '../core/swath';
 import { tagalongSummary } from '../core/tagalong';
 import { outerSatellitePositions, satellitePositions } from '../core/weapons';
@@ -198,6 +199,7 @@ import { advanceFixedStep } from './fixedStep';
 import { GemMergeEffects } from './GemMergeEffects';
 import { bounds, GiveUpPanel } from './GiveUpPanel';
 import { OfferPanel } from './OfferPanel';
+import { SkillView } from './SkillView';
 import { openOptions, type OptionsClosedData } from './OptionsScene';
 import { TitleScene } from './TitleScene';
 import { type ActiveBubble, createChatBubbles } from '../net/chat';
@@ -215,6 +217,14 @@ import {
 import { TICK_MS } from './fixedStep';
 import { COOP_LINES, COOP_TEXT, playerResult, playerRowLabel } from '../ui/text';
 import { bossHudLayout, hudParts } from '../ui/bossHudLayout';
+import {
+  skillButton,
+  skillButtonHit,
+  type SkillHud,
+  skillHud,
+  type SkillPart,
+  skillRects,
+} from '../ui/skillLayout';
 import { placeRunBubbles, type PlacedBubble, type RunBubbleEntry } from '../ui/chatBubbleLayout';
 import { CHAT_CLOSED, type ChatInputState, chatKey, chatKeyName } from '../ui/chatInput';
 import {
@@ -272,6 +282,8 @@ export interface GameSession {
   bossHud(): BossHudSnapshot;
   /** The numbers on the health and experience bars as drawn (specs/026-hud-bar-numbers). */
   hudBars(): HudBarsSnapshot;
+  /** The local hero's skill in the HUD as drawn, or null while it is hidden (specs/029-hero-skills). */
+  skillHud(): SkillHud | null;
   /** The co-op chat as drawn in a run in a room, else null (specs/027-coop-quick-chat). */
   chatView(): ChatSnapshot | null;
 }
@@ -545,7 +557,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private confirmPress: { readonly pointerId: number; readonly target: 'giveUp' | 'back' } | null =
     null;
   private giveUpPanel!: GiveUpPanel;
-  /** Key events older than this (the last Options close) never act: they belonged to Options. */
+  /** Key events older than this (the scene's start, the last Options close) belonged to another screen. */
   private ignoreKeysBefore = 0;
   /** Key events already handled: Phaser replays its queued events when several land in a frame. */
   private handledKeys = new WeakSet<KeyboardEvent>();
@@ -733,6 +745,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private chatControls!: ChatControls;
   private chatItems: ChatItemRect[] = [];
   private chatBubblesView!: ChatBubblesView;
+  /** The local hero's skill in the HUD and the press waiting for a command (specs/029-hero-skills). */
+  private skillView!: SkillView;
+  private readonly skillPress = new SkillPress();
 
   constructor(options: GameOptions, sound: Sound, effects: Effects, coop: Coop | null = null) {
     super(GameScene.KEY);
@@ -947,6 +962,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.cameras.main.ignore(uiObjects);
 
     this.keyboard = new KeyboardInput(this);
+    // The key that started the run, pressed on the screen before, never acts here.
+    this.ignoreKeysBefore = performance.now();
     // One handler for every key that pauses, resumes or restarts, so a key never acts twice.
     this.input.keyboard?.on(Phaser.Input.Keyboard.Events.ANY_KEY_DOWN, this.onKeyDown, this);
     this.input.on(Phaser.Input.Events.POINTER_DOWN, this.onPointerDown, this);
@@ -1128,6 +1145,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.friendPress = null;
     this.chosenOffer = null;
     this.joystick.reset();
+    this.skillPress.clear();
     for (const kind of DRAWN_ENEMY_KINDS) this.enemyPools[kind].clear();
     resetCharacterMemory(this.characterMemory);
     this.satellites.clear();
@@ -1158,6 +1176,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.paused = true;
     this.accumulator = 0;
     this.joystick.reset();
+    this.skillPress.clear();
     this.gameSound.stopAll();
   }
 
@@ -1316,7 +1335,10 @@ export class GameScene extends Phaser.Scene implements GameSession {
         : this.joystick.active
           ? this.joystick.command()
           : this.keyboard.command(!this.chat.open);
-    coop.send(session.produce({ moveX: input.moveX, moveY: input.moveY }));
+    // A friend's pause, a rejoin or an offer of this frame's steps hides the skill controls: their
+    // press goes before it rides in a command.
+    if (!this.playControlsShown() || this.offerPending()) this.skillPress.clear();
+    coop.send(this.skillPress.produce(session, { moveX: input.moveX, moveY: input.moveY }));
     this.noticeStatus(session);
     if (this.ended()) this.sendEndRun();
     this.startMergeEffects();
@@ -1389,8 +1411,10 @@ export class GameScene extends Phaser.Scene implements GameSession {
       const commands = this.localCommands(local);
       for (let i = 0; i < frame.ticks && this.state.phase === 'running'; i++) {
         // Each tick's events are played right after it, so every tick of a long frame is heard;
-        // its merges are kept for the frame's effects, resolved once after the loop.
-        if (stepRun(this.state, commands)) {
+        // its merges are kept for the frame's effects, resolved once after the loop. A skill press
+        // rides in the first tick only; a frame without a tick keeps it.
+        const skill = this.skillPress.take();
+        if (stepRun(this.state, skill ? this.localCommands({ ...local, skill }) : commands)) {
           this.gameSound.playEvents(this.state.events);
           this.effects.tick(this.state);
           this.collectMerges();
@@ -1423,7 +1447,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
   }
 
   /**
-   * P and Escape pause and resume; Enter and Space resume. On the game-over screen the arrows and
+   * P and Escape pause and resume; Enter and Space resume; during play Space uses the hero's skill,
+   * also while the chat list is open (specs/029-hero-skills FR-003). On the game-over screen the arrows and
    * A/D move the highlight between Restart and Change hero, and Enter or Space acts on it. On the
    * offer screen 1, 2, 3 choose, the arrows move the highlight, Enter chooses it and B toggles the
    * auto-pick checkbox of a Breather-alone offer; P and Escape do
@@ -1461,6 +1486,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
       // The chat list took the key: Escape closes an open list instead of pausing (spec 027).
     } else if (pauseKey) {
       this.pause();
+    } else if (code === KEY.SPACE && this.playControlsShown()) {
+      this.skillPress.press();
     }
   }
 
@@ -1477,13 +1504,17 @@ export class GameScene extends Phaser.Scene implements GameSession {
     return this.lockstep !== null && this.coop !== null;
   }
 
+  /** The chat button shows and the list may open: in a room, with the play controls. */
+  private chatShown(): boolean {
+    return this.chatInRun() && this.playControlsShown();
+  }
+
   /**
-   * The chat button shows and the list may open: in a room, during play, with no offer (or the
+   * The controls of play show and act (the chat, the hero skill): during play, with no offer (or the
    * waiting line), pause screen, friend's pause or rejoining screen, confirmation or results.
    */
-  private chatShown(): boolean {
+  private playControlsShown(): boolean {
     return (
-      this.chatInRun() &&
       !this.ended() &&
       !this.paused &&
       this.shownOffer === null &&
@@ -1491,6 +1522,17 @@ export class GameScene extends Phaser.Scene implements GameSession {
       !this.giveUpPanel.shown &&
       !this.friendPaused()
     );
+  }
+
+  /** The skill's part this page uses, shown at the moment or not: the button once it saw a touch. */
+  private skillPart(): SkillPart {
+    return this.registry.get(TOUCH_SEEN) === true ? 'button' : 'indicator';
+  }
+
+  /** The part on screen now, or null: the button, unlike the key, also gives way to the open chat list. */
+  private shownSkillPart(): SkillPart | null {
+    const part = this.skillPart();
+    return this.playControlsShown() && !(part === 'button' && this.chat.open) ? part : null;
   }
 
   private closeChat(): void {
@@ -1765,6 +1807,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
   }
 
   private onPointerDown(pointer: Phaser.Input.Pointer): void {
+    // Read before the touch is recorded and closes an open chat list: a touch acts on the skill
+    // button only if the button was on screen when it started.
+    const onSkill = pointer.wasTouch && this.skillButtonContains(pointer);
     if (pointer.wasTouch) this.registry.set(TOUCH_SEEN, true);
     // A press on a game-over button counts only once the screen is ready (a thumb already down,
     // for example on the joystick at the moment of death, never acts); it acts when lifted.
@@ -1827,6 +1872,12 @@ export class GameScene extends Phaser.Scene implements GameSession {
     }
     if (pointer.wasTouch && this.pauseButtonShown() && this.pauseButtonContains(pointer)) {
       this.pause();
+      return;
+    }
+    // A touch that starts on the skill button uses the skill and never reaches the joystick,
+    // whatever it does next; a finger already steering keeps steering (specs/029-hero-skills FR-003).
+    if (onSkill) {
+      this.skillPress.press();
       return;
     }
     this.joystick.press(pointer);
@@ -2173,6 +2224,15 @@ export class GameScene extends Phaser.Scene implements GameSession {
     return (
       Math.abs(pointer.x - this.pauseButton.x) <= half &&
       Math.abs(pointer.y - this.pauseButton.y) <= half
+    );
+  }
+
+  /** Whether the skill button is on screen and `pointer` is on its circle. */
+  private skillButtonContains(pointer: Phaser.Input.Pointer): boolean {
+    const { width, height } = this.scale;
+    return (
+      this.shownSkillPart() === 'button' &&
+      skillButtonHit(skillButton(width, height), pointer.x, pointer.y)
     );
   }
 
@@ -2656,7 +2716,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
 
   /**
    * Places the bubbles showing now (research.md R8): each sender's feet point, as `drawn()` reports
-   * it, and its tag's top in CSS px; edge bubbles clear of the HUD, the chat button and the boss bar.
+   * it, and its tag's top in CSS px; edge bubbles clear of the HUD, the chat button, the hero skill's part
+   * and the boss bar.
    * Sets each bubble's text, so its size is measured.
    */
   private placeChatBubbles(active: readonly ActiveBubble[]): PlacedBubble[] {
@@ -2680,9 +2741,14 @@ export class GameScene extends Phaser.Scene implements GameSession {
       });
     }
     const { width, height } = this.scale;
-    const avoid = [...hudParts(hudLayout(width, height)), runChatButton(width, height)];
+    const part = this.skillPart();
+    const avoid = [
+      ...hudParts(hudLayout(width, height)),
+      runChatButton(width, height),
+      ...skillRects(part, width, height),
+    ];
     const bar = this.bossHudView.bar;
-    if (bar !== null) avoid.push(bar.rect, bossHudLayout(width, height, true).name);
+    if (bar !== null) avoid.push(bar.rect, bossHudLayout(width, height, true, [], part).name);
     return placeRunBubbles(entries, width, height, avoid);
   }
 
@@ -2831,6 +2897,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
     const chatShown = this.chatShown();
     if (!chatShown && this.chat.open) this.closeChat();
     this.chatControls.draw(chatShown, this.chat);
+    // A press never carries over to after an offer, a pause or the results (spec 029 FR-003).
+    if (!this.playControlsShown()) this.skillPress.clear();
+    this.skillView.draw(this.shownSkillPart(), player);
     const play = {
       over,
       pauseScreen: this.pausedOverlay.visible,
@@ -2850,6 +2919,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       slotsShown(play),
       this.chatInRun(),
       this.chat.open ? this.chatItems : undefined,
+      this.skillPart(),
     );
     this.drawCoopLine(over, friendPaused);
     // M or Options may have changed mute: the quick mute always shows the current setting.
@@ -2933,6 +3003,13 @@ export class GameScene extends Phaser.Scene implements GameSession {
       health: { text: this.healthText.text, fontSize: HEALTH_TEXT_SIZE, bar: hud.health },
       xp: { text: this.xpText.text, fontSize: XP_TEXT_SIZE, bar: hud.xp },
     };
+  }
+
+  skillHud(): SkillHud | null {
+    const part = this.shownSkillPart();
+    const player = this.state.players[this.localId];
+    if (part === null || player === undefined) return null;
+    return skillHud(part, player, this.scale.width, this.scale.height);
   }
 
   bossHud(): BossHudSnapshot {
@@ -3132,6 +3209,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     ]);
 
     this.chatControls = new ChatControls(this);
+    this.skillView = new SkillView(this);
 
     this.joystickBase = this.add.circle(0, 0, JOYSTICK_RADIUS, UI_COLORS.joystickBase, 0.15);
     this.joystickKnob = this.add.circle(0, 0, JOYSTICK_KNOB_RADIUS, UI_COLORS.joystickKnob, 0.7);
@@ -3257,6 +3335,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.offerPanel.container,
       this.pauseButton,
       ...this.chatControls.objects(),
+      ...this.skillView.objects(),
       this.joystickBase,
       this.joystickKnob,
       this.pausedOverlay,
@@ -3329,6 +3408,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.friendPress = null;
     this.chatPress = null;
     this.layoutChat(width, height);
+    this.skillView.layout(width, height);
   }
 
   /** The chat button under the run timer and the list at the bottom (specs/027-coop-quick-chat R6). */
