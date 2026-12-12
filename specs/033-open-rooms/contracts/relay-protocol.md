@@ -32,7 +32,7 @@ An unmarked connection gets `created` and `joined` without `open`, and never `ro
 
 - `alive` from the relay is the question of the silence rule: gone means no frame and no pong within 5 s of an `alive` that came at least 1 s after the page was last heard.
 - `returned { player }` may come again for a player who still waits for the run, after the player who was to answer is lost. A page names that player again, from a later step.
-- `error started` for a join during an open room's run that does not name a held seat.
+- `error started` for a join during an open room's run that does not name a held seat, and in every room for one that names a seat that is not held: it never gets another player's (before, the lowest held one, so two players away at the same time could swap). A page that names its seat asks again.
 - The 101st connection is taken; the relay closes the oldest one without a seat, or refuses the new one when every one has a seat.
 
 ## Between pages

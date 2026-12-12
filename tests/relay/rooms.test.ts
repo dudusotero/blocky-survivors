@@ -361,11 +361,13 @@ describe('held seats and the state message (specs/022-coop-revive-four SC-002)',
     rooms.close(all[1], 2000);
     const back = rejoin(rooms, code, 3000);
     expect(back.inbox[0]).toMatchObject({ kind: 'joined', player: 1, rejoin: true });
-    // A seat named but not held: the lowest held one.
-    const other = rejoin(rooms, code, 3000, 2);
+    // A seat named but not held: never another player's.
+    const started = [{ kind: 'error', reason: 'started' }];
+    expect(rejoin(rooms, code, 3000, 2).inbox).toEqual(started);
+    const other = rejoin(rooms, code, 3000);
     expect(other.inbox[0]).toMatchObject({ kind: 'joined', player: 3, rejoin: true });
     // No held seat left: started.
-    expect(rejoin(rooms, code, 3000).inbox).toEqual([{ kind: 'error', reason: 'started' }]);
+    expect(rejoin(rooms, code, 3000).inbox).toEqual(started);
   });
 
   it('sends left once a held seat expires after 60 s, and frees it', () => {

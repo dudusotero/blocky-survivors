@@ -184,6 +184,25 @@ describe('US2 the run starts without waiting for everybody', () => {
 });
 
 describe('two players away at overlapping times (research.md R9)', () => {
+  it('gives each its own seat, also to the one whose old connection the relay still holds', () => {
+    const h = createHarness(3);
+    createAndJoin(h);
+    expect(startRun(h, undefined, { invulnerable: true })).toBe(true);
+    runSteps(h, 30);
+    // P3 switches network, so the relay counts its old connection for 5 s more; P1 is away meanwhile.
+    browserOf(h, 2).cut!();
+    h.host.offline = true;
+    dropConnection(h, 'host');
+    seconds(h, 8);
+    h.host.offline = false;
+    seconds(h, 8);
+    expect(h.browsers.map((b) => b.coop.view().local)).toEqual([0, 1, 2]);
+    for (const b of h.browsers) {
+      expect(b.coop.view()).toMatchObject({ connection: 'open', notice: null });
+      expect(b.coop.sessionView()).toMatchObject({ desync: null, pausedBy: [] });
+    }
+  });
+
   it('brings both back when the page that was to answer the first one is lost too', () => {
     const h = createHarness(3);
     createAndJoin(h);

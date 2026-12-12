@@ -369,10 +369,13 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
         closeRoom(target);
         return;
       }
-      // In an open room only the page that names its own held seat gets one: a stranger would get
-      // another player's place (specs/033-open-rooms FR-003).
-      const lowest = target.open ? -1 : target.seats.findIndex((_, id) => held(id));
-      const seat = held(message.seat) ? message.seat! : lowest;
+      // A page that names a seat gets that one or none: while the relay still holds its dead
+      // connection it asks again, and with another player's seat the two would swap. Naming none, it
+      // gets the lowest held one, but not in an open room, where it may be a stranger
+      // (specs/033-open-rooms FR-003).
+      const asked =
+        message.seat ?? (target.open ? -1 : target.seats.findIndex((_, id) => held(id)));
+      const seat = asked >= 0 && held(asked) ? asked : -1;
       if (seat < 0) {
         send(conn, { kind: 'error', reason: 'started' });
         return;
