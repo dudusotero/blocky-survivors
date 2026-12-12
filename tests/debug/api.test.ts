@@ -410,7 +410,7 @@ describe('debug API (contracts/debug-api.md)', () => {
     );
     const before = api.snapshot().sound;
     expect(before).toMatchObject({ volume: 6, muted: false, level: 0.36 });
-    expect(Object.values(before.started)).toEqual(Array(18).fill(0));
+    expect(Object.values(before.started)).toEqual(Array(21).fill(0));
     sound.playEvents([{ kind: 'defeat', player: 0, enemy: 'cube', count: 2 }]);
     sound.toggleMute();
     const after = api.snapshot().sound;
@@ -537,7 +537,7 @@ describe('debug API (contracts/debug-api.md)', () => {
       'sound.fire': 0.1,
       'sound.pulse': 0.1,
     });
-    expect(Object.keys(api.snapshot().sound.started)).toHaveLength(18);
+    expect(Object.keys(api.snapshot().sound.started)).toHaveLength(21);
   });
 
   it('lists every weapon of the build in slot order, with the snapshot fields removed (spec 009)', () => {
@@ -1274,6 +1274,9 @@ describe('effects in the snapshot (specs/017-power-glow/contracts/debug-api.md)'
         attackImpact: 0,
         pulseGrowth: 0,
         streakDash: 0,
+        zip: 0,
+        bulwark: 0,
+        overclock: 0,
         flash: 0,
         shake: 0,
       },

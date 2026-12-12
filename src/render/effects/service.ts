@@ -19,6 +19,10 @@ export const STARTED_KEYS = [
   'pulseGrowth',
   // Streak's afterimage trail, one per dash (specs/024-bosses-streak-glyph research.md R12).
   'streakDash',
+  // A use of each hero's skill (specs/029-hero-skills FR-006).
+  'zip',
+  'bulwark',
+  'overclock',
   'flash',
   'shake',
 ] as const;

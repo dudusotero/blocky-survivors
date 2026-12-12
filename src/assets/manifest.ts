@@ -52,7 +52,22 @@ export interface SpriteVisual {
   readonly fused?: boolean;
 }
 
-export type Visual = ShapeVisual | SpriteVisual;
+/**
+ * A simple flat icon drawn from code (specs/029-hero-skills research.md R10): filled polygons in a
+ * unit box (0 to 1 on both axes, y down), scaled to the size it is drawn at.
+ */
+export interface PolygonVisual {
+  readonly kind: 'polygons';
+  /** Fill color as 0xRRGGBB. */
+  readonly color: number;
+  /** Corners of each polygon, in order, as [x, y]. */
+  readonly polygons: readonly (readonly (readonly [number, number])[])[];
+}
+
+export type Visual = ShapeVisual | SpriteVisual | PolygonVisual;
+
+/** Each hero's own color: its steady light, its skill's icon and its skill's effect. */
+const HERO_COLORS = { dash: 0x4fe3ff, brick: 0xff6a3a, orbit: 0xffc83a } as const;
 
 /**
  * The opening's theme (specs/025-title-opening research.md R8): the URL of the recorded theme, fetched
@@ -252,6 +267,101 @@ export const VISUALS = {
   'icon.entourage': fusedIcon('tagalong'),
   // The fusion card's gold frame (`OfferPanel`): its color and line width in CSS pixels.
   'card.fusionFrame': { kind: 'rect', color: FUSION_GOLD, size: 3 },
+  // Skill icons (specs/029-hero-skills research.md R10), in each hero's color. Zip: a square left
+  // behind and two chevrons leaping right.
+  'skill.zip': {
+    kind: 'polygons',
+    color: HERO_COLORS.dash,
+    polygons: [
+      [
+        [0.06, 0.4],
+        [0.24, 0.4],
+        [0.24, 0.6],
+        [0.06, 0.6],
+      ],
+      [
+        [0.32, 0.18],
+        [0.46, 0.18],
+        [0.66, 0.5],
+        [0.46, 0.82],
+        [0.32, 0.82],
+        [0.52, 0.5],
+      ],
+      [
+        [0.6, 0.18],
+        [0.74, 0.18],
+        [0.94, 0.5],
+        [0.74, 0.82],
+        [0.6, 0.82],
+        [0.8, 0.5],
+      ],
+    ],
+  },
+  // Bulwark: a block inside four plates.
+  'skill.bulwark': {
+    kind: 'polygons',
+    color: HERO_COLORS.brick,
+    polygons: [
+      [
+        [0.34, 0.34],
+        [0.66, 0.34],
+        [0.66, 0.66],
+        [0.34, 0.66],
+      ],
+      [
+        [0.14, 0.08],
+        [0.86, 0.08],
+        [0.74, 0.22],
+        [0.26, 0.22],
+      ],
+      [
+        [0.92, 0.14],
+        [0.92, 0.86],
+        [0.78, 0.74],
+        [0.78, 0.26],
+      ],
+      [
+        [0.86, 0.92],
+        [0.14, 0.92],
+        [0.26, 0.78],
+        [0.74, 0.78],
+      ],
+      [
+        [0.08, 0.86],
+        [0.08, 0.14],
+        [0.22, 0.26],
+        [0.22, 0.74],
+      ],
+    ],
+  },
+  // Overclock: three rising bars, the last one tipped with an arrow.
+  'skill.overclock': {
+    kind: 'polygons',
+    color: HERO_COLORS.orbit,
+    polygons: [
+      [
+        [0.08, 0.66],
+        [0.26, 0.66],
+        [0.26, 0.92],
+        [0.08, 0.92],
+      ],
+      [
+        [0.36, 0.48],
+        [0.54, 0.48],
+        [0.54, 0.92],
+        [0.36, 0.92],
+      ],
+      [
+        [0.76, 0.08],
+        [0.96, 0.36],
+        [0.85, 0.36],
+        [0.85, 0.92],
+        [0.67, 0.92],
+        [0.67, 0.36],
+        [0.56, 0.36],
+      ],
+    ],
+  },
   // An empty build slot: a faint square of an icon's size.
   'slot.empty': { kind: 'rect', color: 0x9aa4b2, size: 32, alpha: 0.25 },
 } as const satisfies Record<string, Visual>;
@@ -390,10 +500,12 @@ export const LIGHTING = {
   /** Opacity of a light's glow on the floor per unit of its intensity. */
   floorGlow: 0.35,
   /** Each hero's steady light colour. */
-  heroes: { dash: 0x4fe3ff, brick: 0xff6a3a, orbit: 0xffc83a },
+  heroes: HERO_COLORS,
   /** Reach of a hero's light, in world units. */
   heroRadius: 240,
   heroIntensity: 0.8,
+  /** Orbit's light while Overclock runs (specs/029-hero-skills research.md R10). */
+  overclockIntensity: 1.4,
   /** Height of a light over the floor as a fraction of its radius: higher gives a broader pool. */
   zNormal: 0.5,
   /**
@@ -454,6 +566,11 @@ export const EFFECT_STYLE = {
   // in Pulse's edge orange, or in Plateshock's plated blue.
   pulseGrowth: { core: 0xffe0c0, halo: 0xff8a3d, size: 4, haloSize: 14 },
   plateshockGrowth: { core: 0xe6f2ff, halo: 0x9cc4f0, size: 4, haloSize: 14 },
+  // Hero skills (specs/029-hero-skills research.md R10), each in its hero's color: Zip's streak,
+  // Bulwark's shell (line widths) and Overclock's halos (`haloSize` is added to the object's side).
+  zip: { core: 0xe2fbff, halo: HERO_COLORS.dash, size: 12, haloSize: 26 },
+  bulwark: { core: 0xffe0d2, halo: HERO_COLORS.brick, size: 3, haloSize: 12 },
+  overclock: { core: 0xfff3cf, halo: HERO_COLORS.orbit, size: 4, haloSize: 30 },
 } as const satisfies Record<string, EffectStyle>;
 
 /**
@@ -644,6 +761,34 @@ export const SOUNDS = {
     duration: 0.4,
     gain: 0.22,
     noise: 0.12,
+  },
+  // Hero skills (specs/029-hero-skills research.md R10): Zip's quick whoosh up, Bulwark's low plate
+  // clank and Overclock's climbing steps.
+  'sound.zip': {
+    kind: 'synth',
+    wave: 'triangle',
+    notes: [350, 1250, 900],
+    glide: true,
+    duration: 0.16,
+    gain: 0.18,
+    noise: 0.06,
+  },
+  'sound.bulwark': {
+    kind: 'synth',
+    wave: 'square',
+    notes: [147, 110, 220],
+    glide: false,
+    duration: 0.36,
+    gain: 0.13,
+    noise: 0.05,
+  },
+  'sound.overclock': {
+    kind: 'synth',
+    wave: 'sawtooth',
+    notes: [294, 370, 440, 587, 740],
+    glide: false,
+    duration: 0.32,
+    gain: 0.1,
   },
   'sound.sample': {
     kind: 'synth',

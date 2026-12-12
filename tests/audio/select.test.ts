@@ -73,13 +73,22 @@ describe('voice limit (research.md R6, FR-003)', () => {
 });
 
 describe('sound keys (specs/008-balance-lab, US5)', () => {
-  it('has 18 keys, every sounding game event kind with its sound (specs/024-bosses-streak-glyph)', () => {
-    expect(SOUND_KEYS).toHaveLength(18);
+  it('has 21 keys, every sounding game event kind with its sound (specs/029-hero-skills)', () => {
+    expect(SOUND_KEYS).toHaveLength(21);
     expect(SOUND_KEYS).toContain('sound.pulse');
     expect(EVENT_SOUNDS.pulse).toBe('sound.pulse');
     for (const key of Object.values(EVENT_SOUNDS))
       if (key !== null) expect(SOUND_KEYS).toContain(key);
     expect(SOUNDS['sound.pulse'].duration).toBeCloseTo(0.08);
+  });
+
+  it("plays each skill's own sound once per use, for any player (specs/029-hero-skills FR-006)", () => {
+    for (const kind of ['zip', 'bulwark', 'overclock'] as const) {
+      for (const player of [0, 3]) {
+        const use: GameEvent = { kind, player, enemy: null, count: 1 };
+        expect(selectSounds([use], createVoices(), 0)).toEqual([`sound.${kind}`]);
+      }
+    }
   });
 });
 

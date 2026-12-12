@@ -12,6 +12,7 @@ import type { EffectsEngine, EffectsFrame } from '../render/effects/engine';
 import { paintPulseGrowth } from '../render/effects/growth';
 import { drawMoments } from '../render/effects/moments';
 import { particleLook } from '../render/effects/particles';
+import { paintOverclockHeroes, paintShells, paintZipStreaks } from '../render/effects/skills';
 import { type HeroAt, paintWeaponEffects } from '../render/effects/weapons';
 
 /** A light of the field as one frame places it. */
@@ -166,9 +167,10 @@ export class EffectsLayer {
   /**
    * Draws one frame: the heroes' lights (always kept), the steady lights by priority, then the flash
    * lights of live effects, the started weapon effects' shapes, Pulse's growth moments and every live particle as an
-   * additive square, then the shared moments (gem glows and streaks, level-up beams); tells the
-   * engine how many heroes' and steady lights and trails it drew, for the
-   * live counts. Call `begin()` first, before the weapons paint their glows.
+   * additive square, then the skills (Zip's streak, Bulwark's shell and Overclock's glow on its hero,
+   * at constant brightness with `reduce`) and the shared moments (gem glows and streaks, level-up
+   * beams); tells the engine how many heroes' and steady lights and trails it drew, for the live
+   * counts. Call `begin()` first, before the weapons paint their glows.
    */
   draw(
     engine: EffectsEngine,
@@ -176,6 +178,7 @@ export class EffectsLayer {
     heroes: readonly PlacedLight[],
     state: RunState,
     heroAt: HeroAt,
+    reduce: boolean,
   ): void {
     const placed = this.placed;
     placed.length = 0;
@@ -222,6 +225,9 @@ export class EffectsLayer {
       air.fillTriangle(ax, ay, look.x + c + s, look.y + s - c, cx, cy);
       air.fillTriangle(ax, ay, cx, cy, look.x - c - s, look.y - s + c);
     }
+    paintZipStreaks(air, frame);
+    paintShells(air, state, at, reduce, heroAt);
+    paintOverclockHeroes(this.floorFx, state, heroAt);
     drawMoments(this.floorFx, air, frame, state);
   }
 
