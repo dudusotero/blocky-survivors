@@ -63,7 +63,7 @@ Session messages from a seat that is not in `setup.present` are ignored (R6, tra
 | `advance(now, tick, holding, pausedBy)` | a new `tick` sets every clock to 0 but that of a player who paused already at the last call (the last steps before a pause are no new hold, research R10); otherwise adds the time since the last call to each player with `holding[id]` true, and the others stand still |
 | `restart(id)` | that clock alone is 0 again: the player's page has got its run back |
 | `elapsed(id)` | milliseconds held |
-| `expired(id)` | elapsed at least `HOLD_MS` |
+| `expired(id)` | elapsed at least `HOLD_MS`; the room service gives it to the run screen as `hold().usedUp(id)`: until the run has moved on, a new hold of that player ends at once |
 | `secondsLeft(id)` | `max(0, ceil((HOLD_MS - elapsed) / 1000))` when at most `COUNTDOWN_S` and the player holds, else null |
 
 `holding[id]` in an open room's live run, with the state's phase `running` and the page not rejoining: player `id` is connected, at least one other player of the run is connected, and `id` has a pause in the session or an offer in the run state (for the own player only while the session's `chosen` is false, for another only while they are in `withRun`).

@@ -310,14 +310,14 @@ describe('rejoin (specs/022-coop-revive-four research.md R8, R10, SC-002)', () =
     // unsent command, a batch just left in this frame).
     h.host.coop.send(h.host.coop.session!.flush());
     h.pump();
-    // Nothing reaches the guest any more; its own timer runs on.
+    // Nothing reaches the guest any more; its own timer runs on, every 250 ms as in main.ts.
     const start = h.now;
-    while (h.now - start < RELAY_SILENCE_MS - 16) {
-      h.now += 16;
+    while (h.now - start < RELAY_SILENCE_MS - 250) {
+      h.now += 250;
       h.guest.coop.tick();
     }
     expect(h.guest.coop.view().connection).toBe('open');
-    h.now += 32;
+    h.now += 250;
     h.guest.coop.tick();
     expect(h.guest.coop.view().connection).toBe('rejoining');
   });

@@ -245,18 +245,25 @@ export interface Coop {
    * The page was hidden or shown again: a run that starts while the page is hidden holds the
    * shared pause at once, since the hidden page runs no frame to send its commands (FR-005), and so
    * does a run that comes back to a hidden page. In an open room's run a hidden page makes no attempt
-   * to take its seat back, and one at once when it is shown again (specs/033-open-rooms FR-007).
+   * to take its seat back, and one at once when it is shown again, however late: the relay decides
+   * whether the seat is still held (specs/033-open-rooms FR-007).
    */
   setPageHidden(hidden: boolean): void;
   /**
    * The countdowns of the current run (specs/033-open-rooms FR-006): the whole seconds left of each
-   * player's hold, or null when there is none to show, as always in a private room.
+   * player's hold, or null when there is none to show, as always in a private room; and whether a
+   * player has used up their 30 s and the run has not moved on since. Read for the local player just
+   * before a pause, `usedUp` tells one that will end at once from one that has its time; false in a
+   * private room.
    */
-  hold(): { seconds(player: number): number | null };
+  hold(): { seconds(player: number): number | null; usedUp(player: number): boolean };
   /**
    * The run screen ends the local player's hold here (null: nobody does): called while it has lasted
    * 30 s and the page is visible, at every reading of the clock, so that a further choice goes at
-   * once. The service cannot do it itself, since only the screen knows the highlighted card.
+   * once. The service cannot do it itself, since only the screen knows the highlighted card. Such a
+   * reading also follows each message and happens inside `beforeStep`, in the middle of the game
+   * scene's step loop, and while that scene is paused under Options: the listener must be safe to
+   * repeat and never throw.
    */
   setHoldListener(listener: (() => void) | null): void;
   clearNotice(): void;
@@ -966,6 +973,14 @@ export function createCoop(
     );
   }
 
+  /** Asks the relay for this page's held seat on a new connection. */
+  function askForSeat(roomCode: string): void {
+    nextAttempt = null;
+    expectAnswer();
+    queue.push(encode({ kind: 'join', code: roomCode, version, seat: local, site: ownSite }));
+    openSocket();
+  }
+
   function tick(): void {
     askForRooms();
     const now = clock();
@@ -982,7 +997,12 @@ export function createCoop(
     }
     if (role === null && !rejoining) return;
     if (rejoining) {
-      if (rejoinDeadline !== null && now >= rejoinDeadline) {
+      // In an open room's run a hidden page does not come back until it is shown (033 FR-007). The
+      // relay may hold its seat longer than its own 60 s, so it gives up neither while hidden nor
+      // during the attempt it makes when shown (033 research.md R8).
+      const away = runOpen && pageHidden;
+      const asking = runOpen && socket !== null;
+      if (!away && !asking && rejoinDeadline !== null && now >= rejoinDeadline) {
         lose();
         return;
       }
@@ -996,13 +1016,8 @@ export function createCoop(
         startRejoin(now);
         return;
       }
-      // In an open room's run a hidden page does not come back until it is shown (033 FR-007).
-      const away = runOpen && pageHidden;
       if (!away && socket === null && nextAttempt !== null && now >= nextAttempt && code !== null) {
-        nextAttempt = null;
-        expectAnswer();
-        queue.push(encode({ kind: 'join', code, version, seat: local, site: ownSite }));
-        openSocket();
+        askForSeat(code);
       }
     } else if (runLive && connection === 'open' && now - lastFromRelay >= RELAY_SILENCE_MS) {
       startRejoin(now);
@@ -1178,13 +1193,13 @@ export function createCoop(
     setPageHidden(hidden) {
       pageHidden = hidden;
       askForRooms();
-      if (!hidden && rejoining && runOpen && socket === null) {
-        nextAttempt = clock();
-        tick();
-      }
+      if (!hidden && rejoining && runOpen && socket === null && code !== null) askForSeat(code);
     },
     hold() {
-      return { seconds: (player) => clocks?.secondsLeft(player) ?? null };
+      return {
+        seconds: (player) => clocks?.secondsLeft(player) ?? null,
+        usedUp: (player) => clocks?.expired(player) ?? false,
+      };
     },
     setHoldListener(listener) {
       holdListener = listener;
