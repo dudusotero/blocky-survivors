@@ -94,6 +94,12 @@ import {
 import { cameraZoom, heroArtRect, heroScreenRect } from '../render/view';
 import { EffectsEngine } from '../render/effects/engine';
 import { detectPulseGrowth } from '../render/effects/growth';
+import {
+  detectSkills,
+  paintOverclockEdge,
+  paintOverclockHalo,
+  paintOverclockLine,
+} from '../render/effects/skills';
 import { createViewRandom, tickHash } from '../render/effects/random';
 import { shakeOffset } from '../render/effects/shake';
 import {
@@ -113,6 +119,7 @@ import {
   SKIMMER_SPIN,
   stamperShadowSide,
 } from '../render/effects/weapons';
+import { overclockOn } from '../core/skills';
 import { TURN } from '../core/trig';
 import { registerMoments } from '../render/effects/moments';
 import type { Effects } from '../render/effects/service';
@@ -277,18 +284,23 @@ export const TOUCH_SEEN = 'touchSeen';
  * FR-002). Every per-player pool is sized for it.
  */
 const MAX_PLAYERS = 4;
-/** Orbit (the shortest timers) with Bolt and every passive at the top level: the fastest Bolt. */
+/**
+ * Orbit (the shortest timers) under Overclock with Bolt and every passive at the top level: the
+ * fastest Bolt.
+ */
 const MAXED: Holder = {
   hero: 'orbit',
   build: {
     weapons: [newWeaponSlot('bolt', WEAPON_TOP_LEVEL)],
     passives: PASSIVE_KINDS.map((item) => ({ item, level: topLevel(item) })),
   },
+  skill: { effect: 1, recharge: 1 },
 };
 /**
  * At most this many Bolts per player are alive at once (shots in the air × Bolts per shot). The
- * shortest timer is Orbit's Bolt 8 with Tight Spring 5, floor(15 × 70 × 75 / 10000) = 7 ticks, and
- * a Bolt lives 420 / 8 = 52.5 ticks, so (ceil(7.5) + 1) × 8 = 72 Bolts; none is dropped from the pool.
+ * shortest timer is Orbit's Bolt 8 with Tight Spring 5, floor(15 × 70 × 75 / 10000) = 7 ticks,
+ * halved to 3 by Overclock, and a Bolt lives 420 / 8 = 52.5 ticks, so (ceil(17.5) + 1) × 8 = 152
+ * Bolts; none is dropped from the pool.
  */
 const BOLTS_PER_PLAYER =
   (Math.ceil(BOLT_RANGE / BOLT_SPEED / boltTicks(MAXED, MAXED.build.weapons[0]!)) + 1) *
@@ -313,15 +325,16 @@ const BOSS_POOL = 1;
 const CHEST_POOL = 4;
 /** Most Hopwire links a hero shows at once: one per hit of its largest strike. */
 /**
- * Most Stamper blocks a hero has falling, or flashes showing, at once: two drops of the largest size
- * (specs/011-new-weapons-1 research.md R5).
+ * Most Stamper blocks a hero has falling, or flashes showing, at once: four drops of the largest
+ * size, two without Overclock (specs/011-new-weapons-1 research.md R5, specs/029-hero-skills
+ * research.md R10).
  */
-const BLOCKS_PER_PLAYER = 2 * MAX_STAMPER_BLOCKS;
+const BLOCKS_PER_PLAYER = 4 * MAX_STAMPER_BLOCKS;
 /**
- * Most Skimmer tiles a hero has in flight at once: two throws of the largest size (a tile lives
- * about as long as the shortest interval between throws).
+ * Most Skimmer tiles a hero has in flight at once: four throws of the largest size (a tile
+ * lives about as long as the shortest interval between throws, twice as long as Overclock's).
  */
-const TILES_PER_PLAYER = 2 * MAX_SKIMMER_TILES;
+const TILES_PER_PLAYER = 4 * MAX_SKIMMER_TILES;
 /** Most Scatterskim shards a hero has in flight at once: each of those tiles split (specs/018-fusions R12). */
 const SHARDS_PER_PLAYER = FUSED_STATS.scatterskim.shards * TILES_PER_PLAYER;
 /** Scatterskim's shards are drawn this share of their hit square, so they read as pieces of a tile. */
@@ -731,6 +744,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.effects = new EffectsEngine(effects, createViewRandom(randomSeed()));
     this.effects.register(detectWeaponEffects);
     this.effects.register(detectPulseGrowth);
+    this.effects.register(detectSkills);
     registerMoments(this.effects);
   }
 
@@ -2187,6 +2201,10 @@ export class GameScene extends Phaser.Scene implements GameSession {
       const painted = paintHopwire(this.effectsLayer.airFx, slot.strike, state.tick, fused);
       if (fused) links.forkwire += painted;
       else links.hopwire += painted;
+      if (painted === 0 || !overclockOn(player)) continue;
+      for (const hit of slot.strike.points.slice(1)) {
+        paintOverclockHalo(this.effectsLayer.airFx, hit.x, hit.y, 0);
+      }
     }
   }
 
@@ -2216,6 +2234,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       const base = player.id * BLOCKS_PER_PLAYER;
       const landings = trackLandings(this.landings[player.id] ?? [], slot.blocks, state.tick);
       this.landings[player.id] = landings;
+      const fast = overclockOn(player);
       slot.blocks.slice(0, BLOCKS_PER_PLAYER).forEach((block, k) => {
         const shadow = shadows[base + k];
         const object = blocks[base + k];
@@ -2228,6 +2247,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
         paintStamperShadow(this.effectsLayer.floorFx, block.x, block.y, shadowSide);
         const blockSide = stamperBlockSide(landsIn, side);
         drawSquare(object, blockKey, block.x, block.y, blockSide);
+        if (fast) paintOverclockHalo(this.effectsLayer.airFx, block.x, block.y, blockSide);
       });
       impactFlashes(landings, state.tick)
         .slice(0, BLOCKS_PER_PLAYER)
@@ -2278,6 +2298,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       const hitSide = 2 * skimmerHalf(player);
       const fused = slot.item === 'scatterskim';
       const tiles = fused ? this.scatterTiles : this.tileObjects;
+      const fast = overclockOn(player);
       let tileCount = 0;
       let shardCount = 0;
       tracks.forEach((track, k) => {
@@ -2309,6 +2330,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
         const ux = length > 0 ? dx / length : 0;
         const uy = length > 0 ? dy / length : 0;
         paintSkimmer(this.effectsLayer.airFx, x, y, ux, uy, side, trail, fused, shard);
+        if (fast) paintOverclockHalo(this.effectsLayer.airFx, x, y, side);
       });
     }
   }
@@ -2328,12 +2350,14 @@ export class GameScene extends Phaser.Scene implements GameSession {
       const fused = slot.item === 'cinderpath';
       const objects = fused ? this.cinderTileObjects : this.emberTileObjects;
       const key = fused ? 'weapon.cinderTile' : 'weapon.emberTile';
+      const fast = overclockOn(player);
       slot.embers.forEach((tile, k) => {
         const object = objects[player.id * MAX_EMBER_TILES + k];
         if (object === undefined || k >= MAX_EMBER_TILES) return;
         drawEmberTile(object, tile.x, tile.y, tile.half, glow, key);
         object.setAlpha(emberFlicker(tick, k));
         paintEmberTile(this.effectsLayer.floorFx, tile.x, tile.y, tile.half, tick, k, fused);
+        if (fast) paintOverclockHalo(this.effectsLayer.floorFx, tile.x, tile.y, 2 * tile.half);
       });
       // One warm steady light per player, at the newest tile (research.md R7).
       const newest = slot.embers[slot.embers.length - 1];
@@ -2360,12 +2384,17 @@ export class GameScene extends Phaser.Scene implements GameSession {
       const objects = fused ? this.crosscutBarObjects : this.swathBarObjects;
       const cap = fused ? MAX_CROSSCUT_BARS : MAX_SWATH_SWIPES;
       const key = fused ? 'weapon.crosscutBar' : 'weapon.swathBar';
+      const fast = overclockOn(player);
       swathBars(swathSummary(player, slot), holder, state.tick).forEach((bar, k) => {
         const object = objects[player.id * cap + k];
         if (object === undefined || k >= cap) return;
         drawSwathBar(object, bar, key);
         const age = state.tick - (slot.swipe?.tick ?? state.tick);
         paintSwath(this.effectsLayer.airFx, bar, holder, age, fused);
+        if (!fast) return;
+        const tipX = 2 * bar.x - holder.x;
+        const tipY = 2 * bar.y - holder.y;
+        paintOverclockLine(this.effectsLayer.airFx, holder.x, holder.y, tipX, tipY, bar.width);
       });
     }
   }
@@ -2395,11 +2424,16 @@ export class GameScene extends Phaser.Scene implements GameSession {
       const drones = fused ? this.entourageDrones : this.droneObjects;
       const tracers = fused ? this.entourageTracers : this.tracerObjects;
       const tracerKey = fused ? 'weapon.entourageTracer' : 'weapon.tagalongTracer';
+      const fast = overclockOn(player);
       summary.drones.forEach((spot, k) => {
         const object = drones[player.id * cap + k];
         if (object === undefined || k >= cap) return;
         object.setPosition(spot.x, spot.y).setVisible(true);
         paintDrone(this.effectsLayer.airFx, spot.x, spot.y, state.tick, k, fused);
+        if (fast) {
+          const side = VISUALS[fused ? 'weapon.entourageDrone' : 'weapon.tagalongDrone'].size;
+          paintOverclockHalo(this.effectsLayer.airFx, spot.x, spot.y, side);
+        }
         const d = (spot.x - holder.x) ** 2 + (spot.y - holder.y) ** 2;
         this.effectsLayer.addSteady('drone', spot.x, spot.y, d, LIGHTING.steady.drone);
       });
@@ -2409,6 +2443,11 @@ export class GameScene extends Phaser.Scene implements GameSession {
         if (object === undefined || k >= cap) return;
         drawTether(object, link.fromX, link.fromY, link.toX, link.toY, tracerKey);
         paintTracer(this.effectsLayer.airFx, link, age, fused);
+        if (fast) {
+          const width = VISUALS[tracerKey].size;
+          const { fromX, fromY, toX, toY } = link;
+          paintOverclockLine(this.effectsLayer.airFx, fromX, fromY, toX, toY, width);
+        }
         // The splash square around the target, fading with the tracer.
         const ring = this.entourageSplashes[player.id * cap + k];
         if (!fused || ring === undefined || summary.splashHalf === undefined) return;
@@ -2420,6 +2459,13 @@ export class GameScene extends Phaser.Scene implements GameSession {
           .setVisible(true);
       });
     }
+  }
+
+  /** The extra halo of a Bolt or rivet whose owner is under Overclock (specs/029-hero-skills R10). */
+  private paintShotGlow(at: { x: number; y: number }, owner: number, side: number): void {
+    const player = this.state.players[owner];
+    if (player === undefined || !overclockOn(player)) return;
+    paintOverclockHalo(this.effectsLayer.airFx, at.x, at.y, side);
   }
 
   private draw(alpha: number): void {
@@ -2446,14 +2492,15 @@ export class GameScene extends Phaser.Scene implements GameSession {
     heroLights.length = 0;
     state.players.forEach((player, i) => {
       const { x, y } = interpolate(player, alpha);
-      // Each living hero walks in its own steady light (FR-001).
+      const fast = overclockOn(player);
+      // Each living hero walks in its own steady light (FR-001), stronger under Overclock.
       if (player.health > 0) {
         heroLights.push({
           x,
           y,
           radius: LIGHTING.heroRadius,
           color: LIGHTING.heroes[player.hero],
-          intensity: LIGHTING.heroIntensity,
+          intensity: fast ? LIGHTING.overclockIntensity : LIGHTING.heroIntensity,
         });
       }
       if (player.id === followed) this.cameraCentre = { x, y };
@@ -2485,7 +2532,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
       }
       const pulse = weaponSlot(player, 'pulse');
       if (pulse !== undefined && player.health > 0) {
-        paintPulseEdge(this.effectsLayer.floorFx, x, y, pulseHalf(player, pulse));
+        const half = pulseHalf(player, pulse);
+        paintPulseEdge(this.effectsLayer.floorFx, x, y, half);
+        if (fast) paintOverclockEdge(this.effectsLayer.floorFx, x, y, half);
       }
       const slot = weaponSlot(player, 'satellites');
       if (slot === undefined || (shared && player.health <= 0)) return;
@@ -2513,6 +2562,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
         if (player.health <= 0) return;
         const trail = this.effectsLayer.takeTrail(this.effects);
         paintSatellite(this.effectsLayer.airFx, s.x, s.y, x, y, turn, side, trail);
+        if (fast) paintOverclockHalo(this.effectsLayer.airFx, s.x, s.y, side);
         const d = (s.x - x) ** 2 + (s.y - y) ** 2;
         this.effectsLayer.addSteady('satellite', s.x, s.y, d, LIGHTING.steady.satellite);
       });
@@ -2554,6 +2604,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
         bolt.travelled,
         trail,
       );
+      this.paintShotGlow(object, bolt.owner, VISUALS['weapon.rivet'].size);
     });
     this.bolts.sync(this.plainBolts, alpha, (object, bolt) => {
       const trail = this.effectsLayer.takeTrail(this.effects);
@@ -2566,6 +2617,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
         bolt.travelled,
         trail,
       );
+      this.paintShotGlow(object, bolt.owner, VISUALS['projectile.bolt'].size);
     });
     this.drawGems(alpha);
     // A chest never moves, so it needs no interpolation.
@@ -2594,8 +2646,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
 
     // Warnings are drawn at the interpolated run time, so a fill reaches its edge as the last tick
     // before it lands is drawn; each warning's light is kept like a hero's (one warning at a time).
-    this.bossLayer.draw(state, state.tick - 1 + alpha, heroLights, this.effectsSettings.reduce());
-    this.effectsLayer.draw(this.effects, frame, heroLights, state, this.heroAt);
+    const reduce = this.effectsSettings.reduce();
+    this.bossLayer.draw(state, state.tick - 1 + alpha, heroLights, reduce);
+    this.effectsLayer.draw(this.effects, frame, heroLights, state, this.heroAt, reduce);
     this.drawCoopMarks();
     this.drawInterface();
     this.drawChatBubbles();

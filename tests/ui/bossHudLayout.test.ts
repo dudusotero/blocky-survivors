@@ -11,6 +11,7 @@ import { BOSS_HUD_STYLE } from '../../src/assets/manifest';
 import { BOSS_KINDS } from '../../src/core/enemies';
 import { chatList, runChatButton } from '../../src/ui/chatLayout';
 import { hudLayout, SLOTS_BOTTOM } from '../../src/ui/hudLayout';
+import { skillButton, skillIndicator } from '../../src/ui/skillLayout';
 import { bossName } from '../../src/ui/text';
 import type { ButtonRect } from '../../src/ui/optionsLayout';
 
@@ -121,6 +122,46 @@ describe('boss HUD layout (specs/019-bosses-anvil research.md R13, SC-005)', () 
   it('puts the bar at the top on wide screens and under the slots at 390×844', () => {
     expect(bossHudLayout(1280, 720).bar.y).toBe(36);
     expect(bossHudLayout(390, 844).bar.y).toBeGreaterThan(SLOTS_BOTTOM);
+  });
+});
+
+describe('room for the hero skill (specs/029-hero-skills FR-004, research.md R8)', () => {
+  it('starts the bar at x 316 at 640×280 with the indicator and leaves it alone elsewhere', () => {
+    const { bar, name } = bossHudLayout(640, 280, false, [], 'indicator');
+    expect([bar.x, bar.width, bar.y]).toEqual([316, 236, 36]);
+    expect([name.x, name.width]).toEqual([316, 236]);
+    for (const [width, height] of SIZES) {
+      const today = bossHudLayout(width, height);
+      expect(bossHudLayout(width, height, false, [], 'button').bar).toEqual(today.bar);
+      if (width === 640) continue;
+      const layout = bossHudLayout(width, height, false, [], 'indicator');
+      expect([layout.bar, layout.name]).toEqual([today.bar, today.name]);
+    }
+  });
+
+  it('keeps the bar, the name and the arrow clear of the part on screen', () => {
+    for (const [width, height] of SIZES) {
+      for (const part of ['indicator', 'button'] as const) {
+        const { icon, hint } = skillIndicator();
+        const rects = part === 'indicator' ? [icon, hint] : [skillButton(width, height)];
+        const layout = bossHudLayout(width, height, true, [], part);
+        for (const [bx, by] of [
+          [width + 300, height + 300],
+          [width + 300, height / 2],
+          [width * 0.45, -300],
+          [0, -300],
+        ] as const) {
+          const arrow = bossArrow(bx, by, width, height, layout.avoid)!;
+          const size = 2 * BOSS_ARROW_HALF;
+          const box = { x: arrow.x - size / 2, y: arrow.y - size / 2, width: size, height: size };
+          for (const rect of rects) {
+            for (const other of [layout.bar, layout.name, box]) {
+              expect(overlaps(other, rect), `${part} ${width}×${height}`).toBe(false);
+            }
+          }
+        }
+      }
+    }
   });
 });
 
