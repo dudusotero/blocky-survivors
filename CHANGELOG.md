@@ -2,6 +2,51 @@
 
 All notable changes to Blocky Survivors, newest first.
 
+## v0.26.0
+
+Online co-op forgives a dropped connection: when the last player standing loses it, the run now waits for them instead of ending for everyone.
+
+**Play it in the browser:** https://blocky-survivors.dudusotero.workers.dev
+
+### The run waits for the last player standing
+
+- When no other connected player has a hero standing and the last one standing loses the connection or reloads the page, the run stops on the other screens with "Waiting for your friend… 57" ("Waiting for Player 3… 57" with three or four players) and a Leave button. Once that player is back, the run goes on from the same moment, with their hero where it stood and the same health, build and cards on offer (#199, #224, #225).
+- If nobody comes back within the 60 seconds their seat is held, the run ends where it stopped, with "Game over". Who does not want to wait presses Leave (Q, then Y) and is on the character select at once; the others keep waiting (#225).
+- While another connected player's hero stands, nothing waits: the run goes on, and the player who dropped comes back down, as before (#225).
+
+### Getting back into a run
+
+- A reloaded page now asks for its own seat, also when nobody is waiting. Before, it took the lowest held seat, which with two players gone could be the other one's. For this the tab's history entry keeps the room code and the seat during the run, and it is cleared when the run ends or you leave (#225).
+- A reloaded page whose seat is still held, but whose run ended while it was away, now reads "The run has ended." instead of landing on the room screen (#225).
+- After a switch of network the relay can still hold the old connection for up to 5 seconds and refuse the seat. The page used to give up with "Connection lost" at that refusal; it now tries again every 2 seconds for its 60 seconds (#225).
+
+### Also in co-op
+
+- One cause of "Out of sync" in rooms of three or four is fixed: a returning page ignored the last moves of a player who was lost while it waited for the run, and now plays them (#225).
+- The results of a run in a room are now always headed "Game over" ("Out of sync" stays as it was). Alone, giving up still reads "You gave up" (#225).
+- "Waiting for your friend to choose…" no longer shows under the "Leave this run?" confirmation (#225).
+- The game rules did not change: runs play as in v0.25.0, alone and together, apart from the wait (#224, #225).
+
+### Known limits
+
+- Co-op and versions: the relay lets pages into one room only when their game version strings match, so a page of v0.26.0 and a page of v0.25.0, such as an old tab left open, are refused with the "version" error and never play together. The message that carries the run to a returning player gained an optional field (`wait`), which a v0.25.0 page refuses. That matters only for two pages with the same version string but different code, such as a preview built from `main` before this release (still numbered 0.25.0) beside v0.25.0 in production: they can join one room, but the older one does not wait and cannot be sent a waiting run (`src/net/protocol.ts`, `relay/rooms.ts`).
+- The relay did not change since v0.25.0 (no file under `relay/` differs). The release workflow still deploys it with the game, as it does for every release.
+- If the waiting player loses the connection too and nobody else is connected, the run is lost, as before: only a connected page can send the run to the one who comes back (#225).
+- When two standing players drop and both come back during one open pause, the second one's hero may fall where the run stopped and come back down, with every page still in step (#224, #225).
+- In a run of three or four, when the player who has to send the run to a returning player loses the connection within about a second of that return, and is back while the other still waits, neither gets an answer from the rest. They try until "Connection lost" at the end of their own 60 seconds, or until the other has given up. It was so before and is rare (6 of 1300 random runs in the review) (#225).
+- In a run of three or four, when two players are lost at once, the relay can give a returning page the other one's seat if it does not hold the page's own seat yet, as before (#225).
+- If the page that answers drops before it sends the run, the returning page waits 5 seconds and tries again. A page that has stopped running frames before reaching the stopped moment, or has just rejoined, answers a return only once it runs frames again (#224, #225).
+- A second reload made in the instant before the seat is back can still open the character select although the seat is held. A downed player who still owes a card choice sees the cards, with no waiting screen or Leave button, until choosing one (review notes on #225).
+- **Not verified:** real phones, a real switch between Wi-Fi and mobile data, a phone that suspends the page, the deployed relay, Safari and Firefox. Web QA and the review played in Chromium on a computer, with the local relay and emulated touch; a network switch was imitated with a proxy. Four players and two players awaited at once were not played in a browser (in-memory relay tests only) (#224, #225).
+
+### Under the hood
+
+- Spec 031 (`specs/031-coop-wait-reconnect/`) is now built, in two slices: the netcode in `src/net/`, switched off (#224), then the waiting screen, the held seat (`src/net/heldSeat.ts`) and switching it on (#225). No file under `src/core/` or `relay/` changes.
+- Test mode: `snapshot().room` gains `waitingForGone` and `pause` the screen of that name (#225).
+- README and `CLAUDE.md` describe the wait (#225).
+- Spec 032 for an opening with sound, started by the first input on the title screen (#213, #222): spec only, it is not in the game yet.
+- Constitution 1.0.3 (#223): principle I (Simplicity) now says an attract animation may skip "to the title screen or to the step after it". A clarification (PATCH), no principle added or removed.
+
 ## v0.25.0
 
 Long runs get harder: after a few minutes the enemies grow tougher every minute, alone and in co-op, so a strong build meets its end.
