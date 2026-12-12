@@ -3,21 +3,24 @@ import { FUSED_KINDS, PASSIVE_KINDS, WEAPON_KINDS } from '../src/core/items';
 import type { HeroKind, ItemKind } from '../src/core/types';
 import { benchRows, fusedRows } from './bench';
 import type { PickPolicy } from './bot';
-import type { RunRow } from './play';
-import { renderReport, type LabOptions } from './report';
+import type { RoomRow, RunRow } from './play';
+import { renderReport, renderRoomsReport, type LabOptions } from './report';
 
 export type { LabOptions };
 
-/** One (hero, seed) run of the lab, in report order. */
+/** One (hero, seed) run or room of the lab, in report order. */
 export interface Job {
   readonly hero: HeroKind;
   readonly seed: number;
   readonly capMinutes: number;
   readonly pick: PickPolicy;
+  /** Heroes in the run: 1 for a solo run, 2 to 4 for a room. */
+  readonly players: number;
 }
 
 const MAX_SEED = 0xffffffff;
 const MIN_CAP = 5;
+const MAX_PLAYERS = 4;
 
 /** Most worker threads by default. */
 export const MAX_DEFAULT_THREADS = 8;
@@ -38,6 +41,7 @@ export function parseOptions(argv: readonly string[], cores: number): LabOptions
   let pick: PickPolicy = 'random';
   let threads = Math.max(1, Math.min(cores, MAX_DEFAULT_THREADS));
   let bench = true;
+  let players = 1;
   const args = [...argv];
   while (args.length > 0) {
     let arg = args.shift()!;
@@ -54,8 +58,8 @@ export function parseOptions(argv: readonly string[], cores: number): LabOptions
     } else {
       value = args.shift();
     }
-    if (!['--seeds', '--cap', '--heroes', '--pick', '--threads'].includes(arg)) {
-      return `Unknown option ${arg}. Options: --seeds <from>-<to>, --cap <minutes>, --heroes <list>, --pick <policy>, --threads <n>, --no-bench.`;
+    if (!['--seeds', '--cap', '--heroes', '--pick', '--threads', '--players'].includes(arg)) {
+      return `Unknown option ${arg}. Options: --seeds <from>-<to>, --cap <minutes>, --heroes <list>, --pick <policy>, --threads <n>, --players <n>, --no-bench.`;
     }
     if (value === undefined || value === '') return `Option ${arg} needs a value.`;
     if (arg === '--seeds') {
@@ -86,6 +90,12 @@ export function parseOptions(argv: readonly string[], cores: number): LabOptions
         return `Invalid --pick ${value}: expected random, first or an item (${kinds.join(', ')}).`;
       }
       pick = value as 'random' | 'first' | ItemKind;
+    } else if (arg === '--players') {
+      const n = wholeNumber(value);
+      if (n === null || n < 1 || n > MAX_PLAYERS) {
+        return `Invalid --players ${value}: expected a whole number from 1 to ${MAX_PLAYERS}.`;
+      }
+      players = n;
     } else {
       const n = wholeNumber(value);
       if (n === null || n < 1)
@@ -95,26 +105,41 @@ export function parseOptions(argv: readonly string[], cores: number): LabOptions
   }
   const seeds: number[] = [];
   for (let seed = from; seed <= to; seed += 1) seeds.push(seed);
-  return { seeds, capMinutes, heroes, pick, threads, bench };
+  return { seeds, capMinutes, heroes, pick, threads, bench, players };
 }
 
-/** Every (hero, seed) job in report order: heroes in option order, seeds ascending. */
+/**
+ * Every (hero, seed) job in report order: heroes in option order, seeds ascending; with 2 or more
+ * players the solo runs the rooms are compared with, then the rooms (specs/030-harder-runs).
+ */
 export function jobList(options: LabOptions): Job[] {
-  return options.heroes.flatMap((hero) =>
-    options.seeds.map((seed) => ({
-      hero,
-      seed,
-      capMinutes: options.capMinutes,
-      pick: options.pick,
-    })),
-  );
+  const jobs = (players: number): Job[] =>
+    options.heroes.flatMap((hero) =>
+      options.seeds.map((seed) => ({
+        hero,
+        seed,
+        capMinutes: options.capMinutes,
+        pick: options.pick,
+        players,
+      })),
+    );
+  return options.players > 1 ? [...jobs(1), ...jobs(options.players)] : jobs(1);
 }
 
-/** The report from the rows of `jobList(options)`, in job order, plus the bench if enabled. */
-export function buildReport(options: LabOptions, rows: readonly RunRow[]): string {
+function isRoom(row: RunRow | RoomRow): row is RoomRow {
+  return 'players' in row;
+}
+
+/**
+ * The report from the rows of `jobList(options)`, in job order: the rooms report with 2 or more
+ * players, else the solo report, plus the bench if enabled.
+ */
+export function buildReport(options: LabOptions, rows: readonly (RunRow | RoomRow)[]): string {
+  const solo = rows.filter((row): row is RunRow => !isRoom(row));
+  if (options.players > 1) return renderRoomsReport(options, solo, rows.filter(isRoom));
   return renderReport(
     options,
-    rows,
+    solo,
     options.bench ? benchRows() : null,
     options.bench ? fusedRows() : null,
   );

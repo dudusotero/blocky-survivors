@@ -1,16 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { BOSS_BASE_HEALTH } from '../../src/core/balance';
 import type { BossKind, HeroKind } from '../../src/core/types';
-import type { RunRow } from '../../lab/play';
+import type { RoomRow, RunRow } from '../../lab/play';
 import {
   bandChecks,
   bandLine,
   bossTargetsLine,
   damageMeasure,
+  difficultyLine,
   fusionTargetsLine,
   killMeasure,
   median,
   renderReport,
+  renderRoomsReport,
   risingFailures,
   spreadLine,
   summarize,
@@ -95,6 +97,112 @@ describe('band (FR-004)', () => {
   it('has no band without Dash or without Brick and Orbit', () => {
     expect(bandChecks([summarize('dash', dash)])).toBeNull();
     expect(bandChecks([summarize('brick', [row('brick', 1, 10, 700)])])).toBeNull();
+  });
+});
+
+describe('harder runs (specs/030-harder-runs contracts/lab-cli.md)', () => {
+  const SEEDS = Array.from({ length: 20 }, (_, index) => index + 1);
+  const OPTIONS: LabOptions = {
+    seeds: SEEDS,
+    capMinutes: 20,
+    heroes: ['dash', 'brick', 'orbit'],
+    pick: 'random',
+    threads: 1,
+    bench: false,
+    players: 1,
+  };
+  /** 20 runs: `early` of 2 minutes, `capped` at the 20 minute cap and the others of `minutes`. */
+  function runs(hero: HeroKind, early: number, capped: number, minutes: number): RunRow[] {
+    return SEEDS.map((seed) => {
+      const time = seed <= early ? 2 : seed > 20 - capped ? 20 : minutes;
+      return { ...row(hero, seed, time, 100), capped: time === 20 };
+    });
+  }
+  const difficulty = (rows: readonly RunRow[], options = OPTIONS) =>
+    difficultyLine(
+      options,
+      options.heroes.map((hero) => summarize(hero, rows)),
+    );
+
+  it('counts the runs ended before 3:00 in the last column', () => {
+    const rows = [row('dash', 1, 2.99, 100), row('dash', 2, 3, 100), row('dash', 3, 10, 750)];
+    const report = renderReport({ ...OPTIONS, seeds: [1, 2, 3], heroes: ['dash'] }, rows, null);
+    expect(report).toMatch(/median \| Ended before 3:00 \|\n/);
+    expect(report).toMatch(/\n\| dash \| .* \| 1\/3 \|\n/);
+  });
+
+  it('reads the Band at 10:00 with a 20 minute cap', () => {
+    const at = (hero: HeroKind, times: readonly number[]) =>
+      times.map((time, i) => ({ ...row(hero, i + 1, time, 750), capped: time === 20 }));
+    // A run that ends in the step that reaches 10:00 does not count; one that ends later does.
+    const rows = [...at('dash', [20, 12, 10, 4]), ...at('brick', [11, 10.5, 4, 4])];
+    const report = renderReport(
+      { ...OPTIONS, seeds: [1, 2, 3, 4], heroes: ['dash', 'brick'] },
+      rows,
+      null,
+    );
+    expect(report).toContain(
+      'Band (cap shares at 10:00): brick cap share +0 pp (inside ±20), kills 1.13 (inside 0.80-1.20); dash cap share 50% (inside 25-65%). Result: PASS',
+    );
+    expect(report).toContain('| dash | 1/4 | 25% |');
+  });
+
+  it('passes Difficulty at its limits and fails on each of them', () => {
+    // 20% at the cap, medians of 8 and 14 minutes and 6, 5 and 7 early runs are still inside.
+    const brick = runs('brick', 5, 4, 14);
+    const orbit = runs('orbit', 7, 4, 8);
+    expect(difficulty([...runs('dash', 6, 4, 11), ...brick, ...orbit])).toBe(
+      'Difficulty: dash 4/20 at the cap, median 11.00, 6 before 3:00; brick 4/20 at the cap, median 14.00, 5 before 3:00; orbit 4/20 at the cap, median 8.00, 7 before 3:00 (at most 20% at the cap, median 8-14 min, at most 6/5/7 before 3:00). Result: PASS',
+    );
+    for (const [dash, text] of [
+      [runs('dash', 6, 5, 11), 'dash 5/20 at the cap (outside), median 11.00, 6 before 3:00;'],
+      [runs('dash', 6, 4, 7.9), 'dash 4/20 at the cap, median 7.90 (outside), 6 before 3:00;'],
+      [runs('dash', 7, 4, 11), 'dash 4/20 at the cap, median 11.00, 7 before 3:00 (outside);'],
+    ] as const) {
+      const line = difficulty([...dash, ...brick, ...orbit]);
+      expect(line).toContain(text);
+      expect(line).toMatch(/Result: FAIL$/);
+    }
+  });
+
+  it('prints Difficulty after Spread, and not with another cap', () => {
+    const rows = OPTIONS.heroes.flatMap((hero) => runs(hero, 5, 0, 11));
+    expect(renderReport(OPTIONS, rows, null)).toMatch(
+      /\nSpread: .*\n\nDifficulty: .*\n\n### Bosses/,
+    );
+    expect(renderReport({ ...OPTIONS, capMinutes: 10 }, rows, null)).not.toContain('Difficulty');
+  });
+
+  it('renders the rooms report, passing at the solo median and failing above it', () => {
+    const options: LabOptions = { ...OPTIONS, seeds: [1, 2], heroes: ['dash'], players: 2 };
+    const solo = [row('dash', 1, 8, 750), row('dash', 2, 4, 400)];
+    const room = (seed: number, minutes: number, level: number, revives: number): RoomRow => ({
+      hero: 'dash',
+      seed,
+      players: 2,
+      ticks: minutes * 3600,
+      capped: false,
+      level,
+      revives,
+    });
+    expect(renderRoomsReport(options, solo, [room(1, 9.5, 20, 3), room(2, 2.5, 9, 0)])).toBe(
+      [
+        '# Blocky Survivors balance lab',
+        '',
+        'Settings: seeds 1-2, cap 20 min, pick random, players 2, bot gap 5 delay 2.',
+        '',
+        '| Hero | Capped | Time median | Time mean | Time min | Time max | Ended before 3:00 | Level median | Revives median | Solo time median |',
+        '|---|---|---|---|---|---|---|---|---|---|',
+        '| dash | 0/2 | 6.00 | 6.00 | 2.50 | 9.50 | 1/2 | 14.5 | 1.5 | 6.00 |',
+        '',
+        'Rooms (2 players): dash 6.00 of solo 6.00. No room median above its solo median: yes. Result: PASS',
+        '',
+      ].join('\n'),
+    );
+    const above = [room(1, 9.5, 20, 3), { ...room(2, 2.5, 9, 0), ticks: 9001 }];
+    expect(renderRoomsReport(options, solo, above)).toMatch(
+      /dash 6\.00 of solo 6\.00 \(above\)\. No room median above its solo median: no\. Result: FAIL\n$/,
+    );
   });
 });
 
@@ -212,6 +320,7 @@ describe('renderReport (contracts/lab-cli.md)', () => {
       pick: 'random',
       threads: 4,
       bench: true,
+      players: 1,
     };
     const rows = [
       row('dash', 1, 10, 750, 30),
@@ -225,10 +334,10 @@ describe('renderReport (contracts/lab-cli.md)', () => {
         '',
         'Settings: seeds 1-2, cap 10 min, pick random, bot gap 5 delay 2.',
         '',
-        '| Hero | Capped | Cap share | Time median | Time mean | Time min | Time max | Level median | Kills/min (5 min) median | Kills/min (5 min) mean | Damage/min (5 min) median |',
-        '|---|---|---|---|---|---|---|---|---|---|---|',
-        '| dash | 1/2 | 50% | 7.00 | 7.00 | 4.00 | 10.00 | 22.5 | 125.0 | 125.0 | 250.0 |',
-        '| brick | 1/2 | 50% | 6.50 | 6.50 | 3.00 | 10.00 | 20 | 120.0 | 120.0 | 240.0 |',
+        '| Hero | Capped | Cap share | Time median | Time mean | Time min | Time max | Level median | Kills/min (5 min) median | Kills/min (5 min) mean | Damage/min (5 min) median | Ended before 3:00 |',
+        '|---|---|---|---|---|---|---|---|---|---|---|---|',
+        '| dash | 1/2 | 50% | 7.00 | 7.00 | 4.00 | 10.00 | 22.5 | 125.0 | 125.0 | 250.0 | 0/2 |',
+        '| brick | 1/2 | 50% | 6.50 | 6.50 | 3.00 | 10.00 | 20 | 120.0 | 120.0 | 240.0 | 0/2 |',
         '',
         'Band: brick cap share +0 pp (inside ±20), kills 0.96 (inside 0.80-1.20); dash cap share 50% (inside 25-65%). Result: PASS',
         '',
@@ -297,6 +406,7 @@ describe('fused forms in the report (specs/018-fusions contracts/lab-cli.md)', (
       pick: 'random',
       threads: 1,
       bench: true,
+      players: 1,
     };
     const report = renderReport(options, [row('dash', 1, 10, 750, 30)], BENCH, FUSED);
     expect(report).toContain(
@@ -396,6 +506,7 @@ describe('Bosses table and Boss targets (specs/024-bosses-streak-glyph contracts
         pick: 'random',
         threads: 1,
         bench: false,
+        players: 1,
       },
       rows,
       null,
