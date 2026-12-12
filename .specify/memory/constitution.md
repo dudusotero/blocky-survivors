@@ -4,7 +4,7 @@
 
 ### I. Simplicity
 
-The game opens on a title screen and starts a run within a few taps or key presses, with no login, accounts, ads, analytics, tracking, or menus that do not serve playing. An attract animation that one input at any moment skips to the title screen or to the step after it counts as the title screen's own animation, not as a screen before it. Every new feature MUST justify its existence in the spec; when in doubt, leave it out (YAGNI). New dependencies MUST be justified in the plan. The game is a static site; the only server-side component allowed is a minimal relay for online co-op that forwards player inputs between browsers, introduced by its own spec, with no game rules and no stored personal data.
+The game opens on a title screen and starts a run within a few taps or key presses, with no login, accounts, ads, analytics, tracking, or menus that do not serve playing. An attract animation that one input at any moment skips to the title screen or to the step after it counts as the title screen's own animation, not as a screen before it. Every new feature MUST justify its existence in the spec; when in doubt, leave it out (YAGNI). New dependencies MUST be justified in the plan. The game is a static site; the only server-side component allowed is a minimal relay for online co-op that forwards player inputs between browsers and lists the rooms open to everyone, introduced by its own spec, with no game rules and no stored personal data.
 
 **Rationale**: a run should start in seconds on any device; every extra screen, service or dependency is a cost the factory pays again on every later feature.
 
@@ -70,7 +70,7 @@ Every playable feature MUST work on desktop with the keyboard (WASD or arrow key
 - TypeScript in `strict` mode, Vite, Phaser 4 for rendering, input and scaling, Vitest for unit tests, Playwright (dev only) for Web QA; exact versions are in `package.json`.
 - Supported browsers: current Chrome, Edge, Firefox and Safari on desktop; Chrome on Android and Safari on iOS.
 - The build is a static site (`pnpm build`) that works at a domain root or under a sub-path.
-- No accounts, analytics, ads or tracking. Saved data (records, settings) stays in the browser's local storage and nothing personal is sent anywhere; the co-op relay, when it exists, forwards game inputs only and stores nothing.
+- No accounts, analytics, ads or tracking. Saved data (records, settings) stays in the browser's local storage and nothing personal is sent anywhere; the co-op relay, when it exists, only forwards game inputs and lists the rooms open to everyone, and stores nothing.
 - The repository is public: no secrets, tokens, personal data or machine-specific paths in code, docs, logs, screenshots or GitHub text.
 - All code, comments, documentation, specs, commit messages, and GitHub text MUST be in English. Player-facing strings MUST be centralized (`src/ui/text.ts`) so localization can be added later.
 
@@ -89,4 +89,4 @@ Every playable feature MUST work on desktop with the keyboard (WASD or arrow key
 
 This constitution supersedes all other project practices. Amendments MUST be made via a PR that includes a Sync Impact Report (in the PR description) and is merged by the owner. Semantic versioning: MAJOR for incompatible removal or redefinition of principles; MINOR for a new or materially expanded principle or section; PATCH for clarifications. Every plan (`/speckit-plan`) MUST pass the Constitution Check, and every PR review MUST verify compliance, sized by principle VI; extra complexity MUST be justified in the plan's Complexity Tracking section.
 
-**Version**: 1.0.3 | **Ratified**: 2026-12-08 | **Last Amended**: 2026-12-12
+**Version**: 1.0.4 | **Ratified**: 2026-12-08 | **Last Amended**: 2026-12-12
