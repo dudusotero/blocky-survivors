@@ -27,6 +27,7 @@ import {
   type OfferScreenSnapshot,
   type PauseSnapshot,
   roomSnapshot,
+  type HoldSnapshot,
   type RoomScreenSnapshot,
   type RoomSource,
   type SelectSnapshot,
@@ -1724,6 +1725,19 @@ describe('debug API in a room (specs/021-online-coop T026)', () => {
           tags: ['P1', 'P3', 'You'],
         },
       ],
+      openRooms: {
+        rows: [
+          {
+            code: 'ABCD',
+            players: 1,
+            text: 'ABCD · 1 of 4 players',
+            rect: { x: 16, y: 600, width: 358, height: 44 },
+          },
+        ],
+        highlighted: 'ABCD',
+        text: null,
+      },
+      openSwitch: { on: true, rect: { x: 16, y: 80, width: 358, height: 44 } },
     };
     const rooms: RoomSource = {
       room: () => roomSnapshot(h.host.coop.view(), h.host.coop.sessionView(), h.host.coop.roster()),
@@ -1743,8 +1757,44 @@ describe('debug API in a room (specs/021-online-coop T026)', () => {
     expect(api.snapshot().roomScreen).toEqual(screen);
     expect(Object.isFrozen(api.snapshot().roomScreen!.buttons[0]!.rect)).toBe(true);
     expect(Object.isFrozen(api.snapshot().roomScreen!.cards[0]!.tags)).toBe(true);
+    const { openRooms, openSwitch } = api.snapshot().roomScreen!;
+    expect(Object.isFrozen(openRooms) && Object.isFrozen(openRooms!.rows)).toBe(true);
+    expect(Object.isFrozen(openRooms!.rows[0]) && Object.isFrozen(openRooms!.rows[0]!.rect)).toBe(
+      true,
+    );
+    expect(Object.isFrozen(openSwitch) && Object.isFrozen(openSwitch!.rect)).toBe(true);
     scene = 'title';
     expect(api.snapshot().roomScreen).toBeNull();
+  });
+
+  it('reports whether the room or its run is open, and the countdown as drawn (specs/033-open-rooms FR-008)', () => {
+    const h = createHarness();
+    createAndJoin(h);
+    const { coop } = h.guest;
+    let hold: HoldSnapshot | null = null;
+    const api = createDebugApi(
+      () => 'game',
+      () => null,
+      1,
+      sound(),
+      undefined,
+      undefined,
+      undefined,
+      {
+        room: () => roomSnapshot(coop.view(), coop.sessionView(), coop.roster(), hold),
+        screen: () => null,
+      },
+    );
+    expect(api.snapshot().room).toMatchObject({ open: false, hold: null });
+    h.host.coop.setOpen(true);
+    runFrames(h, 20);
+    expect(api.snapshot().room!.open).toBe(true);
+    startRun(h);
+    expect(api.snapshot().room).toMatchObject({ open: true, hold: null });
+    hold = { players: [0], seconds: 10, text: 'Player 1 paused… 10' };
+    const shown = api.snapshot().room!.hold!;
+    expect(shown).toEqual(hold);
+    expect(Object.isFrozen(shown) && Object.isFrozen(shown.players)).toBe(true);
   });
 });
 
@@ -1790,6 +1840,7 @@ describe('chat (specs/027-coop-quick-chat/contracts/debug-api.md)', () => {
       pausedBy: [],
       rejoin: null,
       hashCheck: null,
+      hold: null,
     } as unknown as RoomSnapshot;
     const chat = api.snapshot().chat!;
     expect(chat).toEqual(session.chat);

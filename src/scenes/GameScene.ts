@@ -1379,13 +1379,13 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private wantedFriendHeading(): string {
     const screen = this.friendScreen();
     const view = this.lockstep?.view(performance.now());
-    const count = this.setup?.heroes.length ?? 2;
+    const room = { players: this.setup?.heroes.length ?? 2, open: false };
     const seconds = this.friendSeconds() ?? 0;
     if (screen === 'rejoining') return COOP_LINES.rejoining(seconds);
     if (screen === 'waitingForGone') {
-      return COOP_LINES.waitingForGone(count, view?.waitingForGone?.players ?? [], seconds);
+      return COOP_LINES.waitingForGone(room, view?.waitingForGone?.players ?? [], seconds);
     }
-    return COOP_LINES.paused(count, view?.pausedBy.find((id) => id !== this.localId) ?? 0);
+    return COOP_LINES.paused(room, view?.pausedBy.find((id) => id !== this.localId) ?? 0);
   }
 
   /** Gives the friend's pause panel the texts of the screen it should show now; `layout` follows. */
@@ -1824,7 +1824,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
         this.offerShownAt = null;
         this.cardPress = null;
         this.checkboxPress = null;
-        this.offerPanel.showWaiting(COOP_LINES.waitingForChoice(this.state.players.length));
+        const room = { players: this.state.players.length, open: false };
+        this.offerPanel.showWaiting(COOP_LINES.waitingForChoice(room, []));
       }
       return;
     }
@@ -3009,21 +3010,21 @@ export class GameScene extends Phaser.Scene implements GameSession {
     if (session !== null && !over && !this.paused && !friendPaused) {
       const view = session.view(performance.now());
       const local = this.state.players[this.localId];
-      const count = this.state.players.length;
+      const room = { players: this.state.players.length, open: false };
       const back = view.waitingFor.find((id) => this.returning.has(id));
       if (this.leftLine !== null && this.time.now - this.leftLine.at < FRIEND_LEFT_MS) {
         const { id, kind } = this.leftLine;
         line =
           kind === 'gone'
-            ? COOP_LINES.gone(count, id)
+            ? COOP_LINES.gone(room, id)
             : kind === 'back'
-              ? COOP_LINES.back(count, id)
-              : COOP_LINES.left(count, id);
+              ? COOP_LINES.back(room, id)
+              : COOP_LINES.left(room, id);
       } else if (view.waiting && back !== undefined) {
         // At a rejoin step the run waits for the returning player's first commands.
-        line = COOP_LINES.waitingFor(count, back);
+        line = COOP_LINES.waitingFor(room, back);
       } else if (view.waiting) {
-        line = COOP_LINES.waiting(count);
+        line = COOP_LINES.waiting(room, view.waitingFor);
       } else if (
         (local?.health ?? 1) <= 0 &&
         this.state.players.some((player) => player.health > 0)

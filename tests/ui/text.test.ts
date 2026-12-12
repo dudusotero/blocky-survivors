@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { HERO_KINDS } from '../../src/core/heroes';
 import { FUSED_KINDS, PASSIVE_KINDS, PASSIVE_STATS, WEAPON_KINDS } from '../../src/core/items';
 import { BREATHER } from '../../src/core/offers';
-import { CHAT_IDS } from '../../src/net/protocol';
+import { HOLD_MS } from '../../src/net/holdClock';
+import { CHAT_IDS, MAX_PLAYERS } from '../../src/net/protocol';
 import {
   bossBanner,
   bossName,
@@ -13,6 +14,7 @@ import {
   CHAT_MESSAGES,
   chatBubbleText,
   COOP_LINES,
+  COOP_TEXT,
   formatTime,
   FUSED_TEXT,
   fusionPair,
@@ -22,6 +24,8 @@ import {
   levelLabel,
   levelLine,
   levelShort,
+  type LineRoom,
+  openRoomRow,
   PASSIVE_TEXT,
   resultsHeading,
   slotLevel,
@@ -436,10 +440,18 @@ describe('chat messages (specs/027-coop-quick-chat T001)', () => {
 
 describe('the wait for the last player standing (specs/031-coop-wait-reconnect)', () => {
   it('names who the run waits for, with the seconds left (FR-005)', () => {
-    expect(COOP_LINES.waitingForGone(2, [0], 57)).toBe('Waiting for your friend… 57');
-    expect(COOP_LINES.waitingForGone(3, [2], 57)).toBe('Waiting for Player 3… 57');
-    expect(COOP_LINES.waitingForGone(4, [1, 2], 57)).toBe('Waiting for P2 and P3… 57');
-    expect(COOP_LINES.waitingForGone(4, [1, 2, 3], 0)).toBe('Waiting for P2, P3 and P4… 0');
+    expect(COOP_LINES.waitingForGone({ players: 2, open: false }, [0], 57)).toBe(
+      'Waiting for your friend… 57',
+    );
+    expect(COOP_LINES.waitingForGone({ players: 3, open: false }, [2], 57)).toBe(
+      'Waiting for Player 3… 57',
+    );
+    expect(COOP_LINES.waitingForGone({ players: 4, open: false }, [1, 2], 57)).toBe(
+      'Waiting for P2 and P3… 57',
+    );
+    expect(COOP_LINES.waitingForGone({ players: 4, open: false }, [1, 2, 3], 0)).toBe(
+      'Waiting for P2, P3 and P4… 0',
+    );
   });
 
   it('heads the results "Game over" in a room however the run ended, and alone as before (SC-003)', () => {
@@ -447,5 +459,73 @@ describe('the wait for the last player standing (specs/031-coop-wait-reconnect)'
     expect(resultsHeading('died', true)).toBe('Game over');
     expect(resultsHeading('gaveUp', false)).toBe('You gave up');
     expect(resultsHeading('died', false)).toBe('Game over');
+  });
+});
+
+describe('open rooms (specs/033-open-rooms "Texts")', () => {
+  const room = (players: number, open: boolean): LineRoom => ({ players, open });
+
+  it('keeps the lines of a private room with two players', () => {
+    const two = room(2, false);
+    expect(COOP_LINES.paused(two, 1)).toBe('Your friend paused');
+    expect(COOP_LINES.waitingForChoice(two, [1])).toBe('Waiting for your friend to choose…');
+    expect(COOP_LINES.left(two, 1)).toBe('Your friend left');
+    expect(COOP_LINES.gone(two, 1)).toBe('Your friend lost the connection');
+    expect(COOP_LINES.back(two, 1)).toBe('Your friend is back');
+    expect(COOP_LINES.waitingFor(two, 1)).toBe('Waiting for your friend…');
+    expect(COOP_LINES.waiting(two, [1])).toBe('Waiting for your friend…');
+    expect(COOP_LINES.youAreDown(two)).toBe('You are down. A friend can revive you.');
+    expect(COOP_LINES.waitingForJoin(room(1, false))).toBe('Waiting for a friend to join');
+    expect(COOP_LINES.pickHeroes(two)).toBe('Both players pick a hero');
+    expect(COOP_LINES.waitingForReturn(two, [1])).toBe('Waiting for your friend to come back');
+  });
+
+  it.each([3, 4])('keeps the lines of a private room with %i players', (players) => {
+    const more = room(players, false);
+    expect(COOP_LINES.paused(more, 2)).toBe('Player 3 paused');
+    expect(COOP_LINES.waitingForChoice(more, [1, 2])).toBe('Waiting for your friends to choose…');
+    expect(COOP_LINES.left(more, 2)).toBe('Player 3 left');
+    expect(COOP_LINES.gone(more, 2)).toBe('Player 3 lost the connection');
+    expect(COOP_LINES.back(more, 2)).toBe('Player 3 is back');
+    expect(COOP_LINES.waitingFor(more, 2)).toBe('Waiting for Player 3…');
+    expect(COOP_LINES.waiting(more, [1, 2])).toBe('Waiting for your friends…');
+    expect(COOP_LINES.youAreDown(more)).toBe('You are down. A friend can revive you.');
+    expect(COOP_LINES.pickHeroes(more)).toBe('Every player picks a hero');
+    expect(COOP_LINES.waitingForReturn(more, [1, 2])).toBe('Waiting for your friends to come back');
+  });
+
+  it.each([2, 3, 4])('names the player in an open room with %i players', (players) => {
+    const open = room(players, true);
+    expect(COOP_LINES.paused(open, 1)).toBe('Player 2 paused');
+    expect(COOP_LINES.paused(open, 1, 10)).toBe('Player 2 paused… 10');
+    expect(COOP_LINES.waitingForChoice(open, [1])).toBe('Waiting for Player 2 to choose…');
+    expect(COOP_LINES.waitingForChoice(open, [1], 0)).toBe('Waiting for Player 2 to choose… 0');
+    expect(COOP_LINES.left(open, 1)).toBe('Player 2 left');
+    expect(COOP_LINES.gone(open, 1)).toBe('Player 2 lost the connection');
+    expect(COOP_LINES.back(open, 1)).toBe('Player 2 is back');
+    expect(COOP_LINES.waitingFor(open, 1)).toBe('Waiting for Player 2…');
+    expect(COOP_LINES.waiting(open, [1])).toBe('Waiting for Player 2…');
+    expect(COOP_LINES.waitingForGone(open, [1], 57)).toBe('Waiting for Player 2… 57');
+    expect(COOP_LINES.youAreDown(open)).toBe('You are down. Another player can revive you.');
+    expect(COOP_LINES.pickHeroes(open)).toBe('You and one more player pick a hero');
+    expect(COOP_LINES.waitingForReturn(open, [1])).toBe('Waiting for Player 2 to come back');
+  });
+
+  it('names several players of an open room by their tags', () => {
+    const open = room(4, true);
+    expect(COOP_LINES.waitingForChoice(open, [1, 2])).toBe('Waiting for P2 and P3 to choose…');
+    expect(COOP_LINES.waitingForChoice(open, [1, 2, 3], 10)).toBe(
+      'Waiting for P2, P3 and P4 to choose… 10',
+    );
+    expect(COOP_LINES.waiting(open, [1, 2])).toBe('Waiting for P2 and P3…');
+    expect(COOP_LINES.waitingForReturn(open, [1, 2])).toBe('Waiting for P2 and P3 to come back');
+  });
+
+  it('has the texts of the host, the list and the own countdown', () => {
+    expect(COOP_LINES.waitingForJoin(room(1, true))).toBe('Waiting for a player to join');
+    expect(COOP_LINES.resumingIn(10)).toBe('Resuming in 10');
+    expect(COOP_LINES.choosingIn(10)).toBe('Choosing in 10');
+    expect(openRoomRow('ABCD', 1)).toBe(`ABCD · 1 of ${MAX_PLAYERS} players`);
+    expect(COOP_TEXT.holdUsedUp).toBe(`Your ${HOLD_MS / 1000} s are used up. The run goes on.`);
   });
 });
