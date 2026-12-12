@@ -97,6 +97,11 @@ interface Room {
   readonly seats: Seat[];
   /** `run` from the host's `begin` until the first `over`. */
   phase: 'lobby' | 'run';
+  /**
+   * The players of the current run, the only ones who can end it, as the host's `begin` named them;
+   * null when it named nobody (a private room, or a page from before this): then every player can.
+   */
+  starters: readonly number[] | null;
   /** Whether the code still admits a new player (false once the host has left the room screen). */
   indexed: boolean;
 }
@@ -123,7 +128,7 @@ type ClientMessage =
   | { kind: 'list'; version: string; site: string }
   | { kind: 'open'; open: boolean }
   | { kind: 'leave' }
-  | { kind: 'begin' }
+  | { kind: 'begin'; present: number[] | null }
   | { kind: 'over' }
   | { kind: 'alive' }
   | { kind: 'fwd'; data: object }
@@ -179,8 +184,12 @@ function parseClient(text: string): ClientMessage | null {
         : null;
     case 'open':
       return typeof value.open === 'boolean' ? { kind: 'open', open: value.open } : null;
+    case 'begin': {
+      const present = value.present;
+      if (present === undefined) return { kind: 'begin', present: null };
+      return Array.isArray(present) && present.every(isSeat) ? { kind: 'begin', present } : null;
+    }
     case 'leave':
-    case 'begin':
     case 'over':
     case 'alive':
       return { kind: value.kind };
@@ -283,9 +292,22 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
     live.delete(room);
   }
 
-  /** The page that answers a returned `player`: the lowest other id, as every page computes it. */
+  /**
+   * The page that answers a returned `player`: the lowest other id that has the run, or, with a page
+   * in the room that computes it by itself, the lowest other id (specs/033-open-rooms research.md R8a).
+   */
   function namerOf(room: Room, player: number): number | null {
-    return presentIds(room).find((id) => id !== player) ?? null;
+    const ids = presentIds(room).filter((id) => id !== player);
+    const told = others(room, null).every(knowsOpen);
+    return (told ? ids.find((id) => !room.seats[id]!.awaitingState) : undefined) ?? ids[0] ?? null;
+  }
+
+  /** Tells the others that `player` returned; names who answers only when it is not the lowest other id. */
+  function sendReturned(room: Room, player: number): void {
+    const { conn, namer } = room.seats[player]!;
+    const lowest = presentIds(room).find((id) => id !== player);
+    const named = namer === null || namer === lowest ? {} : { namer };
+    for (const other of others(room, conn)) send(other, { kind: 'returned', player, ...named });
   }
 
   /**
@@ -298,7 +320,7 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
     room.seats.forEach((seat, player) => {
       if (!seat.awaitingState || seat.namer !== lost) return;
       seat.namer = namerOf(room, player);
-      for (const other of others(room, seat.conn)) send(other, { kind: 'returned', player });
+      sendReturned(room, player);
     });
   }
 
@@ -380,7 +402,6 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
         send(conn, { kind: 'error', reason: 'started' });
         return;
       }
-      const present = others(target, conn);
       target.seats[seat] = {
         conn,
         heldUntil: null,
@@ -396,7 +417,7 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
         rejoin: true,
         ...openField(conn, target),
       });
-      for (const other of present) send(other, { kind: 'returned', player: seat });
+      sendReturned(target, seat);
       return;
     }
     if (held(message.seat)) {
@@ -525,6 +546,7 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
             emptySeat(),
           ],
           phase: 'lobby',
+          starters: null,
           indexed: true,
         };
         byCode.set(created.code, created);
@@ -557,6 +579,7 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
       case 'begin':
         if (room === undefined || room.seats[0]!.conn !== conn) break;
         room.phase = 'run';
+        room.starters = message.present;
         // Seats still held from the last run belong to nobody in the new one.
         room.seats.forEach((seat, player) => {
           if (seat.heldUntil === null) return;
@@ -566,6 +589,13 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
         return;
       case 'over':
         if (room === undefined) break;
+        // A player left out at Start may still be ending the run before, when this one has begun.
+        if (
+          room.phase === 'run' &&
+          room.starters?.includes(room.seats.findIndex((seat) => seat.conn === conn)) === false
+        ) {
+          return;
+        }
         room.phase = 'lobby';
         // Without the host back on the room screen no next run can start.
         if (room.seats[0]!.conn === null) unindex(room);

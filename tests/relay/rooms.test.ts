@@ -606,6 +606,34 @@ describe('the switch of an open room (specs/033-open-rooms FR-002, FR-003)', () 
     expect(joiner(rooms, code).inbox[0]).toMatchObject({ kind: 'joined', player: 3, open: true });
   });
 
+  it('lets only the players whom begin names end the run; without names everybody (T038)', () => {
+    const rooms = table();
+    const { host, code } = openRoom(rooms);
+    const [second, third] = [joiner(rooms, code), joiner(rooms, code)];
+    const running = (): boolean => {
+      const late = joiner(rooms, code);
+      const { kind } = late.inbox[0] as { kind: string };
+      const started = kind === 'error';
+      if (!started) say(rooms, late, { kind: 'leave' });
+      return started;
+    };
+    say(rooms, host, { kind: 'begin', present: [0, 1] });
+    const before = third.inbox.length;
+    say(rooms, third, { kind: 'over' });
+    expect(running()).toBe(true);
+    expect(third.inbox).toHaveLength(before);
+    say(rooms, second, { kind: 'over' });
+    expect(running()).toBe(false);
+    // The names count for one run.
+    say(rooms, host, { kind: 'begin' });
+    expect(running()).toBe(true);
+    say(rooms, third, { kind: 'over' });
+    expect(running()).toBe(false);
+    say(rooms, host, { kind: 'begin', present: [0, 4] });
+    expect(host.inbox.at(-1)).toEqual({ kind: 'error', reason: 'bad' });
+    expect(running()).toBe(false);
+  });
+
   it('refuses a site over 64 characters and an open that is not a boolean with bad', () => {
     const rooms = table();
     const { host, code } = openRoom(rooms, false);
@@ -797,9 +825,28 @@ describe('the answer to a returned player (specs/033-open-rooms research.md R9)'
     rooms.close(first);
     expect(third.inbox.slice(-3)).toEqual([
       { kind: 'returned', player: 1 },
-      { kind: 'returned', player: 0 },
+      // The second, the lowest other id, waits for the run itself.
+      { kind: 'returned', player: 0, namer: 2 },
       { kind: 'gone', player: 0 },
     ]);
+  });
+
+  it.each([
+    { name: 'names the page that has the run when the lowest id waits for it too', site: SITE },
+    { name: 'names nobody in a room with a page from before this', site: undefined },
+  ])('$name (T037)', ({ site }) => {
+    const rooms = table();
+    const { host, code } = openRoom(rooms, false);
+    const second = joiner(rooms, code);
+    const third = joiner(rooms, code, { site });
+    say(rooms, host, { kind: 'begin' });
+    rooms.close(host);
+    rooms.close(second);
+    const first = joiner(rooms, code, { site: SITE, seat: 0 });
+    expect(third.inbox.at(-1)).toEqual({ kind: 'returned', player: 0 });
+    joiner(rooms, code, { site: SITE, seat: 1 });
+    const returned = { kind: 'returned', player: 1, ...(site === undefined ? {} : { namer: 2 }) };
+    expect([first.inbox.at(-1), third.inbox.at(-1)]).toEqual([returned, returned]);
   });
 
   it('is not asked again once the returned player has the run', () => {

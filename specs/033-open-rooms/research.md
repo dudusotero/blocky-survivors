@@ -48,7 +48,7 @@ Decisions for [plan.md](./plan.md). "Tried" means throwaway code on the commit t
 
 **Trap 2, confirmed.** Tried with the middle seat empty at Start: after a reload the page has `present` `[0, 1, 2]` and reads that player as `gone`; the host has `[0, 2]` and `left`. **Fix**: the run's message says who started (`present`), only when a seat was empty, so the usual message stays as it is; the reloaded page marks the others as left. `GameScene.skipped()` already hides such a player from the field, the tags and the results.
 
-**Not built**: `over` from a left-out player whose page is seconds behind could arrive after `begin` and open the running room. The others need at least a second on the results and a press each to get that far, so this is hypothetical timing.
+**A late `over`** (PR #233 review, repaired in slice 3): `over` from a left-out player whose page is behind can arrive after `begin` and put the running room back in its lobby: a newcomer is then seated in it, and a player of the run who drops reads "Connection lost". The host's `begin` therefore names who is in an open room's run, and the relay ignores an `over` from anybody else.
 
 ## R7. The 30 s clock
 
@@ -56,13 +56,29 @@ Decisions for [plan.md](./plan.md). "Tried" means throwaway code on the commit t
 
 **What happens at 30 s on a visible page**: the service calls a listener that the run screen sets, again at every reading until a tick passes, so further choices go at once. It cannot be the scene's own frame: `openOptions` in `src/scenes/OptionsScene.ts` pauses the run's scene, whose `update` then stops, and the pause would never end under Options. The listener closes Options and the confirmation, resumes and takes the highlighted card through the functions the keys use. The highlight is known only to the scene, so the choice is not made in the service.
 
-**After a return** (review note at FR-006): the clock belongs to the page's session, and a page that gets the run back has a new session, so it begins at 0. A reload could not know the old value anyway. Without this, a choice still open would be taken within half a second of the return.
+**After a return** (review note at FR-006): the clock belongs to the page's session, and a page that gets the run back has a new session, so it begins at 0. A reload could not know the old value anyway. Without this, a choice still open would be taken within half a second of the return. On the other pages that player's clock begins again with the first session message after the return, the sign that the page has the run.
 
 ## R8. The hidden page
 
 **Decision**: at 30 s hidden, the service drops its connection as `dropConnection()` does, if another player is connected *who has the run*. A player has the run from the start of the run, or after a return from the first session message they send (`cmds`, `pause`, `resume`, `hash` or `rejoinAt`); those only leave a page that has a session. While hidden in an open room's run the page makes no attempt; shown again it tries at once, then every 2 s, until its 60 s are over.
 
+**Two hidden pages at once** (found in T020): a boss chest gives every standing player a choice in the same tick, so their clocks are full at the same moment. If both pages are hidden by then, each sees the other one connected with the run, both drop, and nobody has the run. So a page does not count a player with a lower id who holds a pause (a hidden page always does) and whose clock, as it counts it, has at most 2 s left: that page drops first, and the higher id then stays as the last one with the run. **Tried**: without the rule both pages of a run of two drop in the same frame; with it one does, and both are back once shown.
+
+**A run that starts while the page is hidden**: the page runs no step, so the service has no run state; the clock runs from the start of the run all the same, at tick 0.
+
 **A page hidden again before it has its run** ("not verified" in the spec): today `beginRun` holds the shared pause when the page is hidden, but `stateArrived` does not. Such a page would send no command and hold nothing, so the others would wait for it without any clock. It now holds the pause there too, in every room, as spec 021 FR-005 says for any hidden page.
+
+## R8a. A return while a pause holds the run (T037)
+
+**Cause**: the page that answers a return names a step 60 ahead (`nextStep + REJOIN_LEAD`) and sends the run on reaching it. A pause holds the run before that step. The returning page closes and asks again every 7 s, gets its seat and the same promise each time, and gave up 60 s after its loss although the relay still held its seat.
+
+**Decision**: its 60 s begin again with each `rejoinAt` for it. Only a page that has the run sends one, so the run is still there. The seat alone is no sign: two pages that wait for each other, neither with the run, would go on forever; they still give up after 60 s. A page that stays away gets no `rejoinAt`, so page and relay give its seat up after 60 s as before. The wait of spec 031 is counted by the other pages and answers at the stopped step, so it does not change.
+
+**Two pages away together**: with three or four players, two who drop at the same moment (one network) come back in step, and the lowest id, named to answer the other, has no run to send. Without a pause it gets the run within about a second and answers then; with one, the other never got a `rejoinAt`. The relay knows who has the run (`awaitingState`), and in the same order for every page, so it names the lowest other id that has it. Pages cannot tell that alike by themselves, and two that answer name two steps. It sends the name only where it differs from what the pages work out, and not while a page from before this is in the room.
+
+**Alternative**: the run at the stopped step at once, as in a wait. Refused: a pause ends with one message, and the player who paused may run on before the answer reaches them, from a step they have already passed for the returning player.
+
+**What it means for T019 and T020**: a page that waits for its run has no session, holds nothing and is not in `withRun`. While a hidden page holds the pause and no other connected page has the run, the returning page waits as long as the hidden one answers the relay (spec Edge Cases). Such a page closes and returns about every 7 s: each time it counts as connected for 5 s, which lets the holder's clock run, and never as having the run; neither change sets anybody's clock back.
 
 ## R9. Two players who are away at overlapping times (known from #199)
 
@@ -77,6 +93,28 @@ The task asked whether open rooms make the two older problems reachable in norma
 ## R10. The two early returns that failed
 
 Cause unknown. The overlap of the review is the likeliest for "both pages outside the room", R9 needs three players, and neither explains "only the returning page" for certain. T022 looks for it in real hidden tabs, with the limit at 3 s and at 30 s, for at most 45 minutes, before any screen is built. It needs the clock and the drop, so it cannot come earlier. The test harness keeps each page's last messages, and T022 logs what ended the room, so a failure says why. If nothing fails in the time box, that is the result, and slice 4 goes on.
+
+**Result of T022** (2026-12-12, 45 minutes): the failure came back, it has a cause, and it is repaired.
+
+**How**: production builds with a throwaway address flag for the limit, message logs and a throwaway hold listener (nothing of it committed), `wrangler dev` as the relay, Playwright's Chromium in the new headless mode driven by plain CDP, every page in its own window with a blank tab next to it, as in quickstart.md C "Pages". The driver checked `document.visibilityState` at every hide and show. A cycle counted only when all pages were connected, in the run scene with the current session, past 70 more ticks and with equal hashes.
+
+**The cause**: for about a minute a hidden page's `tick` runs once a second (median 1001 ms). Then Chromium runs it only every half a minute to a minute (gaps of 29, 38, 45 and 59 s). The relay Worker speaks only when somebody has spoken. So a hidden page that was the only one connected heard nothing during such a gap, read it as 5 s of silence of the relay and dropped. Then no connected page had the run: whoever came back first read "The run has ended." and the other one "Connection lost". That is both reported pictures at two moments: first only the returning page is out, some seconds later both are. Since the code of those early tests is gone, that it was this very cause is likely, not proven.
+
+**The repair**: in `src/net/coop.ts` a reading of the clock more than 2 s after the last one (`SLOW_TICK_MS`) begins the count of the relay's silence again. A connection that is really dead is still found 5 s after the page is shown. This holds for private rooms too, where the same loss was possible.
+
+| Cycles of hiding and returning | 3 s limit | 30 s limit |
+|---|---|---|
+| Two or three players: one page away; shown right after the drop or around the limit; hidden again before its run arrives; two pages away at overlapping times; a run that began, and dropped, while the page was hidden; with three players also a network loss of the second page | 233, none lost | 201 (44 before both repairs, 114 with the clock repair below, 43 with both), none lost |
+| Two players, both away, the first one shown 42 to 55 s after its drop, alone on the relay: before the repair | | 9, 1 lost |
+| The same, after the repair | | 4, none lost |
+| A page left alone with the run, hidden for 95 to 105 s more: before the repair | | 2, both lost their run |
+| The same, after the repair | | 3, all kept their connection and their run |
+
+**A second defect**: five more cycles at 30 s did not end within the driver's 42 s. Nobody lost the run, but the returning player waited up to about 43 s for a friend who was back and on the pause screen. A page hidden before its pause takes effect runs the last steps before it only when it is shown again, and those ticks set its own clock to 0, while the others counted down to 0. Now the clock of a player who keeps pausing goes on through them (`src/net/holdClock.ts`). After it, no cycle of the same kind ran into the limit.
+
+**Confirmed besides**: the own drop came 30.0 to 31.0 s after hiding (3.0 to 3.7 s with the limit at 3 s), and the run screen starts well from a run that began, and dropped, while the page was hidden (50 times in the first row).
+
+**Stays as it is**: with two players, when the only connected page really loses its network while the other is away, the run is over for both (9 of 9 cycles), as in private rooms since spec 022: no connected page has the run.
 
 ## R11. Hidden pages in Web QA
 

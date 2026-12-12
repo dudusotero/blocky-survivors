@@ -110,7 +110,7 @@ A player in an open room pauses and walks away, leaves a level-up open or switch
 - A phone stops the page or closes its connection soon after the player leaves the browser: on the room screen a host's room then closes, as today; during a run the player is gone sooner than 30 s, with the same way back (FR-007).
 - Two players pause at once: each has their own 30 s, so the others may wait up to about 60 s in all.
 - The player of the last standing hero is hidden in a run of two: after 30 s that player is gone, and the run waits for them up to 60 s more, as spec 031 says. The other player can leave at any moment.
-- Both players of a run of two are away at overlapping times: whoever comes back first reads "Connection lost. Rejoining…" until the other page is shown again and the run goes on, or until their own 60 s pass; the run stays with the other page (FR-007).
+- Both players of a run of two are away at overlapping times: whoever comes back first reads "Connection lost. Rejoining…" until the other page is shown again and the run goes on; their own 60 s begin again with each answer of the other page, hidden or not, so they end only when it has not answered for 60 s; the run stays with the other page (FR-007).
 
 ## Requirements *(mandatory)*
 
@@ -219,4 +219,4 @@ Not in this feature; neither built nor tested here.
 - A limit on a player who pauses again and again, or on the sum of several players' holds.
 - A new code when a room turns private again, so that nobody who has read the old one can use it.
 - Taking a seat back from another tab or device in an open room's run.
-- A run in which every connected player's page is hidden for over a minute, also a player alone in an open room's run: the pages' own 5 s silence check meets the same slowed timers. Not looked at.
+- A run in which every connected player's page is hidden for over a minute. The connection now stays (research.md R10), also for a player alone in an open room's run; hours in that state are not looked at.

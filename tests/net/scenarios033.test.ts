@@ -6,6 +6,8 @@ import {
   dropConnection,
   FRAME_MS,
   type Harness,
+  hide,
+  pause,
   runFrames,
   runSteps,
   startRun,
@@ -183,6 +185,116 @@ describe('US2 the run starts without waiting for everybody', () => {
   });
 });
 
+describe('the end of the run before, seconds late (T038)', () => {
+  it('does not open the running room for a newcomer, nor take the seat of a player who returns', () => {
+    const h = createHarness(4);
+    const code = openRoom(h, 3);
+    expect(startRun(h, ['dash', 'orbit', 'brick', null], { invulnerable: true })).toBe(true);
+    runSteps(h, 30);
+    // P3's page reaches its results too, but its `over` is still on the way when the host starts.
+    const { receive } = h.rooms;
+    const late: string[] = [];
+    const slow = browserOf(h, 2).conn!;
+    h.rooms.receive = (conn, text, now) => {
+      if (conn === slow) {
+        late.push(text);
+        return;
+      }
+      receive(conn, text, now);
+      if (!text.includes('"begin"')) return;
+      h.rooms.receive = receive;
+      for (const message of late) receive(slow, message, now);
+    };
+    for (const id of [0, 1, 2]) browserOf(h, id).coop.endRun();
+    for (const id of [0, 1]) browserOf(h, id).coop.back();
+    h.pump();
+    expect(startRun(h, [null, null, null, null], { invulnerable: true })).toBe(true);
+    expect(late.at(-1)).toContain('"over"');
+
+    const newcomer = browserOf(h, 3).coop;
+    newcomer.joinRoom(code);
+    h.pump();
+    expect(newcomer.view()).toMatchObject({ role: null, notice: 'started' });
+    dropConnection(h, 'guest');
+    seconds(h, 5);
+    expect(h.guest.coop.view()).toMatchObject({ connection: 'open', notice: null });
+    expect(h.guest.coop.view().rejoin).toMatchObject({ matched: true });
+  });
+});
+
+describe('a pause of more than 60 s (T037)', () => {
+  /** A private room of two whose host pauses; the guest drops, or reloads its page, meanwhile. */
+  function pausedRoom(away: (h: Harness) => void): Harness {
+    const h = createHarness(2);
+    createAndJoin(h);
+    expect(startRun(h, undefined, { invulnerable: true })).toBe(true);
+    runSteps(h, 30);
+    pause(h, 'host');
+    seconds(h, 1);
+    away(h);
+    return h;
+  }
+
+  it.each([
+    { how: 'drops', away: (h: Harness) => dropConnection(h, 'guest') },
+    { how: 'reloads', away: (h: Harness) => void h.reload('guest') },
+  ])('keeps the seat of a page that $how meanwhile, and both play on after it', ({ away }) => {
+    const h = pausedRoom(away);
+    for (let s = 0; s < 150; s += 1) {
+      seconds(h, 1);
+      expect(h.guest.coop.view()).toMatchObject({ connection: 'rejoining', notice: null });
+      // A reloaded page shows no screen of the room before it has the run (src/scenes/RoomScene.ts).
+      if (!h.guest.coop.view().runs) expect(h.guest.coop.view().awaitingState).toBe(true);
+    }
+    pause(h, 'host', false);
+    // At worst the page has just closed its connection to ask again.
+    seconds(h, 5);
+    expect(h.guest.coop.view().rejoin).toMatchObject({ matched: true });
+    const { nextStep } = h.host.coop.session!;
+    runSteps(h, 120);
+    expect(h.host.coop.session!.nextStep).toBeGreaterThanOrEqual(nextStep + 120);
+    for (const { coop } of h.browsers) {
+      expect(coop.view()).toMatchObject({ connection: 'open', notice: null });
+      const { hashCheck, status, desync } = coop.sessionView()!;
+      expect({ status, desync }).toEqual({ status: ['here', 'here'], desync: null });
+      expect(hashCheck!.remote.map(({ hash }) => hash)).toEqual([hashCheck!.local]);
+    }
+  });
+
+  it('keeps both seats of two players whose shared network drops meanwhile', () => {
+    const h = createHarness(3);
+    createAndJoin(h);
+    expect(startRun(h, undefined, { invulnerable: true })).toBe(true);
+    runSteps(h, 30);
+    pause(h, 2);
+    seconds(h, 1);
+    // Both come back together, again and again: P1, the lowest id, has no run to send P2.
+    dropConnection(h, 0);
+    dropConnection(h, 1);
+    for (let s = 0; s < 90; s += 1) {
+      seconds(h, 1);
+      expect(h.browsers.map((b) => b.coop.view().notice)).toEqual([null, null, null]);
+    }
+    pause(h, 2, false);
+    seconds(h, 6);
+    for (const { coop } of h.browsers) {
+      expect(coop.view()).toMatchObject({ connection: 'open', notice: null });
+      const { hashCheck, status, desync } = coop.sessionView()!;
+      expect({ status, desync }).toEqual({ status: ['here', 'here', 'here'], desync: null });
+      expect(hashCheck!.remote.map(({ hash }) => hash)).toContain(hashCheck!.local);
+    }
+  });
+
+  it('ends for both within about 60 s when the page that paused loses the run too', () => {
+    const h = pausedRoom((room) => dropConnection(room, 'guest'));
+    seconds(h, 4);
+    expect(h.guest.coop.view().awaitingState).toBe(true);
+    h.reload('host');
+    seconds(h, 70);
+    for (const { coop } of h.browsers) expect(coop.view()).toMatchObject({ role: null });
+  });
+});
+
 describe('two players away at overlapping times (research.md R9)', () => {
   it('gives each its own seat, also to the one whose old connection the relay still holds', () => {
     const h = createHarness(3);
@@ -237,4 +349,329 @@ describe('two players away at overlapping times (research.md R9)', () => {
     runSteps(h, 60);
     expect(browserOf(h, 2).state!.tick).toBeGreaterThan(tick);
   });
+});
+
+/** The run of an open room of `pages` pages, after 30 steps; nobody takes damage. */
+function openRun(pages: number): Harness {
+  const h = createHarness(pages);
+  openRoom(h, pages);
+  expect(startRun(h, undefined, { invulnerable: true })).toBe(true);
+  runSteps(h, 30);
+  return h;
+}
+
+/** Runs frames until `done`, for at most `limit` seconds; returns the seconds that took. */
+function until(h: Harness, limit: number, done: () => boolean): number {
+  const from = h.now;
+  while (!done() && h.now - from < limit * 1000) runFrames(h, 1);
+  expect(done()).toBe(true);
+  return (h.now - from) / 1000;
+}
+
+/** Every page is in the run with all players here, and no two differ after two more seconds of play. */
+function playOnTogether(h: Harness): void {
+  const { tick } = h.host.state!;
+  runSteps(h, 120);
+  expect(h.host.state!.tick).toBeGreaterThan(tick);
+  for (const { coop } of h.browsers) {
+    expect(coop.view()).toMatchObject({ connection: 'open', notice: null });
+    const { hashCheck, status, desync } = coop.sessionView()!;
+    expect({ status, desync }).toEqual({ status: h.browsers.map(() => 'here'), desync: null });
+    expect(hashCheck!.remote.map(({ hash }) => hash)).toEqual(
+      h.browsers.slice(1).map(() => hashCheck!.local),
+    );
+  }
+}
+
+describe('the 30 s clock (T019)', () => {
+  const pausedBy = (h: Harness, who = 0) => browserOf(h, who).coop.sessionView()!.pausedBy;
+
+  it('counts 30 s of hold while a third page keeps trying to return, and then all play on', () => {
+    const h = openRun(3);
+    pause(h, 'host');
+    dropConnection(h, 2);
+    let returns = 0;
+    let waiting = false;
+    const took = until(h, 40, () => {
+      const now = browserOf(h, 2).coop.view().awaitingState;
+      if (now && !waiting) returns += 1;
+      waiting = now;
+      return pausedBy(h).length === 0;
+    });
+    expect(returns).toBeGreaterThanOrEqual(4);
+    expect(took).toBeGreaterThan(29.5);
+    expect(took).toBeLessThan(30.5);
+    seconds(h, 6);
+    playOnTogether(h);
+  });
+
+  it('counts only the time in which the other player of a run of two is connected', () => {
+    const h = openRun(2);
+    pause(h, 'host');
+    dropConnection(h, 'guest');
+    let connected = 0;
+    until(h, 60, () => {
+      if (h.host.coop.view().players[1]!.present) connected += FRAME_MS / 1000;
+      return pausedBy(h).length === 0;
+    });
+    expect(connected).toBeGreaterThan(29.5);
+    expect(connected).toBeLessThan(30.5);
+    seconds(h, 6);
+    playOnTogether(h);
+  });
+
+  it('takes two choices in a row together, 30 s after the first was offered', () => {
+    const h = openRun(2);
+    for (const me of h.browsers) me.state!.players[0]!.offersOwed = 2;
+    const { build } = h.host.state!.players[0]!;
+    const levels = () =>
+      [...build.weapons, ...build.passives].reduce((sum, item) => sum + item.level, 0);
+    const before = levels();
+    until(h, 2, () => h.guest.state!.players[0]!.offer !== null);
+    const { tick } = h.guest.state!;
+    const took = until(h, 40, () => h.guest.state!.tick > tick);
+    expect(took).toBeGreaterThan(29);
+    expect(took).toBeLessThan(32);
+    expect(levels()).toBe(before + 2);
+    playOnTogether(h);
+  });
+
+  it('counts a choice and a pause over it as one hold', () => {
+    const h = openRun(2);
+    for (const me of h.browsers) me.state!.players[0]!.offersOwed = 1;
+    until(h, 2, () => h.guest.state!.players[0]!.offer !== null);
+    const { tick } = h.guest.state!;
+    seconds(h, 12);
+    pause(h, 'host');
+    const took = 12 + until(h, 40, () => h.guest.state!.tick > tick);
+    expect(took).toBeGreaterThan(29);
+    expect(took).toBeLessThan(32);
+    expect(pausedBy(h)).toEqual([]);
+    playOnTogether(h);
+  });
+
+  it('shows every page the same countdown, and none in a private room', () => {
+    const h = openRun(3);
+    pause(h, 'guest');
+    const shown = () => h.browsers.map((b) => b.coop.hold().seconds(1));
+    seconds(h, 19);
+    expect(shown()).toEqual([null, null, null]);
+    // The run went on for the input delay after the pause: about 25.2 s of hold.
+    seconds(h, 6.5);
+    expect(shown()).toEqual([5, 5, 5]);
+    expect(h.host.coop.hold().seconds(0)).toBeNull();
+
+    const other = createHarness(2);
+    createAndJoin(other);
+    startRun(other);
+    runSteps(other, 30);
+    pause(other, 'host');
+    seconds(other, 35);
+    expect(pausedBy(other)).toEqual([0]);
+    expect(other.guest.coop.hold().seconds(0)).toBeNull();
+  });
+});
+
+describe('the hidden page (T020)', () => {
+  it('drops after 30 s, asks for nothing while hidden, and comes back at once when shown', () => {
+    const h = openRun(2);
+    hide(h, 'guest');
+    const rejoining = () => h.guest.coop.view().connection === 'rejoining';
+    const took = until(h, 40, rejoining);
+    expect(took).toBeGreaterThan(29.5);
+    expect(took).toBeLessThan(30.5);
+    const { tick } = h.host.state!;
+    const sent = h.guest.log.length;
+    seconds(h, 20);
+    expect(h.guest.log.slice(sent)).toEqual([]);
+    expect(h.host.state!.tick).toBeGreaterThan(tick);
+    hide(h, 'guest', false);
+    expect(h.guest.coop.view().awaitingState).toBe(true);
+    until(h, 3, () => !rejoining());
+    expect(h.guest.coop.view().rejoin).toMatchObject({ matched: true });
+    playOnTogether(h);
+  });
+
+  it('ends its pause 30 s after it was hidden, also when it is shown again before that', () => {
+    const h = openRun(2);
+    hide(h, 'guest');
+    seconds(h, 20);
+    // It runs the last steps before its pause only now: they are no new hold (T022).
+    hide(h, 'guest', false);
+    seconds(h, 5);
+    expect(h.browsers.map((b) => b.coop.hold().seconds(1))).toEqual([5, 5]);
+    const took = 25 + until(h, 40, () => h.host.coop.sessionView()!.pausedBy.length === 0);
+    expect(took).toBeGreaterThan(29);
+    expect(took).toBeLessThan(32);
+    playOnTogether(h);
+  });
+
+  it('drops also when the run started while it was hidden', () => {
+    const h = createHarness(2);
+    openRoom(h, 2);
+    h.guest.coop.pick('orbit');
+    hide(h, 'guest');
+    expect(startRun(h, ['dash', null], { invulnerable: true })).toBe(true);
+    until(h, 31, () => h.guest.coop.view().connection === 'rejoining');
+    seconds(h, 2);
+    expect(h.host.coop.sessionView()).toMatchObject({ pausedBy: [], status: ['here', 'gone'] });
+  });
+
+  it('stays while the only other page connected still waits for the run', () => {
+    const h = openRun(2);
+    hide(h, 'host');
+    dropConnection(h, 'guest');
+    seconds(h, 90);
+    expect(h.host.coop.view().connection).toBe('open');
+    expect(h.guest.coop.view()).toMatchObject({ connection: 'rejoining', notice: null });
+    hide(h, 'host', false);
+    until(h, 10, () => h.guest.coop.view().connection === 'open');
+    playOnTogether(h);
+  });
+
+  it('gives a choice still open after the return a new 30 s, on every page', () => {
+    const h = createHarness(2);
+    openRoom(h, 2);
+    // P1 is the only one standing, so the run waits for it at the choice.
+    expect(startRun(h, undefined, { invulnerable: true, down: [1] })).toBe(true);
+    runSteps(h, 30);
+    for (const me of h.browsers) me.state!.players[0]!.chestsOwed = 1;
+    const choosing = () => h.host.state!.players[0]!.offer !== null;
+    until(h, 2, choosing);
+    hide(h, 'host');
+    until(h, 31, () => h.host.coop.view().connection === 'rejoining');
+    const { tick } = h.guest.state!;
+    seconds(h, 5);
+    hide(h, 'host', false);
+    until(h, 3, () => h.host.coop.view().connection === 'open');
+    runFrames(h, 2);
+    const shown = () => h.browsers.map((b) => b.coop.hold().seconds(0));
+    expect([choosing(), h.host.state!.tick, shown()]).toEqual([true, tick, [null, null]]);
+    // The steps go on while the choice is open, the ticks do not: the clock runs on.
+    const step = h.host.coop.session!.nextStep;
+    seconds(h, 25);
+    expect(h.host.coop.session!.nextStep).toBeGreaterThan(step + 60);
+    expect([choosing(), h.host.state!.tick, shown()]).toEqual([true, tick, [5, 5]]);
+    const took = 25 + until(h, 8, () => !choosing());
+    expect(took).toBeGreaterThan(29.5);
+    expect(took).toBeLessThan(31);
+    playOnTogether(h);
+  });
+
+  it('drops again after another 30 s when hidden again before its run arrives', () => {
+    const h = openRun(2);
+    const guest = () => h.guest.coop.view();
+    hide(h, 'guest');
+    until(h, 31, () => guest().connection === 'rejoining');
+    seconds(h, 5);
+    hide(h, 'guest', false);
+    expect(guest().awaitingState).toBe(true);
+    hide(h, 'guest');
+    until(h, 3, () => guest().connection === 'open');
+    const took = until(h, 40, () => guest().connection === 'rejoining');
+    expect(took).toBeGreaterThan(29);
+    expect(took).toBeLessThan(32);
+    const { tick } = h.host.state!;
+    seconds(h, 2);
+    expect(h.host.state!.tick).toBeGreaterThan(tick);
+    hide(h, 'guest', false);
+    until(h, 3, () => guest().connection === 'open');
+    expect(guest().rejoin).toMatchObject({ matched: true });
+    playOnTogether(h);
+  });
+
+  it('keeps the connection of a hidden page that has the run alone while its clock hardly runs', () => {
+    // As the relay Worker, which speaks only when somebody has spoken (T022).
+    const h = createHarness(2, { hub: true });
+    openRoom(h, 2);
+    expect(startRun(h, undefined, { invulnerable: true })).toBe(true);
+    runSteps(h, 30);
+    hide(h, 'guest');
+    hide(h, 'host');
+    until(h, 31, () => h.host.coop.view().connection === 'rejoining');
+    // After about a minute a browser runs the timer of a hidden page only every half a minute or so.
+    h.now += 29_000;
+    h.guest.coop.tick();
+    h.pump();
+    expect(h.guest.coop.view().connection).toBe('open');
+    hide(h, 'host', false);
+    seconds(h, 2);
+    hide(h, 'guest', false);
+    until(h, 8, () => h.host.coop.view().connection === 'open');
+    playOnTogether(h);
+  });
+
+  it('brings both back when the second page is hidden and loses its connection while the first is gone', () => {
+    const h = openRun(3);
+    hide(h, 'host');
+    until(h, 31, () => h.host.coop.view().connection === 'rejoining');
+    seconds(h, 2);
+    hide(h, 'guest');
+    seconds(h, 10);
+    dropConnection(h, 'guest');
+    seconds(h, 5);
+    // Both are away now; P3 alone has the run. They come back 3 s apart.
+    hide(h, 'host', false);
+    seconds(h, 3);
+    hide(h, 'guest', false);
+    until(h, 5, () => h.browsers.every((b) => b.coop.view().connection === 'open'));
+    playOnTogether(h);
+  });
+
+  it('keeps the run of two with the hidden page when the other one drops and returns meanwhile', () => {
+    const h = openRun(2);
+    hide(h, 'guest');
+    until(h, 31, () => h.guest.coop.view().connection === 'rejoining');
+    hide(h, 'host');
+    seconds(h, 10);
+    hide(h, 'guest', false);
+    // P1 alone has the run and cannot play: P2 waits, with the same seat, for more than 60 s.
+    seconds(h, 70);
+    expect(h.guest.coop.view()).toMatchObject({ connection: 'rejoining', notice: null });
+    expect(h.host.coop.view().connection).toBe('open');
+    hide(h, 'host', false);
+    pause(h, 'host', false);
+    until(h, 10, () => h.guest.coop.view().connection === 'open');
+    playOnTogether(h);
+  });
+
+  it('only one of two hidden pages drops when both got a choice in the same tick', () => {
+    const h = openRun(2);
+    // A boss chest gives every standing player a choice at once.
+    for (const me of h.browsers) {
+      for (const player of me.state!.players) player.chestsOwed = 1;
+    }
+    until(h, 2, () => h.host.state!.players.every((p) => p.offer !== null));
+    seconds(h, 5);
+    hide(h, 'host');
+    hide(h, 'guest');
+    seconds(h, 40);
+    expect(h.browsers.map((b) => b.coop.view().connection)).toEqual(['rejoining', 'open']);
+    hide(h, 'guest', false);
+    hide(h, 'host', false);
+    seconds(h, 6);
+    expect(h.host.coop.view()).toMatchObject({ connection: 'open', notice: null });
+    expect(h.guest.coop.view()).toMatchObject({ connection: 'open', notice: null });
+  });
+
+  it.each([{ open: true }, { open: false }])(
+    'holds the shared pause when its run arrives, in a room with open $open',
+    ({ open }) => {
+      const h = createHarness(2);
+      if (open) openRoom(h, 2);
+      else createAndJoin(h);
+      expect(startRun(h, undefined, { invulnerable: true })).toBe(true);
+      runSteps(h, 30);
+      dropConnection(h, 'guest');
+      until(h, 5, () => h.guest.coop.view().awaitingState);
+      hide(h, 'guest');
+      until(h, 5, () => h.guest.coop.view().connection === 'open');
+      seconds(h, 1);
+      expect(h.host.coop.sessionView()).toMatchObject({ pausedBy: [1], stalled: false });
+      hide(h, 'guest', false);
+      pause(h, 'guest', false);
+      seconds(h, 1);
+      playOnTogether(h);
+    },
+  );
 });

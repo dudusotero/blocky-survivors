@@ -240,6 +240,13 @@ export function createHarness(count = 2, options: HarnessOptions = {}): Harness 
       'http://localhost/',
       site,
     );
+    // As the run screen ends a hold of 30 s (specs/033-open-rooms research.md R7), with card 0.
+    coop.setHoldListener(() => {
+      coop.resume();
+      if (me.state !== null && me.state.players[coop.view().local]!.offer !== null) {
+        if (coop.sessionView()?.chosen === false) coop.session!.choose(0, false);
+      }
+    });
     (me as { coop: Coop }).coop = {
       ...coop,
       get session() {
@@ -414,6 +421,16 @@ export function chooseCard(h: Harness, who: Who, index: number, autoBreather = f
 export function pause(h: Harness, who: Who, on = true): void {
   if (on) browserOf(h, who).coop.pause();
   else browserOf(h, who).coop.resume();
+  h.pump();
+}
+
+/** `who`'s page is hidden, so it runs no frame and holds the shared pause, or is shown again. */
+export function hide(h: Harness, who: Who, on = true): void {
+  const me = browserOf(h, who);
+  me.hidden = on;
+  me.coop.setPageHidden(on);
+  // As the run screen does when the page is hidden (src/scenes/GameScene.ts).
+  if (on && me.coop.session !== null) me.coop.pause();
   h.pump();
 }
 
