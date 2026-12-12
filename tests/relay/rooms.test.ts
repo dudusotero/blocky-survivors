@@ -711,3 +711,28 @@ describe('the list of open rooms (specs/033-open-rooms FR-003)', () => {
     expect(seen.slice(3)).toEqual(Array(23).fill([quiet.code]));
   });
 });
+
+describe("the seats during an open room's run (specs/033-open-rooms FR-003)", () => {
+  it.each([true, false])('open %s: who gets a held seat', (open) => {
+    const rooms = table();
+    const { host, code } = openRoom(rooms, open);
+    const guests = [1, 2].map(() => joiner(rooms, code));
+    say(rooms, host, { kind: 'begin' });
+    for (const guest of guests) rooms.close(guest);
+    const started = [{ kind: 'error', reason: 'started' }];
+    const back = (player: number, present: number[]) => [
+      { kind: 'joined', code, player, present, rejoin: true, open },
+    ];
+    expect(joiner(rooms, code, { site: SITE, seat: 2 }).inbox).toEqual(back(2, [0, 2]));
+    if (open) {
+      // Naming none, a connected seat or a free one.
+      for (const seat of [undefined, 2, 3]) {
+        expect(joiner(rooms, code, { site: SITE, seat }).inbox).toEqual(started);
+      }
+      expect(joiner(rooms, code, { site: SITE, seat: 1 }).inbox).toEqual(back(1, [0, 1, 2]));
+    } else {
+      expect(joiner(rooms, code).inbox).toEqual(back(1, [0, 1, 2]));
+    }
+    expect(joiner(rooms, code).inbox).toEqual(started);
+  });
+});

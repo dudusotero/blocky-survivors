@@ -338,7 +338,10 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
         closeRoom(target);
         return;
       }
-      const seat = held(message.seat) ? message.seat! : target.seats.findIndex((_, id) => held(id));
+      // In an open room only the page that names its own held seat gets one: a stranger would get
+      // another player's place (specs/033-open-rooms FR-003).
+      const lowest = target.open ? -1 : target.seats.findIndex((_, id) => held(id));
+      const seat = held(message.seat) ? message.seat! : lowest;
       if (seat < 0) {
         send(conn, { kind: 'error', reason: 'started' });
         return;
