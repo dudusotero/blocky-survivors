@@ -47,11 +47,11 @@ Operations, changed or new:
 | `starters()` | ids in order. Private: every present player. Open: present, picked, and local or `inRoom` |
 | `canStart()` | host, connection open, not rejoining, at least two starters and the host among them; private rooms also need every present player picked and `inRoom`, as today |
 | `hold()` | `{ seconds(player): number or null }` from the clocks below, for the screens |
-| `setHoldListener(fn)` | called while the own clock is full on a visible page, at every reading until a tick passes |
+| `setHoldListener(fn)` | called while the own clock is full and the player still holds, on a visible page, at every reading until a tick passes |
 
-Internal: `withRun`, the ids of connected players who have the run: every starter in `beginRun`; a player is removed on `returned`, `gone` and `left` and added when `cmds`, `pause`, `resume`, `hash` or `rejoinAt` arrives from them. A page that rejoins starts with an empty set and fills it from the replay.
+Internal: `withRun`, the ids of connected players who have the run: every starter in `beginRun`; a player is removed on `returned`, `gone` and `left` and added when `cmds`, `pause`, `resume`, `hash` or `rejoinAt` arrives from them, which also restarts their clock. A page that rejoins starts with an empty set and fills it from the replay.
 
-Session messages from a seat that is not in `setup.present` are ignored (R6, trap 1). `stateArrived` holds the shared pause when the page is hidden (R8).
+Session messages from a seat that is not in `setup.present` are ignored (R6, trap 1). `stateArrived` holds the shared pause when the page is hidden (R8). The clocks are read only in an open room's live run, and are gone while the page is rejoining. A hidden page with a full clock drops while `withRun` has a player other than those with a lower id who pause and have at most 2 s left (`DROP_APART_MS`, R8).
 
 ## Hold clock (`src/net/holdClock.ts`, new, pure)
 
@@ -61,10 +61,12 @@ Session messages from a seat that is not in `setup.present` are ignored (R6, tra
 | `COUNTDOWN_S` | 10 |
 | `createHoldClocks(count)` | one elapsed time per player, all 0 |
 | `advance(now, tick, holding)` | a new `tick` sets every clock to 0; otherwise adds the time since the last call to each player with `holding[id]` true, and the others stand still |
+| `restart(id)` | that clock alone is 0 again: the player's page has got its run back |
+| `elapsed(id)` | milliseconds held |
 | `expired(id)` | elapsed at least `HOLD_MS` |
 | `secondsLeft(id)` | `max(0, ceil((HOLD_MS - elapsed) / 1000))` when at most `COUNTDOWN_S` and the player holds, else null |
 
-`holding[id]` in an open room's live run, with the state's phase `running` and the page not rejoining: player `id` is connected, at least one other player of the run is connected, and `id` has a pause in the session or an offer in the run state (for the own player only while the session's `chosen` is false).
+`holding[id]` in an open room's live run, with the state's phase `running` and the page not rejoining: player `id` is connected, at least one other player of the run is connected, and `id` has a pause in the session or an offer in the run state (for the own player only while the session's `chosen` is false, for another only while they are in `withRun`).
 
 ## Run's message (`StateData` in `src/net/protocol.ts`)
 

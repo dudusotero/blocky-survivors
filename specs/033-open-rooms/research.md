@@ -56,11 +56,15 @@ Decisions for [plan.md](./plan.md). "Tried" means throwaway code on the commit t
 
 **What happens at 30 s on a visible page**: the service calls a listener that the run screen sets, again at every reading until a tick passes, so further choices go at once. It cannot be the scene's own frame: `openOptions` in `src/scenes/OptionsScene.ts` pauses the run's scene, whose `update` then stops, and the pause would never end under Options. The listener closes Options and the confirmation, resumes and takes the highlighted card through the functions the keys use. The highlight is known only to the scene, so the choice is not made in the service.
 
-**After a return** (review note at FR-006): the clock belongs to the page's session, and a page that gets the run back has a new session, so it begins at 0. A reload could not know the old value anyway. Without this, a choice still open would be taken within half a second of the return.
+**After a return** (review note at FR-006): the clock belongs to the page's session, and a page that gets the run back has a new session, so it begins at 0. A reload could not know the old value anyway. Without this, a choice still open would be taken within half a second of the return. On the other pages that player's clock begins again with the first session message after the return, the sign that the page has the run.
 
 ## R8. The hidden page
 
 **Decision**: at 30 s hidden, the service drops its connection as `dropConnection()` does, if another player is connected *who has the run*. A player has the run from the start of the run, or after a return from the first session message they send (`cmds`, `pause`, `resume`, `hash` or `rejoinAt`); those only leave a page that has a session. While hidden in an open room's run the page makes no attempt; shown again it tries at once, then every 2 s, until its 60 s are over.
+
+**Two hidden pages at once** (found in T020): a boss chest gives every standing player a choice in the same tick, so their clocks are full at the same moment. If both pages are hidden by then, each sees the other one connected with the run, both drop, and nobody has the run. So a page does not count a player with a lower id who holds a pause (a hidden page always does) and whose clock, as it counts it, has at most 2 s left: that page drops first, and the higher id then stays as the last one with the run. **Tried**: without the rule both pages of a run of two drop in the same frame; with it one does, and both are back once shown.
+
+**A run that starts while the page is hidden**: the page runs no step, so the service has no run state; the clock runs from the start of the run all the same, at tick 0.
 
 **A page hidden again before it has its run** ("not verified" in the spec): today `beginRun` holds the shared pause when the page is hidden, but `stateArrived` does not. Such a page would send no command and hold nothing, so the others would wait for it without any clock. It now holds the pause there too, in every room, as spec 021 FR-005 says for any hidden page.
 
@@ -74,7 +78,7 @@ Decisions for [plan.md](./plan.md). "Tried" means throwaway code on the commit t
 
 **Alternative**: the run at the stopped step at once, as in a wait. Refused: a pause ends with one message, and the player who paused may run on before the answer reaches them, from a step they have already passed for the returning player.
 
-**What it means for T019 and T020**: a page that waits for its run has no session, holds nothing and is not in `withRun`. While a hidden page holds the pause and no other connected page has the run, the returning page waits as long as the hidden one answers the relay, where the spec's Edge Cases let it give up after its own 60 s.
+**What it means for T019 and T020**: a page that waits for its run has no session, holds nothing and is not in `withRun`. While a hidden page holds the pause and no other connected page has the run, the returning page waits as long as the hidden one answers the relay (spec Edge Cases). Such a page closes and returns about every 7 s: each time it counts as connected for 5 s, which lets the holder's clock run, and never as having the run; neither change sets anybody's clock back.
 
 ## R9. Two players who are away at overlapping times (known from #199)
 

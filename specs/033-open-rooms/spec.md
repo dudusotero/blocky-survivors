@@ -110,7 +110,7 @@ A player in an open room pauses and walks away, leaves a level-up open or switch
 - A phone stops the page or closes its connection soon after the player leaves the browser: on the room screen a host's room then closes, as today; during a run the player is gone sooner than 30 s, with the same way back (FR-007).
 - Two players pause at once: each has their own 30 s, so the others may wait up to about 60 s in all.
 - The player of the last standing hero is hidden in a run of two: after 30 s that player is gone, and the run waits for them up to 60 s more, as spec 031 says. The other player can leave at any moment.
-- Both players of a run of two are away at overlapping times: whoever comes back first reads "Connection lost. Rejoining…" until the other page is shown again and the run goes on, or until their own 60 s pass; the run stays with the other page (FR-007).
+- Both players of a run of two are away at overlapping times: whoever comes back first reads "Connection lost. Rejoining…" until the other page is shown again and the run goes on; their own 60 s begin again with each answer of the other page, hidden or not, so they end only when it has not answered for 60 s; the run stays with the other page (FR-007).
 
 ## Requirements *(mandatory)*
 
