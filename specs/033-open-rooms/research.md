@@ -94,6 +94,28 @@ The task asked whether open rooms make the two older problems reachable in norma
 
 Cause unknown. The overlap of the review is the likeliest for "both pages outside the room", R9 needs three players, and neither explains "only the returning page" for certain. T022 looks for it in real hidden tabs, with the limit at 3 s and at 30 s, for at most 45 minutes, before any screen is built. It needs the clock and the drop, so it cannot come earlier. The test harness keeps each page's last messages, and T022 logs what ended the room, so a failure says why. If nothing fails in the time box, that is the result, and slice 4 goes on.
 
+**Result of T022** (2026-12-12, 45 minutes): the failure came back, it has a cause, and it is repaired.
+
+**How**: production builds with a throwaway address flag for the limit, message logs and a throwaway hold listener (nothing of it committed), `wrangler dev` as the relay, Playwright's Chromium in the new headless mode driven by plain CDP, every page in its own window with a blank tab next to it, as in quickstart.md C "Pages". The driver checked `document.visibilityState` at every hide and show. A cycle counted only when all pages were connected, in the run scene with the current session, past 70 more ticks and with equal hashes.
+
+**The cause**: for about a minute a hidden page's `tick` runs once a second (median 1001 ms). Then Chromium runs it only every half a minute to a minute (gaps of 29, 38, 45 and 59 s). The relay Worker speaks only when somebody has spoken. So a hidden page that was the only one connected heard nothing during such a gap, read it as 5 s of silence of the relay and dropped. Then no connected page had the run: whoever came back first read "The run has ended." and the other one "Connection lost". That is both reported pictures at two moments: first only the returning page is out, some seconds later both are. Since the code of those early tests is gone, that it was this very cause is likely, not proven.
+
+**The repair**: in `src/net/coop.ts` a reading of the clock more than 2 s after the last one (`SLOW_TICK_MS`) begins the count of the relay's silence again. A connection that is really dead is still found 5 s after the page is shown. This holds for private rooms too, where the same loss was possible.
+
+| Cycles of hiding and returning | 3 s limit | 30 s limit |
+|---|---|---|
+| Two or three players: one page away; shown right after the drop or around the limit; hidden again before its run arrives; two pages away at overlapping times; a run that began, and dropped, while the page was hidden; with three players also a network loss of the second page | 233, none lost | 201 (44 before both repairs, 114 with the clock repair below, 43 with both), none lost |
+| Two players, both away, the first one shown 42 to 55 s after its drop, alone on the relay: before the repair | | 9, 1 lost |
+| The same, after the repair | | 4, none lost |
+| A page left alone with the run, hidden for 95 to 105 s more: before the repair | | 2, both lost their run |
+| The same, after the repair | | 3, all kept their connection and their run |
+
+**A second defect**: five more cycles at 30 s did not end within the driver's 42 s. Nobody lost the run, but the returning player waited up to about 43 s for a friend who was back and on the pause screen. A page hidden before its pause takes effect runs the last steps before it only when it is shown again, and those ticks set its own clock to 0, while the others counted down to 0. Now the clock of a player who keeps pausing goes on through them (`src/net/holdClock.ts`). After it, no cycle of the same kind ran into the limit.
+
+**Confirmed besides**: the own drop came 30.0 to 31.0 s after hiding (3.0 to 3.7 s with the limit at 3 s), and the run screen starts well from a run that began, and dropped, while the page was hidden (50 times in the first row).
+
+**Stays as it is**: with two players, when the only connected page really loses its network while the other is away, the run is over for both (9 of 9 cycles), as in private rooms since spec 022: no connected page has the run.
+
 ## R11. Hidden pages in Web QA
 
 **Tried**: two windows, each with the game's page and a blank tab, over plain CDP in headless Chromium (`--remote-debugging-port`, new headless). `Target.activateTarget` on one window's blank tab turns `document.hidden` true in that window only. `Target.createTarget` opens a tab in the window used last, so each window's blank tab must be made right after its page. [quickstart.md](./quickstart.md) has the steps.

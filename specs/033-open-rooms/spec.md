@@ -219,4 +219,4 @@ Not in this feature; neither built nor tested here.
 - A limit on a player who pauses again and again, or on the sum of several players' holds.
 - A new code when a room turns private again, so that nobody who has read the old one can use it.
 - Taking a seat back from another tab or device in an open room's run.
-- A run in which every connected player's page is hidden for over a minute, also a player alone in an open room's run: the pages' own 5 s silence check meets the same slowed timers. Not looked at.
+- A run in which every connected player's page is hidden for over a minute. The connection now stays (research.md R10), also for a player alone in an open room's run; hours in that state are not looked at.
