@@ -2,7 +2,7 @@ import { BOSS_BASE_HEALTH, TICKS_PER_SECOND } from '../src/core/balance';
 import { WEAPON_KINDS } from '../src/core/items';
 import type { BossKind, FusedKind, HeroKind, ItemKind, WeaponKind } from '../src/core/types';
 import { BOT_DELAY, BOT_GAP, type PickPolicy } from './bot';
-import type { RunRow } from './play';
+import type { RoomRow, RunRow } from './play';
 
 /** Options of `pnpm balance` (specs/008-balance-lab/contracts/lab-cli.md). */
 export interface LabOptions {
@@ -12,6 +12,8 @@ export interface LabOptions {
   readonly pick: PickPolicy;
   readonly threads: number;
   readonly bench: boolean;
+  /** Heroes in a run, 1 to 4; with 2 or more the lab plays rooms (specs/030-harder-runs). */
+  readonly players: number;
 }
 
 /**
@@ -69,6 +71,18 @@ const BAND_KILLS_MIN = 0.8;
 const BAND_KILLS_MAX = 1.2;
 const DASH_SHARE_MIN = 25;
 const DASH_SHARE_MAX = 65;
+/** The cap spec 008 defined the Band with, at which its cap shares are read (specs/030-harder-runs FR-006). */
+const BAND_MINUTES = 10;
+/** Runs shorter than this count as ended before 3:00. */
+const EARLY_MINUTES = 3;
+/** The options the limits of the Difficulty line belong to (specs/030-harder-runs FR-006). */
+const DIFFICULTY_SEEDS = 20;
+const DIFFICULTY_CAP = 20;
+/** Difficulty: most runs at the cap in percent, the median time in minutes, most runs ended early. */
+const DIFFICULTY_CAP_SHARE = 20;
+const DIFFICULTY_MEDIAN_MIN = 8;
+const DIFFICULTY_MEDIAN_MAX = 14;
+const DIFFICULTY_EARLY: Readonly<Record<HeroKind, number>> = { dash: 6, brick: 5, orbit: 7 };
 /** FR-008 (d): the lowest median time survived at least this share of the highest. */
 const SPREAD_MIN = 0.8;
 /** FR-008 (a): each weapon's level 8 against 30 dummies within this share of the median of all weapons. */
@@ -137,6 +151,10 @@ export interface HeroSummary {
   readonly capped: number;
   /** Capped runs in percent of the runs. */
   readonly capShare: number;
+  /** Runs that reach 10:00, or the cap if lower, in percent of the runs: the Band's cap share. */
+  readonly bandShare: number;
+  /** Runs ended before 3:00. */
+  readonly early: number;
   /** Minutes played. */
   readonly timeMedian: number;
   /** Minutes played, mean; a capped run counts as the cap. */
@@ -149,16 +167,27 @@ export interface HeroSummary {
   readonly damageMedian: number;
 }
 
+/** Runs ended before 3:00. */
+function endedEarly(rows: readonly { readonly ticks: number }[]): number {
+  return rows.filter((row) => row.ticks < EARLY_MINUTES * TICKS_PER_MINUTE).length;
+}
+
 export function summarize(hero: HeroKind, rows: readonly RunRow[]): HeroSummary {
   const own = rows.filter((row) => row.hero === hero);
   const minutes = own.map((row) => row.ticks / TICKS_PER_MINUTE);
   const kills = own.map(killMeasure);
   const capped = own.filter((row) => row.capped).length;
+  // A run that ends in the very step that reaches 10:00 does not count, as it is not capped there.
+  const reached = own.filter(
+    (row) => row.capped || row.ticks > BAND_MINUTES * TICKS_PER_MINUTE,
+  ).length;
   return {
     hero,
     runs: own.length,
     capped,
     capShare: own.length === 0 ? NaN : (capped * 100) / own.length,
+    bandShare: own.length === 0 ? NaN : (reached * 100) / own.length,
+    early: endedEarly(own),
     timeMedian: median(minutes),
     timeMean: mean(minutes),
     timeMin: Math.min(...minutes),
@@ -189,7 +218,8 @@ function signed(value: number): string {
 
 /**
  * The band checks of FR-004 (data-model.md, band), or null when Dash or both of Brick and Orbit are
- * missing: for Brick and Orbit the cap share against Dash's and the kill ratio, then Dash's share.
+ * missing: for Brick and Orbit the cap share against Dash's and the kill ratio, then Dash's share. The
+ * cap shares are `bandShare`, read at 10:00 whatever the cap.
  */
 export function bandChecks(summaries: readonly HeroSummary[]): BandCheck[] | null {
   const dash = summaries.find((s) => s.hero === 'dash');
@@ -197,7 +227,7 @@ export function bandChecks(summaries: readonly HeroSummary[]): BandCheck[] | nul
   if (dash === undefined || others.length === 0) return null;
   const checks: BandCheck[] = [];
   for (const s of others) {
-    const points = s.capShare - dash.capShare;
+    const points = s.bandShare - dash.bandShare;
     const pointsInside = Math.abs(points) <= BAND_POINTS;
     checks.push({
       hero: s.hero,
@@ -212,17 +242,20 @@ export function bandChecks(summaries: readonly HeroSummary[]): BandCheck[] | nul
       inside: ratioInside,
     });
   }
-  const shareInside = dash.capShare >= DASH_SHARE_MIN && dash.capShare <= DASH_SHARE_MAX;
+  const shareInside = dash.bandShare >= DASH_SHARE_MIN && dash.bandShare <= DASH_SHARE_MAX;
   checks.push({
     hero: 'dash',
-    text: `cap share ${Math.round(dash.capShare)}% (${where(shareInside)} ${DASH_SHARE_MIN}-${DASH_SHARE_MAX}%)`,
+    text: `cap share ${Math.round(dash.bandShare)}% (${where(shareInside)} ${DASH_SHARE_MIN}-${DASH_SHARE_MAX}%)`,
     inside: shareInside,
   });
   return checks;
 }
 
-/** The band line: failing checks first, consecutive checks of one hero joined under its name. */
-export function bandLine(checks: readonly BandCheck[]): string {
+/**
+ * The band line: failing checks first, consecutive checks of one hero joined under its name. With a
+ * cap above 10 minutes it says where the cap shares are read.
+ */
+export function bandLine(checks: readonly BandCheck[], capMinutes = BAND_MINUTES): string {
   const pass = checks.every((check) => check.inside);
   const ordered = [...checks.filter((c) => !c.inside), ...checks.filter((c) => c.inside)];
   const groups: string[] = [];
@@ -232,7 +265,8 @@ export function bandLine(checks: readonly BandCheck[]): string {
     else groups.push(`${check.hero} ${check.text}`);
     previous = check.hero;
   }
-  return `Band: ${groups.join('; ')}. Result: ${pass ? 'PASS' : 'FAIL'}`;
+  const name = capMinutes > BAND_MINUTES ? 'Band (cap shares at 10:00)' : 'Band';
+  return `${name}: ${groups.join('; ')}. Result: ${pass ? 'PASS' : 'FAIL'}`;
 }
 
 /** The spread line of FR-008 (d) (research.md R7), or null with fewer than two heroes. */
@@ -244,6 +278,42 @@ export function spreadLine(summaries: readonly HeroSummary[]): string | null {
   const meanRatio = Math.min(...means) / Math.max(...means);
   const inside = ratio >= SPREAD_MIN;
   return `Spread: lowest median time ${ratio.toFixed(2)} of highest (${where(inside)} ≥ ${SPREAD_MIN.toFixed(2)}); mean ${meanRatio.toFixed(2)} (informative). Result: ${inside ? 'PASS' : 'FAIL'}`;
+}
+
+/**
+ * The Difficulty line of specs/030-harder-runs FR-006 (contracts/lab-cli.md), or null for options
+ * other than the ones its limits belong to: solo runs on seeds 1-20 with random picks and a 20
+ * minute cap.
+ */
+export function difficultyLine(
+  options: LabOptions,
+  summaries: readonly HeroSummary[],
+): string | null {
+  const { seeds, capMinutes, pick, players } = options;
+  const ownSeeds =
+    seeds.length === DIFFICULTY_SEEDS && seeds.every((seed, index) => seed === index + 1);
+  if (!ownSeeds || capMinutes !== DIFFICULTY_CAP || pick !== 'random' || players !== 1) return null;
+  let pass = true;
+  const check = (text: string, inside: boolean): string => {
+    if (!inside) pass = false;
+    return inside ? text : `${text} (outside)`;
+  };
+  const parts = summaries.map((s) =>
+    [
+      check(`${s.hero} ${s.capped}/${s.runs} at the cap`, s.capShare <= DIFFICULTY_CAP_SHARE),
+      check(
+        `median ${s.timeMedian.toFixed(2)}`,
+        s.timeMedian >= DIFFICULTY_MEDIAN_MIN && s.timeMedian <= DIFFICULTY_MEDIAN_MAX,
+      ),
+      check(`${s.early} before 3:00`, s.early <= DIFFICULTY_EARLY[s.hero]),
+    ].join(', '),
+  );
+  const early = summaries.map((s) => DIFFICULTY_EARLY[s.hero]).join('/');
+  return (
+    `Difficulty: ${parts.join('; ')} (at most ${DIFFICULTY_CAP_SHARE}% at the cap, ` +
+    `median ${DIFFICULTY_MEDIAN_MIN}-${DIFFICULTY_MEDIAN_MAX} min, at most ${early} before 3:00). ` +
+    `Result: ${pass ? 'PASS' : 'FAIL'}`
+  );
 }
 
 function percent(value: number): string {
@@ -501,6 +571,90 @@ function wholeOrOne(value: number): string {
   return Number.isInteger(value) ? `${value}` : value.toFixed(1);
 }
 
+/** The heading and the settings line both reports start with. */
+function reportHead(options: LabOptions): string[] {
+  const players = options.players > 1 ? `, players ${options.players}` : '';
+  return [
+    '# Blocky Survivors balance lab',
+    '',
+    `Settings: seeds ${seedRange(options.seeds)}, cap ${options.capMinutes} min, pick ${options.pick}${players}, bot gap ${BOT_GAP} delay ${BOT_DELAY}.`,
+  ];
+}
+
+/** One hero's line of the rooms report (specs/030-harder-runs contracts/lab-cli.md). */
+export interface RoomSummary {
+  readonly hero: HeroKind;
+  readonly runs: number;
+  readonly capped: number;
+  /** Minutes played. */
+  readonly timeMedian: number;
+  readonly timeMean: number;
+  readonly timeMin: number;
+  readonly timeMax: number;
+  /** Rooms ended before 3:00. */
+  readonly early: number;
+  /** Median of the rooms' highest levels. */
+  readonly levelMedian: number;
+  readonly revivesMedian: number;
+  /** Median minutes of the same hero's solo runs on the same seeds, cap and picks. */
+  readonly soloMedian: number;
+}
+
+export function summarizeRooms(
+  hero: HeroKind,
+  solo: readonly RunRow[],
+  rooms: readonly RoomRow[],
+): RoomSummary {
+  const own = rooms.filter((row) => row.hero === hero);
+  const minutes = own.map((row) => row.ticks / TICKS_PER_MINUTE);
+  return {
+    hero,
+    runs: own.length,
+    capped: own.filter((row) => row.capped).length,
+    timeMedian: median(minutes),
+    timeMean: mean(minutes),
+    timeMin: Math.min(...minutes),
+    timeMax: Math.max(...minutes),
+    early: endedEarly(own),
+    levelMedian: median(own.map((row) => row.level)),
+    revivesMedian: median(own.map((row) => row.revives)),
+    soloMedian: summarize(hero, solo).timeMedian,
+  };
+}
+
+/** The Rooms line: no hero's room median is above its solo median (specs/030-harder-runs SC-004). */
+export function roomsLine(players: number, summaries: readonly RoomSummary[]): string {
+  const above = (s: RoomSummary): boolean => s.timeMedian > s.soloMedian;
+  const parts = summaries.map(
+    (s) =>
+      `${s.hero} ${s.timeMedian.toFixed(2)} of solo ${s.soloMedian.toFixed(2)}${above(s) ? ' (above)' : ''}`,
+  );
+  const pass = !summaries.some(above);
+  return `Rooms (${players} players): ${parts.join(', ')}. No room median above its solo median: ${pass ? 'yes' : 'no'}. Result: ${pass ? 'PASS' : 'FAIL'}`;
+}
+
+/** The Markdown report of rooms of 2 to 4 heroes (specs/030-harder-runs contracts/lab-cli.md). */
+export function renderRoomsReport(
+  options: LabOptions,
+  solo: readonly RunRow[],
+  rooms: readonly RoomRow[],
+): string {
+  const summaries = options.heroes.map((hero) => summarizeRooms(hero, solo, rooms));
+  const lines = [
+    ...reportHead(options),
+    '',
+    '| Hero | Capped | Time median | Time mean | Time min | Time max | Ended before 3:00 | Level median | Revives median | Solo time median |',
+    '|---|---|---|---|---|---|---|---|---|---|',
+    ...summaries.map(
+      (s) =>
+        `| ${s.hero} | ${s.capped}/${s.runs} | ${s.timeMedian.toFixed(2)} | ${s.timeMean.toFixed(2)} | ${s.timeMin.toFixed(2)} | ${s.timeMax.toFixed(2)} | ${s.early}/${s.runs} | ${wholeOrOne(s.levelMedian)} | ${wholeOrOne(s.revivesMedian)} | ${s.soloMedian.toFixed(2)} |`,
+    ),
+    '',
+    roomsLine(options.players, summaries),
+  ];
+  return `${lines.join('\n')}\n`;
+}
+
 /**
  * The Markdown report of contracts/lab-cli.md; the same bytes for the same rows and options. With
  * `fused` rows (specs/018-fusions contracts/lab-cli.md) the bench gains the Fused forms section and
@@ -513,23 +667,23 @@ export function renderReport(
   fused: readonly FusedRow[] | null = null,
 ): string {
   const lines: string[] = [
-    '# Blocky Survivors balance lab',
+    ...reportHead(options),
     '',
-    `Settings: seeds ${seedRange(options.seeds)}, cap ${options.capMinutes} min, pick ${options.pick}, bot gap ${BOT_GAP} delay ${BOT_DELAY}.`,
-    '',
-    '| Hero | Capped | Cap share | Time median | Time mean | Time min | Time max | Level median | Kills/min (5 min) median | Kills/min (5 min) mean | Damage/min (5 min) median |',
-    '|---|---|---|---|---|---|---|---|---|---|---|',
+    '| Hero | Capped | Cap share | Time median | Time mean | Time min | Time max | Level median | Kills/min (5 min) median | Kills/min (5 min) mean | Damage/min (5 min) median | Ended before 3:00 |',
+    '|---|---|---|---|---|---|---|---|---|---|---|---|',
   ];
   const summaries = options.heroes.map((hero) => summarize(hero, rows));
   for (const s of summaries) {
     lines.push(
-      `| ${s.hero} | ${s.capped}/${s.runs} | ${Math.round(s.capShare)}% | ${s.timeMedian.toFixed(2)} | ${s.timeMean.toFixed(2)} | ${s.timeMin.toFixed(2)} | ${s.timeMax.toFixed(2)} | ${wholeOrOne(s.levelMedian)} | ${s.killsMedian.toFixed(1)} | ${s.killsMean.toFixed(1)} | ${s.damageMedian.toFixed(1)} |`,
+      `| ${s.hero} | ${s.capped}/${s.runs} | ${Math.round(s.capShare)}% | ${s.timeMedian.toFixed(2)} | ${s.timeMean.toFixed(2)} | ${s.timeMin.toFixed(2)} | ${s.timeMax.toFixed(2)} | ${wholeOrOne(s.levelMedian)} | ${s.killsMedian.toFixed(1)} | ${s.killsMean.toFixed(1)} | ${s.damageMedian.toFixed(1)} | ${s.early}/${s.runs} |`,
     );
   }
   const checks = bandChecks(summaries);
-  if (checks !== null) lines.push('', bandLine(checks));
+  if (checks !== null) lines.push('', bandLine(checks, options.capMinutes));
   const spread = spreadLine(summaries);
   if (spread !== null) lines.push('', spread);
+  const difficulty = difficultyLine(options, summaries);
+  if (difficulty !== null) lines.push('', difficulty);
   const bosses = options.heroes.map((hero) => summarizeBosses(hero, rows));
   lines.push(
     '',

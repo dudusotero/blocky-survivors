@@ -29,6 +29,7 @@ describe('runOne (specs/008-balance-lab, SC-006)', () => {
       pick: 'random',
       threads: 1,
       bench: false,
+      players: 1,
     };
     const report = () =>
       renderReport(
@@ -103,6 +104,18 @@ describe('pick policies (specs/009-build-slots/contracts/lab-cli.md)', () => {
   it('gives identical rows for the same hero, seed, cap and an item pick', () => {
     expect(runOne('brick', 2, 2, 'satellites')).toEqual(runOne('brick', 2, 2, 'satellites'));
   }, 60_000);
+});
+
+describe('--players (specs/030-harder-runs/contracts/lab-cli.md)', () => {
+  it('takes 1 to 4 heroes, 1 by default, and refuses any other value', () => {
+    expect(parseOptions([], 8)).toMatchObject({ players: 1 });
+    expect(parseOptions(['--players', '4'], 8)).toMatchObject({ players: 4 });
+    for (const value of ['0', '5', 'x']) {
+      expect(parseOptions(['--players', value], 8)).toBe(
+        `Invalid --players ${value}: expected a whole number from 1 to 4.`,
+      );
+    }
+  });
 });
 
 describe('damageDealt (data-model.md Lab, damage dealt)', () => {

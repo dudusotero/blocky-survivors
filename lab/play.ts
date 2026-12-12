@@ -160,3 +160,52 @@ export function runOne(hero: HeroKind, seed: number, capMinutes: number, pick: P
     bossDps: buildAtBoss === null ? null : bossBenchDps(hero, buildAtBoss),
   };
 }
+
+/** One room of heroes of one kind on one seed (specs/030-harder-runs/data-model.md, Lab). */
+export interface RoomRow {
+  readonly hero: HeroKind;
+  readonly seed: number;
+  /** Heroes in the room, 2 to 4. */
+  readonly players: number;
+  /** Ticks played: the cap or the tick of game over. */
+  readonly ticks: number;
+  readonly capped: boolean;
+  /** Highest level among the players at the end. */
+  readonly level: number;
+  /** Heroes revived in the run. */
+  readonly revives: number;
+}
+
+/**
+ * Plays a room of `players` heroes of kind `hero` on `seed`, each with its own standard bot, until
+ * every hero is down or `capMinutes`.
+ */
+export function roomOne(
+  hero: HeroKind,
+  seed: number,
+  players: number,
+  capMinutes: number,
+  pick: PickPolicy,
+): RoomRow {
+  const heroes = Array.from({ length: players }, () => hero);
+  const state = createRun({ seed, heroes, invulnerable: false });
+  const bots = heroes.map((kind, id) => createBot(kind, seed, pick, id));
+  const cap = capMinutes * 60 * TICKS_PER_SECOND;
+  let revives = 0;
+  while (state.phase === 'running' && state.tick < cap) {
+    stepRun(
+      state,
+      bots.map((bot) => bot.next(state)),
+    );
+    revives += state.events.filter((event) => event.kind === 'revive').length;
+  }
+  return {
+    hero,
+    seed,
+    players,
+    ticks: state.tick,
+    capped: state.phase === 'running',
+    level: Math.max(...state.players.map((player) => player.level)),
+    revives,
+  };
+}
