@@ -1,5 +1,5 @@
-import { PULSE_PUSH, PULSE_PUSH_STEPS, PUSH_FALLBACK, SATELLITE_HALF } from './balance';
-import { resolveCollisions } from './collision';
+import { PULSE_PUSH, SATELLITE_HALF } from './balance';
+import { type Push, pushAway, pushFrom } from './collision';
 import { defeatEnemy, overlaps } from './combat';
 import { ENEMY_STATS, isBoss } from './enemies';
 import { type EmberstepSummary, emberstepSummary } from './emberstep';
@@ -27,17 +27,14 @@ import {
   satelliteSpeed,
 } from './stats';
 import { TURN, turnCosSin } from './trig';
-import type { Bolt, Enemy, Player, Point, RunState, SlotWeapon, WeaponSlot } from './types';
+import type { Bolt, Player, Point, RunState, SlotWeapon, WeaponSlot } from './types';
 
 /**
  * Pulse (specs/008-balance-lab data-model.md): counts down its slot's timer; at 0 it pulses and
  * resets it to `pulseTicks`, whether or not an enemy is inside, so Brick's pulses fall on ticks 15,
  * 30, 45 and so on. Every enemy overlapping the square of half `pulseHalf` around the holder (at its
  * kind's half) takes `pulseDamage` once; a defeated enemy is removed, counted and drops a gem. Every
- * surviving regular enemy is then pushed `PULSE_PUSH` straight away from Brick, or along
- * `PUSH_FALLBACK[id % 8]` when it stands exactly on Brick's centre, in `PULSE_PUSH_STEPS` equal
- * steps with one collision pass after each, so pushed enemies pass it on to the ones behind them
- * and never jump over a neighbour. A pulse that hits at least one enemy records one `pulse` event;
+ * surviving regular enemy is then pushed `PULSE_PUSH` straight away from Brick (`pushAway`). A pulse that hits at least one enemy records one `pulse` event;
  * Pulse records no `fire` or `hit`. Plateshock pulses the same way, every `heavyEvery`-th pulse
  * dealing `heavyFactor` times the damage.
  */
@@ -54,7 +51,7 @@ export function firePulse(state: RunState, player: Player, slot: WeaponSlot): vo
     if (slot.beats === 0) damage *= heavy.factor;
   }
   let hits = 0;
-  const pushed: { enemy: Enemy; x: number; y: number }[] = [];
+  const pushed: Push[] = [];
   for (let index = 0; index < state.enemies.length;) {
     const enemy = state.enemies[index]!;
     if (!overlaps(player.x, player.y, half, enemy.x, enemy.y, ENEMY_STATS[enemy.kind].half)) {
@@ -72,23 +69,11 @@ export function firePulse(state: RunState, player: Player, slot: WeaponSlot): vo
       index += 1;
       continue;
     }
-    const dx = enemy.x - player.x;
-    const dy = enemy.y - player.y;
-    const distance = Math.sqrt(dx * dx + dy * dy);
-    const push =
-      distance > 0 ? { x: dx / distance, y: dy / distance } : PUSH_FALLBACK[enemy.id % 8]!;
-    pushed.push({ enemy, x: push.x, y: push.y });
+    pushed.push(pushFrom(player, enemy));
     index += 1;
   }
   if (hits > 0) recordEvent(state, 'pulse', player.id);
-  const step = PULSE_PUSH / PULSE_PUSH_STEPS;
-  for (let i = 0; i < PULSE_PUSH_STEPS; i++) {
-    for (const { enemy, x, y } of pushed) {
-      enemy.x += x * step;
-      enemy.y += y * step;
-    }
-    resolveCollisions(state, 1);
-  }
+  pushAway(state, pushed, PULSE_PUSH);
 }
 
 /** A holder of the Satellites at a position. */
