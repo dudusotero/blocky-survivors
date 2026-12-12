@@ -790,3 +790,61 @@ describe('the answer to a returned player (specs/033-open-rooms research.md R9)'
     expect(third.inbox.at(-1)).toEqual({ kind: 'gone', player: 0 });
   });
 });
+
+describe('a page from before open rooms (specs/033-open-rooms contracts/relay-protocol.md)', () => {
+  it.each([
+    ['alone with pages like it', {}],
+    ['in a room with pages that know open rooms', { site: SITE }],
+  ])('gets the messages and fields of v0.26.0: %s', (_name, others) => {
+    const rooms = table();
+    const marked = 'site' in others;
+    const host = conn();
+    rooms.open(host);
+    say(rooms, host, { kind: 'create', version: V, ...others });
+    const { code } = host.inbox[0] as { code: string };
+    const old = joiner(rooms, code, {});
+    const third = joiner(rooms, code, others);
+    if (marked) {
+      for (const open of [true, false, true]) say(rooms, host, { kind: 'open', open });
+      expect(third.inbox.at(-1)).toEqual({ kind: 'open', open: true });
+    }
+    rooms.beat(500);
+    say(rooms, host, { kind: 'fwd', data: { kind: 'resume' } }, 600);
+    say(rooms, host, { kind: 'begin' }, 600);
+    expect(old.inbox).toEqual([
+      { kind: 'joined', code, player: 1, present: [0, 1] },
+      { kind: 'arrived', player: 2 },
+      { kind: 'alive' },
+      { kind: 'fwd', from: 0, data: { kind: 'resume' } },
+    ]);
+    rooms.close(old, 1000);
+    const back = joiner(rooms, code, { seat: 1 });
+    say(rooms, host, { kind: 'state', to: 1, data: { step: 9 } }, 1100);
+    rooms.close(third, 1200);
+    joiner(rooms, code, { ...others, seat: 2 });
+    say(rooms, host, { kind: 'over' }, 1300);
+    say(rooms, host, { kind: 'open', open: false }, 1400);
+    say(rooms, host, { kind: 'leave' }, 1500);
+    expect(back.inbox).toEqual([
+      { kind: 'joined', code, player: 1, present: [0, 1, 2], rejoin: true },
+      { kind: 'state', data: { step: 9 } },
+      { kind: 'gone', player: 2 },
+      { kind: 'returned', player: 2 },
+      { kind: 'closed' },
+    ]);
+  });
+
+  it('creates a room as before, which nobody finds in the list', () => {
+    const rooms = table();
+    const { host, guest, code } = pair(rooms, V);
+    expect(host.inbox).toEqual([
+      { kind: 'created', code, player: 0 },
+      { kind: 'arrived', player: 1 },
+    ]);
+    expect(guest.inbox).toEqual([{ kind: 'joined', code, player: 1, present: [0, 1] }]);
+    const reader = conn();
+    rooms.open(reader);
+    say(rooms, reader, { kind: 'list', version: V, site: SITE });
+    expect(reader.inbox).toEqual([{ kind: 'rooms', list: [] }]);
+  });
+});
