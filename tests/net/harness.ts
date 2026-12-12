@@ -29,6 +29,8 @@ export interface Browser {
   readonly taken: InputCommand[][];
   /** The axes this browser reads each frame. */
   axes: MoveInput;
+  /** A skill press waiting for a command; cleared once one carried it (specs/029-hero-skills R7). */
+  press: boolean;
   /** Drops the current socket as if the network broke. */
   drop: (() => void) | null;
   /** The relay's side of the current socket, or null. */
@@ -81,6 +83,7 @@ export function createHarness(count = 2): Harness {
       runs: 0,
       taken: [],
       axes: { moveX: 0, moveY: 0 },
+      press: false,
       drop: null,
       conn: null,
       frozen: false,
@@ -245,7 +248,9 @@ function frame(h: Harness, me: Browser): void {
     stepRun(me.state, commands);
     me.coop.send(session.afterTick(me.state));
   }
-  me.coop.send(session.produce(me.axes));
+  const { producedUpTo } = session;
+  me.coop.send(session.produce(me.axes, me.press));
+  if (session.producedUpTo > producedUpTo) me.press = false;
 }
 
 /** Runs `frames` frames on every browser, delivering after each. */
