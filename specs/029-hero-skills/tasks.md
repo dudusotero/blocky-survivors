@@ -112,10 +112,10 @@ No setup: no new dependency, folder or configuration. The first slice PR also ca
 - [x] T036 Lay out the line in `src/ui/selectLayout.ts` (`SelectCardLayout.skill`) with the spacing chosen in research R9 (depends on T035)
 - [x] T037 Draw the line in `src/scenes/TitleScene.ts`, its rectangle included in the card's `content` of the snapshot (depends on T036)
 - [x] T038 Extend `tests/ui/selectLayout.test.ts`: the skill line joins every "text inside the card" check, spec 007's cases pass unchanged, and 1280×720 keeps its card rectangles with the wide font model too (review note 1, research R9) (depends on T036)
-- [ ] T039 [P] Update `README.md`: how to play and controls (Space, the round button at the bottom right, one skill per hero with its recharge), the heroes' skills with the final numbers of `src/core/balance.ts`, and in the Roadmap move hero skills from Next to Done (FR-008)
-- [ ] T040 [P] Update `CLAUDE.md`: `skill` and `skillHud` and this feature's contract in the test mode's list, 21 sound keys, the new `effects.started` kinds, the bot's contract in the `pnpm balance` row, and the new modules in Architecture (FR-007)
-- [ ] T041 Check the documents against the code: every number, key, field name and path they name for this feature (depends on T039, T040)
-- [ ] T042 Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build`; screenshots of the select per quickstart.md E1 and no console error (depends on T037, T038, T041)
+- [x] T039 [P] Update `README.md`: how to play and controls (Space, the round button at the bottom right, one skill per hero with its recharge), the heroes' skills with the final numbers of `src/core/balance.ts`, and in the Roadmap move hero skills from Next to Done (FR-008)
+- [x] T040 [P] Update `CLAUDE.md`: `skill` and `skillHud` and this feature's contract in the test mode's list, 21 sound keys, the new `effects.started` kinds, the bot's contract in the `pnpm balance` row, and the new modules in Architecture (FR-007)
+- [x] T041 Check the documents against the code: every number, key, field name and path they name for this feature (depends on T039, T040)
+- [x] T042 Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build`; screenshots of the select per quickstart.md E1 and no console error (depends on T037, T038, T041)
 
 **Checkpoint**: feature complete.
 
