@@ -146,7 +146,15 @@ export interface Coop {
    * screens and test mode (specs/022-coop-revive-four contracts/debug-api.md `room.players`).
    */
   roster(): readonly { id: number; tag: string; hero: HeroKind | null; status: PlayerStatus }[];
-  /** Whether the host may start now: at least two present, every one picked and on the room screen. */
+  /**
+   * The ids a start now would put in the run, in order (specs/033-open-rooms FR-005): every present
+   * player of a private room; of an open room those who have picked and are on the room screen.
+   */
+  starters(): readonly number[];
+  /**
+   * Whether the host may start now: at least two starters, the host among them, every one picked and
+   * on the room screen.
+   */
   canStart(): boolean;
   /**
    * The menu's list is on screen (specs/033-open-rooms research.md R5): asks the relay for the open
@@ -167,8 +175,8 @@ export interface Coop {
   setOpen(on: boolean): void;
   pick(hero: HeroKind): void;
   /**
-   * Host only, once `canStart`: sends `begin` and the setup (the present seats added) and starts
-   * the run.
+   * Host only, once `canStart`: sends `begin` and the setup (the `starters` added as `present`) and
+   * starts the run. The heroes of `setup` go up to the last starter's seat.
    */
   start(setup: Omit<RunSetup, 'present'>): boolean;
   /**
@@ -236,16 +244,18 @@ function emptySeats(): CoopSeat[] {
   }));
 }
 
-/** A setup for a page that rejoined after a reload: the run comes from the state, not the setup. */
-function setupFromState(state: RunState): RunSetup {
+/**
+ * A setup for a page that rejoined after a reload: the run comes from the state, not the setup.
+ * `present` came with the run when a seat was empty at Start; without it every player started.
+ */
+function setupFromState(state: RunState, present?: readonly number[]): RunSetup {
   return {
     seed: state.seed,
     heroes: state.players.map((player) => player.hero),
     build: [],
     invulnerable: state.invulnerable,
     down: [],
-    // Which seats were empty at Start is not in the state: every seat counts.
-    present: state.players.map((player) => player.id),
+    present: present ?? state.players.map((player) => player.id),
   };
 }
 
@@ -517,6 +527,9 @@ export function createCoop(
         chatListener?.(from, data.msg);
         return;
       default:
+        // A player left out at Start may still send the last commands of the run before: they are no
+        // part of this one (specs/033-open-rooms research.md R6).
+        if (setup?.present.includes(from) !== true) return;
         if (session !== null && !session.receive(from, data, clock())) lose();
     }
   }
@@ -530,6 +543,13 @@ export function createCoop(
     stateSteps.delete(id);
     if (gone) session?.playerGone(id, clock());
     else session?.playerLeft(id);
+  }
+
+  /** The run before the session's next step, for a returned player; says who started when a seat was empty. */
+  function runData(step: number, state: RunState): StateData {
+    const data = { step, hash: hashState(state), state: encodeState(state) };
+    if (setup === null || setup.present.length === setup.heroes.length) return data;
+    return { ...data, present: setup.present };
   }
 
   /**
@@ -547,12 +567,7 @@ export function createCoop(
       session.playerBack(player, step);
       sendPeer({ kind: 'rejoinAt', player, step });
     }
-    const data: StateData = {
-      step,
-      hash: hashState(lastState),
-      state: encodeState(lastState),
-      wait: session.waitData(clock()),
-    };
+    const data: StateData = { ...runData(step, lastState), wait: session.waitData(clock()) };
     for (const player of returned) sendClient({ kind: 'state', to: player, data });
   }
 
@@ -590,7 +605,8 @@ export function createCoop(
     const matched =
       decoded !== null &&
       hashState(decoded) === data.hash &&
-      (data.wait === undefined || waitFits(data.wait, decoded.players.length));
+      (data.wait === undefined || waitFits(data.wait, decoded.players.length)) &&
+      (data.present ?? []).every((id) => id < decoded.players.length);
     rejoin = { step: data.step, hash: data.hash, matched };
     if (!matched || decoded === null) {
       // "Could not rejoin.": the seat closes, the others play on without this player.
@@ -609,7 +625,7 @@ export function createCoop(
         hero: decoded.players.find((q) => q.id === p.id)?.hero ?? null,
       }));
     }
-    setup = setup ?? setupFromState(decoded);
+    setup = setup ?? setupFromState(decoded, data.present);
     session = createRejoinSession(
       local,
       decoded.players.length,
@@ -619,6 +635,10 @@ export function createCoop(
       decoded.tick,
       data.wait,
     );
+    // A seat empty at Start has left for every other page too, never gone (033 research.md R6).
+    for (const { id } of decoded.players) {
+      if (!setup.present.includes(id)) session.playerLeft(id);
+    }
     rejoinState = decoded;
     lastState = decoded;
     runLive = true;
@@ -763,14 +783,24 @@ export function createCoop(
     }
   }
 
+  /** The player has picked and is on the room screen. */
+  function isReady({ id, hero }: CoopSeat): boolean {
+    return hero !== null && (id === local || inRoom[id] === true);
+  }
+
+  function starters(): number[] {
+    return players.filter((p) => p.present && (!open || isReady(p))).map((p) => p.id);
+  }
+
   function canStart(): boolean {
-    const present = players.filter((p) => p.present);
+    const ids = starters();
     return (
       role === 'host' &&
       connection === 'open' &&
       !rejoining &&
-      present.length >= 2 &&
-      present.every((p) => p.hero !== null && (p.id === local || inRoom[p.id] === true))
+      ids.length >= 2 &&
+      ids.includes(local) &&
+      ids.every((id) => isReady(players[id]!))
     );
   }
 
@@ -852,6 +882,7 @@ export function createCoop(
         .filter((p) => p.present)
         .map(({ id, tag, hero }) => ({ id, tag, hero, status: 'here' as const }));
     },
+    starters,
     canStart,
     browse(on) {
       if (browsing === on) return;
@@ -895,12 +926,11 @@ export function createCoop(
       sendPeer({ kind: 'pick', hero });
     },
     start(next) {
-      // Never while a player is still in the last run (or on its results): starting would replace
-      // a live run on their side (PR #151 review).
+      // In a private room never while a player is still in the last run (or on its results): starting
+      // would replace a live run on their side (PR #151 review). In an open room that player is left
+      // out instead (specs/033-open-rooms FR-005).
       if (!canStart()) return false;
-      const present = players
-        .filter((p) => p.present && p.id < next.heroes.length)
-        .map((p) => p.id);
+      const present = starters().filter((id) => id < next.heroes.length);
       const full: RunSetup = { ...next, present };
       sendClient({ kind: 'begin' });
       sendPeer({ kind: 'start', setup: full });
@@ -915,8 +945,7 @@ export function createCoop(
         if (session.nextStep < step) continue;
         stateSteps.delete(player);
         if (session.nextStep > step) continue;
-        const data: StateData = { step, hash: hashState(state), state: encodeState(state) };
-        sendClient({ kind: 'state', to: player, data });
+        sendClient({ kind: 'state', to: player, data: runData(step, state) });
       }
     },
     takeRejoinState() {

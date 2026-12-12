@@ -296,15 +296,15 @@ export class RoomScene extends Phaser.Scene {
     };
 
     /**
-     * The run's setup from the host's flags (research.md R9): one hero per seat up to the highest
-     * present one (a seat emptied on the room screen counts as a player who left at once, with a
-     * placeholder hero); `?down` ids of the run, ignored when they name every player.
+     * The run's setup from the host's flags (research.md R9): one hero per seat up to the highest of
+     * the starters (a seat emptied on the room screen, or in an open room left out at Start, counts
+     * as a player who left at once, with a placeholder hero); `?down` ids of the run, ignored when they name every player.
      */
     const hostSetup = (v: CoopView): Omit<RunSetup, 'present'> | null => {
-      const last = v.players.reduce((top, p) => (p.present ? p.id : top), -1);
-      const seats = v.players.slice(0, last + 1);
-      if (seats.some((p) => p.present && p.hero === null)) return null;
-      const heroes = seats.map((p) => (p.present ? p.hero! : HERO_KINDS[0]!));
+      const ids = coop.starters();
+      const seats = v.players.slice(0, (ids.at(-1) ?? -1) + 1);
+      if (seats.some((p) => ids.includes(p.id) && p.hero === null)) return null;
+      const heroes = seats.map((p) => (ids.includes(p.id) ? p.hero! : HERO_KINDS[0]!));
       const { debug, seed, build, firstBoss, invulnerable, down } = this.options;
       const runDown = debug ? down.filter((id) => id < heroes.length) : [];
       return {

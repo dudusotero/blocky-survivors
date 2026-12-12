@@ -1,5 +1,8 @@
+import { onTestFailed } from 'vitest';
+import { createHub } from '../../relay/hub';
 import { createRooms, type Connection, type Rooms } from '../../relay/rooms';
 import { createRun, stepRun } from '../../src/core/run';
+import { HERO_KINDS } from '../../src/core/heroes';
 import type { HeroKind, InputCommand, RunState } from '../../src/core/types';
 import { createCoop, type Coop } from '../../src/net/coop';
 import { type RunSetup, setupFirstBoss } from '../../src/net/protocol';
@@ -15,6 +18,10 @@ import type { Connect, SocketHandlers } from '../../src/net/socket';
 export const VERSION = 'test';
 /** Milliseconds per frame of the manual clock. */
 export const FRAME_MS = 16;
+/** Messages kept per page for a failed check (specs/033-open-rooms research.md R10). */
+const LOG_LENGTH = 30;
+/** Characters of each message kept: a run state is far longer. */
+const LOG_TEXT = 200;
 const ALIVE = JSON.stringify({ kind: 'alive' });
 
 /** A browser by role (`host` is browser 0, `guest` browser 1) or by index. */
@@ -47,6 +54,22 @@ export interface Browser {
   hidden: boolean;
   /** The network is down for this page: every new socket closes at once. */
   offline: boolean;
+  /** The host of the page's address: the relay lists a room only to pages of its site. */
+  readonly site: string;
+  /** The last messages in and out, oldest first. */
+  readonly log: string[];
+  /** How this page's last room ended (its notice, or that it left) and the messages up to then. */
+  roomEnd: { readonly reason: string; readonly log: readonly string[] } | null;
+}
+
+export interface HarnessOptions {
+  /** Each browser's site by index; '' for the others. */
+  readonly sites?: readonly string[];
+  /**
+   * The relay is the Worker's hub (relay/hub.ts): it beats only when a frame arrives and hears only
+   * frames. Default: the local relay, which beats by itself and pings.
+   */
+  readonly hub?: boolean;
 }
 
 export interface Harness {
@@ -82,15 +105,50 @@ export function browserOf(h: Harness, who: Who): Browser {
   return me;
 }
 
-export function createHarness(count = 2): Harness {
+/** What each page sent and got last, and how its room ended, for a failed check. */
+export function report(h: Harness): string {
+  return h.browsers
+    .map((me, i) => {
+      const { code, role, notice, connection } = me.coop.view();
+      const lines = [`page ${i}: ${JSON.stringify({ code, role, notice, connection })}`, ...me.log];
+      if (me.roomEnd !== null) lines.push(`room ended: ${me.roomEnd.reason}`, ...me.roomEnd.log);
+      return lines.join('\n  ');
+    })
+    .join('\n');
+}
+
+/** `count` browsers on one relay; call it inside a test, whose failure prints `report`. */
+export function createHarness(count = 2, options: HarnessOptions = {}): Harness {
   const queue: (() => void)[] = [];
   let next = 0;
   const rooms = createRooms(() => {
     next += 1;
     return next % 24;
   });
+  const hub = options.hub === true ? createHub(rooms) : null;
+  // Looked up at each call: some tests replace `rooms.receive` to read what a page sends.
+  const relay = hub ?? {
+    open: (conn: Connection, now: number) => rooms.open(conn, now),
+    frame: (conn: Connection, text: string, now: number) => rooms.receive(conn, text, now),
+    close: (conn: Connection, now: number) => rooms.close(conn, now),
+  };
 
-  function browser(): Browser {
+  function browser(site: string): Browser {
+    const note = (way: 'in' | 'out' | 'page', text: string): void => {
+      me.log.push(`${harness.now} ms ${way} ${text.slice(0, LOG_TEXT)}`);
+      if (me.log.length > LOG_LENGTH) me.log.shift();
+    };
+    let seated = false;
+    /** Runs `act` of the page and notes the end of its room, if that ended it. */
+    const watch = <T>(act: () => T): T => {
+      const result = act();
+      const { role, notice } = me.coop.view();
+      if (seated && role === null) {
+        me.roomEnd = { reason: `${notice ?? 'left'} at ${harness.now} ms`, log: [...me.log] };
+      }
+      seated = role !== null;
+      return result;
+    };
     const me: Browser = {
       coop: undefined as unknown as Coop,
       state: null,
@@ -104,8 +162,22 @@ export function createHarness(count = 2): Harness {
       frozen: false,
       hidden: false,
       offline: false,
+      site,
+      log: [],
+      roomEnd: null,
     };
-    const connect: Connect = (_address, handlers: SocketHandlers) => {
+    const connect: Connect = (_address, page: SocketHandlers) => {
+      const handlers: SocketHandlers = {
+        onOpen: () => page.onOpen(),
+        onMessage(text) {
+          note('in', text);
+          watch(() => page.onMessage(text));
+        },
+        onClose() {
+          note('page', 'connection closed');
+          watch(() => page.onClose());
+        },
+      };
       let open = true;
       if (me.offline) {
         queue.push(() => {
@@ -132,13 +204,13 @@ export function createHarness(count = 2): Harness {
       };
       me.conn = conn;
       queue.push(() => {
-        rooms.open(conn, harness.now);
+        relay.open(conn, harness.now);
         if (open) handlers.onOpen();
       });
       me.drop = () => {
         if (!open) return;
         open = false;
-        queue.push(() => rooms.close(conn, harness.now));
+        queue.push(() => relay.close(conn, harness.now));
         handlers.onClose();
       };
       me.cut = () => {
@@ -149,22 +221,33 @@ export function createHarness(count = 2): Harness {
       };
       return {
         send(text) {
-          if (open) queue.push(() => rooms.receive(conn, text, harness.now));
+          if (!open) return;
+          note('out', text);
+          queue.push(() => relay.frame(conn, text, harness.now));
         },
         close() {
           if (!open) return;
           open = false;
-          queue.push(() => rooms.close(conn, harness.now));
+          queue.push(() => relay.close(conn, harness.now));
         },
       };
     };
-    (me as { coop: Coop }).coop = createCoop(
+    const coop = createCoop(
       'ws://test',
       VERSION,
       () => harness.now,
       connect,
       'http://localhost/',
+      site,
     );
+    (me as { coop: Coop }).coop = {
+      ...coop,
+      get session() {
+        return coop.session;
+      },
+      tick: () => watch(coop.tick),
+      leave: () => watch(coop.leave),
+    };
     return me;
   }
 
@@ -185,12 +268,13 @@ export function createHarness(count = 2): Harness {
     },
     tickRelay(ms) {
       harness.now += ms;
-      rooms.beat(harness.now);
+      if (hub === null) rooms.beat(harness.now);
       harness.pump();
     },
     beat() {
       if (harness.now - lastBeat < 1000) return;
       lastBeat = harness.now;
+      if (hub !== null) return;
       for (const me of browsers) {
         if (me.conn === null || me.frozen) continue;
         rooms.heard(me.conn, harness.now);
@@ -201,7 +285,7 @@ export function createHarness(count = 2): Harness {
     reload(who) {
       const old = browserOf(harness, who);
       const { code, runSeat } = old.coop.view();
-      const fresh = browser();
+      const fresh = browser(old.site);
       browsers[browsers.indexOf(old)] = fresh;
       old.drop?.();
       fresh.coop.joinRoom(code ?? '', runSeat ?? undefined);
@@ -209,38 +293,47 @@ export function createHarness(count = 2): Harness {
       return fresh;
     },
   };
-  for (let i = 0; i < count; i += 1) browsers.push(browser());
+  for (let i = 0; i < count; i += 1) browsers.push(browser(options.sites?.[i] ?? ''));
+  onTestFailed(() => console.log(report(harness)));
   return harness;
 }
 
 /**
- * The host creates a room and every other browser joins it, in order (by `code` if given); returns
- * the room code the last one sees.
+ * The host creates a room and the other browsers up to `pages` in all join it, in order (by `code` if
+ * given); the rest stay on the menu. Returns the room code the last one sees.
  */
-export function createAndJoin(h: Harness, code?: string): string | null {
+export function createAndJoin(h: Harness, code?: string, pages = h.browsers.length): string | null {
   h.host.coop.createRoom();
   h.pump();
   const created = h.host.coop.view().code;
-  for (const me of h.browsers.slice(1)) {
+  for (const me of h.browsers.slice(1, pages)) {
     me.coop.joinRoom(code ?? created ?? '');
     h.pump();
   }
-  return h.browsers[h.browsers.length - 1]!.coop.view().code;
+  return h.browsers[pages - 1]!.coop.view().code;
 }
 
 const DEFAULT_HEROES: readonly HeroKind[] = ['dash', 'orbit', 'brick', 'dash'];
 
-/** Every browser picks its hero and the host starts; every browser creates its core. */
+/**
+ * Every browser picks its hero (null: it does not pick) and the host starts with the heroes of the
+ * starters, as RoomScene does; every browser in the run creates its core.
+ */
 export function startRun(
   h: Harness,
-  heroes: readonly HeroKind[] = DEFAULT_HEROES.slice(0, h.browsers.length),
+  heroes: readonly (HeroKind | null)[] = DEFAULT_HEROES.slice(0, h.browsers.length),
   setup: Partial<RunSetup> = {},
 ): boolean {
-  h.browsers.forEach((me, i) => me.coop.pick(heroes[i]!));
+  h.browsers.forEach((me, i) => {
+    const hero = heroes[i] ?? null;
+    if (hero !== null) me.coop.pick(hero);
+  });
   h.pump();
+  const ids = h.host.coop.starters();
+  const seats = h.host.coop.view().players.slice(0, (ids.at(-1) ?? -1) + 1);
   const started = h.host.coop.start({
     seed: 1,
-    heroes: [...heroes],
+    heroes: seats.map((p) => (ids.includes(p.id) ? p.hero : null) ?? HERO_KINDS[0]!),
     build: [],
     invulnerable: false,
     down: [],

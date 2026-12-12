@@ -607,7 +607,7 @@ describe('chat routing (specs/027-coop-quick-chat T005, research.md R1, R2)', ()
   });
 });
 
-describe('open rooms (specs/033-open-rooms T011, T012)', () => {
+describe('open rooms (specs/033-open-rooms T011 to T014)', () => {
   /** One page with a relay the test plays: what it sent with the time, and the socket's handlers. */
   function scripted() {
     let now = 0;
@@ -794,5 +794,104 @@ describe('open rooms (specs/033-open-rooms T011, T012)', () => {
       { at: 0, socket: 0, kind: 'join', code: 'ABCD', version: '1', site: 'game.example' },
       { at: 4000, socket: 0, kind: 'list', version: '1', site: 'game.example' },
     ]);
+  });
+
+  /** An open room of three on the room screen, nobody picked. */
+  function openRoom(): Harness {
+    const h = createHarness(3);
+    createAndJoin(h);
+    h.host.coop.setOpen(true);
+    h.pump();
+    return h;
+  }
+
+  /** The room plays a run to its results; every page but `slow` is back on the room screen. */
+  function playedOnce(h: Harness, slow: number): void {
+    expect(startRun(h)).toBe(true);
+    runSteps(h, 20);
+    for (const { coop } of h.browsers) coop.endRun();
+    h.browsers.forEach(({ coop }, i) => i !== slow && coop.back());
+    h.pump();
+  }
+
+  /** The pages `ids` play `steps` more steps with equal hashes. */
+  function playOn(h: Harness, ids: readonly number[], steps: number): void {
+    const pages = ids.map((id) => h.browsers[id]!);
+    const from = pages[0]!.coop.session!.nextStep;
+    runSteps(h, steps);
+    expect(pages[0]!.coop.session!.nextStep).toBeGreaterThanOrEqual(from + steps);
+    for (const { coop } of pages) {
+      expect(coop.view()).toMatchObject({ connection: 'open', notice: null });
+      const { hashCheck, desync } = coop.sessionView()!;
+      expect(desync).toBeNull();
+      expect(hashCheck!.remote.map(({ hash }) => hash)).toEqual([hashCheck!.local]);
+    }
+  }
+
+  it('starts with the host and one more who picked; the third reads Run already started (FR-005)', () => {
+    const h = openRoom();
+    const [host, second, third] = h.browsers.map((b) => b.coop);
+    second!.pick('orbit');
+    h.pump();
+    expect(host!.starters()).toEqual([1]);
+    expect(host!.canStart()).toBe(false);
+    host!.pick('dash');
+    expect(host!.starters()).toEqual([0, 1]);
+    expect(host!.canStart()).toBe(true);
+    // A private room still waits for everybody.
+    host!.setOpen(false);
+    expect(host!.starters()).toEqual([0, 1, 2]);
+    expect(host!.canStart()).toBe(false);
+    host!.setOpen(true);
+    h.pump();
+    // A first pick and a changed one that reach the host after Start are too late.
+    third!.pick('brick');
+    second!.pick('brick');
+    const setup = { seed: 1, build: [], invulnerable: false, down: [] };
+    expect(host!.start({ ...setup, heroes: ['dash', 'orbit'] })).toBe(true);
+    h.pump();
+    expect(third!.view()).toMatchObject({ role: null, notice: 'started', runs: 0 });
+    for (const coop of [host!, second!]) {
+      expect(coop.view().setup).toMatchObject({ heroes: ['dash', 'orbit'], present: [0, 1] });
+      expect(coop.view().players[2]!.present).toBe(false);
+    }
+  });
+
+  it.each([2, 1])(
+    'plays on when seat %i is left out while still on the results (FR-005, trap 1)',
+    (slow) => {
+      const h = openRoom();
+      playedOnce(h, slow);
+      const rest = [0, 1, 2].filter((id) => id !== slow);
+      expect(h.host.coop.starters()).toEqual(rest);
+      expect(startRun(h, [null, null, null])).toBe(true);
+      expect(h.browsers[slow]!.coop.view()).toMatchObject({ role: null, notice: 'started' });
+      expect(h.host.coop.view().players[slow]!.present).toBe(false);
+      expect(h.host.coop.view().setup!.present).toEqual(rest);
+      playOn(h, rest, 120);
+    },
+  );
+
+  it('tells a returning page who started, also from a page that was told itself (FR-005, trap 2)', () => {
+    const h = openRoom();
+    playedOnce(h, 1);
+    expect(startRun(h, [null, null, null])).toBe(true);
+    runSteps(h, 30);
+    const same = () => {
+      for (const id of [0, 2]) {
+        expect(h.browsers[id]!.coop.view().setup!.present).toEqual([0, 2]);
+        expect(h.browsers[id]!.coop.sessionView()!.status).toEqual(['here', 'left', 'here']);
+      }
+      playOn(h, [0, 2], 120);
+    };
+    h.reload(2);
+    runFor(h, 3000);
+    same();
+    h.reload(0);
+    runFor(h, 3000);
+    same();
+    dropConnection(h, 2);
+    runFor(h, 5000);
+    same();
   });
 });
