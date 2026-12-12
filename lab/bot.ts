@@ -5,6 +5,7 @@ import {
   type PathArea,
   type PathLane,
 } from '../src/core/areas';
+import { REVIVE_RADIUS } from '../src/core/balance';
 import { ENEMY_STATS, isBoss } from '../src/core/enemies';
 import { HERO_STATS } from '../src/core/heroes';
 import { createRng, nextInt } from '../src/core/rng';
@@ -45,8 +46,11 @@ export function pickSeed(seed: number): number {
   return (seed ^ 0x5bd1e995) >>> 0;
 }
 
+/** Step between the pick seeds of two players of a room (specs/030-harder-runs/research.md R4). */
+const PLAYER_SEED_STEP = 0x9e3779b9;
+
 export interface Bot {
-  /** The command for player 0 in `state`; call once per `stepRun`. */
+  /** The command for the bot's player in `state`; call once per `stepRun`. */
   next(state: RunState): InputCommand;
 }
 
@@ -132,13 +136,13 @@ function edgeGap(enemy: Enemy, player: Pick<Player, 'x' | 'y'>, half: number): n
 }
 
 /**
- * Whether the bot of player 0 uses its hero's skill in this tick, in which it moves when `moving`
+ * Whether the bot of player `id` uses its hero's skill in this tick, in which it moves when `moving`
  * (specs/029-hero-skills contracts/lab-cli.md): the skill is ready and the bot is crowded, or a boss
  * warning area or burning path overlaps its body (Dash and Brick), or a boss is near (Orbit). Dash
  * never without a move. Reads the run state only.
  */
-export function wantsSkill(state: RunState, moving: boolean): boolean {
-  const player = state.players[0]!;
+export function wantsSkill(state: RunState, moving: boolean, id = 0): boolean {
+  const player = state.players[id]!;
   if (player.skill !== undefined && player.skill.recharge > 0) return false;
   if (player.hero === 'dash' && !moving) return false;
   const { half } = HERO_STATS[player.hero];
@@ -159,6 +163,26 @@ export function wantsSkill(state: RunState, moving: boolean): boolean {
 }
 
 /**
+ * The nearest hero the living `player` can revive: down and not away, by squared centre distance, the
+ * lowest id on a tie (specs/030-harder-runs/contracts/lab-cli.md); none in a solo run.
+ */
+function downFriend(state: RunState, player: Player): Player | undefined {
+  let nearest: Player | undefined;
+  let best = Infinity;
+  for (const other of state.players) {
+    if (other.health > 0 || other.away) continue;
+    const dx = other.x - player.x;
+    const dy = other.y - player.y;
+    const squared = dx * dx + dy * dy;
+    if (squared < best) {
+      best = squared;
+      nearest = other;
+    }
+  }
+  return nearest;
+}
+
+/**
  * The standard bot of the balance lab (research.md R2), the same for every hero: first step out of
  * any boss warning area its body overlaps by the shortest way (specs/019-bosses-anvil research.md
  * R14; a path by its nearest overlapped lane), else out of any burning path it overlaps, sideways
@@ -168,9 +192,14 @@ export function wantsSkill(state: RunState, moving: boolean): boolean {
  * burning path is dropped, so the bot stands instead of walking back into a burn. The move is
  * recomputed on even ticks and scaled to the full axis range. Every tick, also on a held move, it
  * uses its hero's skill when `wantsSkill` says so. Offers are answered in the same step by `pick`.
+ *
+ * In a room (specs/030-harder-runs/contracts/lab-cli.md, "The standard bot in a room") it plays
+ * player `id`, with a pick generator of its own (id 0 draws as the solo bot). Before chests and gems
+ * it walks to the nearest down friend and stands still within `REVIVE_RADIUS` of it. While its own
+ * hero is down it neither moves nor uses its skill, but still answers an offer it holds.
  */
-export function createBot(hero: HeroKind, seed: number, pick: PickPolicy): Bot {
-  const pickRng = createRng(pickSeed(seed));
+export function createBot(hero: HeroKind, seed: number, pick: PickPolicy, id = 0): Bot {
+  const pickRng = createRng((pickSeed(seed) + id * PLAYER_SEED_STEP) >>> 0);
   const heroHalf = HERO_STATS[hero].half;
   let moveX = 0;
   let moveY = 0;
@@ -183,7 +212,7 @@ export function createBot(hero: HeroKind, seed: number, pick: PickPolicy): Bot {
   }
 
   function steer(state: RunState): void {
-    const player = state.players[0]!;
+    const player = state.players[id]!;
     let sumX = 0;
     let sumY = 0;
     let near = false;
@@ -201,6 +230,7 @@ export function createBot(hero: HeroKind, seed: number, pick: PickPolicy): Bot {
     let toY = 0;
     const warning = state.warnings.find((w) => overlapsWarning(w, player.x, player.y, heroHalf));
     const burn = state.burns.find((b) => onBurn(b, player, heroHalf));
+    const friend = downFriend(state, player);
     if (warning !== undefined) {
       const out = escapeDirection(warning, player, heroHalf);
       toX = out.x;
@@ -212,6 +242,14 @@ export function createBot(hero: HeroKind, seed: number, pick: PickPolicy): Bot {
     } else if (near) {
       toX = -sumX;
       toY = -sumY;
+    } else if (friend !== undefined) {
+      const dx = friend.x - player.x;
+      const dy = friend.y - player.y;
+      // The revive step's own test, so the bot stands as soon as it revives.
+      if (dx * dx + dy * dy > REVIVE_RADIUS * REVIVE_RADIUS) {
+        toX = dx;
+        toY = dy;
+      }
     } else {
       let best = Infinity;
       // A boss chest comes before any gem (specs/019-bosses-anvil research.md R14).
@@ -246,11 +284,16 @@ export function createBot(hero: HeroKind, seed: number, pick: PickPolicy): Bot {
 
   return {
     next(state) {
-      const offer = state.players[0]!.offer;
+      const { offer, health } = state.players[id]!;
       if (offer !== null) return { moveX: 0, moveY: 0, choice: choose(offer) };
+      if (health <= 0) {
+        moveX = 0;
+        moveY = 0;
+        return { moveX, moveY };
+      }
       if (state.tick % BOT_DELAY === 0) steer(state);
       const move = { moveX, moveY };
-      return wantsSkill(state, moveX !== 0 || moveY !== 0) ? { ...move, skill: true } : move;
+      return wantsSkill(state, moveX !== 0 || moveY !== 0, id) ? { ...move, skill: true } : move;
     },
   };
 }
