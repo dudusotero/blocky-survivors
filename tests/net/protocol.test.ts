@@ -60,6 +60,7 @@ const PEER: readonly PeerMessage[] = [
       { moveX: 0, moveY: 0 },
       { moveX: -127, moveY: 0, choice: 2, autoBreather: true },
       { moveX: 90, moveY: -89, giveUp: true },
+      { moveX: 127, moveY: 0, skill: true },
     ],
   },
   { kind: 'pause', step: 0 },
@@ -145,6 +146,21 @@ describe('round trips', () => {
       kind: 'fwd',
       data: { kind: 'cmds', from: 3, list: [{ x: 1, y: 2, c: 0, g: 1 }] },
     });
+  });
+
+  it('writes a skill press as s: 1 and a command without one as before (specs/029-hero-skills)', () => {
+    const text = encode({
+      kind: 'fwd',
+      data: {
+        kind: 'cmds',
+        from: 3,
+        list: [
+          { moveX: 127, moveY: 0, skill: true },
+          { moveX: 127, moveY: 0 },
+        ],
+      },
+    });
+    expect(text).toContain('"list":[{"x":127,"y":0,"s":1},{"x":127,"y":0}]');
   });
 
   it('keeps a diagonal keyboard command at 127 on both axes', () => {
@@ -235,6 +251,9 @@ describe('rejections', () => {
     ['giveUp false', cmd({ x: 0, y: 0, g: false })],
     ['giveUp 0', cmd({ x: 0, y: 0, g: 0 })],
     ['autoBreather true as a boolean', cmd({ x: 0, y: 0, a: true })],
+    ['a skill press as 0', cmd({ x: 0, y: 0, s: 0 })],
+    ['a skill press as a boolean', cmd({ x: 0, y: 0, s: true })],
+    ['a skill press as a string', cmd({ x: 0, y: 0, s: '1' })],
     ['an empty batch', fwd({ kind: 'cmds', from: 0, list: [] })],
     [
       'a 65-command batch',

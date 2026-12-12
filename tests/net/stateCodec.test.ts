@@ -61,6 +61,30 @@ describe('stateCodec (research.md R9)', () => {
     }
   });
 
+  it('keeps the hash with and without skill entries (specs/029-hero-skills research.md R3)', () => {
+    const state = fourPlayerRun();
+    const copy = decodeState(encodeState(state), 4)!;
+    expect(copy.players.some((player) => 'skill' in player)).toBe(false);
+    expect(hashState(copy)).toBe(hashState(state));
+
+    // The first living player uses its skill; the others keep having no entry.
+    const user = state.players.find((player) => player.health > 0)!.id;
+    for (const player of state.players) {
+      player.offer = null;
+      player.offerSource = null;
+    }
+    const press = { moveX: 0, moveY: 0, skill: true } as const;
+    stepRun(
+      state,
+      state.players.map(({ id }) => (id === user ? press : { moveX: 0, moveY: 0 })),
+    );
+    expect(state.players[user]!.skill!.recharge).toBeGreaterThan(0);
+    const used = decodeState(encodeState(state), 4)!;
+    sameLeaves(state, used);
+    expect(used.players.filter((player) => 'skill' in player).map(({ id }) => id)).toEqual([user]);
+    expect(hashState(used)).toBe(hashState(state));
+  });
+
   it('keeps burning paths (specs/024-bosses-streak-glyph research.md R11)', () => {
     const state = fourPlayerRun();
     state.burns.push({
