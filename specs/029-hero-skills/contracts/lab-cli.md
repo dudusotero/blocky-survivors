@@ -8,7 +8,7 @@ Every tick without an offer, after the bot's move for that tick is known, it add
 
 | Hero | Rule |
 |---|---|
-| Dash | its move is not zero, and its body overlaps a boss warning area or a burning path, or it is crowded |
+| Dash | its move is not zero, and either its body overlaps a boss warning area or a burning path or it is crowded (no Zip without a move in either case) |
 | Brick | its body overlaps a boss warning area or a burning path, or it is crowded |
 | Orbit | a boss's centre is within 300 units on both axes, or it is crowded |
 
