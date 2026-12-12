@@ -2,7 +2,7 @@ import type { BossSide } from '../core/types';
 import { HUD_MARGIN, type HudLayout, hudLayout, SLOTS_BOTTOM } from './hudLayout';
 import { type ChatItemRect, runChatButton } from './chatLayout';
 import type { ButtonRect } from './optionsLayout';
-import { skillButton, skillIndicator, type SkillPart } from './skillLayout';
+import { skillIndicator, type SkillPart, skillRects } from './skillLayout';
 
 /**
  * Where the boss HUD sits on a `width` × `height` screen (specs/019-bosses-anvil research.md R13):
@@ -94,8 +94,7 @@ export function bossHudLayout(
       bar,
       ...(coop ? [runChatButton(width, height)] : []),
       ...chatItems.map((item) => item.rect),
-      ...(skill === 'indicator' ? [indicator.icon, indicator.hint] : []),
-      ...(skill === 'button' ? [skillButton(width, height)] : []),
+      ...(skill === null ? [] : skillRects(skill, width, height)),
     ],
   };
 }
