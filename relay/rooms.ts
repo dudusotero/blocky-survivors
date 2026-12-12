@@ -3,11 +3,11 @@
 // with 4-letter codes, up to four seats each, forwarding of `fwd` messages to every other seat, a
 // room phase (`lobby` or `run`) from the browsers' `begin` and `over` notices, the relay's own rule
 // for a gone player (closed, or 5 s without a frame or pong after the relay asked it for a sign of
-// life, specs/033-open-rooms research.md R3), a gone player's seat held 60 s during a run for its rejoin, the run state of a rejoin forwarded once to that seat, and the limits of
+// life, specs/033-open-rooms research.md R3), a gone player's seat held 60 s during a run for its
+// rejoin, the run state of a rejoin forwarded once to that seat, and the limits of
 // specs/023-relay-online (research.md R4: 100 connections, 25 rooms, 60 frames a second from one
-// connection), the same in both relays. A room may be open to everyone (specs/033-open-rooms): only a
-// page that has sent its `site` hears anything about that. Pure: no sockets,
-// the clock comes in as `now` (milliseconds), codes from an injected random source, and nothing
+// connection), the same in both relays. A room may be open to everyone (specs/033-open-rooms): only
+// a page that has sent its `site` hears anything about that. Pure: no sockets, the clock comes in as `now` (milliseconds), codes from an injected random source, and nothing
 // logged or stored (a state message is forwarded and forgotten).
 // relay/server.ts (`pnpm relay`) binds it to WebSockets; relay/worker.ts (the relay Worker) wraps it
 // through relay/hub.ts.
@@ -51,7 +51,7 @@ export const MAX_MESSAGE_BYTES = 1024;
 export const MAX_STATE_BYTES = 262144;
 /** Seats of a room (specs/022-coop-revive-four FR-002). */
 export const MAX_SEATS = 4;
-/** A seated connection silent this long after a question that counts is gone (specs/033-open-rooms FR-003). */
+/** A seated connection silent this long after a question that counts is gone (033 FR-003). */
 export const SILENCE_MS = 5000;
 /**
  * A question counts only when nothing came from the connection for this long: a page leaves one

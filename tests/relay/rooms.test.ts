@@ -11,8 +11,8 @@ import {
 } from '../../relay/rooms';
 
 // specs/021-online-coop SC-002, contracts/relay-protocol.md, research.md R2, with the changes of
-// specs/022-coop-revive-four SC-002 (four seats, broadcast, room phase) and
-// of specs/033-open-rooms (the silence rule, the mark and the switch, the list, the seats of open rooms).
+// specs/022-coop-revive-four SC-002 (four seats, broadcast, room phase) and of
+// specs/033-open-rooms (the silence rule, the mark, the switch, the list, the seats of open rooms).
 
 interface TestConn extends Connection {
   readonly inbox: unknown[];
