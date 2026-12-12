@@ -2,6 +2,40 @@
 
 All notable changes to Blocky Survivors, newest first.
 
+## v0.27.0
+
+The opening now always has its music: the page opens on the title screen, and your first key, tap or click starts the animated opening with sound.
+
+**Play it in the browser:** https://blocky-survivors.dudusotero.workers.dev
+
+### The opening with its music
+
+- The page now opens on the title screen, "Tap or press a key to start", and stays there, silent and with no timer, until you act. Before, the opening played by itself as soon as the page loaded, without sound because browsers allow none until you interact (#213, #229).
+- The first key, tap or click starts the opening with its music from the first second. A tap or click counts when you lift the finger or release the button. Esc, Shift or another modifier key pressed alone does nothing at first, and the two links still just open (#229).
+- The next key, tap or click shows the character select, and the music fades out in half a second (#229).
+- An opening watched to the end returns to the title screen, now "Tap or press a key to play", where an input shows the select and 15 seconds without input play the opening again with its music. If the browser has stopped the page's sound, it stays on the title screen instead of replaying silently (#229).
+- If the music is not ready yet, the title screen shows "Loading the music…" and the opening starts as soon as it is, or without it after 5 seconds. Another input during that wait goes to the select. With the sound muted or at volume 0, without audio support or after a failed download, the opening starts at once, silent (#229).
+- M still does not mute on the title screen or during the opening, where it only does what any other key does. To start silent, mute once on a later screen or in Options: the setting is kept (#229).
+- Hiding the page (another tab or app) ends the opening on the title screen, or cancels a start still waiting for its music (#229).
+
+### What does not change
+
+- A co-op invite link still opens the friend menu joining that room, with no title screen or opening, and so does a reload during a co-op run. A reload alone now lands on the title screen (#229).
+- The character select, runs and Options play and sound as before. The game rules did not change (#227, #229).
+
+### Known limits
+
+- Co-op and versions: the relay lets pages into one room only when their game version strings match, so a page of v0.27.0 and a page of v0.26.0, such as an old tab left open, are refused with the "version" error. Reload both pages. The relay and the netcode did not change since v0.26.0 (no file under `relay/` or `src/net/` differs); the release workflow still deploys the relay with the game, as for every release.
+- **Not verified:** sound in Safari on iPhone, iPad and Mac, in Firefox and in Chrome on a real Android phone, an iPhone's silent mode and a locked phone. Real-device touch feel, frame rate on a phone and how the music sounds by ear were not checked either (only the signal level was measured). Web QA and the review played the production build in Chromium on a computer, with emulated touch, and WebKit on Windows only for the case without audio support (#229).
+- One of the author's runs of the check script had two WebKit timing lines fail after a slow first launch; they passed in reruns and in Web QA and the review, and the cause is not proven. Web QA also saw the Chromium tab crash once while scripted taps and test-mode steps hammered a paused level-up; it did not happen again and the cause is not known (#229).
+
+### Under the hood
+
+- Spec 032 (`specs/032-opening-sound/`) is now built, in two slices: the rules as tested code the page did not call yet (#227), then the new start of the page (#229).
+- Test mode: `snapshot().titleScreen.promptText` and `snapshot().sound.running` (#227).
+- README and `CLAUDE.md` describe the new start (#229).
+- Spec 033 for open rooms, to see the rooms waiting for players and join one (#214, #228): documents only, it is not in the game.
+
 ## v0.26.0
 
 Online co-op forgives a dropped connection: when the last player standing loses it, the run now waits for them instead of ending for everyone.
