@@ -115,6 +115,7 @@ interface Record {
 type ClientMessage =
   | { kind: 'create'; version: string; site: string | null }
   | { kind: 'join'; code: string; version: string; seat: number | null; site: string | null }
+  | { kind: 'list'; version: string; site: string }
   | { kind: 'open'; open: boolean }
   | { kind: 'leave' }
   | { kind: 'begin' }
@@ -167,6 +168,10 @@ function parseClient(text: string): ClientMessage | null {
           }
         : null;
     }
+    case 'list':
+      return isVersion(value.version) && value.site !== undefined && isSite(value.site)
+        ? { kind: 'list', version: value.version, site: value.site }
+        : null;
     case 'open':
       return typeof value.open === 'boolean' ? { kind: 'open', open: value.open } : null;
     case 'leave':
@@ -396,6 +401,27 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
     expireHeld(now);
   }
 
+  /**
+   * The rooms a join from a page of `version` at `site` would get into now, fullest first, then
+   * oldest first (`live` keeps the order of creation and the sort is stable). Silence is counted
+   * first, so a dead host's room is not among them (specs/033-open-rooms FR-003).
+   */
+  function list(version: string, site: string, now: number): { code: string; players: number }[] {
+    tick(now);
+    return [...live]
+      .filter(
+        (room) =>
+          room.open &&
+          room.phase === 'lobby' &&
+          room.indexed &&
+          room.version === version &&
+          room.site === site &&
+          room.seats.some((seat) => seat.conn === null && seat.heldUntil === null),
+      )
+      .map((room) => ({ code: room.code, players: presentIds(room).length }))
+      .sort((a, b) => b.players - a.players);
+  }
+
   function receive(conn: Connection, text: string, now: number): void {
     const record = open.get(conn);
     if (record === undefined) return;
@@ -473,6 +499,10 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
       case 'join':
         if (room !== undefined) break;
         join(conn, message);
+        return;
+      case 'list':
+        if (room !== undefined) break;
+        send(conn, { kind: 'rooms', list: list(message.version, message.site, now) });
         return;
       case 'open':
         if (room === undefined || room.seats[0]!.conn !== conn) break;
