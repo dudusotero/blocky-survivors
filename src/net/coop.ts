@@ -1,6 +1,7 @@
 import { hashState } from '../core/hash';
 import type { HeroKind, RunState } from '../core/types';
 import { chatAllowed } from './chat';
+import { createHoldClocks, HOLD_MS, type HoldClocks } from './holdClock';
 import {
   CHAT_IDS,
   encode,
@@ -72,6 +73,12 @@ export const SAVED_SEAT_MS = 8000;
  * living relay behind it. Every question for a saved seat counts anew, so `SAVED_SEAT_MS` stays.
  */
 export const ANSWER_MS = 10000;
+
+/**
+ * Two hidden pages whose holds end within this time of each other do not both drop: the pages read
+ * their clocks about once a second and learn of each other a little later (see `mayDrop`).
+ */
+const DROP_APART_MS = 2000;
 
 /** The menu asks for the open rooms this long after its last question (specs/033-open-rooms FR-001). */
 export const LIST_MS = 4000;
@@ -230,9 +237,22 @@ export interface Coop {
   tick(): void;
   /**
    * The page was hidden or shown again: a run that starts while the page is hidden holds the
-   * shared pause at once, since the hidden page runs no frame to send its commands (FR-005).
+   * shared pause at once, since the hidden page runs no frame to send its commands (FR-005), and so
+   * does a run that comes back to a hidden page. In an open room's run a hidden page makes no attempt
+   * to take its seat back, and one at once when it is shown again (specs/033-open-rooms FR-007).
    */
   setPageHidden(hidden: boolean): void;
+  /**
+   * The countdowns of the current run (specs/033-open-rooms FR-006): the whole seconds left of each
+   * player's hold, or null when there is none to show, as always in a private room.
+   */
+  hold(): { seconds(player: number): number | null };
+  /**
+   * The run screen ends the local player's hold here (null: nobody does): called while it has lasted
+   * 30 s and the page is visible, at every reading of the clock, so that a further choice goes at
+   * once. The service cannot do it itself, since only the screen knows the highlighted card.
+   */
+  setHoldListener(listener: (() => void) | null): void;
   clearNotice(): void;
   /**
    * Sends preset chat message `msg` to the room (specs/027-coop-quick-chat research.md R2): false,
@@ -342,6 +362,11 @@ export function createCoop(
   let lastState: RunState | null = null;
   /** Who hears chat now, or null (specs/027-coop-quick-chat research.md R1). */
   let chatListener: ChatListener | null = null;
+  /** How long each player has held the run, or null outside an open room's run (033 data-model.md). */
+  let clocks: HoldClocks | null = null;
+  let holdListener: (() => void) | null = null;
+  /** The other connected players whose page has the run: not one who still waits for it (FR-007). */
+  const withRun = new Set<number>();
   /** The time of this page's last accepted chat send (research.md R2). */
   let lastChatAt: number | null = null;
   let knowsOpen: boolean | null = null;
@@ -399,6 +424,8 @@ export function createCoop(
     runOpen = false;
     stateSteps.clear();
     lastState = null;
+    clocks = null;
+    withRun.clear();
     // A new room starts with no chat sent (specs/027-coop-quick-chat, PR #196 review).
     lastChatAt = null;
     stopRejoin();
@@ -436,6 +463,7 @@ export function createCoop(
     nextAttempt = now + RETRY_MS;
     stateDue = null;
     held = [];
+    clocks = null;
     // The players this page still had to answer ask again, and another page answers them.
     stateSteps.clear();
   }
@@ -462,7 +490,11 @@ export function createCoop(
         if (pending) answerDue = clock() + ANSWER_MS;
         for (const queued of queue.splice(0)) socket?.send(queued);
       },
-      onMessage: receive,
+      onMessage(text) {
+        receive(text);
+        // Also here, since browsers slow the timers of a hidden page (033 FR-007).
+        readHolds();
+      },
       onClose: onSocketClosed,
     });
   }
@@ -523,6 +555,60 @@ export function createCoop(
     resetRoom();
   }
 
+  /** The clocks of a run of `count` players begin, on a page that has just got the run. */
+  function startClocks(count: number, others: readonly number[]): void {
+    clocks = runOpen ? createHoldClocks(count) : null;
+    withRun.clear();
+    for (const id of others) if (id !== local) withRun.add(id);
+  }
+
+  /** A message of the run came from `id`, so their page has the run; if it is back, so is its clock. */
+  function hasRun(id: number): void {
+    if (withRun.has(id) || players[id]?.present !== true) return;
+    withRun.add(id);
+    clocks?.restart(id);
+  }
+
+  /**
+   * Who holds the run now, by id (033 data-model.md `holding`): a connected player with a pause or a
+   * choice to make, while another player of the run is connected too.
+   */
+  function holding(): boolean[] {
+    if (session === null || setup === null) return [];
+    const { pausedBy, chosen } = session.view(clock());
+    const here = setup.present.filter((id) => players[id]?.present === true);
+    return setup.heroes.map((_, id) => {
+      if (!here.includes(id) || here.length < 2) return false;
+      if (pausedBy.includes(id)) return true;
+      const offered = (lastState?.players[id]?.offer ?? null) !== null;
+      return offered && (id === local ? !chosen : withRun.has(id));
+    });
+  }
+
+  /**
+   * Whether this hidden page may drop: only while another page has the run, or nobody could bring it
+   * back. Holds that began at one tick (a boss chest gives everybody a choice) end together, so a
+   * player with a lower id who holds a pause and is about to drop does not count: else two hidden
+   * pages drop at once, each relying on the other.
+   */
+  function mayDrop(pausedBy: readonly number[]): boolean {
+    return [...withRun].some(
+      (id) => id > local || !pausedBy.includes(id) || clocks!.elapsed(id) < HOLD_MS - DROP_APART_MS,
+    );
+  }
+
+  /** Reads the clocks of an open room's run; a hold of this page that is over ends (FR-006, FR-007). */
+  function readHolds(): void {
+    if (clocks === null || session === null || !runLive || rejoining) return;
+    // A page that was hidden when the run began has run no step, so it has no state yet.
+    if (session.view(clock()).ended !== null || lastState?.phase === 'over') return;
+    const holds = holding();
+    clocks.advance(clock(), lastState?.tick ?? 0, holds);
+    if (holds[local] !== true || !clocks.expired(local)) return;
+    if (!pageHidden) holdListener?.();
+    else if (mayDrop(session.view(clock()).pausedBy)) startRejoin(clock());
+  }
+
   /**
    * The run starts on this browser: one session player per hero of the setup (ids are seats); a seat
    * of the run the setup does not list was empty at Start and counts as a player who left at once
@@ -538,6 +624,7 @@ export function createCoop(
     runs += 1;
     runLive = true;
     runOpen = open;
+    startClocks(next.heroes.length, next.present);
     stateSteps.clear();
     lastState = null;
     if (pageHidden) session.pause().forEach(sendPeer);
@@ -563,6 +650,7 @@ export function createCoop(
         setInRoom(from, true);
         return;
       case 'rejoinAt':
+        hasRun(from);
         if (data.player !== local) session?.playerBack(data.player, data.step);
         return;
       case 'chat':
@@ -573,6 +661,7 @@ export function createCoop(
         // A player left out at Start may still send the last commands of the run before: they are no
         // part of this one (specs/033-open-rooms research.md R6).
         if (setup?.present.includes(from) !== true) return;
+        hasRun(from);
         if (session !== null && !session.receive(from, data, clock())) lose();
     }
   }
@@ -584,6 +673,7 @@ export function createCoop(
     seat(id, { present: false, hero: session === null ? null : (players[id]?.hero ?? null) });
     setInRoom(id, false);
     stateSteps.delete(id);
+    withRun.delete(id);
     if (gone) session?.playerGone(id, clock());
     else session?.playerLeft(id);
   }
@@ -623,6 +713,7 @@ export function createCoop(
    */
   function playerReturned(id: number, named?: number): void {
     seat(id, { present: true });
+    withRun.delete(id);
     // The host is back in its held seat: the room still exists, so Back to room stays offered.
     if (id === 0) roomOpen = true;
     if (session === null || !runLive) return;
@@ -685,6 +776,7 @@ export function createCoop(
     }
     rejoinState = decoded;
     lastState = decoded;
+    startClocks(decoded.players.length, []);
     runLive = true;
     inRoom = inRoom.map(() => false);
     runs += 1;
@@ -692,6 +784,9 @@ export function createCoop(
       if (entry.kind === 'peer') receivePeer(entry.from, entry.data);
       else receive(entry.message);
     }
+    // As a run that starts on a hidden page: it runs no frame, so the others must not wait for its
+    // commands without a pause to show (033 research.md R8).
+    if (pageHidden) session?.pause().forEach(sendPeer);
   }
 
   function receive(input: string | RelayMessage): void {
@@ -890,7 +985,9 @@ export function createCoop(
         startRejoin(now);
         return;
       }
-      if (socket === null && nextAttempt !== null && now >= nextAttempt && code !== null) {
+      // In an open room's run a hidden page does not come back until it is shown (033 FR-007).
+      const away = runOpen && pageHidden;
+      if (!away && socket === null && nextAttempt !== null && now >= nextAttempt && code !== null) {
         nextAttempt = null;
         expectAnswer();
         queue.push(encode({ kind: 'join', code, version, seat: local, site: ownSite }));
@@ -900,6 +997,7 @@ export function createCoop(
       startRejoin(now);
       return;
     }
+    readHolds();
     if (connection !== 'open' || now - lastAlive < ALIVE_MS) return;
     lastAlive = now;
     sendClient({ kind: 'alive' });
@@ -1012,6 +1110,7 @@ export function createCoop(
     beforeStep(state) {
       if (session === null) return;
       lastState = state;
+      readHolds();
       answerWait();
       for (const [player, step] of [...stateSteps]) {
         if (session.nextStep < step) continue;
@@ -1032,6 +1131,7 @@ export function createCoop(
     },
     endRun() {
       runLive = false;
+      clocks = null;
       if (role !== null && connection !== 'closed') {
         // The last unsent commands go before `over` (specs/023-relay-online research.md R7).
         sendPeer(session?.flush() ?? null);
@@ -1067,6 +1167,16 @@ export function createCoop(
     setPageHidden(hidden) {
       pageHidden = hidden;
       askForRooms();
+      if (!hidden && rejoining && runOpen && socket === null) {
+        nextAttempt = clock();
+        tick();
+      }
+    },
+    hold() {
+      return { seconds: (player) => clocks?.secondsLeft(player) ?? null };
+    },
+    setHoldListener(listener) {
+      holdListener = listener;
     },
     clearNotice() {
       notice = null;
