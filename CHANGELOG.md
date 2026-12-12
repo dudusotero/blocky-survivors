@@ -34,6 +34,7 @@ The game now opens on its animated opening instead of the character select. The 
 - Spec 028 (`specs/028-opening-first/`) ships its plan, tasks and contracts with the feature. The opening and the title screen are two phases of one scene (`OpeningScene`), and the atlases load through a helper shared with the select (#203).
 - Test mode: `snapshot().titleScreen` is the title screen as drawn (size, `name` and `prompt` rectangles, `version`, `links` with their addresses and touch rectangles), null when it is not shown. `?debug=1&opening=1` follows the new start and plain `?debug=1` opens on the select (#203, #204).
 - README and `CLAUDE.md` describe the new start of the page, what each address opens on and `snapshot().titleScreen`; the README Roadmap moves this feature to Done (#204).
+- Spec for hero skills (#202, for #180): spec only, it is not in the game yet. It describes one active skill per hero.
 
 ## v0.23.0
 
