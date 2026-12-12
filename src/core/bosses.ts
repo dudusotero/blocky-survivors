@@ -38,6 +38,7 @@ import { defeatEnemy, dropFallenTiles } from './combat';
 import { ENEMY_STATS, isBoss } from './enemies';
 import { recordEvent } from './events';
 import { nextFloat, nextInt } from './rng';
+import { bulwarkOn } from './skills';
 import { endSkillEffect } from './skillStep';
 import { contactFactor, heroHalf } from './stats';
 import { TURN, turnAngle, turnCosSin } from './trig';
@@ -365,7 +366,7 @@ function attackWarnings(
 /**
  * Lands one attack, made of `areas` (024 research.md R4): each living hero whose body square
  * overlaps any of them loses `ATTACK_DAMAGE` times its contact factor once (nothing when
- * invulnerable) and records `hurt` and `attackHit`; a hero brought to 0 falls as with contact
+ * invulnerable or under Bulwark) and records `hurt` and `attackHit`; a hero brought to 0 falls as with contact
  * damage. Each regular enemy overlapping any of them loses `ATTACK_ENEMY_DAMAGE` once and,
  * defeated, drops its gem and counts as a kill of `credit`'s player.
  */
@@ -374,7 +375,7 @@ function landAttack(state: RunState, areas: readonly Warning[], credit: number):
     areas.some((area) => overlapsWarning(area, x, y, half));
   if (!state.invulnerable) {
     for (const player of state.players) {
-      if (player.health <= 0) continue;
+      if (player.health <= 0 || bulwarkOn(player)) continue;
       if (!overlapsAny(player.x, player.y, heroHalf(player))) continue;
       const damage = ATTACK_DAMAGE * contactFactor(player);
       if (damage <= 0) continue;
@@ -578,7 +579,7 @@ export function stepBosses(state: RunState): void {
  * Burning paths of a tick (024 research.md R7; data-model.md "Step order" step 6b, after the
  * bosses): burns whose `end` has passed are removed; each burn burns on ticks `land + 1` to `end`:
  * every living hero whose body overlaps it loses `BURN_DAMAGE` times its contact factor (nothing
- * when invulnerable) and records `hurt` and `burnHit`, falling as with contact damage at 0; every
+ * when invulnerable or under Bulwark) and records `hurt` and `burnHit`, falling as with contact damage at 0; every
  * regular enemy overlapping it loses `BURN_ENEMY_DAMAGE` and, defeated, drops its gem and counts as
  * a kill of the boss's target.
  */
@@ -590,7 +591,7 @@ export function stepBurns(state: RunState): void {
     if (tick <= burn.end - STREAK_BURN_TICKS) continue;
     if (!state.invulnerable) {
       for (const player of state.players) {
-        if (player.health <= 0) continue;
+        if (player.health <= 0 || bulwarkOn(player)) continue;
         if (!overlapsPath(burn, burn.halfWidth, player.x, player.y, heroHalf(player))) continue;
         const damage = BURN_DAMAGE * contactFactor(player);
         if (damage <= 0) continue;

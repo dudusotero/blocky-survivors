@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { MOVE_AXIS_MAX, SLAM_RADIUS, ZIP_DISTANCE } from '../../src/core/balance';
+import {
+  BULWARK_PUSH,
+  BULWARK_TICKS,
+  MOVE_AXIS_MAX,
+  SLAM_RADIUS,
+  ZIP_DISTANCE,
+} from '../../src/core/balance';
 import { hashState } from '../../src/core/hash';
 import { createRun, stepRun } from '../../src/core/run';
 import { SKILL_STATS } from '../../src/core/skills';
@@ -294,4 +300,99 @@ describe('Zip (US1, FR-002)', () => {
       }
     },
   );
+});
+
+describe('Bulwark (US2 AS1, FR-002)', () => {
+  /** Puts the harm of one tick on a hero standing at (x, 0), just before the step. */
+  const harms: Record<string, (state: RunState, x: number) => void> = {
+    contact: (state, x) => {
+      state.enemies = state.enemies.filter((enemy) => Math.abs(enemy.x - x) > 200);
+      addEnemy(state, 'cube', x + 20, 0);
+    },
+    burn: (state, x) => {
+      state.burns.push({
+        boss: -1,
+        angle: 0,
+        side: 1,
+        length: 100,
+        halfWidth: 24,
+        points: [
+          { x: x - 50, y: 0 },
+          { x: x + 50, y: 0 },
+        ],
+        end: state.tick,
+      });
+    },
+  };
+
+  it.each(Object.keys(harms))(
+    '%s takes nothing for 180 ticks and does from the 181st; another player is not protected',
+    (harm) => {
+      const state = quietRun('brick', 'orbit');
+      const [brick, orbit] = [state.players[0]!, state.players[1]!];
+      brick.build.weapons = [];
+      orbit.build.weapons = [];
+      orbit.x = 1000;
+      for (let tick = 1; tick <= BULWARK_TICKS + 1; tick++) {
+        brick.health = 100;
+        orbit.health = 100;
+        harms[harm]!(state, 0);
+        harms[harm]!(state, 1000);
+        stepRun(state, [tick === 1 ? PRESS : STILL, STILL]);
+        const guarded = tick <= BULWARK_TICKS;
+        expect(brick.health < 100, `tick ${tick}`).toBe(!guarded);
+        expect(count(state, 'hurt', 0), `tick ${tick}`).toBe(guarded ? 0 : 1);
+        expect(orbit.health).toBeLessThan(100);
+        expect(count(state, 'hurt', 1)).toBe(1);
+      }
+    },
+  );
+
+  it('a Slam landing in the 180th tick takes nothing, in the 181st it hits', () => {
+    const landings = [113, 114].map((pause) => {
+      const { state, boss } = runWithBoss({ heroes: ['brick'], attack: 'slam' });
+      const brick = state.players[0]!;
+      const start = state.tick;
+      boss.phaseEnd = start + pause;
+      stepRun(state, [PRESS]);
+      while (state.warnings.length === 0) stepRun(state, [STILL]);
+      const { land } = state.warnings[0]!;
+      while (state.tick < land) stepRun(state, [STILL]);
+      const { health } = brick;
+      stepRun(state, [STILL]);
+      return {
+        tick: land - start + 1,
+        impact: count(state, 'attackImpact', -1),
+        hit: count(state, 'attackHit'),
+        hurt: brick.health < health,
+      };
+    });
+    expect(landings).toEqual([
+      { tick: BULWARK_TICKS, impact: 1, hit: 0, hurt: false },
+      { tick: BULWARK_TICKS + 1, impact: 1, hit: 1, hurt: true },
+    ]);
+  });
+
+  it('pushes a lone touching enemy its distance straight away from the centre, not a boss', () => {
+    const state = quietRun('brick');
+    state.players[0]!.build.weapons = [];
+    // The same tick without a press tells where the push starts from.
+    const cube = addEnemy(state, 'cube', 31, 12);
+    const distance = (enemy: Enemy) => Math.sqrt(enemy.x * enemy.x + enemy.y * enemy.y);
+    const unpushed = quietRun('brick');
+    unpushed.players[0]!.build.weapons = [];
+    const same = addEnemy(unpushed, 'cube', 31, 12);
+    stepRun(unpushed, [STILL]);
+    stepRun(state, [PRESS]);
+    expect(distance(cube) - distance(same)).toBeCloseTo(BULWARK_PUSH, 9);
+    expect(cube.y / cube.x).toBeCloseTo(same.y / same.x, 9);
+    expect(cube.health).toBe(1e9);
+
+    const positions = [PRESS, STILL].map((command) => {
+      const fight = runWithBoss({ heroes: ['brick'], x: 50, attack: 'slam' });
+      stepRun(fight.state, [command]);
+      return { x: fight.body.x, y: fight.body.y };
+    });
+    expect(positions[0]).toEqual(positions[1]);
+  });
 });

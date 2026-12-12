@@ -1,6 +1,8 @@
-import { ZIP_DISTANCE } from './balance';
+import { BULWARK_PUSH, ZIP_DISTANCE } from './balance';
+import { pushAway, pushFrom, touches } from './collision';
+import { isBoss } from './enemies';
 import { recordEvent } from './events';
-import { SKILL_STATS } from './skills';
+import { bulwarkOn, SKILL_STATS } from './skills';
 import type { InputCommand, Player, RunState } from './types';
 
 /**
@@ -33,6 +35,21 @@ function zip(player: Player, { moveX, moveY }: InputCommand): void {
   const length = Math.sqrt(x * x + y * y);
   player.x += (x / length) * ZIP_DISTANCE;
   player.y += (y / length) * ZIP_DISTANCE;
+}
+
+/**
+ * Right after the collisions of a tick: each living Brick under Bulwark, in id order, pushes every
+ * regular enemy touching it `BULWARK_PUSH` straight away from its centre, without damage, as a Pulse
+ * pushes (R5). A boss is not pushed.
+ */
+export function pushFromBulwark(state: RunState): void {
+  for (const player of state.players) {
+    if (!bulwarkOn(player)) continue;
+    const pushes = state.enemies
+      .filter((enemy) => !isBoss(enemy) && touches(player, enemy))
+      .map((enemy) => pushFrom(player, enemy));
+    if (pushes.length > 0) pushAway(state, pushes, BULWARK_PUSH);
+  }
 }
 
 /** Ends the running effect of a hero that falls; its recharge goes on counting (R5). */

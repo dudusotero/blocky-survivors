@@ -7,6 +7,7 @@ import { fireEmberstep } from './emberstep';
 import { dropGem } from './gems';
 import { fireHopwire } from './hopwire';
 import { baseWeapon } from './items';
+import { bulwarkOn } from './skills';
 import { endSkillEffect } from './skillStep';
 import { fireSkimmer } from './skimmer';
 import { fireTagalong } from './tagalong';
@@ -288,12 +289,12 @@ export function fireWeapons(state: RunState): void {
 /**
  * Each living player loses, for every enemy touching its hero's body (overlapping it or within
  * CONTACT_MARGIN, see `touches`), that kind's contact damage times its hero's contact factor
- * (floored at 0), unless invulnerable; a hero whose health went down records `hurt` once.
+ * (floored at 0), unless invulnerable or under Bulwark; a hero whose health went down records `hurt` once.
  */
 export function applyContactDamage(state: RunState): void {
   if (state.invulnerable) return;
   for (const player of state.players) {
-    if (!isLiving(player)) continue;
+    if (!isLiving(player) || bulwarkOn(player)) continue;
     const factor = contactFactor(player);
     let damage = 0;
     for (const enemy of state.enemies) {

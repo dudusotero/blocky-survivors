@@ -15,7 +15,7 @@ import { HERO_STATS } from './heroes';
 import { applyChoices, drawOffers, giveItem, startBuild } from './offers';
 import { createRng } from './rng';
 import { updateReviving } from './revive';
-import { countSkills, endSkillEffect, useSkill } from './skillStep';
+import { countSkills, endSkillEffect, pushFromBulwark, useSkill } from './skillStep';
 import { recycleEnemies, spawnEnemies } from './spawn';
 import {
   EMPTY_COMMAND,
@@ -223,6 +223,7 @@ export function stepRun(state: RunState, commands: readonly InputCommand[]): boo
   stepBurns(state);
   recycleEnemies(state);
   resolveCollisions(state);
+  pushFromBulwark(state);
   updateBolts(state);
   fireWeapons(state);
   applyContactDamage(state);
