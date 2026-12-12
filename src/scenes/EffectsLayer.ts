@@ -227,7 +227,7 @@ export class EffectsLayer {
     }
     paintZipStreaks(air, frame);
     paintShells(air, state, at, reduce, heroAt);
-    paintOverclockHeroes(air, state, heroAt);
+    paintOverclockHeroes(this.floorFx, state, heroAt);
     drawMoments(this.floorFx, air, frame, state);
   }
 

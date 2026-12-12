@@ -570,7 +570,7 @@ export const EFFECT_STYLE = {
   // Bulwark's shell (line widths) and Overclock's halos (`haloSize` is added to the object's side).
   zip: { core: 0xe2fbff, halo: HERO_COLORS.dash, size: 12, haloSize: 26 },
   bulwark: { core: 0xffe0d2, halo: HERO_COLORS.brick, size: 3, haloSize: 12 },
-  overclock: { core: 0xfff3cf, halo: HERO_COLORS.orbit, size: 4, haloSize: 22 },
+  overclock: { core: 0xfff3cf, halo: HERO_COLORS.orbit, size: 4, haloSize: 30 },
 } as const satisfies Record<string, EffectStyle>;
 
 /**

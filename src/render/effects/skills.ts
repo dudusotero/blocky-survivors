@@ -101,8 +101,6 @@ export function paintShells(
     const ring = (half: number) =>
       air.strokeRect(hero.x - half, hero.y - SHELL_LIFT - half, 2 * half, 2 * half);
     const half = HERO_STATS[player.hero].half + SHELL_GAP;
-    air.fillStyle(halo, 0.12 * alpha);
-    air.fillRect(hero.x - half, hero.y - SHELL_LIFT - half, 2 * half, 2 * half);
     air.lineStyle(haloSize, halo, 0.4 * alpha);
     ring(half);
     air.lineStyle(size, core, 0.9 * alpha);
@@ -112,13 +110,16 @@ export function paintShells(
   }
 }
 
-/** Draws the glow around the body of every hero under Overclock, where the hero is drawn. */
-export function paintOverclockHeroes(air: Painter, state: RunState, heroAt: HeroAt): void {
+/**
+ * Draws the glow around the body of every hero under Overclock, where the hero is drawn: on the
+ * floor, under the characters, so the hero stays readable.
+ */
+export function paintOverclockHeroes(floor: Painter, state: RunState, heroAt: HeroAt): void {
   for (const player of state.players) {
     if (!overclockOn(player)) continue;
     const hero = heroAt(player.id);
     if (hero !== undefined) {
-      paintOverclockHalo(air, hero.x, hero.y, 2 * HERO_STATS[player.hero].half);
+      paintOverclockHalo(floor, hero.x, hero.y, 2 * HERO_STATS[player.hero].half);
     }
   }
 }
@@ -126,8 +127,7 @@ export function paintOverclockHeroes(air: Painter, state: RunState, heroAt: Hero
 /** Overclock's extra halo on a weapon object of side `side` at (x, y), constant in brightness. */
 export function paintOverclockHalo(air: Painter, x: number, y: number, side: number): void {
   const { haloSize, halo } = style.overclock;
-  glowSquare(air, x, y, 0, side + haloSize, halo, halo, 0.8);
-  glowSquare(air, x, y, 0, side + haloSize / 2, halo, halo, 0.8);
+  glowSquare(air, x, y, 0, side + haloSize, halo, halo, 1);
 }
 
 /** Overclock's extra glow along a weapon object that is a line: a tracer, a swipe's bar or an arc. */
