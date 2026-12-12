@@ -2,6 +2,55 @@
 
 All notable changes to Blocky Survivors, newest first.
 
+## v0.24.0
+
+Every hero now has a skill of its own, used with Space or a round button on a phone. The game also opens on its animated opening, which ends on a title screen that shows the version and links to the project and its author on GitHub.
+
+**Play it in the browser:** https://blocky-survivors.dudusotero.workers.dev
+
+### Hero skills
+
+- Each hero has one skill, ready from the start of a run: Dash's Zip, Brick's Bulwark and Orbit's Overclock. Use it with Space on a keyboard, or with the round button at the bottom right on a touch screen (#180, #206, #209).
+- **Zip** (Dash): jumps 120 units at once, the way you are moving or, standing still, the way you last moved (right if Dash has not moved yet). The jump goes over enemies, nothing on the way is hurt or collected, and it can take Dash out of a boss's marked attack before it lands. It recharges in 8 seconds (#206).
+- **Bulwark** (Brick): no damage at all for 3 seconds, from touching enemies, boss attacks and Streak's burning paths, and the enemies that touch Brick are pushed away, bosses excepted. It recharges in 20 seconds (#206).
+- **Overclock** (Orbit): for 5 seconds every weapon attacks twice as often and the satellites circle twice as fast. It recharges in 20 seconds (#206).
+- The recharge counts from the moment of use. A hero that goes down loses a running effect, but its recharge goes on, and a hero that is down cannot use its skill (#206).
+- The HUD shows your skill beside the health and experience bars: its icon fills up while it recharges, is bright when ready and has a ring while the effect runs, and "Space" is written under it. After the first touch on the page the indicator becomes the round button, 72 px wide. A touch that starts on the button uses the skill and never steers; a second finger on the button works while the first one steers. The boss bar, the boss arrow and the chat bubbles keep clear of both (#208, #209).
+- Each use has its own look and sound: Zip draws a fading streak from where Dash left to where it landed, Bulwark a shell around Brick and Overclock a glow on Orbit and its weapons, the last two for exactly as long as the effect runs. They take each hero's colours, never the red kept for danger warnings. Under Reduce effects there is no flash, shake or pulsing and far fewer particles (#208).
+- The pause screen, a level-up offer or a boss chest stop the recharge and the effect with the run, and they go on afterwards. Space does nothing while an offer or the pause screen is up, and the press that resumes the run or starts it never also uses the skill. While the chat list is open Space still uses the skill, and only the round button hides (#206, #209).
+- Online co-op: everyone has their own skill, and every screen sees and hears each player's use of it. Only your own skill is in your HUD. A press travels inside the command players send each other, so all pages stay in step (#206, #209).
+- On the character select each hero's card says what its skill does: "Zip: jump ahead over enemies", "Bulwark: no damage for 3 s" and "Overclock: faster weapons for 5 s". The cards keep their size (#210).
+- A run in which nobody presses a skill plays exactly as before, and the balance numbers of waves, enemies, bosses, weapons and heroes did not change (#206, #207).
+
+### Opening first, then a title screen
+
+- When the page loads, the opening plays at once (about 29 seconds). Press any key, tap or click to skip it: you land on the title screen, the opening's last shot held still, with the game's name, the three heroes and "Tap or press a key to play". If the page is hidden during the opening, it comes back on the title screen, silent (#191, #203).
+- On the title screen, a key press, tap or click shows the character select with nothing picked, so a run still starts within three inputs. Each input does one step only: key repeats and releases never carry on to the next screen, and M does not change mute on the opening or the title screen (#203, #204).
+- After 15 seconds on the title screen with no key, press or mouse movement, the opening plays again. Its theme plays once the page has had an input; the very first opening is silent, because the browser does not allow sound before one (#203).
+- The select never starts the opening: coming back from a run, Options or a room works as before. A co-op invite link (`?room=<code>`) still goes straight to the room, with no opening or title screen. With `?debug=1` the page still opens on the select (#203).
+- The title screen shows the version you are playing and two links along its bottom edge: "Source on GitHub" (the project) and "by Eduardo Sotero" (the author's GitHub page). Each opens in a new tab and the title screen stays; the next click or tap elsewhere shows the select. A link opens when a press that starts on it is released on it, so dragging off it opens nothing. Each has a touch area of at least 44 px, and where the row does not fit beside the prompt, the prompt moves above it (#204).
+- Reduce effects works in the opening as before: its flashes and shake stay off (#204).
+
+### Known limits
+
+- Co-op and versions: a skill press is a new part of the command that players send each other (`s: 1`), and the relay's check is by game version string. A page of v0.24.0 and a page of v0.23.0, such as an old tab left open, are refused when they try to join the same room ("version" error), so they never play together. A page that does not know skills and receives a command with the skill part refuses the command and ends its session, the same way other unknown fields are refused; that can only happen when two pages share the same version string but run different code, for example a PR preview of a later change beside the production site. Nothing was built to bridge it (`src/net/protocol.ts`, `relay/rooms.ts`).
+- The relay Worker did not change since v0.23.0 (no file under `relay/` differs). The release workflow still deploys it with the game, as it does for every release.
+- In a room, a skill press made up to about 0.25 s before a friend's pause, or just after it before their message arrives, can be used after the resume. A press made on the pause screen never carries over. Dropping it would mean editing commands already sent, so the plan accepts it. In the QA runs both pages stayed in sync every time (#209, #210).
+- Web QA played in Chromium only, on a computer, with keyboard and mouse at 1280×720 and touch emulation at 390×844, 844×390, 640×280 and 360×640. It could not check WebKit (Safari), a real phone (touch feel, the round button under a thumb, the links opening in a phone's browser, a real tab switch), audio heard by a person (it read the sound counters), or the frame rate on a real GPU (#203, #204, #209, #210).
+- Frame rate with Overclock in a crowd was measured with up to 43 enemies in one QA run (60 Hz, no slow frames, with 4× CPU throttling), and with 69 enemies by the reviewer, with no slowdown. A full crowd of 100 enemies was not measured. Bulwark's push distance was not measured in the browser (enemy positions are not in the test-mode snapshot; only that the touching enemies were pushed apart), and whether the shell and glow stop pulsing under Reduce effects was checked by code and counters, not by comparing frames (#209).
+- Not played in a browser: the touch button in a room with a stall or a rejoin, the Out of sync screen, a press during a stall, taps on the select cards, and the select after Options. The room screen shows hero names only, with no skill line (#209, #210).
+- The links were tried with the popup blocker on, in full Chromium (mouse and emulated touch). The check that a hidden page lands on the title screen ran in a full Chromium started for it, since the default headless shell never reports a hidden page. Reduce effects was turned on by its saved setting, not through the Options screen (#203, #204).
+- Known quirks: a downed player's skill indicator still shows full while the skill is not ready (#209). A key pressed on the opening or the title screen only moves to the next screen, so someone pressing Space twice to start lands on the select, not in a run (#210).
+
+### Under the hood
+
+- Spec 029 (`specs/029-hero-skills/`, #202 spec, #206 plan documents) ships with the feature in five slices: rules, the command and the wire in `src/core/skills.ts`, `skillStep.ts` and `src/net/` (#206); the balance lab's bot using the skills (#207); effects, sounds and HUD layout in `src/render/effects/skills.ts` and `src/ui/skillLayout.ts` (#208); the press rule `src/input/skillPress.ts`, the HUD `src/scenes/SkillView.ts` and touch (#209); the select cards, README and guide (#210).
+- The state hash of a run without a skill press is unchanged: a player has no `skill` entry before the first use. Bolt, rivet, Stamper and Skimmer pools were enlarged so no projectile is left undrawn under Overclock (#206, #208).
+- Balance lab (#207): `pnpm balance` plays with the skills (the bot presses when 5 or more enemies are close, or in a boss's marked area, or near a boss for Orbit). Every balance target passes (tightest: the Spread line at 0.82 against 0.80), and the bench is byte-identical.
+- Test mode: `players[i].skill` and `skillHud` in `snapshot()`; the effect kinds `zip`, `bulwark` and `overclock` in `effects.started`, and the sound keys are now 21 (#208, #209).
+- Spec 028 (`specs/028-opening-first/`): plan, tasks and contracts of the opening-first flow. The opening and the title screen are two phases of one scene (`OpeningScene`), and the atlases load through a helper shared with the select. `snapshot().titleScreen` shows the title screen as drawn (size, `name` and `prompt` rectangles, `version`, `links` with their addresses and touch rectangles), null when it is not shown. `?debug=1&opening=1` follows the new start and plain `?debug=1` opens on the select (#203, #204).
+- README and `CLAUDE.md` describe the new start of the page, the skills (how to play, controls, a table of the three skills with their numbers) and the new test-mode fields; the README Roadmap moves both features to Done (#204, #210).
+
 ## v0.23.0
 
 Co-op players can now talk with quick chat: a button and eight preset messages, in a run and on the room screen. Each message shows as a short bubble over the sender's hero.
