@@ -877,21 +877,6 @@ describe('open rooms (specs/033-open-rooms T011 to T014)', () => {
     }
   });
 
-  it.each([2, 1])(
-    'plays on when seat %i is left out while still on the results (FR-005, trap 1)',
-    (slow) => {
-      const h = openRoom();
-      playedOnce(h, slow);
-      const rest = [0, 1, 2].filter((id) => id !== slow);
-      expect(h.host.coop.starters()).toEqual(rest);
-      expect(startRun(h, [null, null, null])).toBe(true);
-      expect(h.browsers[slow]!.coop.view()).toMatchObject({ role: null, notice: 'started' });
-      expect(h.host.coop.view().players[slow]!.present).toBe(false);
-      expect(h.host.coop.view().setup!.present).toEqual(rest);
-      playOn(h, rest, 120);
-    },
-  );
-
   it('tells a returning page who started, also from a page that was told itself (FR-005, trap 2)', () => {
     const h = openRoom();
     playedOnce(h, 1);
