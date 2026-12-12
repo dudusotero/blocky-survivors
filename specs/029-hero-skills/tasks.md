@@ -95,8 +95,8 @@ No setup: no new dependency, folder or configuration. The first slice PR also ca
 - [x] T030 [US1] Keyboard and the single-player loop in `src/scenes/GameScene.ts`: Space presses while `playControlsShown()` is true, also while the chat list is open (on touch only the round button hides then), the first tick of the frame carries the press, `clear()` when the play controls hide and at a run's start, and `create()` sets `ignoreKeysBefore` to `performance.now()` (research R7; FR-003) (depends on T027, T029)
 - [x] T031 [US4] Touch in `src/scenes/GameScene.ts`: a touch that starts on the button presses and never steers, whatever it does next; other touches and a steering finger keep their role; whether the button was shown is read before the touch is recorded (FR-003) (depends on T030)
 - [x] T032 [US5] The room's loop in `src/scenes/GameScene.ts`: pass the press to `produce`, clear it once `producedUpTo` grew, keep it in a stalled run and clear it on a friend's pause or a rejoining screen (research R7) (depends on T030)
-- [ ] T033 Add `players[i].skill` and `skillHud` to `src/debug/api.ts` and its source in `GameScene` (contracts/debug-api.md; FR-007); test in `tests/debug/api.test.ts`: before a use, during, recharging and down (depends on T029)
-- [ ] T034 Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build`; smoke check only: quickstart.md C1, C5 at 390×844, C6 and D1, no console error. Web QA plays all of parts C and D (SC-002 to SC-005) on the PR (depends on T031, T032, T033)
+- [x] T033 Add `players[i].skill` and `skillHud` to `src/debug/api.ts` and its source in `GameScene` (contracts/debug-api.md; FR-007); test in `tests/debug/api.test.ts`: before a use, during, recharging and down (depends on T029)
+- [x] T034 Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build`; smoke check only: quickstart.md C1, C5 at 390×844, C6 and D1, no console error. Web QA plays all of parts C and D (SC-002 to SC-005) on the PR (depends on T031, T032, T033)
 
 **Checkpoint**: the skill is complete in play on desktop, on phones and in rooms.
 
