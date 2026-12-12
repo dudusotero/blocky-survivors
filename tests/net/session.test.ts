@@ -611,4 +611,23 @@ describe('the wait for the last player standing (specs/031-coop-wait-reconnect F
     expect(pages[1]!.taken).toEqual(pages[0]!.taken);
     expect(pages[1]!.state).toEqual(pages[0]!.state);
   });
+
+  it('does not play the old commands of a down player who is back during the wait (R4)', () => {
+    const me = page(0, 3, [0, 2]);
+    const list = [{ moveX: 9, moveY: 0 }];
+    feed(me, 1, 20);
+    feed(me, 2, 27);
+    me.session.playerGone(2, 0);
+    me.session.playerGone(1, 0);
+    runOut(me);
+    expect(waits(me)).toEqual({ players: [1], seconds: 60 });
+    for (const id of [1, 2]) me.session.playerBack(id, 20);
+    // The awaited player's commands are here first: the step still waits for the down player's new one.
+    me.session.receive(1, { kind: 'cmds', from: 20, list }, 0);
+    expect(frame(me, 0)).toBe(false);
+    expect(me.session.view(0).waitingFor).toEqual([2]);
+    me.session.receive(2, { kind: 'cmds', from: 20, list }, 0);
+    expect(frame(me, 0)).toBe(true);
+    expect(me.taken[20]!.map((command) => command.moveX)).toEqual([0, 9, 9]);
+  });
 });
