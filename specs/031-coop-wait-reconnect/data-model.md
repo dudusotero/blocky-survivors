@@ -6,8 +6,9 @@ Nothing here is part of the run state or its hash. X is the stopped step.
 
 | Part | Form | Meaning |
 |---|---|---|
-| `ready(now, standing)` | `standing: readonly number[]`, required | Ids of the heroes with health above 0 in the state before `nextStep`. Kept until `take`. Writes nothing into the step |
+| `ready(now, standing)` | `standing: readonly number[]`, required | Ids of the heroes with health above 0 in the state before `nextStep`, kept for the rule. Writes nothing into the step |
 | `take()` | as today | Fills a give-up for each player without a command |
+| `afterTick(state)` | as today | Also reads the standing heroes again from the state after the step, unless `ready` was told none (the wait switched off, research R10) |
 | `playerGone(id, now)` | `now` is new | Every `gone` notice sets `goneSince[id]` |
 | `playerBack(id, step)` | as today | Also deletes the commands held from `id` for `step` and later, and clears `given[id]` |
 | `goneSince` | ms per player | When this page was told of the loss; in a session made from `WaitData`, its clock minus `ms` |

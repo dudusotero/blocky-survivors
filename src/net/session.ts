@@ -99,8 +99,9 @@ export interface LockstepSession {
   choose(choice: number, autoBreather: boolean): void;
   /**
    * Whether `nextStep` can run now; updates the waiting time. `standing` lists the ids of the heroes
-   * with health above 0 in the state before that step; the session keeps them until `take` for the
-   * wait for the last player standing. Writes nothing into the step.
+   * with health above 0 in the state before that step; the session keeps them for the wait for the
+   * last player standing (a caller that always passes none switches that wait off). Writes nothing
+   * into the step.
    */
   ready(now: number, standing: readonly number[]): boolean;
   /**
@@ -108,7 +109,11 @@ export interface LockstepSession {
    * advances `nextStep`. Call only when `ready`.
    */
   take(): InputCommand[];
-  /** After each `stepRun`: on an ordinary tick reaching a multiple of 60, the local hash message. */
+  /**
+   * After each `stepRun`: on an ordinary tick reaching a multiple of 60, the local hash message. The
+   * heroes `ready` was told of are read again from `state`, so a page that runs no frame after its
+   * last step still knows that the run waits (specs/031-coop-wait-reconnect research.md R6).
+   */
   afterTick(state: RunState): PeerMessage | null;
   /**
    * Applies a parsed message from player `from`; false (and the session ends as Connection lost) if
@@ -222,7 +227,7 @@ function makeSession(
   /** Step whose local command carries the choice not applied yet, or -1. */
   let choiceStep = -1;
   let chosen = false;
-  /** The heroes standing before `nextStep`, as `ready` was told; empty from `take` to the next `ready`. */
+  /** The heroes standing before `nextStep`, from `ready` and `afterTick`; always empty with the wait off. */
   let standing: readonly number[] = [];
   let waitingSince: number | null = null;
   let waitingFor: number[] = [];
@@ -415,13 +420,16 @@ function makeSession(
         chosen = pendingChoice !== null;
       }
       nextStep += 1;
-      standing = [];
       // Only here, never in `ready`: a give-up exists only for a step that runs
       // (specs/031-coop-wait-reconnect research.md R2).
       return Array.from({ length: count }, (_, id) => entry[id] ?? GONE_COMMAND);
     },
 
     afterTick(state) {
+      // A run still on has somebody standing: none told means that the wait is switched off.
+      if (standing.length > 0) {
+        standing = state.players.filter(({ health }) => health > 0).map(({ id }) => id);
+      }
       if (state.tick === lastTick) return null;
       lastTick = state.tick;
       if (state.tick % HASH_INTERVAL !== 0 || ended !== null) return null;

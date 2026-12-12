@@ -4,7 +4,7 @@ Read on main at d1b50f6: `src/net/{session,coop,protocol,stateCodec}.ts`, `relay
 
 ## R1. Who decides, and from what
 
-**Decision**: `LockstepSession.ready(now, standing)` gets the ids of the heroes with health above 0 in the state before this step. The session keeps them until `take`, and a private function `awaited()` computes the wait from them each time it is asked (by `ready`, `view` and the coop service). The exact rule is in data-model.md "The rule". An open pause at this step comes first: the run is paused, not waiting.
+**Decision**: `LockstepSession.ready(now, standing)` gets the ids of the heroes with health above 0 in the state before this step. The session keeps them, reads them again from the state after each step (R6), and a private function `awaited()` computes the wait from them each time it is asked (by `ready`, `view` and the coop service). The exact rule is in data-model.md "The rule". An open pause at this step comes first: the run is paused, not waiting.
 
 **Rationale**: FR-001 reads the standing heroes, the commands and the relay's notices. The relay handles a player's frames in order and sends every page the same sequence, so at X all pages miss the same command. Nothing local (frame rate, clock, hidden) enters the rule. Because it is computed, a `left` or `rejoinAt` that arrives on a hidden page takes effect without a frame. A required second parameter makes a caller that forgets it a type error.
 
@@ -66,9 +66,11 @@ Accepted as it is: the sender drops between `rejoinAt` and the run's message. Th
 
 ## R6. A page that runs no frame
 
-**Decision**: `beforeStep(state)` keeps the state it was given, and `stateArrived` keeps the decoded one. The answer on `returned` is built from that, with no scene.
+**Decision**: `beforeStep(state)` keeps the state it was given, and `stateArrived` keeps the decoded one. The answer on `returned` is built from that, with no scene. `afterTick(state)` reads the standing heroes again, so a page that runs no frame after its last step before X knows that it waits.
 
 **Rationale**: the scene changes that same object only inside a step, and no step runs during a wait. Hiding the page during the wait adds the shared pause at `producedUpTo`, which is after X, so it does not stop the wait and travels in `wait.pauses`: the friend comes back, plays up to 15 steps and sees "Your friend paused".
+
+**Limit**: a page that stops running frames before it has run every step up to X has not reached the wait, and answers once it runs frames again.
 
 ## R7. A retry the relay refuses
 

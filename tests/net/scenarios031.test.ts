@@ -278,6 +278,22 @@ describe('US1 the other ways back (SC-002)', () => {
     threeEqualHashes(h);
   });
 
+  it('is answered by a page that runs no frame since its last step before the stopped one (R6)', () => {
+    const h = hurtRun(2, [1]);
+    dropConnection(h, 'host');
+    const held = () => h.guest.coop.session!.waitData(h.now).cmds[0]!.length;
+    while (held() > 0) runFrames(h, 1);
+    const before = picture(h.guest.state!);
+    pause(h, 'guest');
+    h.guest.hidden = true;
+    expect(waitOf(h.guest)).toMatchObject({ players: [0] });
+    untilBack(h, 'host');
+    backFrom(h, 'host', before);
+    h.guest.hidden = false;
+    pause(h, 'guest', false);
+    threeEqualHashes(h);
+  });
+
   it('two of four standing players gone together: one back starts the run, the other falls', () => {
     const h = hurtRun(4, [0, 1]);
     h.browsers[3]!.offline = true;
