@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { hashState } from '../../src/core/hash';
 import type { HeroKind, RunState } from '../../src/core/types';
-import { REJOIN_LEAD } from '../../src/net/coop';
-import { GONE_HOLD_MS, INPUT_DELAY } from '../../src/net/session';
+import { REJOIN_LEAD, RELAY_SILENCE_MS } from '../../src/net/coop';
+import { BATCH_STEPS, GONE_HOLD_MS, INPUT_DELAY } from '../../src/net/session';
 import {
   browserOf,
   createAndJoin,
@@ -279,10 +279,20 @@ describe('US1 the other ways back (SC-002)', () => {
   });
 
   it('is answered by a page that runs no frame since its last step before the stopped one (R6)', () => {
-    const h = hurtRun(2, [1]);
+    const h = hurtRun(2, []);
     dropConnection(h, 'host');
     const held = () => h.guest.coop.session!.waitData(h.now).cmds[0]!.length;
-    while (held() > 0) runFrames(h, 1);
+    while (held() > 1) runFrames(h, 1);
+    // The guest falls in that last step: before it, the host was not the only one standing.
+    const state = h.guest.state as { -readonly [K in keyof RunState]: RunState[K] };
+    const { x, y } = Object.assign(state.players[1]!, { health: 0.001 });
+    expect(state.enemies.length).toBeGreaterThan(0);
+    for (const enemy of state.enemies) Object.assign(enemy, { x, y, px: x, py: y });
+    state.invulnerable = false;
+    runFrames(h, 1);
+    state.invulnerable = true;
+    expect(held()).toBe(0);
+    expect(state.players.map(({ health }) => health > 0)).toEqual([true, false]);
     const before = picture(h.guest.state!);
     pause(h, 'guest');
     h.guest.hidden = true;
@@ -291,6 +301,97 @@ describe('US1 the other ways back (SC-002)', () => {
     backFrom(h, 'host', before);
     h.guest.hidden = false;
     pause(h, 'guest', false);
+    threeEqualHashes(h);
+  });
+
+  it('plays the last commands of a player lost just before the rejoin step (PR #224 review)', () => {
+    const h = hurtRun(3, [0, 2]);
+    dropConnection(h, 2);
+    const coming = h.browsers[2]!;
+    for (let n = 0; n < 400 && !coming.coop.view().awaitingState; n += 1) runFrames(h, 1);
+    const step = h.host.coop.session!.backAt[2]!;
+    while (h.host.coop.session!.nextStep < step - 5) runFrames(h, 1);
+    expect(coming.coop.view().awaitingState).toBe(true);
+    // P2, the last one standing, is lost before P3 has the run: P3 hears it while it waits.
+    dropConnection(h, 1);
+    untilBack(h, 2);
+    expect(coming.coop.view().rejoin).toMatchObject({ step, matched: true });
+    const before = untilWait(h, 0);
+    expect(before.tick).toBeGreaterThan(coming.coop.view().rejoin!.step);
+    runFrames(h, 5);
+    expect(picture(coming.state!)).toEqual(before);
+    expect(waitOf(coming)).toMatchObject({ players: [1] });
+    untilBack(h, 1);
+    backFrom(h, 1, before);
+    threeEqualHashes(h);
+  });
+
+  it('a player whose first try is refused, the relay still holding the old connection, gets back (R7)', () => {
+    const h = hurtRun(2, [1]);
+    const lostAt = h.now;
+    h.host.cut!();
+    // The relay counts the old connection's silence: until then the seat is not held, so every try
+    // is refused with `started` and the guest hears nothing.
+    while (h.now - lostAt < RELAY_SILENCE_MS - 1000) {
+      runFrames(h, 1);
+      expect(h.host.coop.view()).toMatchObject({ connection: 'rejoining', awaitingState: false });
+      expect(waitOf(h.guest)).toBeNull();
+    }
+    expect(h.host.conn).not.toBeNull();
+    while (waitOf(h.guest) === null && h.now - lostAt < RELAY_SILENCE_MS + 1000) runFrames(h, 1);
+    const before = untilWait(h, 'guest');
+    untilBack(h, 'host');
+    expect(picture(h.guest.state!)).toEqual(before);
+    backFrom(h, 'host', before);
+    runSteps(h, 5);
+    expect(h.host.state!.players[0]).toMatchObject({ away: false });
+    expect(h.host.state!.players[0]!.health).toBeGreaterThanOrEqual(37);
+    threeEqualHashes(h);
+  });
+
+  it('a down player who reloads during the wait is back in their own seat and waits too (R8)', () => {
+    const h = hurtRun(3, [1, 2]);
+    h.host.offline = true;
+    dropConnection(h, 0);
+    const before = untilWait(h, 2);
+    runFrames(h, 120);
+    h.reload(1);
+    // Answered at once: the next frame makes its core.
+    runFrames(h, 1);
+    expect(h.guest.coop.view()).toMatchObject({ role: 'guest', local: 1 });
+    backFrom(h, 1, before);
+    runFrames(h, 120);
+    expect(picture(h.guest.state!)).toEqual(before);
+    const waiting = waitOf(h.browsers[2]!);
+    expect(waiting).toMatchObject({ players: [0] });
+    expect(waiting!.seconds).toBeLessThan(58);
+    expect(waitOf(h.guest)).toEqual(waiting);
+    h.host.offline = false;
+    untilBack(h, 0);
+    expect(h.host.coop.view()).toMatchObject({ role: 'host', local: 0 });
+    backFrom(h, 0, before);
+    threeEqualHashes(h);
+    for (const b of h.browsers) {
+      expect(b.state!.players.map(({ health }) => health > 0)).toEqual([true, false, false]);
+      expect(b.state!.players[0]).toMatchObject({ away: false });
+    }
+  });
+
+  it('a page that still has commands to send gives the run without them (R3)', () => {
+    const h = hurtRun(2, [1]);
+    // Batches of 3 steps leave both pages at the same boundary, so nothing is unsent at the stopped
+    // step; a pause between two of them moves the host's.
+    while (h.host.coop.session!.producedUpTo % BATCH_STEPS === 0) runFrames(h, 1);
+    pause(h, 'host');
+    runFrames(h, 30);
+    pause(h, 'host', false);
+    runSteps(h, 30);
+    dropConnection(h, 'host');
+    const before = untilWait(h, 'guest');
+    const { producedUpTo, sentUpTo } = h.guest.coop.session!;
+    expect(producedUpTo).toBeGreaterThan(sentUpTo);
+    untilBack(h, 'host');
+    backFrom(h, 'host', before);
     threeEqualHashes(h);
   });
 

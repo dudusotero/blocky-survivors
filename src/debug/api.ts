@@ -237,10 +237,14 @@ export interface SelectSnapshot {
 export interface PauseSnapshot {
   /**
    * Which one is shown; `friendPaused` is the friend's pause screen in a room
-   * (specs/021-online-coop/contracts/debug-api.md).
+   * (specs/021-online-coop/contracts/debug-api.md), `waitingForGone` the screen of a run that waits
+   * for the last player standing (specs/031-coop-wait-reconnect/contracts/debug-api.md).
    */
-  readonly screen: 'pause' | 'confirm' | 'friendPaused' | 'rejoining';
-  /** On the rejoining screen: whole seconds left of the 60 (specs/022-coop-revive-four). */
+  readonly screen: 'pause' | 'confirm' | 'friendPaused' | 'rejoining' | 'waitingForGone';
+  /**
+   * On the rejoining screen (specs/022-coop-revive-four) and the waiting screen: whole seconds left
+   * of the 60.
+   */
   readonly seconds?: number;
   /** Screen (game canvas) size. */
   readonly width: number;
@@ -251,7 +255,7 @@ export interface PauseSnapshot {
   readonly hint: Rect;
   /**
    * Each button with its touch rectangle: pause → options, mute, giveUp; confirm → giveUp, back. In
-   * a room giveUp is named leave, and friendPaused → leave.
+   * a room giveUp is named leave, and friendPaused, rejoining and waitingForGone → leave.
    */
   readonly buttons: readonly {
     readonly name: 'options' | 'mute' | 'giveUp' | 'back' | 'leave';
@@ -437,7 +441,7 @@ export const NO_OPENING: OpeningSnapshot = Object.freeze({
 
 /**
  * The room this browser is in (specs/021-online-coop/contracts/debug-api.md, changed by
- * specs/022-coop-revive-four/contracts/debug-api.md).
+ * specs/022-coop-revive-four/contracts/debug-api.md and specs/031-coop-wait-reconnect/contracts/debug-api.md).
  */
 export interface RoomSnapshot {
   readonly code: string | null;
@@ -453,8 +457,13 @@ export interface RoomSnapshot {
     readonly status: PlayerStatus;
   }[];
   readonly inputDelay: number;
-  /** The run waits for another player's commands (any duration). */
+  /** The run waits for another player's commands (any duration) or for a gone player to return. */
   readonly waiting: boolean;
+  /**
+   * While the run waits for the last player standing to reconnect: the gone players whose heroes
+   * stand, in id order, and the whole seconds left, 0 to 60; else null.
+   */
+  readonly waitingForGone: { readonly players: readonly number[]; readonly seconds: number } | null;
   /** Player ids holding the shared pause. */
   readonly pausedBy: readonly number[];
   /** The last compared hashes: the local one and every other present player's. */
@@ -530,7 +539,8 @@ export function roomSnapshot(
     connection: view.connection,
     players: roster.map(({ id, tag, hero, status }) => ({ id, tag, hero, status })),
     inputDelay: INPUT_DELAY,
-    waiting: session?.stalled ?? false,
+    waiting: session !== null && (session.stalled || session.waitingForGone !== null),
+    waitingForGone: session?.waitingForGone ?? null,
     pausedBy: session?.pausedBy ?? [],
     hashCheck: session?.hashCheck ?? null,
     desync: session?.desync ?? null,
@@ -972,6 +982,13 @@ function freezeRoom(room: RoomSnapshot): RoomSnapshot {
   return Object.freeze({
     ...room,
     players: Object.freeze(room.players.map((p) => Object.freeze({ ...p }))),
+    waitingForGone:
+      room.waitingForGone === null
+        ? null
+        : Object.freeze({
+            ...room.waitingForGone,
+            players: Object.freeze([...room.waitingForGone.players]),
+          }),
     pausedBy: Object.freeze([...room.pausedBy]),
     rejoin: room.rejoin === null ? null : Object.freeze({ ...room.rejoin }),
     hashCheck:

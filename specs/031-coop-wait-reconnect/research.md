@@ -54,6 +54,9 @@ Cases:
 - **The returned player drops again before the first command**: the status is `gone` again and the run waits again, with a new 60 s.
 - **The returned page itself is the lowest id for a later return**: it heard the notice while waiting for its run and replays it, as today. Its first answer is 60 ahead; its next frame sees the wait and names X.
 
+- **Two returned players who name each other** (accepted limit, found in the review of PR #224): a player who is back but still waits for the run counts as present, so it can be the lowest id for another return. In a run of three, when P1 is lost just after naming P2 and both come back without the run, each is the one to answer the other, and P3, who has the run, names nobody. Both try again until "Connection lost" at 60 s, and P3 then waits out the last hold. It was so before this feature too, and is rare (3 of 700 random runs with the wait on).
+- **Notices that reach the returning page before its run**: it keeps them and applies them, to the seats as well, only when it replays them into its new session. Until slice 2 the seats changed at once, so a player lost in that time was already gone when the session was made and their last commands were ignored, which every other page plays; the replay also chose the page that answers a return from seats later than the notice. With the wait on, a run of three or four could then stop at two different steps for good; without it, it could end as Out of sync (found in the review of PR #224).
+
 Accepted as it is: the sender drops between `rejoinAt` and the run's message. The returning page gets no run for 5 s, closes and tries again, and the next page answers (spec 022 R8).
 
 ## R5. How the returning page skips repeats (review note, third point)
@@ -70,7 +73,7 @@ Accepted as it is: the sender drops between `rejoinAt` and the run's message. Th
 
 **Rationale**: the scene changes that same object only inside a step, and no step runs during a wait. Hiding the page during the wait adds the shared pause at `producedUpTo`, which is after X, so it does not stop the wait and travels in `wait.pauses`: the friend comes back, plays up to 15 steps and sees "Your friend paused".
 
-**Limit**: a page that stops running frames before it has run every step up to X has not reached the wait, and answers once it runs frames again.
+**Limit**: a page that stops running frames before it has run every step up to X has not reached the wait, and answers once it runs frames again. The same holds for a page that has just rejoined and has run no frame yet: nothing has told its new session who stands, so it does not know that it waits, and answers a return only once it runs frames.
 
 ## R7. A retry the relay refuses
 

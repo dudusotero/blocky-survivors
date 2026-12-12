@@ -94,14 +94,17 @@ export class RoomScene extends Phaser.Scene {
 
   private readonly coop: Coop | null;
   private readonly options: GameOptions;
+  /** The seat a page reloaded during a run had in the room of its address, for that join only. */
+  private readonly reloadSeat: number | undefined;
   private joinCode: string | null = null;
   private snapshot: RoomScreenSnapshot | null = null;
   private chat: (() => ChatSnapshot | null) | null = null;
 
-  constructor(coop: Coop | null, options: GameOptions) {
+  constructor(coop: Coop | null, options: GameOptions, reloadSeat?: number) {
     super(RoomScene.KEY);
     this.coop = coop;
     this.options = options;
+    this.reloadSeat = reloadSeat;
   }
 
   init(data: RoomStartData): void {
@@ -517,10 +520,10 @@ export class RoomScene extends Phaser.Scene {
       this.chat = null;
     });
 
-    // A room link joins at once (`?room=<code>`).
+    // A room link joins at once (`?room=<code>`), once per page load, so only this join names the seat.
     if (this.joinCode !== null && view().role === null) {
       input.value = this.joinCode;
-      coop.joinRoom(this.joinCode);
+      coop.joinRoom(this.joinCode, this.reloadSeat);
       this.joinCode = null;
     }
 

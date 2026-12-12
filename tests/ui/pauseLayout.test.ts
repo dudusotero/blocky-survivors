@@ -508,18 +508,24 @@ describe("pause rows name each weapon's partner (specs/018-fusions US2, SC-005)"
   });
 });
 
-describe('rejoining screen at the Web QA sizes (specs/022-coop-revive-four T039)', () => {
-  const heading = COOP_LINES.rejoining(60);
+describe.each([
+  ['rejoining screen', 'specs/022-coop-revive-four T039', COOP_LINES.rejoining(60)],
+  [
+    'waiting screen',
+    'specs/031-coop-wait-reconnect FR-005',
+    COOP_LINES.waitingForGone(4, [1, 2, 3], 60),
+  ],
+])('%s at the Web QA sizes (%s)', (_screen, _spec, heading) => {
   /** About 0.6 of the font size per character of the longest heading, as the game font draws it. */
-  const rejoinMeasure: GiveUpMeasure = {
+  const panelMeasure: GiveUpMeasure = {
     headingWidth: (fontSize) => Math.ceil(heading.length * 0.6 * fontSize),
     hintHeight: (wrapWidth) => Math.ceil((COOP_TEXT.rejoiningHint.length * 9) / wrapWidth) * 20,
   };
   for (const [width, height] of QA_SIZES) {
     it(`fits "${heading}" and Leave at ${width}×${height}`, () => {
       const heroRect = heroScreenRect(width, height, HERO_STATS.brick.half);
-      const layout = giveUpLayout(width, height, rejoinMeasure, heroRect);
-      const headingWidth = rejoinMeasure.headingWidth(layout.heading.fontSize);
+      const layout = giveUpLayout(width, height, panelMeasure, heroRect);
+      const headingWidth = panelMeasure.headingWidth(layout.heading.fontSize);
       const box: ButtonRect = {
         x: layout.heading.x - headingWidth / 2,
         y: layout.heading.y - headingHeight(layout.heading.fontSize) / 2,
