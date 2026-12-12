@@ -1,7 +1,8 @@
 /**
  * The opening theme's loader (specs/025-title-opening research.md R8; data-model.md `Theme.state`):
- * the bytes are fetched at most once per page load, once the first opening has started, and decoded
- * once the page's audio context exists (right after the first input, or at the next opening start).
+ * the bytes are fetched at most once per page load, once the title screen is shown, and decoded as
+ * soon as they are here and the page's audio context exists, which the first input creates. An
+ * opening waits up to 5 s for that (specs/032-opening-sound FR-003; `Sound.themeReadiness`).
  * Any failure leaves the theme silent, without throwing or logging.
  */
 export type ThemeState = 'idle' | 'fetching' | 'fetched' | 'decoded' | 'failed';

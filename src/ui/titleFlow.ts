@@ -32,7 +32,7 @@ export type TitleEvent =
   | { readonly kind: 'end' }
   /** The page became hidden. */
   | { readonly kind: 'hidden' }
-  /** 15 s without input, with sound that runs. */
+  /** 15 s without input, when the opening may replay (`Sound.mayReplay`). */
   | { readonly kind: 'replay' };
 
 /** Milliseconds after the starting input at which the opening starts without its music. */

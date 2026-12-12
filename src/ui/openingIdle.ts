@@ -1,9 +1,11 @@
 /**
- * The title screen's idle count (specs/028-opening-first research.md R6, data-model.md `Idle count`):
- * the opening is due again after `IDLE_MS` of frame time without input on the title screen.
+ * The idle count of the title screen after an opening (specs/028-opening-first research.md R6,
+ * specs/032-opening-sound research.md R7): the opening is due again after `IDLE_MS` of frame time
+ * without input there, and stays due until it may replay (`Sound.mayReplay`). The title screen of a
+ * page load counts nothing.
  */
 
-/** Milliseconds without input on the title screen before the opening plays again. */
+/** Milliseconds without input on that title screen before the opening is due again. */
 export const IDLE_MS = 15000;
 
 export interface Idle {

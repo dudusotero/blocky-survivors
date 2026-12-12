@@ -59,11 +59,11 @@ description: "Task list for spec 032, opening with sound"
 
 **Independent Test**: quickstart checks `sc002`, `sc003`, `sc005`, `mouse`.
 
-- [ ] T009 [US1] Replace the phases of `src/scenes/OpeningScene.ts` with `TitlePhase` and one method `go(event)` that applies `nextPhase` and the side effects of data-model.md "Title phase": `create` enters `toStart` and shows the title screen, then calls `loadTheme`; `showTitleScreen` draws `promptFor`'s text; leaving `playing` fades or stops the theme as `hold` does today; the idle count and the `HIDDEN` and `VISIBLE` listeners carry over to the new phases and get their new conditions in T014 (FR-001, FR-004, FR-005; data-model.md `Opening status.titleScreen`)
-- [ ] T010 [US1] Input in `src/scenes/OpeningScene.ts` (research.md R2, R5): keys and presses become `key` and `press` events with today's guards; a press outside the links in `toStart` records its pointer and its release, when not cancelled, becomes `release`; `pageActivated()` is read inside the handler; links work on every title screen and are ignored during the opening (FR-002, FR-004; data-model.md `Start press.pointerId`)
-- [ ] T011 [US1] The wait in `update` of `src/scenes/OpeningScene.ts` (research.md R4): `startedAt` from `performance.now()` on entering `starting`, `startsNow(sound.themeReadiness(), …)` each frame, and the loading prompt drawn once when `promptFor` changes; move the drop of `linkPress` out of `showTitleScreen` to the resize, the start of an opening and its end, so this redraw keeps a press on a link (FR-003, FR-006; data-model.md `Start.startedAt`)
-- [ ] T012 [US1] Leaving for the select in `src/scenes/OpeningScene.ts` (research.md R6): `status.playing` and `status.titleScreen` keep their values until `SHUTDOWN`, so the M listener of `src/main.ts` never mutes in the frame between; the theme's `onEnded` still sets `music` to `off` (FR-002, FR-004, FR-008; data-model.md `Opening status.playing`, `Opening status.music`)
-- [ ] T013 [US1] Run quickstart `sc002`, `sc003`, `sc005` and `mouse` on `pnpm preview` and fix what fails (US1 AS2 to AS4; SC-002, SC-003, SC-005)
+- [x] T009 [US1] Replace the phases of `src/scenes/OpeningScene.ts` with `TitlePhase` and one method `go(event)` that applies `nextPhase` and the side effects of data-model.md "Title phase": `create` enters `toStart` and shows the title screen, then calls `loadTheme`; `showTitleScreen` draws `promptFor`'s text; leaving `playing` fades or stops the theme as `hold` does today; the idle count and the `HIDDEN` and `VISIBLE` listeners carry over to the new phases and get their new conditions in T014 (FR-001, FR-004, FR-005; data-model.md `Opening status.titleScreen`)
+- [x] T010 [US1] Input in `src/scenes/OpeningScene.ts` (research.md R2, R5): keys and presses become `key` and `press` events with today's guards; a press outside the links in `toStart` records its pointer and its release, when not cancelled, becomes `release`; `pageActivated()` is read inside the handler; links work on every title screen and are ignored during the opening (FR-002, FR-004; data-model.md `Start press.pointerId`)
+- [x] T011 [US1] The wait in `update` of `src/scenes/OpeningScene.ts` (research.md R4): `startedAt` from `performance.now()` on entering `starting`, `startsNow(sound.themeReadiness(), …)` each frame, and the loading prompt drawn once when `promptFor` changes; move the drop of `linkPress` out of `showTitleScreen` to the resize, the start of an opening and its end, so this redraw keeps a press on a link (FR-003, FR-006; data-model.md `Start.startedAt`)
+- [x] T012 [US1] Leaving for the select in `src/scenes/OpeningScene.ts` (research.md R6): `status.playing` and `status.titleScreen` keep their values until `SHUTDOWN`, so the M listener of `src/main.ts` never mutes in the frame between; the theme's `onEnded` still sets `music` to `off` (FR-002, FR-004, FR-008; data-model.md `Opening status.playing`, `Opening status.music`)
+- [x] T013 [US1] Run quickstart `sc002`, `sc003`, `sc005` and `mouse` on `pnpm preview` and fix what fails (US1 AS2 to AS4; SC-002, SC-003, SC-005)
 
 **Checkpoint**: three inputs from page load to a run, with music, on desktop and touch.
 
@@ -75,8 +75,8 @@ description: "Task list for spec 032, opening with sound"
 
 **Independent Test**: quickstart checks `sc004`, `sc004stopped`, `hidden`.
 
-- [ ] T014 [US2] The idle count and a hidden page in `src/scenes/OpeningScene.ts` (research.md R7): the count runs in `toPlay` only and fires `replay` once due and `sound.mayReplay()`; `HIDDEN` becomes the `hidden` event (the opening ends, a waiting start is dropped) and `VISIBLE` restarts the count; nothing here calls `unlock()` (FR-003, FR-005; research.md R3)
-- [ ] T015 [US2] Run quickstart `sc004`, `sc004stopped` and `hidden` and fix what fails (US2 AS1, AS2; SC-004)
+- [x] T014 [US2] The idle count and a hidden page in `src/scenes/OpeningScene.ts` (research.md R7): the count runs in `toPlay` only and fires `replay` once due and `sound.mayReplay()`; `HIDDEN` becomes the `hidden` event (the opening ends, a waiting start is dropped) and `VISIBLE` restarts the count; nothing here calls `unlock()` (FR-003, FR-005; research.md R3)
+- [x] T015 [US2] Run quickstart `sc004`, `sc004stopped` and `hidden` and fix what fails (US2 AS1, AS2; SC-004)
 
 **Checkpoint**: the attract loop runs with music.
 
@@ -88,8 +88,8 @@ description: "Task list for spec 032, opening with sound"
 
 **Independent Test**: quickstart checks `sc001`, `room`, `sc006`.
 
-- [ ] T016 [US3] Run quickstart `sc001`, `room` (with `pnpm relay`) and `sc006` and fix what fails (US1 AS1; US3 AS1 to AS3; SC-001, SC-006)
-- [ ] T017 [US3] Bring the comments up to the new flow in `src/ui/firstScreen.ts`, `src/ui/openingIdle.ts`, `src/ui/text.ts`, `src/audio/theme.ts`, `src/audio/sound.ts`, `src/debug/flags.ts`, `src/debug/api.ts`, `src/scenes/OpeningScene.ts` and `src/main.ts`; in `src/main.ts` say that its listeners are the only place that asks for sound, and why (research.md R3); then run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build`
+- [x] T016 [US3] Run quickstart `sc001`, `room` (with `pnpm relay`) and `sc006` and fix what fails (US1 AS1; US3 AS1 to AS3; SC-001, SC-006)
+- [x] T017 [US3] Bring the comments up to the new flow in `src/ui/firstScreen.ts`, `src/ui/openingIdle.ts`, `src/ui/text.ts`, `src/audio/theme.ts`, `src/audio/sound.ts`, `src/debug/flags.ts`, `src/debug/api.ts`, `src/scenes/OpeningScene.ts` and `src/main.ts`; in `src/main.ts` say that its listeners are the only place that asks for sound, and why (research.md R3); then run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build`
 
 **Checkpoint**: all stories work; the code of slice 2 is complete.
 

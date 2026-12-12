@@ -1,4 +1,4 @@
-/** What a page load starts on (specs/028-opening-first research.md R3, data-model.md `First screen`). */
+/** What a page load starts on (specs/028-opening-first research.md R3, specs/032-opening-sound FR-001). */
 export interface FirstScreenInput {
   /** `?debug=1`: test mode. */
   readonly debug: boolean;
@@ -9,8 +9,9 @@ export interface FirstScreenInput {
 }
 
 /**
- * The first screen of a page load: the opening, except for a room link, which goes through the select
- * straight to the friend menu, and for test mode without `?opening=1`.
+ * The first scene of a page load: `opening`, which shows the title screen and waits there for the
+ * input that starts the opening, except for a room link, which goes through the select straight to
+ * the friend menu, and for test mode without `?opening=1`.
  */
 export function firstScreen({ debug, opening, joinsRoom }: FirstScreenInput): 'opening' | 'select' {
   if (joinsRoom) return 'select';

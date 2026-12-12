@@ -30,11 +30,11 @@ const flags = readUrlFlags(window.location.search);
 const pageSeed = flags.seed ?? crypto.getRandomValues(new Uint32Array(1))[0] ?? 0;
 
 // The page's only audio: created inside the first user gesture (browsers refuse audio before one)
-// and resumed on every later gesture, which also covers iOS suspending it after an app switch.
+// and resumed on every later gesture, which also covers iOS suspending it after an app switch. The
+// title screen's first opening starts only once it runs (specs/032-opening-sound FR-002, FR-003).
 const player = createSoundPlayer();
-// The opening theme (specs/025-title-opening research.md R8): fetched once the first opening
-// has started, decoded with the page's context as soon as one exists; any failure leaves the opening
-// silent.
+// The opening theme (specs/025-title-opening research.md R8): fetched once the title screen is
+// shown, decoded with the page's context as soon as one exists; any failure leaves the opening silent.
 const theme = createThemeLoader(
   (url) =>
     fetch(url).then((response) =>
@@ -43,6 +43,11 @@ const theme = createThemeLoader(
   (bytes) => player.decode(bytes),
 );
 const sound = createSound(player, createSoundSettingsStore(browserStorage()), theme);
+// These listeners are the only place that asks the browser for sound. Chrome lets a page resume its
+// context at any moment after one input, so asking anywhere else, as when the 15 s of the title screen
+// end or the page is shown again, would bring back sound the browser had stopped; and Safari accepts
+// the request only inside an input. They capture on `window`, so they run before Phaser hands the same
+// event to the scene (specs/032-opening-sound research.md R3).
 const unlockAudio = (): void => {
   player.unlock();
   theme.prepare();
@@ -54,8 +59,8 @@ for (const type of ['pointerup', 'touchend', 'click', 'keydown']) {
 // their scene, the M key and the debug API.
 const openingStatus = createOpeningStatus();
 // M mutes and unmutes on every screen, except while typing in a text field (the room code) and
-// while the opening plays or the title screen shows: there M only does what any other key does
-// (specs/028-opening-first research.md R5). This listener runs before Phaser's, so before M acts.
+// while the opening plays or the title screen shows, up to the frame in which the select takes over:
+// there M only does what any other key does (specs/032-opening-sound research.md R6). This listener runs before Phaser's, so before M acts.
 window.addEventListener('keydown', (event) => {
   if (event.code !== 'KeyM' || event.repeat || event.ctrlKey || event.metaKey || event.altKey) {
     return;
@@ -101,7 +106,7 @@ const openingScene = new OpeningScene(sound, effects, openingStatus);
 const reloadSeat =
   flags.room === undefined ? undefined : savedSeat(window.history.state, flags.room);
 const roomScene = new RoomScene(coop, gameOptions, reloadSeat);
-// Phaser starts the first scene of its list: the opening or the select (specs/028-opening-first R3).
+// Phaser starts the first scene of its list: the title screen's or the select (specs/028-opening-first R3).
 const opensOn = firstScreen({
   debug: flags.debug,
   opening: flags.opening,

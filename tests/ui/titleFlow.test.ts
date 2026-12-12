@@ -40,4 +40,9 @@ describe('title flow (specs/032-opening-sound FR-002 to FR-005, FR-007)', () => 
     expect(promptFor('starting', 500)).toBe('Loading the music…');
     expect(promptFor('toPlay', 0)).toBe('Tap or press a key to play');
   });
+
+  it('keeps the loading prompt to the starting phase, however old the last start is', () => {
+    expect(promptFor('toStart', 5000)).toBe('Tap or press a key to start');
+    expect(promptFor('toPlay', 5000)).toBe('Tap or press a key to play');
+  });
 });
