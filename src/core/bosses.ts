@@ -38,6 +38,7 @@ import { defeatEnemy, dropFallenTiles } from './combat';
 import { ENEMY_STATS, isBoss } from './enemies';
 import { recordEvent } from './events';
 import { nextFloat, nextInt } from './rng';
+import { endSkillEffect } from './skillStep';
 import { contactFactor, heroHalf } from './stats';
 import { TURN, turnAngle, turnCosSin } from './trig';
 import type {
@@ -380,7 +381,10 @@ function landAttack(state: RunState, areas: readonly Warning[], credit: number):
       player.health = Math.max(0, player.health - damage);
       recordEvent(state, 'hurt', player.id);
       recordEvent(state, 'attackHit', player.id);
-      if (player.health <= 0) dropFallenTiles(player);
+      if (player.health <= 0) {
+        dropFallenTiles(player);
+        endSkillEffect(player);
+      }
     }
   }
   for (let index = 0; index < state.enemies.length;) {
@@ -593,7 +597,10 @@ export function stepBurns(state: RunState): void {
         player.health = Math.max(0, player.health - damage);
         recordEvent(state, 'hurt', player.id);
         recordEvent(state, 'burnHit', player.id, 'streak');
-        if (player.health <= 0) dropFallenTiles(player);
+        if (player.health <= 0) {
+          dropFallenTiles(player);
+          endSkillEffect(player);
+        }
       }
     }
     const credit = bossOf(state, burn.boss)?.target ?? 0;

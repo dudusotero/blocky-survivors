@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
+import { MOVE_AXIS_MAX, SLAM_RADIUS, ZIP_DISTANCE } from '../../src/core/balance';
 import { hashState } from '../../src/core/hash';
 import { createRun, stepRun } from '../../src/core/run';
-import type { GameEventKind, HeroKind } from '../../src/core/types';
+import { SKILL_STATS } from '../../src/core/skills';
+import type {
+  Enemy,
+  GameEventKind,
+  HeroKind,
+  InputCommand,
+  RegularKind,
+  RunState,
+} from '../../src/core/types';
+import { runWithBoss } from './bossFixtures';
 import { walkToGems } from './scripts';
 
 /** Ticks of a recorded run: a minute, with Anvil due at 0:30. */
@@ -101,4 +111,187 @@ describe('runs without a skill press (US5, FR-001)', () => {
     if (heroes.includes('brick')) expect(run.seen.has('pulse')).toBe(true);
     expect(run.state.players.every((player) => !('skill' in player))).toBe(true);
   });
+});
+
+const STILL: InputCommand = { moveX: 0, moveY: 0 };
+const PRESS: InputCommand = { moveX: 0, moveY: 0, skill: true };
+
+/** A run of `heroes` without enemies, spawns or bosses, so only the skill acts. */
+function quietRun(...heroes: HeroKind[]): RunState {
+  const state = createRun({ seed: 1, heroes, invulnerable: false });
+  state.nextSpawnTick = Number.MAX_SAFE_INTEGER;
+  state.bossNext = { ...state.bossNext, due: Number.MAX_SAFE_INTEGER };
+  return state;
+}
+
+function addEnemy(state: RunState, kind: RegularKind, x: number, y: number, health = 1e9): Enemy {
+  const enemy: Enemy = { id: state.nextId, kind, x, y, px: x, py: y, health };
+  state.nextId += 1;
+  state.enemies.push(enemy);
+  return enemy;
+}
+
+function count(state: RunState, kind: GameEventKind, player = 0): number {
+  return state.events
+    .filter((event) => event.kind === kind && event.player === player)
+    .reduce((sum, event) => sum + event.count, 0);
+}
+
+describe('using a skill (FR-001)', () => {
+  it.each(['dash', 'brick', 'orbit'] as const)(
+    '%s: one event and full countdowns from the use, ready again one recharge later',
+    (hero) => {
+      const state = quietRun(hero);
+      const player = state.players[0]!;
+      const { name, effectTicks, rechargeTicks } = SKILL_STATS[hero];
+      stepRun(state, [STILL]);
+      expect('skill' in player).toBe(false);
+      stepRun(state, [PRESS]);
+      expect(state.events).toEqual([{ kind: name, player: 0, enemy: null, count: 1 }]);
+      expect(Object.keys(player).at(-1)).toBe('skill');
+      expect(player.skill).toEqual({
+        effect: Math.max(0, effectTicks - 1),
+        recharge: rechargeTicks - 1,
+      });
+      // Presses during the whole recharge do nothing; the next tick uses the skill again.
+      for (let tick = 1; tick < rechargeTicks; tick++) {
+        stepRun(state, [PRESS]);
+        if (count(state, name) > 0) throw new Error(`used again after ${tick} ticks`);
+      }
+      expect(player.skill).toEqual({ effect: 0, recharge: 0 });
+      stepRun(state, [PRESS]);
+      expect(count(state, name)).toBe(1);
+      expect(player.skill!.recharge).toBe(rechargeTicks - 1);
+    },
+  );
+
+  it('does nothing in the step of an offer, whose countdowns wait too', () => {
+    const state = quietRun('brick');
+    const player = state.players[0]!;
+    player.offer = [{ item: 'breather', card: 'fallback', level: null }];
+    player.offerSource = 'level';
+    const before = hashState(state);
+    stepRun(state, [PRESS]);
+    expect(hashState(state)).toBe(before);
+    stepRun(state, [{ ...PRESS, choice: 0 }]);
+    expect(player.offer).toBeNull();
+    expect('skill' in player).toBe(false);
+
+    stepRun(state, [PRESS]);
+    const used = { ...player.skill };
+    player.offer = [{ item: 'breather', card: 'fallback', level: null }];
+    player.offerSource = 'level';
+    stepRun(state, [{ ...STILL, choice: 0 }]);
+    expect(player.skill).toEqual(used);
+  });
+
+  it('does nothing with a give-up, alone or in a room', () => {
+    const alone = quietRun('brick');
+    stepRun(alone, [{ ...PRESS, giveUp: true }]);
+    expect(alone.endReason).toBe('gaveUp');
+    expect('skill' in alone.players[0]!).toBe(false);
+
+    const room = quietRun('brick', 'orbit');
+    stepRun(room, [STILL, { ...PRESS, giveUp: true }]);
+    expect(room.players[1]!.health).toBe(0);
+    expect('skill' in room.players[1]!).toBe(false);
+  });
+
+  it('does nothing while the hero is down (US5 AS2)', () => {
+    const state = quietRun('brick', 'orbit');
+    state.players[1]!.health = 0;
+    stepRun(state, [STILL, PRESS]);
+    expect(state.events).toEqual([]);
+    expect('skill' in state.players[1]!).toBe(false);
+  });
+
+  it('a fall ends the effect and not the recharge', () => {
+    const ways: Record<string, (state: RunState) => InputCommand> = {
+      contact: (state) => {
+        addEnemy(state, 'cube', 1000, 0);
+        return STILL;
+      },
+      'give-up': () => ({ ...STILL, giveUp: true }),
+    };
+    for (const [way, fall] of Object.entries(ways)) {
+      const state = quietRun('brick', 'orbit');
+      const orbit = state.players[1]!;
+      orbit.x = 1000;
+      stepRun(state, [STILL, PRESS]);
+      const { recharge } = orbit.skill!;
+      orbit.health = 0.001;
+      stepRun(state, [STILL, fall(state)]);
+      expect(orbit.health, way).toBe(0);
+      expect(orbit.skill, way).toEqual({ effect: 0, recharge: recharge - 1 });
+      stepRun(state, [STILL, STILL]);
+      expect(orbit.skill, way).toEqual({ effect: 0, recharge: recharge - 2 });
+    }
+  });
+});
+
+const DIRECTIONS = [-1, 0, 1]
+  .flatMap((x) => [-1, 0, 1].map((y) => ({ x, y })))
+  .filter(({ x, y }) => x !== 0 || y !== 0);
+
+describe('Zip (US1, FR-002)', () => {
+  /** Steps Dash once with `command` and expects it `ZIP_DISTANCE` further along (x, y). */
+  function expectJump(state: RunState, command: InputCommand, x: number, y: number): void {
+    const dash = state.players[0]!;
+    const from = { x: dash.x, y: dash.y };
+    stepRun(state, [command]);
+    const length = Math.sqrt(x * x + y * y);
+    expect(dash.x - from.x).toBeCloseTo((x / length) * ZIP_DISTANCE, 9);
+    expect(dash.y - from.y).toBeCloseTo((y / length) * ZIP_DISTANCE, 9);
+    expect({ x: dash.px, y: dash.py }).toEqual(from);
+    expect(dash.crowd).toBe(1);
+  }
+
+  it.each(DIRECTIONS)('jumps its distance in one tick along ($x, $y) (AS1)', ({ x, y }) => {
+    // Fully tilted, then half tilted, with enemies in the way.
+    for (const tilt of [MOVE_AXIS_MAX, 63]) {
+      const state = quietRun('dash');
+      for (let i = 1; i <= 4; i++) addEnemy(state, 'slab', x * 30 * i, y * 30 * i);
+      expectJump(state, { moveX: x * tilt, moveY: y * tilt, skill: true }, x, y);
+      expect(state.players[0]!.facing).toEqual({ x: x * tilt, y: y * tilt });
+    }
+  });
+
+  it('without a move jumps along the last one, and right at the start', () => {
+    const state = quietRun('dash');
+    expectJump(state, PRESS, 1, 0);
+    const moved = quietRun('dash');
+    stepRun(moved, [{ moveX: -40, moveY: 90 }]);
+    stepRun(moved, [STILL]);
+    expectJump(moved, PRESS, -40, 90);
+    // While it recharges a press walks on as usual.
+    const { x } = moved.players[0]!;
+    stepRun(moved, [{ moveX: MOVE_AXIS_MAX, moveY: 0, skill: true }]);
+    expect(moved.players[0]!.x - x).toBeCloseTo(3, 9);
+  });
+
+  it.each(DIRECTIONS)(
+    'leaves a Slam from its centre in its land tick along ($x, $y) (AS2)',
+    (d) => {
+      for (const skill of [true, false]) {
+        const { state } = runWithBoss({ heroes: ['dash'], attack: 'slam' });
+        const dash = state.players[0]!;
+        dash.x = 100;
+        stepRun(state, [STILL]);
+        const warning = state.warnings[0]!;
+        expect(warning.radius).toBe(SLAM_RADIUS);
+        while (state.tick < warning.land) {
+          dash.x = warning.x;
+          dash.y = warning.y;
+          dash.health = 100;
+          stepRun(state, [STILL]);
+        }
+        dash.x = warning.x;
+        dash.y = warning.y;
+        const move = { moveX: d.x * MOVE_AXIS_MAX, moveY: d.y * MOVE_AXIS_MAX };
+        stepRun(state, [skill ? { ...move, skill } : move]);
+        expect(count(state, 'attackImpact', -1)).toBe(1);
+        expect(count(state, 'attackHit')).toBe(skill ? 0 : 1);
+      }
+    },
+  );
 });

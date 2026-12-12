@@ -7,6 +7,7 @@ import { fireEmberstep } from './emberstep';
 import { dropGem } from './gems';
 import { fireHopwire } from './hopwire';
 import { baseWeapon } from './items';
+import { endSkillEffect } from './skillStep';
 import { fireSkimmer } from './skimmer';
 import { fireTagalong } from './tagalong';
 import { fireStamper } from './stamper';
@@ -301,7 +302,10 @@ export function applyContactDamage(state: RunState): void {
     const health = Math.max(0, player.health - damage);
     if (health < player.health) recordEvent(state, 'hurt', player.id);
     player.health = health;
-    if (health <= 0) dropFallenTiles(player);
+    if (health <= 0) {
+      dropFallenTiles(player);
+      endSkillEffect(player);
+    }
   }
 }
 

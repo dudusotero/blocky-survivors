@@ -15,6 +15,7 @@ import { HERO_STATS } from './heroes';
 import { applyChoices, drawOffers, giveItem, startBuild } from './offers';
 import { createRng } from './rng';
 import { updateReviving } from './revive';
+import { countSkills, endSkillEffect, useSkill } from './skillStep';
 import { recycleEnemies, spawnEnemies } from './spawn';
 import {
   EMPTY_COMMAND,
@@ -98,15 +99,20 @@ export function createRun(config: RunConfig): RunState {
  * Moves living players by their command; every direction shares the player's top `heroSpeed`,
  * scaled by the crowd speed factor counted before the move and kept as `player.crowd` (1 for a
  * still or fallen player; specs/006-collisions/research.md R5). A non-zero move also becomes the
- * player's `facing` (specs/011-new-weapons-1 research.md R6).
+ * player's `facing` (specs/011-new-weapons-1 research.md R6). A command with `skill: true` first
+ * uses the hero's skill, if it is ready; a Zip replaces the walk and leaves `crowd` at 1
+ * (specs/029-hero-skills research.md R2).
  */
 function movePlayers(state: RunState, commands: readonly InputCommand[]): void {
   for (const player of state.players) {
     player.crowd = 1;
     if (player.health <= 0) continue;
-    const { moveX, moveY } = commands[player.id] ?? EMPTY_COMMAND;
+    const command = commands[player.id] ?? EMPTY_COMMAND;
+    const jumped = command.skill === true && useSkill(state, player, command);
+    const { moveX, moveY } = command;
     if (moveX === 0 && moveY === 0) continue;
     player.facing = { x: moveX, y: moveY };
+    if (jumped) continue;
     player.crowd = crowdFactor(state, player, moveX, moveY);
     const length = Math.sqrt(moveX * moveX + moveY * moveY);
     const scale = (heroSpeed(player) * player.crowd) / Math.max(MOVE_AXIS_MAX, length);
@@ -159,7 +165,9 @@ function copyPreviousPositions(state: RunState): void {
  *    when the count is a multiple of `MERGE_INTERVAL` (specs/015-merging-gems data-model.md, step
  *    order); with more than one player, down heroes gather revive progress after contact damage and
  *    regeneration (`updateReviving`, specs/022-coop-revive-four research.md R1), so a decision step
- *    leaves it as it is; when every hero's health reaches zero the run ends with `endReason = 'died'`.
+ *    leaves it as it is; then the countdowns of used skills drop by 1 (`countSkills`,
+ *    specs/029-hero-skills research.md R2); when every hero's health reaches zero the run ends with
+ *    `endReason = 'died'`.
  *
  * Returns whether this call replaced `state.events` (and `state.merges` with them): true after a tick, a give-up step, a partial
  * give-up or a decision step that applied a choice; false when the run is over or a decision step had no valid choice (the
@@ -196,6 +204,7 @@ export function stepRun(state: RunState, commands: readonly InputCommand[]): boo
       player.offersOwed = 0;
       player.chestsOwed = 0;
       dropFallenTiles(player);
+      endSkillEffect(player);
     }
     if (state.players.some((player) => player.offer !== null)) {
       applyChoices(state, commands);
@@ -219,6 +228,7 @@ export function stepRun(state: RunState, commands: readonly InputCommand[]): boo
   applyContactDamage(state);
   applyRegeneration(state);
   updateReviving(state);
+  countSkills(state);
   updateGems(state);
   updateChests(state);
   state.tick += 1;
