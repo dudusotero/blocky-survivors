@@ -33,6 +33,11 @@ export interface Browser {
   press: boolean;
   /** Drops the current socket as if the network broke. */
   drop: (() => void) | null;
+  /**
+   * Cuts the network under the current socket, as a switch of network does: only the page's side
+   * closes, so the relay keeps the old connection until 5 s of silence.
+   */
+  cut: (() => void) | null;
   /** The relay's side of the current socket, or null. */
   conn: Connection | null;
   /** The page is frozen: it answers no relay ping (so the relay counts it silent). */
@@ -62,7 +67,8 @@ export interface Harness {
   beat(): void;
   /**
    * Browser `who` reloads its page: the old page drops for good, and a fresh one that knows only the
-   * room code takes its place in `browsers` and joins.
+   * room code and the seat it had in the run (as main.ts keeps them) takes its place in `browsers`
+   * and joins.
    */
   reload(who: Who): Browser;
 }
@@ -92,6 +98,7 @@ export function createHarness(count = 2): Harness {
       axes: { moveX: 0, moveY: 0 },
       press: false,
       drop: null,
+      cut: null,
       conn: null,
       frozen: false,
       hidden: false,
@@ -129,6 +136,12 @@ export function createHarness(count = 2): Harness {
         if (!open) return;
         open = false;
         queue.push(() => rooms.close(conn, harness.now));
+        handlers.onClose();
+      };
+      me.cut = () => {
+        if (!open) return;
+        open = false;
+        me.conn = null;
         handlers.onClose();
       };
       return {
@@ -185,11 +198,11 @@ export function createHarness(count = 2): Harness {
     },
     reload(who) {
       const old = browserOf(harness, who);
-      const code = old.coop.view().code ?? '';
+      const { code, runSeat } = old.coop.view();
       const fresh = browser();
       browsers[browsers.indexOf(old)] = fresh;
       old.drop?.();
-      fresh.coop.joinRoom(code);
+      fresh.coop.joinRoom(code ?? '', runSeat ?? undefined);
       harness.pump();
       return fresh;
     },

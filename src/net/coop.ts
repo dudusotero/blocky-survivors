@@ -103,6 +103,11 @@ export interface CoopView {
   readonly rejoinSeconds: number | null;
   /** The page has its seat back and waits for the run state (no screen of the room meanwhile). */
   readonly awaitingState: boolean;
+  /**
+   * The local player id while a run is live or the page is rejoining, else null: the seat a reload
+   * asks for (specs/031-coop-wait-reconnect research.md R8).
+   */
+  readonly runSeat: number | null;
 }
 
 export interface Coop {
@@ -119,8 +124,11 @@ export interface Coop {
   /** Whether the host may start now: at least two present, every one picked and on the room screen. */
   canStart(): boolean;
   createRoom(): void;
-  /** Joins the room `code`; an invalid code gives the notice `notFound` at once. */
-  joinRoom(code: string): void;
+  /**
+   * Joins the room `code`; an invalid code gives the notice `notFound` at once. `seat` is the seat a
+   * reloaded page had in its run (specs/031-coop-wait-reconnect research.md R8).
+   */
+  joinRoom(code: string, seat?: number): void;
   pick(hero: HeroKind): void;
   /**
    * Host only, once `canStart`: sends `begin` and the setup (the present seats added) and starts
@@ -641,6 +649,10 @@ export function createCoop(
         if (message.reason === 'tooLarge' || message.reason === 'bad') return lose();
         pending = false;
         if (rejoining) {
+          // The relay may still hold this page's old connection (up to 5 s of silence, for example
+          // after a switch of network): the next try may find the seat held
+          // (specs/031-coop-wait-reconnect research.md R7).
+          if (message.reason === 'started') return startRejoin(clock());
           // No seat to take back: the run ended, or the seat is no longer held.
           lose(message.reason === 'ended' ? 'ended' : 'connectionLost');
           return;
@@ -713,6 +725,7 @@ export function createCoop(
             ? Math.max(0, Math.ceil((rejoinDeadline - now) / 1000))
             : null,
         awaitingState: stateDue !== null,
+        runSeat: runLive || rejoining ? local : null,
       };
     },
     get session() {
@@ -742,7 +755,7 @@ export function createCoop(
       pending = true;
       sendClient({ kind: 'create', version });
     },
-    joinRoom(roomCode) {
+    joinRoom(roomCode, seat) {
       if (role !== null || pending || rejoining) return;
       if (!isRoomCode(roomCode)) {
         notice = 'notFound';
@@ -750,7 +763,12 @@ export function createCoop(
       }
       notice = null;
       pending = true;
-      sendClient({ kind: 'join', code: roomCode, version });
+      sendClient({
+        kind: 'join',
+        code: roomCode,
+        version,
+        ...(seat === undefined ? {} : { seat }),
+      });
     },
     pick(hero) {
       if (role === null) return;

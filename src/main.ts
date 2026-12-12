@@ -8,6 +8,7 @@ import { EMPTY_DRAWN, installDebugApi, roomSnapshot, topSceneKey } from './debug
 import { readUrlFlags } from './debug/flags';
 import { isTextEntryTarget } from './input/textEntry';
 import { createCoop } from './net/coop';
+import { savedSeat, withSeat } from './net/heldSeat';
 import { relayAddress } from './net/relayAddress';
 import { connect } from './net/socket';
 import { GAME_VERSION } from './net/version';
@@ -95,7 +96,11 @@ const gameScene = new GameScene(gameOptions, sound, effects, coop);
 const titleScene = new TitleScene(coop, flags.room);
 // The opening and the title screen, which start the select (specs/028-opening-first).
 const openingScene = new OpeningScene(sound, effects, openingStatus);
-const roomScene = new RoomScene(coop, gameOptions);
+// A page that reloads during a room's run asks for its own seat: read here, before `syncAddress`
+// first writes the history entry (specs/031-coop-wait-reconnect research.md R8).
+const reloadSeat =
+  flags.room === undefined ? undefined : savedSeat(window.history.state, flags.room);
+const roomScene = new RoomScene(coop, gameOptions, reloadSeat);
 // Phaser starts the first scene of its list: the opening or the select (specs/028-opening-first R3).
 const opensOn = firstScreen({
   debug: flags.debug,
@@ -131,20 +136,26 @@ game.events.on(Phaser.Core.Events.VISIBLE, () => coop?.setPageHidden(false));
 // The page's keep-alive to the relay, also while paused, waiting or hidden (a timer keeps running,
 // throttled, in a hidden tab; specs/022-coop-revive-four research.md R6, R10).
 // While in a room the page address carries `room=<code>` beside its other parameters, so a reload
-// takes the seat back with `?debug=1` and the rest kept; leaving the room removes it (R10).
-const syncAddress = (code: string | null): void => {
+// takes the seat back with `?debug=1` and the rest kept; leaving the room removes it (R10). During a
+// run the tab's history entry also keeps the seat, so the reload asks for that one
+// (specs/031-coop-wait-reconnect research.md R8). Both are written only when one of them changes.
+let keptSeat: string | undefined;
+const syncAddress = (code: string | null, seat: number | null): void => {
   const params = new URLSearchParams(window.location.search);
-  if (params.get('room') === code) return;
+  const kept = JSON.stringify([code, seat]);
+  if (params.get('room') === code && keptSeat === kept) return;
+  keptSeat = kept;
   if (code === null) params.delete('room');
   else params.set('room', code);
   const query = params.toString();
   const address = `${window.location.pathname}${query === '' ? '' : `?${query}`}${window.location.hash}`;
-  window.history.replaceState(window.history.state, '', address);
+  window.history.replaceState(withSeat(window.history.state, code, seat), '', address);
 };
 if (coop !== null) {
   setInterval(() => {
     coop.tick();
-    syncAddress(coop.view().code);
+    const { code, runSeat } = coop.view();
+    syncAddress(code, runSeat);
   }, 250);
 }
 

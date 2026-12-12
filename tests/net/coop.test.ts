@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { hashState } from '../../src/core/hash';
 import { REJOIN_MS, RELAY_SILENCE_MS, RETRY_MS, STATE_WAIT_MS } from '../../src/net/coop';
+import type { LockstepSession } from '../../src/net/session';
 import {
   createAndJoin,
   createHarness,
   dropConnection,
+  FRAME_MS,
   runFrames,
   runSteps,
   startRun,
@@ -309,6 +311,42 @@ describe('rejoin (specs/022-coop-revive-four research.md R8, R10, SC-002)', () =
     expect(h.guest.coop.view().connection).toBe('rejoining');
   });
 
+  it('refused every time with started, reads Connection lost 60 s after the loss (031 research.md R7)', () => {
+    const h = createHarness();
+    createAndJoin(h);
+    expect(startRun(h)).toBe(true);
+    runSteps(h, 30);
+    const old = h.host.conn!;
+    const lostAt = h.now;
+    h.host.cut!();
+    // The relay never counts the old connection as silent, so it never holds the seat.
+    while (h.host.coop.view().role !== null && h.now - lostAt < 2 * REJOIN_MS) {
+      h.rooms.heard(old, h.now);
+      runFrames(h, 1);
+    }
+    expect(h.host.coop.view()).toMatchObject({ role: null, notice: 'connectionLost' });
+    expect(h.now - lostAt).toBeGreaterThanOrEqual(REJOIN_MS);
+    expect(h.now - lostAt).toBeLessThanOrEqual(REJOIN_MS + 2 * FRAME_MS);
+  });
+
+  it('refuses a run whose wait does not fit its players: Could not rejoin (031 peer-messages.md)', () => {
+    const h = createHarness(3);
+    createAndJoin(h);
+    expect(startRun(h, undefined, { down: [1, 2], invulnerable: true })).toBe(true);
+    runSteps(h, 30);
+    const session = h.guest.coop.session as { waitData: LockstepSession['waitData'] };
+    const { waitData } = session;
+    // One list too few; the run itself and its hash are right.
+    session.waitData = (now) => {
+      const wait = waitData(now);
+      return { ...wait, cmds: wait.cmds.slice(1) };
+    };
+    dropConnection(h, 'host');
+    runFor(h, RETRY_MS + 100);
+    expect(h.host.coop.view()).toMatchObject({ role: null, notice: 'couldNotRejoin' });
+    expect(h.host.coop.view().rejoin).toMatchObject({ matched: false });
+  });
+
   it('rejoins with the same hash as the others', () => {
     const h = threeInRun();
     dropConnection(h, 1);
@@ -321,6 +359,52 @@ describe('rejoin (specs/022-coop-revive-four research.md R8, R10, SC-002)', () =
     }
     const hashes = h.browsers.map((b) => hashState(b.state!));
     expect(new Set(hashes).size).toBe(1);
+  });
+});
+
+describe('the seat of a run (specs/031-coop-wait-reconnect research.md R8)', () => {
+  it('is known during the run and while rejoining, and forgotten after it', () => {
+    const h = createHarness();
+    createAndJoin(h);
+    expect(h.guest.coop.view().runSeat).toBeNull();
+    expect(startRun(h)).toBe(true);
+    runSteps(h, 30);
+    expect(h.host.coop.view().runSeat).toBe(0);
+    expect(h.guest.coop.view().runSeat).toBe(1);
+    dropConnection(h, 'guest');
+    expect(h.guest.coop.view()).toMatchObject({ connection: 'rejoining', runSeat: 1 });
+    runFor(h, 6000);
+    expect(h.guest.coop.view()).toMatchObject({ connection: 'open', runSeat: 1 });
+    h.host.coop.endRun();
+    h.guest.coop.leave();
+    h.pump();
+    expect(h.host.coop.view().runSeat).toBeNull();
+    expect(h.guest.coop.view().runSeat).toBeNull();
+    h.guest.coop.createRoom();
+    h.pump();
+    expect(h.guest.coop.view()).toMatchObject({ role: 'host', runSeat: null });
+  });
+
+  it('is not given to another page while its player is connected', () => {
+    const h = createHarness(3);
+    h.host.coop.createRoom();
+    h.pump();
+    const code = h.host.coop.view().code!;
+    h.guest.coop.joinRoom(code);
+    h.pump();
+    expect(startRun(h, ['dash', 'orbit'])).toBe(true);
+    runSteps(h, 30);
+    const copy = h.browsers[2]!.coop;
+    copy.joinRoom(code, 1);
+    h.pump();
+    expect(copy.view()).toMatchObject({ notice: 'started', role: null, runSeat: null });
+    const { nextStep } = h.host.coop.session!;
+    runFrames(h, 60);
+    expect(h.host.coop.session!.nextStep).toBeGreaterThan(nextStep + 50);
+    for (const b of [h.host, h.guest]) {
+      expect(b.coop.sessionView()).toMatchObject({ status: ['here', 'here'], ended: null });
+      expect(b.coop.view().connection).toBe('open');
+    }
   });
 });
 
