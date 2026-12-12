@@ -236,7 +236,7 @@ describe('hero box (specs/013-pixel-art research.md R8)', () => {
   });
 });
 
-describe('selectLayout with Play with a friend (specs/021-online-coop T024)', () => {
+describe('selectLayout with Play together (specs/021-online-coop T024)', () => {
   it.each([
     [1280, 720],
     [390, 844],
@@ -251,7 +251,7 @@ describe('selectLayout with Play with a friend (specs/021-online-coop T024)', ()
       expect(friend.rect.width).toBeGreaterThanOrEqual(44);
       expect(friend.rect.height).toBeGreaterThanOrEqual(44);
       expect(friend.labelSize).toBeGreaterThanOrEqual(12);
-      expect(measure('Play with a friend', friend.labelSize, true).width).toBeLessThanOrEqual(
+      expect(measure('Play together', friend.labelSize, true).width).toBeLessThanOrEqual(
         friend.rect.width,
       );
       for (const size of texts(layout)) expect(size).toBeGreaterThanOrEqual(12);

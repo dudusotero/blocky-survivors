@@ -76,7 +76,7 @@ export interface SelectLayout {
   readonly hint: SelectText & { readonly x: number; readonly y: number };
   readonly options: { readonly rect: Rect; readonly labelSize: number };
   /**
-   * The Play with a friend button (specs/021-online-coop FR-001), shown only when a relay address
+   * The Play together button (specs/021-online-coop FR-001), shown only when a relay address
    * is known; null otherwise.
    */
   readonly friend: { readonly rect: Rect; readonly labelSize: number } | null;
@@ -112,7 +112,7 @@ const COMPACT_TOP = MENU_MARGIN + COMPACT_OPTIONS.height + 8;
 const COMPACT_BOTTOM_MARGIN = 8;
 /** Card line and hint sizes tried in order; names are 4 px larger. */
 const COMPACT_STEPS = [14, 13, 12] as const;
-/** Widest and narrowest the Play with a friend button gets, and its label sizes. */
+/** Widest and narrowest the Play together button gets, and its label sizes. */
 const FRIEND_WIDTH = 220;
 const FRIEND_MIN_WIDTH = 180;
 const FRIEND_LABEL_SIZES = [20, 18, 16] as const;
@@ -123,10 +123,10 @@ const LABEL_PADDING = 16;
 /** Width of the Options button (optionsLayout's select button). */
 const OPTIONS_WIDTH = 140;
 
-/** The largest label size whose "Play with a friend" fits a button `width` wide. */
+/** The largest label size whose "Play together" fits a button `width` wide. */
 function friendLabelSize(measure: Measure, width: number): number {
   for (const size of FRIEND_LABEL_SIZES) {
-    if (measure(COOP_TEXT.playWithFriend, size, true).width <= width - LABEL_PADDING) return size;
+    if (measure(COOP_TEXT.playTogether, size, true).width <= width - LABEL_PADDING) return size;
   }
   return FRIEND_LABEL_MIN;
 }
@@ -477,7 +477,7 @@ export function selectFits(layout: SelectLayout, width: number, height: number):
  * Lays out the character select on a `width` × `height` screen. Portrait screens and landscape
  * screens where it fits keep the regular (v0.6.0) layout; other landscape screens get the compact
  * one, with the largest text step whose layout fits (12 px when none does). With `withFriend` (a
- * relay address is known, specs/021-online-coop FR-001) the Play with a friend button joins Options.
+ * relay address is known, specs/021-online-coop FR-001) the Play together button joins Options.
  */
 export function selectLayout(
   width: number,

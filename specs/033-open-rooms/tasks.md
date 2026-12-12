@@ -107,9 +107,9 @@ No setup: no new dependency, folder or configuration. The first slice PR also ca
 
 ### Step 4b: the co-op screens
 
-- [ ] T031 [US1] In `src/scenes/RoomScene.ts`, the list on the menu: `browse` while it is shown, rows, texts, highlight, keys, taps and clicks; buttons follow `busy`; today's layout when `knowsOpen` is false (FR-001) (depends on T024, T025, T026, T027)
-- [ ] T032 [US2] In `src/scenes/RoomScene.ts`, the switch (tap, click, O; host only, with `knowsOpen`), the status lines of data-model.md "Texts" and Start in an open room (FR-002, FR-005) (depends on T031)
-- [ ] T033 [P] [US1] "Play together" on the select's button in `src/scenes/TitleScene.ts` and in the measure of `src/ui/selectLayout.ts`, with the tests and comments that name the old text (depends on T024)
+- [x] T031 [US1] In `src/scenes/RoomScene.ts`, the list on the menu: `browse` while it is shown, rows, texts, highlight, keys, taps and clicks; buttons follow `busy`; today's layout when `knowsOpen` is false (FR-001) (depends on T024, T025, T026, T027)
+- [x] T032 [US2] In `src/scenes/RoomScene.ts`, the switch (tap, click, O; host only, with `knowsOpen`), the status lines of data-model.md "Texts" and Start in an open room (FR-002, FR-005) (depends on T031)
+- [x] T033 [P] [US1] "Play together" on the select's button in `src/scenes/TitleScene.ts` and in the measure of `src/ui/selectLayout.ts`, with the tests and comments that name the old text (depends on T024)
 
 ### Step 4c: documents and final checks
 

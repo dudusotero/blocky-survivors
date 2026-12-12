@@ -199,17 +199,17 @@ export class TitleScene extends Phaser.Scene {
       .text(0, 0, TEXT.options, textStyle(20, TEXT_STYLE.color, true))
       .setOrigin(0.5);
     let optionsRect: ButtonRect = { x: 0, y: 0, width: 0, height: 0 };
-    // Play with a friend, only when a relay address is known.
+    // Play together, only when a relay address is known.
     const friendBack =
       coop === null ? null : this.add.rectangle(0, 0, 1, 1, UI_COLORS.button).setOrigin(0, 0);
     const friendLabel =
       coop === null
         ? null
         : this.add
-            .text(0, 0, COOP_TEXT.playWithFriend, textStyle(20, TEXT_STYLE.color, true))
+            .text(0, 0, COOP_TEXT.playTogether, textStyle(20, TEXT_STYLE.color, true))
             .setOrigin(0.5);
     let friendRect: ButtonRect | null = null;
-    /** A pointer pressed on Play with a friend: it opens the friend menu if lifted over it. */
+    /** A pointer pressed on Play together: it opens the friend menu if lifted over it. */
     let friendPress: number | null = null;
     /** A pointer pressed on the Options button: it opens Options if lifted over the button. */
     let optionsPress: number | null = null;
@@ -358,7 +358,7 @@ export class TitleScene extends Phaser.Scene {
       this.scene.start(GameScene.KEY, data);
     };
     // The friend menu (specs/021-online-coop FR-001).
-    const playWithFriend = (): void => {
+    const playTogether = (): void => {
       if (started || coop === null) return;
       started = true;
       this.scene.start(RoomScene.KEY, {});
@@ -388,7 +388,7 @@ export class TitleScene extends Phaser.Scene {
       } else if (code === KEY.O) {
         showOptions();
       } else if (code === KEY.F) {
-        playWithFriend();
+        playTogether();
       }
     });
 
@@ -414,7 +414,7 @@ export class TitleScene extends Phaser.Scene {
       if (friendPress !== null && friendPress === pointer.id) {
         friendPress = null;
         const over = friendRect !== null && rectContains(friendRect, pointer.x, pointer.y);
-        if (!pointer.wasCanceled && over) playWithFriend();
+        if (!pointer.wasCanceled && over) playTogether();
         return;
       }
       if (optionsPress !== null && optionsPress === pointer.id) {

@@ -80,7 +80,7 @@ describe('friend menu layout', () => {
       height,
     );
     for (const button of [menu.create, menu.field, menu.join, menu.back]) checkButton(button);
-    checkText(menu.heading, COOP_TEXT.playWithFriend);
+    checkText(menu.heading, COOP_TEXT.playTogether);
     // The longest notice may wrap to two lines on a phone; the others fit one line.
     checkText(menu.notice, COOP_TEXT.roomNotFound);
     expect(menu.fieldSize).toBeGreaterThanOrEqual(16);
