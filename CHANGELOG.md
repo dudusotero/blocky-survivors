@@ -35,6 +35,7 @@ The opening now always has its music: the page opens on the title screen, and yo
 - Test mode: `snapshot().titleScreen.promptText` and `snapshot().sound.running` (#227).
 - README and `CLAUDE.md` describe the new start (#229).
 - Spec 033 for open rooms, to see the rooms waiting for players and join one (#214, #228): documents only, it is not in the game.
+- Constitution 1.0.4 (#230): principle I and the technical constraints now say the co-op relay may also list the rooms open to everyone. A clarification (PATCH), no principle added or removed, and the relay does not do it yet.
 
 ## v0.26.0
 
