@@ -83,9 +83,10 @@ export const TEXT = {
 
 /** Every player-facing string of online co-op (specs/021-online-coop). */
 export const COOP_TEXT = {
-  /** The select's button (F) and the friend menu's heading. */
-  playWithFriend: 'Play with a friend',
-  /** The name of both from specs/033-open-rooms FR-004 on, also with a relay without open rooms. */
+  /**
+   * The select's button (F) and the co-op menu's heading, also with a relay without open rooms
+   * (specs/033-open-rooms FR-004).
+   */
   playTogether: 'Play together',
   createRoom: 'Create room',
   joinRoom: 'Join room',

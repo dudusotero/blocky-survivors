@@ -216,7 +216,7 @@ export interface SelectSnapshot {
   readonly hint: Rect;
   /** The Options button (its touch area). */
   readonly options: Rect;
-  /** The Play with a friend button, or null when no relay address is known (specs/021-online-coop). */
+  /** The Play together button, or null when no relay address is known (specs/021-online-coop). */
   readonly friend: Rect | null;
   /** Connection lost or The room was closed, shown in the hint's place; null otherwise. */
   readonly notice: string | null;
