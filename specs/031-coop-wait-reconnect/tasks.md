@@ -61,7 +61,7 @@ No setup: no new dependency, folder or configuration. The first slice PR also ca
 - [X] T015 [P] In `src/ui/text.ts`, add `COOP_LINES.waitingForGone` with the headings of FR-005 and `resultsHeading` (FR-006; data-model.md "Texts"). In `src/ui/giveUpInput.ts`, the keys of the waiting screen: Q leaves, P and Escape do nothing. Tests in `tests/ui/text.test.ts` (each heading; "Game over" in a room with each end reason, and the two headings of a run alone, SC-003) and `tests/ui/giveUpInput.test.ts`; in `tests/ui/pauseLayout.test.ts` the longest heading and the Leave button at the Web QA sizes, as the rejoining screen has (FR-005) (depends on T012)
 - [X] T016 [P] In `src/debug/api.ts`, add `waitingForGone` to the room snapshot, `waiting` true during the wait, and the pause screen `'waitingForGone'` (FR-007; contracts/debug-api.md), frozen like the rest, with a test in `tests/debug/api.test.ts` on two harness browsers (depends on T012)
 - [X] T017 [US1] In `src/scenes/GameScene.ts`, the waiting screen on the friend's pause panel (FR-005; research R11): after the rejoining screen and before every pause screen, offer line and line about other players; its heading follows the seconds and turns into the friend's pause when that comes next; keys as T015; no chat, skill or joystick; `pauseView` as T016; an open confirmation closes when the wait ends; "is back" follows `backAt` (depends on T015, T016)
-- [ ] T018 [US1] In `src/scenes/GameScene.ts`, switch the wait on: pass the ids of the standing heroes to `ready` in place of the empty list of T001 (research R10) (depends on T014, T017)
+- [X] T018 [US1] In `src/scenes/GameScene.ts`, switch the wait on: pass the ids of the standing heroes to `ready` in place of the empty list of T001 (research R10) (depends on T014, T017)
 
 **Checkpoint**: a short drop of the last player standing no longer ends the run.
 
@@ -74,14 +74,14 @@ No setup: no new dependency, folder or configuration. The first slice PR also ca
 **Independent Test**: quickstart.md C4, C5 and C7.
 
 - [X] T019 [US2] In `src/scenes/GameScene.ts`, take the heading of the results from `resultsHeading`, in a room and alone (FR-006) (depends on T015)
-- [ ] T020 [US2] Play quickstart.md C1, C4, C5 and C7 once in two local pages, the author's check before Web QA, and fix what they show in `src/scenes/GameScene.ts`: the seconds count down, Q then Y leaves at once, and the results read "Game over" (depends on T018, T019)
+- [X] T020 [US2] Play quickstart.md C1, C4, C5 and C7 once in two local pages, the author's check before Web QA, and fix what they show in `src/scenes/GameScene.ts`: the seconds count down, Q then Y leaves at once, and the results read "Game over" (depends on T018, T019)
 
 ---
 
 ## Phase 5: Documents and checks (slice 2)
 
-- [ ] T021 [P] Update `README.md`: the paragraph on lost connections (line 47) says that when nobody else is standing the run waits up to 60 seconds and goes on with the hero where it stood, and that otherwise the hero is down as before; the paragraph on going down (line 45), if it says when a run ends, agrees with it; the Debug section names `waitingForGone`; the Roadmap moves the co-op fix from Next to Done and renumbers Next. Update `CLAUDE.md`: `src/net/` (the wait, the `wait` field, `heldSeat.ts`), `snapshot().room` and `pause`, the contracts links, and the `history.state` entry beside the saved data (depends on T012)
-- [ ] T022 Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build`. The PR says what changes outside the wait: which seat a reload gets, also with nobody waiting, and that a refused retry no longer ends in "Connection lost"; and that both devices must open the same address, not a preview and the site. `git diff --stat origin/main -- src/core relay` is empty again (FR-008). Web QA plays quickstart.md C (SC-004, SC-005, SC-006) (depends on T020, T021)
+- [X] T021 [P] Update `README.md`: the paragraph on lost connections (line 47) says that when nobody else is standing the run waits up to 60 seconds and goes on with the hero where it stood, and that otherwise the hero is down as before; the paragraph on going down (line 45), if it says when a run ends, agrees with it; the Debug section names `waitingForGone`; the Roadmap moves the co-op fix from Next to Done and renumbers Next. Update `CLAUDE.md`: `src/net/` (the wait, the `wait` field, `heldSeat.ts`), `snapshot().room` and `pause`, the contracts links, and the `history.state` entry beside the saved data (depends on T012)
+- [X] T022 Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build`. The PR says what changes outside the wait: which seat a reload gets, also with nobody waiting, and that a refused retry no longer ends in "Connection lost"; and that both devices must open the same address, not a preview and the site. `git diff --stat origin/main -- src/core relay` is empty again (FR-008). Web QA plays quickstart.md C (SC-004, SC-005, SC-006) (depends on T020, T021)
 
 ---
 

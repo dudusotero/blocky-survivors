@@ -303,12 +303,6 @@ export const TOUCH_SEEN = 'touchSeen';
  */
 const MAX_PLAYERS = 4;
 /**
- * Who stands, as told to the lockstep session: nobody, which keeps the wait for the last player
- * standing switched off until it has its screen; slice 2 of specs/031-coop-wait-reconnect passes the
- * ids of the standing heroes instead (research.md R10).
- */
-const STANDING_WAIT_OFF: readonly number[] = [];
-/**
  * Orbit (the shortest timers) under Overclock with Bolt and every passive at the top level: the
  * fastest Bolt.
  */
@@ -1340,7 +1334,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
     let stalled = false;
     for (let i = 0; i < frame.ticks && this.state.phase === 'running'; i++) {
       coop.beforeStep(this.state);
-      if (!session.ready(performance.now(), STANDING_WAIT_OFF)) {
+      const standing = this.state.players.filter((p) => p.health > 0).map((p) => p.id);
+      if (!session.ready(performance.now(), standing)) {
         stalled = true;
         this.accumulator = Math.min(TICK_MS, frame.accumulator + (frame.ticks - i) * TICK_MS);
         break;
