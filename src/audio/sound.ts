@@ -31,12 +31,12 @@ export interface Sound {
   play(key: SoundKey): void;
   /** Stops every sound still playing, the opening theme included. */
   stopAll(): void;
-  /** Fetches the opening theme from `url`, once per page load (specs/025-title-opening R8). */
+  /** Fetches the opening theme from `url`, once per page load, when the title screen shows. */
   loadTheme(url: string): void;
   /**
    * Starts the opening theme; its start time on the audio clock, or null (nothing plays) at output
-   * level 0, before the first input, without Web Audio or before the theme is decoded (data-model.md
-   * `Opening status.music`). `onEnded` is called once when that theme stops.
+   * level 0, without an audio context or before the theme is decoded (specs/025-title-opening
+   * data-model.md `Opening status.music`). `onEnded` is called once when that theme stops.
    */
   startTheme(onEnded: () => void): number | null;
   /**

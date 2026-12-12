@@ -399,8 +399,9 @@ export interface DebugSnapshot {
    */
   readonly opening: OpeningSnapshot;
   /**
-   * The title screen while it is shown (scene `opening`, with `opening.playing` false); null
-   * otherwise (specs/028-opening-first/contracts/debug-api.md).
+   * The title screen while it is shown (scene `opening`, with `opening.playing` false), before an
+   * opening, while its start waits and after it; null otherwise
+   * (specs/032-opening-sound/contracts/debug-api.md).
    */
   readonly titleScreen: TitleScreenSnapshot | null;
 }
@@ -429,7 +430,10 @@ export interface OpeningSnapshot {
   readonly shot: ShotName | null;
   /** Seconds since the opening started; null when not playing. */
   readonly time: number | null;
-  /** The theme: `silent` while an opening plays without it, `off` when no opening theme plays. */
+  /**
+   * The theme: `silent` while an opening plays without it, `fading` after a skip, also on the select,
+   * `off` when no opening theme plays, also while a start waits for it.
+   */
   readonly music: 'silent' | 'playing' | 'fading' | 'off';
 }
 

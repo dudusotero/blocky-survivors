@@ -45,9 +45,9 @@ export const TEXT = {
   /** The key that uses the hero's skill, under its indicator (specs/029-hero-skills FR-004). */
   skillKey: 'Space',
   levelReached: 'Level reached',
-  /** The opening's prompt on its logo shot (specs/025-title-opening FR-003). */
+  /** The prompt of the opening's logo shot and of the title screen after an opening. */
   openingPrompt: 'Tap or press a key to play',
-  /** The title screen's prompts before its first opening and while that waits (specs/032-opening-sound FR-007). */
+  /** The title screen's prompts before the first opening and while its start waits (specs/032-opening-sound FR-007). */
   startPrompt: 'Tap or press a key to start',
   loadingPrompt: 'Loading the music…',
   /** The title screen's links (specs/028-opening-first FR-004). */

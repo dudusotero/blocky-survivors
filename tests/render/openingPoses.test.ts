@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { holdPose } from '../../src/render/opening/poses';
+import { holdPose, poseShot } from '../../src/render/opening/poses';
+import { OPENING_LENGTH, shotAt } from '../../src/render/opening/shots';
 import { openingLayout } from '../../src/ui/openingLayout';
 import { TEXT } from '../../src/ui/text';
 
@@ -25,6 +26,12 @@ describe('held frame of the title screen (specs/028-opening-first FR-003)', () =
       ['hero.orbit', true, 1],
     ]);
     expect(pose.shapes.filter((shape) => shape.alpha > 0)).toEqual([]);
+  });
+
+  it("keeps the opening's own logo shot on the prompt to play (specs/032-opening-sound)", () => {
+    const time = OPENING_LENGTH - 0.01;
+    const pose = poseShot(shotAt(time)!, time, openingLayout(1280, 720));
+    expect(pose.texts[1]!.text).toBe('Tap or press a key to play');
   });
 
   it('draws each prompt at the same place, size and alpha (specs/032-opening-sound FR-007)', () => {
