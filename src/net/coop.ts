@@ -58,6 +58,11 @@ export const REJOIN_MS = GONE_HOLD_MS;
 export const STATE_WAIT_MS = 5000;
 /** The namer sends the state this many steps after it heard `returned` (research.md R8). */
 export const REJOIN_LEAD = 60;
+/**
+ * A reloaded page refused with `started` asks for its seat again for this long: the relay may still
+ * hold its dead connection, up to about 8 s (relay/rooms.ts `SILENCE_MS`, counted once a second).
+ */
+export const SAVED_SEAT_MS = 8000;
 
 /** The menu asks for the open rooms this long after its last question (specs/033-open-rooms FR-001). */
 export const LIST_MS = 4000;
@@ -165,7 +170,8 @@ export interface Coop {
   createRoom(): void;
   /**
    * Joins the room `code`; an invalid code gives the notice `notFound` at once. `seat` is the seat a
-   * reloaded page had in its run (specs/031-coop-wait-reconnect research.md R8).
+   * reloaded page had in its run (specs/031-coop-wait-reconnect research.md R8); such a join asks
+   * again for `SAVED_SEAT_MS` before `started` becomes the notice.
    */
   joinRoom(code: string, seat?: number): void;
   /**
@@ -289,6 +295,8 @@ export function createCoop(
   let local = 0;
   /** A create or join is on its way to the relay (cleared by created, joined, error or a lost socket). */
   let pending = false;
+  /** The join on its way names a saved seat: until when it asks again after `started`, and when next. */
+  let savedJoin: { code: string; seat: number; until: number; next: number | null } | null = null;
   let players: CoopSeat[] = emptySeats();
   let roomOpen = false;
   let inRoom: boolean[] = Array.from({ length: MAX_PLAYERS }, () => false);
@@ -364,6 +372,7 @@ export function createCoop(
     role = null;
     local = 0;
     pending = false;
+    savedJoin = null;
     players = emptySeats();
     roomOpen = false;
     inRoom = inRoom.map(() => false);
@@ -451,6 +460,16 @@ export function createCoop(
     if (rejoining && socket === null) return;
     queue.push(text);
     if (socket === null) openSocket();
+  }
+
+  function sendJoin(roomCode: string, seat?: number): void {
+    sendClient({
+      kind: 'join',
+      code: roomCode,
+      version,
+      site: ownSite,
+      ...(seat === undefined ? {} : { seat }),
+    });
   }
 
   /** The menu's question for the open rooms, when it is due (see `browse`). */
@@ -683,6 +702,7 @@ export function createCoop(
       case 'joined':
         if (!pending) return lose();
         pending = false;
+        savedJoin = null;
         learnOpen(message.open);
         if (message.rejoin === true) {
           // During a run `open` says whether the run began open.
@@ -765,7 +785,14 @@ export function createCoop(
           return;
         }
         if (message.reason === 'tooLarge' || message.reason === 'bad') return lose();
+        if (message.reason === 'started' && savedJoin !== null && clock() < savedJoin.until) {
+          // The relay may still hold the connection this page had before its reload (PR #232 review):
+          // the join stays on its way, the last try exactly when that time is over.
+          savedJoin.next = Math.min(clock() + RETRY_MS, savedJoin.until);
+          return;
+        }
         pending = false;
+        savedJoin = null;
         if (rejoining) {
           // The relay may still hold this page's old connection (up to 5 s of silence, for example
           // after a switch of network): the next try may find the seat held
@@ -806,8 +833,12 @@ export function createCoop(
 
   function tick(): void {
     askForRooms();
-    if (role === null && !rejoining) return;
     const now = clock();
+    if (savedJoin !== null && savedJoin.next !== null && now >= savedJoin.next) {
+      savedJoin.next = null;
+      sendJoin(savedJoin.code, savedJoin.seat);
+    }
+    if (role === null && !rejoining) return;
     if (rejoining) {
       if (rejoinDeadline !== null && now >= rejoinDeadline) {
         lose();
@@ -906,13 +937,11 @@ export function createCoop(
       }
       notice = null;
       pending = true;
-      sendClient({
-        kind: 'join',
-        code: roomCode,
-        version,
-        site: ownSite,
-        ...(seat === undefined ? {} : { seat }),
-      });
+      savedJoin =
+        seat === undefined
+          ? null
+          : { code: roomCode, seat, until: clock() + SAVED_SEAT_MS, next: null };
+      sendJoin(roomCode, seat);
     },
     setOpen(on) {
       if (role !== 'host' || knowsOpen !== true || runLive) return;

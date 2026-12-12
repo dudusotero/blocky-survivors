@@ -5,6 +5,7 @@ import {
   REJOIN_MS,
   RELAY_SILENCE_MS,
   RETRY_MS,
+  SAVED_SEAT_MS,
   STATE_WAIT_MS,
 } from '../../src/net/coop';
 import type { LockstepSession } from '../../src/net/session';
@@ -400,15 +401,14 @@ describe('the seat of a run (specs/031-coop-wait-reconnect research.md R8)', () 
     const code = h.host.coop.view().code!;
     h.guest.coop.joinRoom(code);
     h.pump();
-    expect(startRun(h, ['dash', 'orbit'])).toBe(true);
+    expect(startRun(h, ['dash', 'orbit'], { invulnerable: true })).toBe(true);
     runSteps(h, 30);
     const copy = h.browsers[2]!.coop;
     copy.joinRoom(code, 1);
-    h.pump();
-    expect(copy.view()).toMatchObject({ notice: 'started', role: null, runSeat: null });
     const { nextStep } = h.host.coop.session!;
-    runFrames(h, 60);
-    expect(h.host.coop.session!.nextStep).toBeGreaterThan(nextStep + 50);
+    runFor(h, SAVED_SEAT_MS + 100);
+    expect(copy.view()).toMatchObject({ notice: 'started', role: null, runSeat: null });
+    expect(h.host.coop.session!.nextStep).toBeGreaterThan(nextStep + 400);
     for (const b of [h.host, h.guest]) {
       expect(b.coop.sessionView()).toMatchObject({ status: ['here', 'here'], ended: null });
       expect(b.coop.view().connection).toBe('open');
@@ -796,6 +796,26 @@ describe('open rooms (specs/033-open-rooms T011 to T014)', () => {
     ]);
   });
 
+  it('asks again for 8 s after started only when the join named a saved seat (PR #232 review)', () => {
+    const page = scripted();
+    page.coop.joinRoom('ABCD', 1);
+    page.sockets[0]!.onOpen();
+    const refuse = () => page.say({ kind: 'error', reason: 'started' });
+    const joins = () => page.sent.filter((m) => m.kind === 'join');
+    refuse();
+    let answered = 1;
+    page.until(20_000, () => {
+      if (joins().length === answered) return;
+      answered = joins().length;
+      expect(page.coop.view()).toMatchObject({ notice: null, busy: true });
+      refuse();
+    });
+    expect(joins().map(({ at, seat }) => [at, seat])).toEqual(
+      [0, 2000, 4000, 6000, 8000].map((at) => [at, 1]),
+    );
+    expect(page.coop.view()).toMatchObject({ notice: 'started', busy: false });
+  });
+
   /** An open room of three on the room screen, nobody picked. */
   function openRoom(): Harness {
     const h = createHarness(3);
@@ -893,5 +913,19 @@ describe('open rooms (specs/033-open-rooms T011 to T014)', () => {
     dropConnection(h, 2);
     runFor(h, 5000);
     same();
+  });
+});
+
+describe('a reload while the relay still holds the old connection (PR #232 review)', () => {
+  it.each([false, true])('gets its seat back within 8 s (hub: %s)', (hub) => {
+    const h = createHarness(2, { hub });
+    createAndJoin(h);
+    expect(startRun(h)).toBe(true);
+    runSteps(h, 30);
+    h.guest.cut!();
+    const back = h.reload('guest');
+    expect(back.coop.view()).toMatchObject({ notice: null, busy: true });
+    runFor(h, SAVED_SEAT_MS + 2000);
+    expect(back.coop.view()).toMatchObject({ connection: 'open', runSeat: 1, notice: null });
   });
 });
