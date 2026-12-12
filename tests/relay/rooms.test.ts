@@ -825,9 +825,28 @@ describe('the answer to a returned player (specs/033-open-rooms research.md R9)'
     rooms.close(first);
     expect(third.inbox.slice(-3)).toEqual([
       { kind: 'returned', player: 1 },
-      { kind: 'returned', player: 0 },
+      // The second, the lowest other id, waits for the run itself.
+      { kind: 'returned', player: 0, namer: 2 },
       { kind: 'gone', player: 0 },
     ]);
+  });
+
+  it.each([
+    { name: 'names the page that has the run when the lowest id waits for it too', site: SITE },
+    { name: 'names nobody in a room with a page from before this', site: undefined },
+  ])('$name (T037)', ({ site }) => {
+    const rooms = table();
+    const { host, code } = openRoom(rooms, false);
+    const second = joiner(rooms, code);
+    const third = joiner(rooms, code, { site });
+    say(rooms, host, { kind: 'begin' });
+    rooms.close(host);
+    rooms.close(second);
+    const first = joiner(rooms, code, { site: SITE, seat: 0 });
+    expect(third.inbox.at(-1)).toEqual({ kind: 'returned', player: 0 });
+    joiner(rooms, code, { site: SITE, seat: 1 });
+    const returned = { kind: 'returned', player: 1, ...(site === undefined ? {} : { namer: 2 }) };
+    expect([first.inbox.at(-1), third.inbox.at(-1)]).toEqual([returned, returned]);
   });
 
   it('is not asked again once the returned player has the run', () => {

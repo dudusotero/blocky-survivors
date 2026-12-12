@@ -292,9 +292,22 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
     live.delete(room);
   }
 
-  /** The page that answers a returned `player`: the lowest other id, as every page computes it. */
+  /**
+   * The page that answers a returned `player`: the lowest other id that has the run, or, with a page
+   * in the room that computes it by itself, the lowest other id (specs/033-open-rooms research.md R8a).
+   */
   function namerOf(room: Room, player: number): number | null {
-    return presentIds(room).find((id) => id !== player) ?? null;
+    const ids = presentIds(room).filter((id) => id !== player);
+    const told = others(room, null).every(knowsOpen);
+    return (told ? ids.find((id) => !room.seats[id]!.awaitingState) : undefined) ?? ids[0] ?? null;
+  }
+
+  /** Tells the others that `player` returned; names who answers only when it is not the lowest other id. */
+  function sendReturned(room: Room, player: number): void {
+    const { conn, namer } = room.seats[player]!;
+    const lowest = presentIds(room).find((id) => id !== player);
+    const named = namer === null || namer === lowest ? {} : { namer };
+    for (const other of others(room, conn)) send(other, { kind: 'returned', player, ...named });
   }
 
   /**
@@ -307,7 +320,7 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
     room.seats.forEach((seat, player) => {
       if (!seat.awaitingState || seat.namer !== lost) return;
       seat.namer = namerOf(room, player);
-      for (const other of others(room, seat.conn)) send(other, { kind: 'returned', player });
+      sendReturned(room, player);
     });
   }
 
@@ -389,7 +402,6 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
         send(conn, { kind: 'error', reason: 'started' });
         return;
       }
-      const present = others(target, conn);
       target.seats[seat] = {
         conn,
         heldUntil: null,
@@ -405,7 +417,7 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
         rejoin: true,
         ...openField(conn, target),
       });
-      for (const other of present) send(other, { kind: 'returned', player: seat });
+      sendReturned(target, seat);
       return;
     }
     if (held(message.seat)) {

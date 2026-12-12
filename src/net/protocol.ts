@@ -157,7 +157,8 @@ export type RelayMessage =
   | { readonly kind: 'rooms'; readonly list: readonly ListedRoom[] }
   | { readonly kind: 'open'; readonly open: boolean }
   | { readonly kind: 'arrived'; readonly player: number }
-  | { readonly kind: 'returned'; readonly player: number }
+  /** `namer`: who sends the run, when it is not the lowest other id in the room. */
+  | { readonly kind: 'returned'; readonly player: number; readonly namer?: number }
   | { readonly kind: 'state'; readonly data: StateData }
   | { readonly kind: 'gone'; readonly player: number }
   | { readonly kind: 'left'; readonly player: number }
@@ -580,7 +581,12 @@ export function parseRelayMessage(text: string, expectedFrom?: number): RelayMes
       const data = parseStateData(value.data);
       return data === null ? null : { kind: 'state', data };
     }
-    case 'returned':
+    case 'returned': {
+      if (!hasFields(value, ['kind', 'player'], ['namer']) || !isPlayer(value.player)) return null;
+      const { player, namer } = value;
+      if (namer === undefined) return { kind: 'returned', player };
+      return isPlayer(namer) && namer !== player ? { kind: 'returned', player, namer } : null;
+    }
     case 'arrived':
     case 'gone':
     case 'left':

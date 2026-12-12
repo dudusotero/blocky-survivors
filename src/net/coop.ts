@@ -52,7 +52,10 @@ export const ALIVE_MS = 1000;
 export const RELAY_SILENCE_MS = 5000;
 /** The first rejoin attempt waits this long after the loss, and so does each next one (R10). */
 export const RETRY_MS = 2000;
-/** A page that has not rejoined this long after the loss gives up (FR-005: the held seat's 60 s). */
+/**
+ * A page that has not rejoined this long gives up (FR-005: the held seat's 60 s), counted from the
+ * loss and again from each answer of a page that has the run (specs/033-open-rooms research.md R8a).
+ */
 export const REJOIN_MS = GONE_HOLD_MS;
 /** A rejoined page that gets no run state this long closes and tries again (research.md R8). */
 export const STATE_WAIT_MS = 5000;
@@ -121,7 +124,10 @@ export interface CoopView {
   readonly rejoin: RejoinInfo | null;
   /** Whole seconds left to rejoin while `connection` is `rejoining`, else null. */
   readonly rejoinSeconds: number | null;
-  /** The page has its seat back and waits for the run state (no screen of the room meanwhile). */
+  /**
+   * The page has its seat back and waits for the run state, or a reloaded page that had it asks again
+   * (no screen of the room meanwhile).
+   */
   readonly awaitingState: boolean;
   /**
    * The local player id while a run is live or the page is rejoining, else null: the seat a reload
@@ -609,17 +615,18 @@ export function createCoop(
   }
 
   /**
-   * Player `id` took its held seat back: the namer (the lowest present id but the returning one,
-   * the same on every browser since relay notices arrive in the same order) names the step it plays
+   * Player `id` took its held seat back: the namer (the one the relay names, else the lowest present
+   * id but the returning one, the same on every browser since relay notices arrive in the same order)
+   * names the step it plays
    * from, before its next batch, and sends the state on reaching it (research.md R8 steps 3, 4).
    * During a wait for the last player standing it is answered at once instead (`answerWait`).
    */
-  function playerReturned(id: number): void {
+  function playerReturned(id: number, named?: number): void {
     seat(id, { present: true });
     // The host is back in its held seat: the room still exists, so Back to room stays offered.
     if (id === 0) roomOpen = true;
     if (session === null || !runLive) return;
-    const namer = players.find((p) => p.present && p.id !== id)?.id;
+    const namer = named ?? players.find((p) => p.present && p.id !== id)?.id;
     if (namer !== local) return;
     const step = session.nextStep + REJOIN_LEAD;
     stateSteps.set(id, step);
@@ -696,6 +703,11 @@ export function createCoop(
       // Chat is never held or replayed: no screen of the room shows meanwhile (027 research.md R1).
       if (message.kind === 'fwd' && message.data.kind === 'chat') return;
       if (message.kind === 'fwd' && message.data.kind !== 'pick' && message.data.kind !== 'back') {
+        // A page that has the run answers this one's return, so the run is still there: while a pause
+        // holds it, the step named is not reached, for as long as the pause lasts (033 research.md R8a).
+        if (message.data.kind === 'rejoinAt' && message.data.player === local) {
+          rejoinDeadline = clock() + REJOIN_MS;
+        }
         held.push({ kind: 'peer', from: message.from, data: message.data });
         return;
       }
@@ -765,7 +777,7 @@ export function createCoop(
         open = message.open;
         return;
       case 'returned':
-        playerReturned(message.player);
+        playerReturned(message.player, message.namer);
         return;
       case 'gone':
         playerOut(message.player, true);
@@ -913,7 +925,7 @@ export function createCoop(
           rejoining && rejoinDeadline !== null
             ? Math.max(0, Math.ceil((rejoinDeadline - now) / 1000))
             : null,
-        awaitingState: stateDue !== null,
+        awaitingState: stateDue !== null || (rejoining && !runLive),
         runSeat: runLive || rejoining ? local : null,
         knowsOpen,
         open,
