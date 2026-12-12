@@ -2,6 +2,59 @@
 
 All notable changes to Blocky Survivors, newest first.
 
+## v0.28.0
+
+Open rooms: you no longer need a friend's code to play together. "Play together" lists the rooms that are open to everyone, and a host can open theirs with one switch.
+
+**Play it in the browser:** https://blocky-survivors.dudusotero.workers.dev
+
+### Open rooms
+
+- "Play with a friend" is now "Play together". The co-op menu lists the open rooms, such as "ABCD · 2 of 4 players", fullest first. A tap or click joins one, and so do Up, Down and Enter. The list is asked every 4 seconds while the menu is on screen; a room is listed only while it has a free seat and no run is on (#214, #232, #233, #235).
+- A new room is private, as before, reached only with its code or link. The host's room screen has the switch "Open to everyone" (tap, click or O), which can be turned on and off until the run starts and keeps its position for the next run (#235).
+- In an open room the host does not wait for everybody: Start works once the host and at least one more player have picked a hero. The others go back to the menu with "The run has already started." (#233, #235).
+- In an open room's run nobody holds the others for more than 30 seconds at a time. A pause ends by itself, a level-up or boss chest left alone takes the highlighted card, and the last 10 seconds count down on every screen. A page left hidden (another tab or app) for 30 seconds drops its connection, the others play on, and it can come back by returning to the same tab while its seat is held, for 60 seconds more. Pausing again before the run has moved on ends at once with "Your 30 s are used up." (#234, #235).
+- The lines about other players name them in an open room ("Player 2 paused"), also with two players (#235).
+
+### What strangers can see
+
+- The list shows only the code and the number of players of each open room, and only to pages of the same game version on the same site. No names, heroes or anything else: the game has no player names and no typed chat.
+- An open room lets anybody who sees it take a free seat: they play with you, as "Player 2" to "Player 4", with their hero, and can send the preset quick chat messages. There is no kick or block. Turning the switch off takes the room off the list; it does not remove who is already in, and somebody who has read the code can still use it.
+- During an open room's run, nobody new gets in: only a page that names its own held seat does. The relay takes the page's word for that seat, so a modified client that knows the code could take the seat of a player who is disconnected at that moment.
+
+### Private rooms are steadier
+
+- A player who drops and returns during a long pause keeps the seat; before, the page read "Connection lost" after about 60 seconds (#234).
+- A page left alone with the run in a hidden tab no longer loses it (#234).
+- A create or join that gets no answer for 10 seconds ends as "Connection lost" and the menu works again, instead of waiting forever (#234).
+- A player who comes back now gets their own hero, also when two are away at once. A reload while the relay still holds the old connection shows "Rejoining…" for up to 8 seconds instead of "The run has already started." at once (#233).
+
+A private room is otherwise as before: Start still waits for everybody, and a pause or a choice lasts as long as the player likes. The game rules did not change.
+
+### Relay and versions
+
+- The relay changes too and is deployed by this release together with the page: it keeps the list of open rooms (in memory only; it still stores and logs nothing) and the host's switch, gives a returning page the seat it asks for or none, counts a page as gone only when it leaves a question unanswered for 5 seconds (so a quiet hidden page keeps its room; a dead one is noticed about 1 second later than before), and lets a new connection take the place of the oldest one without a seat instead of refusing it at 100 (#232, #233, #234).
+- A page of this version with the old relay plays private rooms as usual and shows no list and no switch. This is what a pull request preview shows until the release, since previews use the released relay (#235).
+- A page loaded before this release keeps working with the new relay and gets no new message; the new rules for a quiet or returning page apply to it too.
+- A v0.27.0 page and a v0.28.0 page cannot share a room: the join is refused with "Your friend has a different version of the game. Reload the page." Reload both pages.
+
+### Known limits
+
+- In the list, a swipe over a full list joins the room where the press began; after a link to a room that is gone, its code stays in the field, so Enter tries it again; and if the highlighted room leaves the list just before Enter, Enter creates a private room (#236).
+- In an open room's run, Options and "Leave this run?" show no countdown and close without warning when the 30 seconds end, and once your own 30 seconds are used up there is no Leave button until another player's choice ends. Options opened in the very frame the 30 seconds end may stay open (read in the code, never reproduced) (#236).
+- The 30 seconds are per player and per hold: two players pausing can hold a run for about 60 seconds, a player can pause again once the run has moved on, and waiting for a lost last standing player still lasts up to 60 seconds.
+- During a long pause the returning player's countdown jumps back to 60 about every 7 seconds, and the others see them leave and return.
+- A second reload about one second after the first can break a co-op run (#237). This is older than open rooms.
+- A hidden page whose network is away can notice too late and read "Connection lost"; also older than this release.
+- On very small landscape screens (640×280) no hint names the O key.
+- **Not verified:** the deployed relay, real phones (including the on-screen keyboard over the list, real tab switches and screen locks) and real network loss. Web QA and the reviews played the production build in Chromium with the local relay, with emulated touch; WebKit had only a short tour in the last review (menu, joining, the switch and one run of two). Frame rate was not measured for the screens of the list and the countdowns.
+
+### Under the hood
+
+- Spec 033 (`specs/033-open-rooms/`) is built in four slices: the relay (#232, with the plan documents), the page's side (#233), the 30 seconds and the hidden page (#234) and the screens (#235).
+- Test mode: `snapshot().roomScreen.openRooms` and `openSwitch`, `room.open` and `room.hold` (#235).
+- README and `CLAUDE.md` describe open rooms (#232 to #235).
+
 ## v0.27.0
 
 The opening now always has its music: the page opens on the title screen, and your first key, tap or click starts the animated opening with sound.
