@@ -18,6 +18,7 @@ import type {
   HeroKind,
   ItemKind,
   PassiveKind,
+  RunState,
   WeaponKind,
 } from '../core/types';
 
@@ -136,6 +137,12 @@ export function playerName(id: number): string {
   return `Player ${id + 1}`;
 }
 
+/** "P2 and P3" or "P2, P3 and P4": several players by the tags above their heroes. */
+function playerTags(ids: readonly number[]): string {
+  const tags = ids.map((id) => `P${id + 1}`);
+  return `${tags.slice(0, -1).join(', ')} and ${tags.at(-1)}`;
+}
+
 /**
  * The lines that name another player (specs/022-coop-revive-four "Lines about other players"): with
  * two players spec 021's "your friend" wording, with more the player's name or "your friends".
@@ -156,6 +163,16 @@ export const COOP_LINES = {
     players <= 2 ? COOP_TEXT.waitingForFriend : `Waiting for ${playerName(id)}…`,
   /** The rejoining screen's heading with the whole seconds left: "Connection lost. Rejoining… 58". */
   rejoining: (seconds: number): string => `Connection lost. Rejoining… ${seconds}`,
+  /**
+   * The waiting screen's heading, for the gone players `ids` the run waits for, with the whole
+   * seconds left (specs/031-coop-wait-reconnect FR-005): "Waiting for your friend… 57",
+   * "Waiting for Player 3… 57" or "Waiting for P2 and P3… 57".
+   */
+  waitingForGone: (players: number, ids: readonly number[], seconds: number): string => {
+    const who =
+      players <= 2 ? 'your friend' : ids.length === 1 ? playerName(ids[0]!) : playerTags(ids);
+    return `Waiting for ${who}… ${seconds}`;
+  },
   /** "Your friend left" or "Player 3 left". */
   left: (players: number, id: number): string =>
     players <= 2 ? COOP_TEXT.friendLeft : `${playerName(id)} left`,
@@ -172,6 +189,14 @@ export const COOP_LINES = {
   waitingForReturn: (players: number): string =>
     players <= 2 ? COOP_TEXT.waitingForReturn : 'Waiting for your friends to come back',
 } as const;
+
+/**
+ * The results' heading: "You gave up" after giving up alone, else "Game over". In a room always
+ * "Game over": a run there also ends without anybody giving up (specs/031-coop-wait-reconnect FR-006).
+ */
+export function resultsHeading(endReason: RunState['endReason'], inRoom: boolean): string {
+  return endReason === 'gaveUp' && !inRoom ? TEXT.gaveUp : TEXT.gameOver;
+}
 
 /** A player's label on the co-op results: "P2", or "P1 · You" for the local one (spec 022 FR-002). */
 export function playerRowLabel(id: number, local: boolean): string {

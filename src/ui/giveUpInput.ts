@@ -62,3 +62,13 @@ export function friendPausedKey(key: 'Q' | 'P' | 'Escape' | null): FriendPausedK
   if (key === 'P' || key === 'Escape') return 'pause';
   return 'none';
 }
+
+/**
+ * Maps a key on the waiting screen (specs/031-coop-wait-reconnect FR-005): Q opens the Leave
+ * confirmation; every other key, P and Escape included, does nothing, since the run stands still.
+ */
+export function waitingForGoneKey(
+  key: 'Q' | 'P' | 'Escape' | null,
+): Exclude<FriendPausedKeyAction, 'pause'> {
+  return key === 'Q' ? 'leave' : 'none';
+}

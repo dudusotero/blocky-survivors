@@ -171,7 +171,12 @@ import {
   XP_BAR_HEIGHT,
   XP_TEXT_SIZE,
 } from '../ui/hudLayout';
-import { friendPausedKey, giveUpKey, type GiveUpKeyName } from '../ui/giveUpInput';
+import {
+  friendPausedKey,
+  giveUpKey,
+  type GiveUpKeyName,
+  waitingForGoneKey,
+} from '../ui/giveUpInput';
 import { rectContains, type ButtonRect, type PauseButtons } from '../ui/optionsLayout';
 import { pauseLayout, pauseRows, type PauseRow } from '../ui/pauseLayout';
 import {
@@ -188,6 +193,7 @@ import {
   healthBarText,
   HERO_TEXT,
   levelShort,
+  resultsHeading,
   slotLevel,
   TEXT,
   xpBarText,
@@ -516,10 +522,12 @@ export class GameScene extends Phaser.Scene implements GameSession {
   } | null = null;
   /** Each player's status at the last frame, to notice who just went (here → gone or left). */
   private lastStatus: readonly PlayerStatus[] = [];
-  /** Players back from gone whose first command is not taken yet, with their rejoin step. */
-  private returning = new Map<number, number>();
-  /** The heading the friend's pause screen (or the rejoining screen) shows now. */
+  /** Players back from gone whose first command is not taken yet. */
+  private returning = new Set<number>();
+  /** The heading the friend's pause screen (or the rejoining or waiting screen) shows now. */
   private friendHeading = '';
+  /** The last drawn frame found the run waiting for a gone player (specs/031-coop-wait-reconnect). */
+  private waitDrawn = false;
   /** `coop.endRun()` was sent for this run (once, when its results or Out of sync appear). */
   private endSent = false;
   private accumulator = 0;
@@ -1147,6 +1155,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.lastStatus = [];
     this.returning.clear();
     this.friendHeading = '';
+    this.waitDrawn = false;
     this.endSent = false;
     this.friendPress = null;
     this.chosenOffer = null;
@@ -1237,15 +1246,23 @@ export class GameScene extends Phaser.Scene implements GameSession {
   }
 
   /**
-   * In a room, the friend holds the shared pause and this player does not: the friend's pause
-   * screen shows (specs/021-online-coop FR-005).
+   * What the friend's pause panel says now in a room, or null when the run needs none: this page is
+   * rejoining, the run waits for a gone player (specs/031-coop-wait-reconnect FR-005), both over a
+   * local pause too, or the friend holds the shared pause and this player does not
+   * (specs/021-online-coop FR-005).
    */
+  private friendScreen(): 'rejoining' | 'waitingForGone' | 'friendPaused' | null {
+    if (this.lockstep === null || this.ended()) return null;
+    if (this.rejoining()) return 'rejoining';
+    const view = this.lockstep.view(performance.now());
+    if (view.waitingForGone !== null) return 'waitingForGone';
+    if (this.paused) return null;
+    return view.pausedBy.some((id) => id !== this.localId) ? 'friendPaused' : null;
+  }
+
+  /** One of the screens of `friendScreen` holds the run. */
   private friendPaused(): boolean {
-    if (this.lockstep === null || this.ended()) return false;
-    // The rejoining screen takes the friend's pause screen's place, over a local pause too.
-    if (this.rejoining()) return true;
-    if (this.paused) return false;
-    return this.lockstep.view(performance.now()).pausedBy.some((id) => id !== this.localId);
+    return this.friendScreen() !== null;
   }
 
   /** This page lost the relay during the run and is getting its seat back (FR-005). */
@@ -1259,7 +1276,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     return present !== undefined && !present.includes(id);
   }
 
-  /** The friend's pause screen is drawn: the friend paused, with no offer or confirmation shown. */
+  /** The friend's pause panel is drawn: one of its screens, with no offer or confirmation shown. */
   private friendScreenShown(): boolean {
     return this.friendPaused() && this.shownOffer === null && !this.giveUpPanel.shown;
   }
@@ -1351,19 +1368,37 @@ export class GameScene extends Phaser.Scene implements GameSession {
     return this.state.phase === 'running' && !this.offerPending() && !stalled ? frame.alpha : 1;
   }
 
+  /** The seconds left in the heading of the rejoining or the waiting screen; null on any other. */
+  private friendSeconds(): number | null {
+    const screen = this.friendScreen();
+    if (screen === 'rejoining') return this.coop?.view().rejoinSeconds ?? 0;
+    if (screen !== 'waitingForGone') return null;
+    return this.lockstep?.view(performance.now()).waitingForGone?.seconds ?? 0;
+  }
+
   /**
-   * The friend's pause screen's texts, naming player `id` with three or four players, or the
-   * rejoining screen's with the seconds left (specs/022-coop-revive-four FR-005).
+   * The heading the friend's pause panel should show now: the rejoining screen's
+   * (specs/022-coop-revive-four FR-005), the waiting screen's (specs/031-coop-wait-reconnect FR-005)
+   * or "Your friend paused", with three or four players "Player N paused" for the lowest pausing id.
    */
-  private setFriendTexts(id: number): void {
-    const seconds = this.coop?.view().rejoinSeconds ?? null;
-    const rejoining = this.rejoining() && seconds !== null;
-    this.friendHeading = rejoining
-      ? COOP_LINES.rejoining(seconds)
-      : COOP_LINES.paused(this.setup?.heroes.length ?? 2, id);
+  private wantedFriendHeading(): string {
+    const screen = this.friendScreen();
+    const view = this.lockstep?.view(performance.now());
+    const count = this.setup?.heroes.length ?? 2;
+    const seconds = this.friendSeconds() ?? 0;
+    if (screen === 'rejoining') return COOP_LINES.rejoining(seconds);
+    if (screen === 'waitingForGone') {
+      return COOP_LINES.waitingForGone(count, view?.waitingForGone?.players ?? [], seconds);
+    }
+    return COOP_LINES.paused(count, view?.pausedBy.find((id) => id !== this.localId) ?? 0);
+  }
+
+  /** Gives the friend's pause panel the texts of the screen it should show now; `layout` follows. */
+  private setFriendTexts(): void {
+    this.friendHeading = this.wantedFriendHeading();
     this.friendPanel.setTexts({
       heading: this.friendHeading,
-      hint: rejoining ? COOP_TEXT.rejoiningHint : COOP_TEXT.friendPausedHint,
+      hint: this.rejoining() ? COOP_TEXT.rejoiningHint : COOP_TEXT.friendPausedHint,
       confirm: COOP_TEXT.leave,
       back: false,
     });
@@ -1390,12 +1425,14 @@ export class GameScene extends Phaser.Scene implements GameSession {
       if (first) return;
       const before = this.lastStatus[id] ?? 'here';
       if (now === before) return;
-      if (now === 'here') this.returning.set(id, backAt[id] ?? session.nextStep);
+      if (now === 'here') this.returning.add(id);
       else this.leftLine = { id, at: this.time.now, kind: now === 'gone' ? 'gone' : 'left' };
       if (now !== 'here') this.returning.delete(id);
     });
-    for (const [id, step] of [...this.returning]) {
-      if (session.nextStep <= step) continue;
+    for (const id of [...this.returning]) {
+      // Read each time: a player who is back can be named again for the stopped step of a wait
+      // (specs/031-coop-wait-reconnect research.md R4).
+      if (session.nextStep <= (backAt[id] ?? -1)) continue;
       this.returning.delete(id);
       this.leftLine = { id, at: this.time.now, kind: 'back' };
     }
@@ -1479,7 +1516,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.onConfirmKey(code);
     } else if (this.friendScreenShown()) {
       const key = code === KEY.Q ? 'Q' : code === KEY.P ? 'P' : code === KEY.ESC ? 'Escape' : null;
-      const action = friendPausedKey(key);
+      const action =
+        this.friendScreen() === 'waitingForGone' ? waitingForGoneKey(key) : friendPausedKey(key);
       if (action === 'leave') this.openConfirm();
       else if (action === 'pause') this.pause();
     } else if (this.paused) {
@@ -1517,7 +1555,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
 
   /**
    * The controls of play show and act (the chat, the hero skill): during play, with no offer (or the
-   * waiting line), pause screen, friend's pause or rejoining screen, confirmation or results.
+   * waiting line), pause screen, friend's pause, rejoining or waiting screen, confirmation or results.
    */
   private playControlsShown(): boolean {
     return (
@@ -1974,9 +2012,15 @@ export class GameScene extends Phaser.Scene implements GameSession {
     else this.closeConfirm();
   }
 
-  /** Whether the pause screen (not the confirmation, an offer or the results) is on screen. */
+  /** Whether the pause screen (not the confirmation, an offer, the results or a screen over it) is on screen. */
   private pauseScreenShown(): boolean {
-    return this.paused && !this.ended() && this.shownOffer === null && !this.giveUpPanel.shown;
+    return (
+      this.paused &&
+      !this.ended() &&
+      this.shownOffer === null &&
+      !this.giveUpPanel.shown &&
+      !this.friendPaused()
+    );
   }
 
   /** The pause-screen button under (x, y) while the pause screen is shown, or null. */
@@ -2042,9 +2086,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
     const confirmName = this.lockstep === null ? 'giveUp' : 'leave';
     if (friendScreen) {
       const text = this.friendPanel.textBounds();
-      const seconds = this.rejoining() ? (this.coop?.view().rejoinSeconds ?? 0) : null;
+      const seconds = this.friendSeconds();
       return {
-        screen: seconds === null ? 'friendPaused' : 'rejoining',
+        screen: this.friendScreen() ?? 'friendPaused',
         ...(seconds === null ? {} : { seconds }),
         width,
         height,
@@ -2864,27 +2908,31 @@ export class GameScene extends Phaser.Scene implements GameSession {
     // The confirmation lives only on a paused run with no offer (a debug step may change that); in
     // a room also on the friend's pause screen.
     const friendPaused = this.friendPaused();
-    if (this.giveUpPanel.shown && (!(this.paused || friendPaused) || over || offerShown)) {
+    // It also closes when a wait for a gone player ends, even into a pause
+    // (specs/031-coop-wait-reconnect FR-005).
+    const waits = this.lockstep?.view(performance.now()).waitingForGone != null;
+    const waitEnded = this.waitDrawn && !waits;
+    this.waitDrawn = waits;
+    if (
+      this.giveUpPanel.shown &&
+      (!(this.paused || friendPaused) || waitEnded || over || offerShown)
+    ) {
       this.closeConfirm();
     }
     const confirmShown = this.giveUpPanel.shown;
     // The offer screen and the confirmation are drawn instead of the paused screen.
     this.pausedOverlay.setVisible(
-      this.paused && !over && !offerShown && !confirmShown && !this.rejoining(),
+      this.paused && !over && !offerShown && !confirmShown && !friendPaused,
     );
     const friendScreen = this.friendScreenShown();
     // The keys hint only on a screen without touch, as on the room screen.
     this.friendPanel.setHintVisible(this.registry.get(TOUCH_SEEN) !== true);
-    const rejoinHeading = this.rejoining()
-      ? COOP_LINES.rejoining(this.coop?.view().rejoinSeconds ?? 0)
-      : null;
+    // The heading follows the seconds, and one screen can turn straight into another.
     if (
       friendScreen &&
-      (!this.friendPanel.shown || (rejoinHeading !== null && rejoinHeading !== this.friendHeading))
+      (!this.friendPanel.shown || this.wantedFriendHeading() !== this.friendHeading)
     ) {
-      // "Your friend paused" with two players, else "Player N paused" for the lowest pausing id.
-      const by = this.lockstep?.view(performance.now()).pausedBy.find((id) => id !== this.localId);
-      this.setFriendTexts(by ?? 0);
+      this.setFriendTexts();
       this.friendPanel.layout(
         this.scale.width,
         this.scale.height,
@@ -3088,7 +3136,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
           : { best: { [hero]: seconds }, isNew: false };
       if (recorded.isNew) this.bestTimes.write(recorded.best);
       this.result = { best: recorded.best[hero] ?? seconds, isNew: recorded.isNew };
-      this.gameOverLabel.setText(state.endReason === 'gaveUp' ? TEXT.gaveUp : TEXT.gameOver);
+      this.gameOverLabel.setText(resultsHeading(state.endReason, false));
       this.rowValues[ROW_HERO]?.setText(HERO_TEXT[hero].name);
       this.rowValues[ROW_TIME]?.setText(formatTime(state.tick));
       this.rowValues[ROW_LEVEL]?.setText(String(player?.level ?? 1));
@@ -3117,7 +3165,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       return;
     }
     this.syncLine.setVisible(false);
-    this.gameOverLabel.setText(state.endReason === 'gaveUp' ? TEXT.gaveUp : TEXT.gameOver);
+    this.gameOverLabel.setText(resultsHeading(state.endReason, true));
     this.rowValues[COOP_ROW_TIME]?.setText(formatTime(state.tick));
     this.rowValues[COOP_ROW_KILLS]?.setText(String(state.kills));
     this.rowValues[COOP_ROW_BOSSES]?.setText(String(state.bossesDefeated));
@@ -3323,7 +3371,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
         back: true,
       });
     }
-    this.setFriendTexts(0);
+    this.setFriendTexts();
     return [
       ...this.chatBubblesView.objects(),
       this.healthBack,

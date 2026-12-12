@@ -4,6 +4,7 @@ import {
   giveUpKey,
   type GiveUpHighlight,
   type GiveUpKeyName,
+  waitingForGoneKey,
 } from '../../src/ui/giveUpInput';
 
 const HIGHLIGHTS: GiveUpHighlight[] = ['giveUp', 'back'];
@@ -63,5 +64,12 @@ describe('friendPausedKey (specs/021-online-coop FR-005)', () => {
     expect(friendPausedKey('P')).toBe('pause');
     expect(friendPausedKey('Escape')).toBe('pause');
     expect(friendPausedKey(null)).toBe('none');
+  });
+});
+
+describe('waitingForGoneKey (specs/031-coop-wait-reconnect FR-005)', () => {
+  it('opens Leave on Q; P, Escape and any other key do nothing', () => {
+    expect(waitingForGoneKey('Q')).toBe('leave');
+    for (const key of ['P', 'Escape', null] as const) expect(waitingForGoneKey(key)).toBe('none');
   });
 });
