@@ -19,6 +19,10 @@ export const MAX_BATCH = 64;
 export const HASH_INTERVAL = 60;
 /** Longest game version string (data-model.md `Room.version`). */
 export const MAX_VERSION_LENGTH = 32;
+/** Longest site of a page (specs/033-open-rooms data-model.md `Room.site`). */
+export const MAX_SITE_LENGTH = 64;
+/** Most rows of the list of open rooms: the relay holds no more rooms (relay-protocol.md `rooms`). */
+export const MAX_LISTED = 25;
 /** Letters of a room code: A to Z without I and O (data-model.md `Room.code`). */
 export const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 
@@ -78,6 +82,11 @@ export interface StateData {
   readonly state: string;
   /** Only when the run waits at `step` for the last player standing. */
   readonly wait?: WaitData;
+  /**
+   * The ids that started, as `RunSetup.present`; only when a seat of the run was empty at Start
+   * (specs/033-open-rooms data-model.md). Whether they fit the run's players is the receiver's check.
+   */
+  readonly present?: readonly number[];
 }
 
 /**
@@ -94,19 +103,30 @@ export interface WaitData {
   readonly left: readonly number[];
 }
 
+/** A row of the list of open rooms (specs/033-open-rooms data-model.md "List entry"). */
+export interface ListedRoom {
+  readonly code: string;
+  /** Connected players, 1 to 3. */
+  readonly players: number;
+}
+
 /**
  * Browser → relay messages (specs/022-coop-revive-four contracts/relay-protocol.md): `begin` (host,
  * right before its `start`) and `over` (a run ended) set the room's phase; `alive` is the page's
- * keep-alive; `join.seat` names the seat a rejoining page held.
+ * keep-alive; `join.seat` names the seat a rejoining page held. `site` marks a page that knows open
+ * rooms; `list` asks for them and `open` (host) is the switch (specs/033-open-rooms).
  */
 export type ClientMessage =
-  | { readonly kind: 'create'; readonly version: string }
+  | { readonly kind: 'create'; readonly version: string; readonly site?: string }
   | {
       readonly kind: 'join';
       readonly code: string;
       readonly version: string;
       readonly seat?: number;
+      readonly site?: string;
     }
+  | { readonly kind: 'list'; readonly version: string; readonly site: string }
+  | { readonly kind: 'open'; readonly open: boolean }
   | { readonly kind: 'leave' }
   | { readonly kind: 'begin' }
   | { readonly kind: 'over' }
@@ -119,10 +139,11 @@ export type RelayError = 'notFound' | 'full' | 'version' | 'started' | 'ended' |
 
 /**
  * Relay → browser messages. `joined.present` lists the ids in the room, the joiner's included;
- * `arrived`, `gone` and `left` name a player; `fwd.from` is the sender's id.
+ * `arrived`, `gone` and `left` name a player; `fwd.from` is the sender's id. `created` and `joined`
+ * carry `open` (on a rejoin: whether the run began open) only from a relay that knows open rooms.
  */
 export type RelayMessage =
-  | { readonly kind: 'created'; readonly code: string; readonly player: 0 }
+  | { readonly kind: 'created'; readonly code: string; readonly player: 0; readonly open?: boolean }
   | {
       readonly kind: 'joined';
       readonly code: string;
@@ -130,7 +151,10 @@ export type RelayMessage =
       readonly present: readonly number[];
       /** A held seat taken back during a run (specs/022-coop-revive-four FR-005). */
       readonly rejoin?: true;
+      readonly open?: boolean;
     }
+  | { readonly kind: 'rooms'; readonly list: readonly ListedRoom[] }
+  | { readonly kind: 'open'; readonly open: boolean }
   | { readonly kind: 'arrived'; readonly player: number }
   | { readonly kind: 'returned'; readonly player: number }
   | { readonly kind: 'state'; readonly data: StateData }
@@ -304,6 +328,16 @@ function parseBuildList(value: unknown): StartItem[] | null {
   return parsed;
 }
 
+/** The seats that started: increasing ids below `limit`, at least two, seat 0 first. */
+function isPresentList(value: unknown, limit: number): value is number[] {
+  return (
+    Array.isArray(value) &&
+    value.length >= 2 &&
+    value[0] === 0 &&
+    value.every((id, i) => isIntIn(id, i === 0 ? 0 : value[i - 1] + 1, limit))
+  );
+}
+
 function parseSetup(value: Fields): RunSetup | null {
   const required = ['kind', 'seed', 'heroes', 'build', 'invulnerable', 'down', 'present'];
   if (!hasFields(value, required, ['firstBossDue', 'firstBossKind', 'firstBossRound'])) return null;
@@ -328,18 +362,14 @@ function parseSetup(value: Fields): RunSetup | null {
   if (new Set(down).size !== down.length) return null;
   // Seats in the run: increasing ids of the run, seat 0 and the last one included, at least two.
   const { present } = value;
-  if (!Array.isArray(present) || present.length < 2) return null;
-  if (!present.every((id, i) => isIntIn(id, i === 0 ? 0 : present[i - 1] + 1, heroes.length))) {
-    return null;
-  }
-  if (present[0] !== 0 || present.at(-1) !== heroes.length - 1) return null;
+  if (!isPresentList(present, heroes.length) || present.at(-1) !== heroes.length - 1) return null;
   const setup: RunSetup = {
     seed,
     heroes: [...(heroes as HeroKind[])],
     build,
     invulnerable,
     down: [...(down as number[])],
-    present: [...(present as number[])],
+    present: [...present],
   };
   if (!testBoss || bossKind === undefined) return setup;
   return {
@@ -456,13 +486,35 @@ function parseWait(value: unknown): WaitData | null {
 
 /** A state message's data checked exactly (the state text itself is checked by `decodeState`). */
 export function parseStateData(value: Fields): StateData | null {
-  if (!hasFields(value, ['step', 'hash', 'state'], ['wait'])) return null;
+  if (!hasFields(value, ['step', 'hash', 'state'], ['wait', 'present'])) return null;
   const { step, hash, state } = value;
   if (!isIntIn(step, 0, STEP_LIMIT) || !isIntIn(hash, 0, U32_LIMIT)) return null;
   if (typeof state !== 'string') return null;
-  if (!Object.hasOwn(value, 'wait')) return { step, hash, state };
-  const wait = parseWait(value.wait);
-  return wait === null ? null : { step, hash, state, wait };
+  let data: StateData = { step, hash, state };
+  if (Object.hasOwn(value, 'wait')) {
+    const wait = parseWait(value.wait);
+    if (wait === null) return null;
+    data = { ...data, wait };
+  }
+  if (Object.hasOwn(value, 'present')) {
+    if (!isPresentList(value.present, MAX_PLAYERS)) return null;
+    data = { ...data, present: [...value.present] };
+  }
+  return data;
+}
+
+/** The rows of a `rooms` message checked exactly, or null. */
+function parseRooms(value: unknown): ListedRoom[] | null {
+  if (!Array.isArray(value) || value.length > MAX_LISTED) return null;
+  const list: ListedRoom[] = [];
+  for (const entry of value) {
+    if (!isObject(entry) || !hasFields(entry, ['code', 'players'])) return null;
+    const { code, players } = entry;
+    if (!isRoomCode(code) || !isIntIn(players, 1, MAX_PLAYERS)) return null;
+    if (list.some((other) => other.code === code)) return null;
+    list.push({ code, players });
+  }
+  return list;
 }
 
 /**
@@ -484,16 +536,20 @@ export function parseRelayMessage(text: string, expectedFrom?: number): RelayMes
   // Only a `state` message may be larger than 1 KB.
   if (bytes > MAX_MESSAGE_BYTES && value.kind !== 'state') return null;
   switch (value.kind) {
-    case 'created':
-      return hasFields(value, ['kind', 'code', 'player']) &&
-        isRoomCode(value.code) &&
-        value.player === 0
-        ? { kind: 'created', code: value.code, player: 0 }
-        : null;
+    case 'created': {
+      if (!hasFields(value, ['kind', 'code', 'player'], ['open'])) return null;
+      const { code, player, open } = value;
+      if (!isRoomCode(code) || player !== 0) return null;
+      if (open !== undefined && typeof open !== 'boolean') return null;
+      return { kind: 'created', code, player, ...(open === undefined ? {} : { open }) };
+    }
     case 'joined': {
-      if (!hasFields(value, ['kind', 'code', 'player', 'present'], ['rejoin'])) return null;
-      const { code, player, present, rejoin } = value;
+      if (!hasFields(value, ['kind', 'code', 'player', 'present'], ['rejoin', 'open'])) {
+        return null;
+      }
+      const { code, player, present, rejoin, open } = value;
       if (rejoin !== undefined && rejoin !== true) return null;
+      if (open !== undefined && typeof open !== 'boolean') return null;
       // A rejoin may take any held seat (the host's too) while the host is away.
       if (!isRoomCode(code) || !isPlayer(player) || (player === 0 && rejoin !== true)) return null;
       if (!Array.isArray(present) || present.length < 2 || present.length > MAX_PLAYERS) {
@@ -501,9 +557,23 @@ export function parseRelayMessage(text: string, expectedFrom?: number): RelayMes
       }
       if (!present.every(isPlayer) || new Set(present).size !== present.length) return null;
       if (!present.includes(player) || (!present.includes(0) && rejoin !== true)) return null;
-      const joined = { kind: 'joined', code, player, present: [...(present as number[])] } as const;
-      return rejoin === true ? { ...joined, rejoin: true } : joined;
+      return {
+        kind: 'joined',
+        code,
+        player,
+        present: [...(present as number[])],
+        ...(rejoin === true ? { rejoin } : {}),
+        ...(open === undefined ? {} : { open }),
+      };
     }
+    case 'rooms': {
+      const list = hasFields(value, ['kind', 'list']) ? parseRooms(value.list) : null;
+      return list === null ? null : { kind: 'rooms', list };
+    }
+    case 'open':
+      return hasFields(value, ['kind', 'open']) && typeof value.open === 'boolean'
+        ? { kind: 'open', open: value.open }
+        : null;
     case 'state': {
       if (!hasFields(value, ['kind', 'data']) || !isObject(value.data)) return null;
       const data = parseStateData(value.data);

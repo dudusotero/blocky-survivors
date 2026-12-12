@@ -74,13 +74,26 @@ const PEER: readonly PeerMessage[] = [
 
 const RELAY: readonly RelayMessage[] = [
   { kind: 'created', code: 'ABCD', player: 0 },
+  { kind: 'created', code: 'ABCD', player: 0, open: false },
   { kind: 'joined', code: 'ZYXW', player: 1, present: [0, 1] },
+  { kind: 'joined', code: 'ZYXW', player: 1, present: [0, 1], open: true },
+  { kind: 'joined', code: 'ZYXW', player: 1, present: [0, 1], rejoin: true, open: false },
+  { kind: 'rooms', list: [] },
+  {
+    kind: 'rooms',
+    list: [
+      { code: 'ZYXW', players: 3 },
+      { code: 'ABCD', players: 1 },
+    ],
+  },
+  { kind: 'open', open: true },
   { kind: 'joined', code: 'ZYXW', player: 3, present: [0, 2, 3] },
   { kind: 'joined', code: 'ZYXW', player: 0, present: [0, 2], rejoin: true },
   { kind: 'joined', code: 'ZYXW', player: 3, present: [1, 3], rejoin: true },
   { kind: 'arrived', player: 2 },
   { kind: 'returned', player: 2 },
   { kind: 'state', data: { step: 60, hash: 4294967295, state: '{"tick":0}' } },
+  { kind: 'state', data: { step: 60, hash: 0, state: '{}', present: [0, 2] } },
   { kind: 'gone', player: 3 },
   { kind: 'left', player: 1 },
   { kind: 'closed' },
@@ -561,5 +574,70 @@ describe('the wait of a state message (specs/031-coop-wait-reconnect/contracts/p
   ])('refuses %s', (_rule, value) => {
     expect(parsed(wait)).not.toBeNull();
     expect(parsed(value)).toBeNull();
+  });
+});
+
+describe('open rooms (specs/033-open-rooms/contracts/relay-protocol.md)', () => {
+  it('encodes the questions and the switch as the contract writes them', () => {
+    const site = 'game.example';
+    for (const message of [
+      { kind: 'create', version: '1', site },
+      { kind: 'join', code: 'ABCD', version: '1', seat: 2, site },
+      { kind: 'list', version: '1', site },
+      { kind: 'open', open: true },
+    ] as const) {
+      expect(JSON.parse(encode(message))).toEqual(message);
+    }
+  });
+
+  it('leaves the messages without the new fields as before', () => {
+    for (const message of [
+      { kind: 'created', code: 'ABCD', player: 0 },
+      { kind: 'joined', code: 'ABCD', player: 1, present: [0, 1] },
+    ]) {
+      expect(parseRelayMessage(JSON.stringify(message))).toStrictEqual(message);
+    }
+    const data = { step: 60, hash: 9, state: '{}' };
+    const state = parseRelayMessage(JSON.stringify({ kind: 'state', data }));
+    expect(state?.kind === 'state' && 'present' in state.data).toBe(false);
+  });
+
+  const row = { code: 'ABCD', players: 1 };
+  const rooms = (list: unknown) => ({ kind: 'rooms', list });
+  const state = (present: unknown) => ({
+    kind: 'state',
+    data: { step: 60, hash: 9, state: '{}', present },
+  });
+  it.each<[string, object]>([
+    ['a created open that is no boolean', { kind: 'created', code: 'ABCD', player: 0, open: 1 }],
+    [
+      'a joined open that is no boolean',
+      { kind: 'joined', code: 'ABCD', player: 1, present: [0, 1], open: null },
+    ],
+    ['an open that is no boolean', { kind: 'open', open: 'true' }],
+    ['an open with another field', { kind: 'open', open: true, player: 0 }],
+    ['rooms that are no list', rooms({})],
+    ['rooms with another field', { ...rooms([]), more: 1 }],
+    ['a row with another field', rooms([{ ...row, site: 'x' }])],
+    ['a row with a bad code', rooms([{ ...row, code: 'ABIO' }])],
+    ['a row with no player', rooms([{ ...row, players: 0 }])],
+    ['a row with four players', rooms([{ ...row, players: 4 }])],
+    ['a room listed twice', rooms([row, { ...row, players: 2 }])],
+    [
+      '26 rows',
+      rooms(
+        Array.from({ length: 26 }, (_, i) => ({
+          code: `AA${i < 13 ? 'A' : 'B'}${'ABCDEFGHJKLMN'[i % 13]}`,
+          players: 1,
+        })),
+      ),
+    ],
+    ['a state whose present is no list', state(3)],
+    ['a state with one player present', state([0])],
+    ['a state without seat 0 present', state([1, 2])],
+    ['a state with present out of order', state([0, 2, 1])],
+    ['a state with player 4 present', state([0, 4])],
+  ])('refuses %s', (_rule, message) => {
+    expect(parseRelayMessage(JSON.stringify(message))).toBeNull();
   });
 });
