@@ -50,6 +50,26 @@ export const CUBE_CONTACT_DAMAGE = 1;
 /** Most enemies of every kind together alive at once; while reached, spawns wait. */
 export const ENEMY_CAP = 100;
 
+export interface GrowthRow {
+  /** First tick with growth. */
+  readonly startTick: number;
+  /** g: how fast the health of new regular enemies grows. */
+  readonly healthFactor: number;
+}
+
+/**
+ * Growth of enemy health and contact damage in long runs (specs/030-harder-runs data-model.md), one
+ * row per number of living heroes from 1 to 4; `growth.ts` reads it. In every row both numbers are
+ * whole and `healthFactor` is at least 1, rows 2 to 4 start at 14400 (4:00) or later, and from one
+ * row to the next `startTick` never rises and `healthFactor` never falls.
+ */
+export const GROWTH_BY_LIVING: readonly GrowthRow[] = Object.freeze([
+  Object.freeze({ startTick: 36000, healthFactor: 1 }),
+  Object.freeze({ startTick: 18000, healthFactor: 1 }),
+  Object.freeze({ startTick: 14400, healthFactor: 2 }),
+  Object.freeze({ startTick: 14400, healthFactor: 4 }),
+]);
+
 /**
  * Chip: small and fast, falls to one hit (research.md R1). Enemies stop against a hero's body
  * (specs/006-collisions/research.md R9), so a Chip pressed against Orbit's side sits 15 + 10 = 25

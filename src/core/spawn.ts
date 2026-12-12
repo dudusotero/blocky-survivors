@@ -1,5 +1,6 @@
 import { BOSS_SPAWN_INTERVAL_FACTOR, ENEMY_CAP, RECYCLE_DISTANCE, SPAWN_HALF } from './balance';
 import { ENEMY_STATS } from './enemies';
+import { healthGrowth } from './growth';
 import { nextFloat, nextInt } from './rng';
 import type { Player, RunState } from './types';
 import { drawKind, waveAt } from './waves';
@@ -44,7 +45,9 @@ function spawnPoint(
  * Spawn step of a tick: when the spawn tick has come and the cap is not reached, adds up to
  * `group` enemies of the wave in force (`waveAt(tick)`), stopping at `ENEMY_CAP`. For each enemy
  * the RNG draws, in this fixed order, its kind (`drawKind`) and then its own spawn point on the
- * perimeter of the spawn square around a random living player. Then schedules the next spawn
+ * perimeter of the spawn square around a random living player. Its health is its kind's times
+ * `healthGrowth` for the living heroes at the start of this step, and later changes of the growth
+ * never touch it (specs/030-harder-runs FR-001, FR-003). Then schedules the next spawn
  * `floor(base × 2 / (L + 1))` ticks later, at least 1, where `base` is the wave's `interval`
  * (`× BOSS_SPAWN_INTERVAL_FACTOR` while a boss lives) and `L` the living heroes at the start of this
  * step: `base` itself with one living hero (specs/022-coop-revive-four FR-003, research.md R3). At the cap the
@@ -58,6 +61,7 @@ export function spawnEnemies(state: RunState): void {
   if (living.length === 0) return;
 
   const wave = waveAt(state.tick);
+  const growth = healthGrowth(state.tick, living.length);
   for (let i = 0; i < wave.group && state.enemies.length - bosses < ENEMY_CAP; i += 1) {
     const kind = drawKind(state.rng, wave.weights);
     const point = spawnPoint(state, living);
@@ -70,7 +74,7 @@ export function spawnEnemies(state: RunState): void {
       y,
       px: x,
       py: y,
-      health: ENEMY_STATS[kind].health,
+      health: ENEMY_STATS[kind].health * growth,
     });
     state.nextId += 1;
   }
