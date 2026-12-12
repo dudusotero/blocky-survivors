@@ -129,6 +129,8 @@ Next, in the order the team builds them:
 
 1. Harder runs: a retuned difficulty so long runs stay a challenge, alone and in co-op ([#172](https://github.com/dudusotero/blocky-survivors/issues/172)).
 2. Co-op fix: when the last player standing loses the connection for a moment, the run waits for them instead of ending for everyone ([#199](https://github.com/dudusotero/blocky-survivors/issues/199)).
+3. Opening with sound: the page opens on the title screen, and the first key, tap or click starts the opening with its music ([#213](https://github.com/dudusotero/blocky-survivors/issues/213)).
+4. Open rooms: see the rooms waiting for players and join one without needing a friend's code ([#214](https://github.com/dudusotero/blocky-survivors/issues/214)).
 
 ## Development
 
