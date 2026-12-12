@@ -16,6 +16,7 @@ import {
 import {
   createRejoinSession,
   createSession,
+  GONE_HOLD_MS,
   type LockstepSession,
   type PlayerStatus,
   type SessionView,
@@ -49,7 +50,7 @@ export const RELAY_SILENCE_MS = 5000;
 /** The first rejoin attempt waits this long after the loss, and so does each next one (R10). */
 export const RETRY_MS = 2000;
 /** A page that has not rejoined this long after the loss gives up (FR-005: the held seat's 60 s). */
-export const REJOIN_MS = 60000;
+export const REJOIN_MS = GONE_HOLD_MS;
 /** A rejoined page that gets no run state this long closes and tries again (research.md R8). */
 export const STATE_WAIT_MS = 5000;
 /** The namer sends the state this many steps after it heard `returned` (research.md R8). */
@@ -434,7 +435,7 @@ export function createCoop(
     seat(id, { present: false, hero: session === null ? null : (players[id]?.hero ?? null) });
     setInRoom(id, false);
     stateSteps.delete(id);
-    if (gone) session?.playerGone(id);
+    if (gone) session?.playerGone(id, clock());
     else session?.playerLeft(id);
   }
 

@@ -76,6 +76,22 @@ export interface StateData {
   readonly step: number;
   readonly hash: number;
   readonly state: string;
+  /** Only when the run waits at `step` for the last player standing. */
+  readonly wait?: WaitData;
+}
+
+/**
+ * What a page that is sent the run at the step it waits at cannot know (specs/031-coop-wait-reconnect
+ * data-model.md `WaitData`, contracts/peer-messages.md).
+ */
+export interface WaitData {
+  /** Each player's commands from `StateData.step` on, without gaps; the receiver's own list is empty. */
+  readonly cmds: readonly (readonly InputCommand[])[];
+  readonly pauses: readonly { readonly player: number; readonly step: number }[];
+  /** The gone players, with the whole ms since the sender was told. */
+  readonly gone: readonly { readonly player: number; readonly ms: number }[];
+  /** The players out for good. */
+  readonly left: readonly number[];
 }
 
 /**
