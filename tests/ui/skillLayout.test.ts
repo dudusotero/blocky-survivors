@@ -4,7 +4,13 @@ import { hudParts } from '../../src/ui/bossHudLayout';
 import { runChatButton } from '../../src/ui/chatLayout';
 import { hudLayout } from '../../src/ui/hudLayout';
 import type { ButtonRect } from '../../src/ui/optionsLayout';
-import { skillButton, skillButtonHit, skillFill, skillIndicator } from '../../src/ui/skillLayout';
+import {
+  filledPolygons,
+  skillButton,
+  skillButtonHit,
+  skillFill,
+  skillIndicator,
+} from '../../src/ui/skillLayout';
 
 const SIZES = [
   [1280, 720],
@@ -50,5 +56,28 @@ describe('hero skill in the HUD (specs/029-hero-skills FR-004, research.md R8)',
     expect(fill(rechargeTicks)).toBe(0);
     expect(fill(rechargeTicks / 4)).toBe(0.75);
     expect(fill(0)).toBe(1);
+  });
+
+  it('fills an icon from its lowest point up', () => {
+    const low = [
+      [0, 0.6],
+      [1, 0.6],
+      [1, 1],
+      [0, 1],
+    ] as const;
+    const high = [
+      [0, 0.2],
+      [1, 0.2],
+      [1, 0.4],
+      [0, 0.4],
+    ] as const;
+    expect(filledPolygons([low, high], 0)).toEqual([]);
+    expect(filledPolygons([low, high], 1)).toEqual([low, high]);
+    // A quarter of the icon's 0.8: the lower half of the low block only.
+    const [cut, ...others] = filledPolygons([low, high], 0.25);
+    expect(others).toEqual([]);
+    expect(cut).toHaveLength(4);
+    expect(Math.min(...cut!.map(([, y]) => y))).toBeCloseTo(0.8);
+    expect(Math.max(...cut!.map(([, y]) => y))).toBe(1);
   });
 });

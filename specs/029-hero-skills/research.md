@@ -73,11 +73,11 @@ Measured on the bench: Rivetstorm in Orbit's build fires every 11 ticks before, 
 
 ## R7. A press: devices to command
 
-**Decision**: one pure class, `SkillPress` in `src/input/skillPress.ts`: `press()`, `clear()`, `pending`. The scene calls `press()` from a Space key-down or a touch that starts on the button, only while the skill controls are shown (R8), and puts `skill: true` in exactly one command.
+**Decision**: one pure class, `SkillPress` in `src/input/skillPress.ts`: `press()`, `clear()`, `pending`. The scene calls `press()` from a Space key-down while the play controls are shown (`playControlsShown()`, R8), whether or not the chat list is open, or from a touch that starts on the button while the button itself is on screen (not while the chat list is open), and puts `skill: true` in exactly one command.
 
 - **Alone**: in the first tick of the frame's loop, and the press is then cleared. A frame without a tick keeps it (a 120 Hz screen often has none).
-- **In a room**: `produce` takes the flag with the move and puts it in the first command it makes; the scene clears the press when `producedUpTo` grew. A stalled run makes no command and keeps it.
-- **Clearing**: `clear()` whenever the controls stop being shown (pause, offer, friend's pause, results) and at the start of a run, so nothing carries over.
+- **In a room**: `produce` takes the flag with the move and puts it in the first command it makes; the press is cleared when `producedUpTo` grew. A stalled run makes no command and keeps it.
+- **Clearing**: `clear()` whenever the play controls stop being shown (pause, offer, friend's pause, results) and at the start of a run, so nothing carries over.
 - **No check of the recharge in the view**: the core alone decides, in the tick that consumes the command. In a room a press up to 0.25 s before the recharge ends is then used.
 - **The press that started the run**: `create()` sets `ignoreKeysBefore` to `performance.now()`, as the other scenes do. `event.repeat` is already ignored, so holding Space uses the skill once.
 - **The first touch of a page** is an ordinary touch: whether the button was shown is read before the touch is recorded.

@@ -41,6 +41,8 @@ export const TEXT = {
   autoBreatherLabel: 'Auto-pick Breather from now on',
   /** The key that toggles that checkbox, shown next to its label. */
   autoBreatherKey: 'B',
+  /** The key that uses the hero's skill, under its indicator (specs/029-hero-skills FR-004). */
+  skillKey: 'Space',
   levelReached: 'Level reached',
   /** The opening's prompt on its logo shot (specs/025-title-opening FR-003). */
   openingPrompt: 'Tap or press a key to play',
