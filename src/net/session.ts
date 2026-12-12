@@ -89,9 +89,15 @@ export interface LockstepSession {
   flush(): CmdsMessage | null;
   /** Stores a card choice (and the auto-pick flag) for the next produced command. */
   choose(choice: number, autoBreather: boolean): void;
-  /** Whether `nextStep` can run now; updates the waiting time. */
-  ready(now: number): boolean;
-  /** The commands of `nextStep` by player id; advances `nextStep`. Call only when `ready`. */
+  /**
+   * Whether `nextStep` can run now; updates the waiting time. `standing` lists the ids of the heroes
+   * with health above 0 in the state before that step. Writes nothing into the step.
+   */
+  ready(now: number, standing: readonly number[]): boolean;
+  /**
+   * The commands of `nextStep` by player id, a give-up for each gone or left player without one;
+   * advances `nextStep`. Call only when `ready`.
+   */
   take(): InputCommand[];
   /** After each `stepRun`: on an ordinary tick reaching a multiple of 60, the local hash message. */
   afterTick(state: RunState): PeerMessage | null;
@@ -243,6 +249,12 @@ function makeSession(
     }
   }
 
+  /** Whether player `id` is out at `nextStep`: gone or left, or back only from a later step. */
+  function isOut(id: number): boolean {
+    const back = backAt[id] ?? null;
+    return back !== null ? nextStep < back : status[id] !== 'here';
+  }
+
   function goAway(id: number, next: PlayerStatus): void {
     if (id === local || id < 0 || id >= count || status[id] === 'left') return;
     status[id] = next;
@@ -294,7 +306,8 @@ function makeSession(
       chosen = true;
     },
 
-    ready(now) {
+    ready(now, standing) {
+      void standing;
       if (closed || ended !== null) return false;
       for (const step of pauses.values()) {
         if (nextStep >= step) {
@@ -308,11 +321,9 @@ function makeSession(
       const missing: number[] = [];
       for (let id = 0; id < count; id += 1) {
         if (entry[id] !== undefined) continue;
-        // From the first step a gone or left player's command is missing: their give-up (R7), until
-        // the step it rejoins at (specs/022-coop-revive-four research.md R8).
-        const back = backAt[id] ?? null;
-        if (back !== null ? nextStep < back : status[id] !== 'here') entry[id] = GONE_COMMAND;
-        else missing.push(id);
+        // From the first step a gone or left player's command is missing `take` puts their give-up
+        // in (R7), until the step they rejoin at (specs/022-coop-revive-four research.md R8).
+        if (!isOut(id)) missing.push(id);
       }
       if (missing.length > 0) {
         waitingSince ??= now;
@@ -332,7 +343,9 @@ function makeSession(
         chosen = pendingChoice !== null;
       }
       nextStep += 1;
-      return Array.from({ length: count }, (_, id) => entry[id] ?? EMPTY_COMMAND);
+      // Only here, never in `ready`: a give-up exists only for a step that runs
+      // (specs/031-coop-wait-reconnect research.md R2).
+      return Array.from({ length: count }, (_, id) => entry[id] ?? GONE_COMMAND);
     },
 
     afterTick(state) {

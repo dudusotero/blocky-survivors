@@ -36,9 +36,14 @@ function side(local: number, axes: (step: number) => number, count = 2): Side {
   };
 }
 
+/** The ids of the heroes with health above 0. */
+function standing(state: RunState): number[] {
+  return state.players.filter((player) => player.health > 0).map((player) => player.id);
+}
+
 /** One frame of one side: runs at most one step, then fills its horizon; returns whether it ran. */
 function frame(me: Side, now: number): boolean {
-  const ran = me.session.ready(now);
+  const ran = me.session.ready(now, standing(me.state));
   const step = me.session.nextStep;
   if (ran) {
     const commands = me.session.take();
@@ -150,13 +155,13 @@ describe('lockstep session', () => {
     const b = side(1, () => 0);
     for (let n = 0; n < 20; n += 1) frame(a, 100);
     expect(a.session.nextStep).toBe(INPUT_DELAY);
-    expect(a.session.ready(100)).toBe(false);
+    expect(a.session.ready(100, [0, 1])).toBe(false);
     expect(a.session.view(100 + WAITING_MS - 1).waiting).toBe(false);
     expect(a.session.view(100 + WAITING_MS).waiting).toBe(true);
     // B catches up: its commands arrive and A runs on.
     for (let n = 0; n < INPUT_DELAY; n += 1) frame(b, 0);
     deliver(b, a, 2000);
-    expect(a.session.ready(2000)).toBe(true);
+    expect(a.session.ready(2000, [0, 1])).toBe(true);
     expect(a.session.view(2000).waiting).toBe(false);
   });
 
@@ -241,7 +246,7 @@ describe('lockstep session', () => {
     expect(b.session.view(0).desync).toBe(120);
     expect(a.session.view(0).ended).toBe('desync');
     expect(b.session.view(0).ended).toBe('desync');
-    expect(a.session.ready(0)).toBe(false);
+    expect(a.session.ready(0, [0, 1])).toBe(false);
   });
 
   it('ends as connectionLost on a message that breaks the step order', () => {
@@ -273,7 +278,7 @@ describe('lockstep session', () => {
     const accepted = a.outbox.map(() => true);
     expect(deliver(a, b, 0)).toEqual(accepted);
     expect(a.session.produce({ moveX: 1, moveY: 0 })).toBeNull();
-    expect(a.session.ready(0)).toBe(false);
+    expect(a.session.ready(0, [0, 1])).toBe(false);
   });
 });
 
@@ -350,7 +355,7 @@ describe('batches of 3 steps and input delay 15 (specs/023-relay-online T003)', 
     for (let n = 0; n < frames; n += 1) {
       sessions.forEach((me, id) => {
         const step = me.nextStep;
-        if (me.ready(n * 16)) taken[id]!.push(me.take());
+        if (me.ready(n * 16, [0, 1])) taken[id]!.push(me.take());
         const message = me.produce({ moveX: (id === 0 ? 1 : -1) * axes(step), moveY: 0 });
         sent[id]!.push({ lastRun: me.nextStep - 1, message });
         if (message !== null) expect(sessions[1 - id]!.receive(id, message, n * 16)).toBe(true);
@@ -363,7 +368,7 @@ describe('batches of 3 steps and input delay 15 (specs/023-relay-online T003)', 
     const me = createSession(0, 2, 0);
     const run = (steps: number): void => {
       for (let i = 0; i < steps; i += 1) {
-        expect(me.ready(0)).toBe(true);
+        expect(me.ready(0, [0, 1])).toBe(true);
         me.take();
       }
     };

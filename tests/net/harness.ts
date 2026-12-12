@@ -242,7 +242,7 @@ function frame(h: Harness, me: Browser): void {
   const session = me.coop.session;
   if (session === null || me.state === null) return;
   me.coop.beforeStep(me.state);
-  if (session.ready(h.now)) {
+  if (session.ready(h.now, [])) {
     const commands = session.take();
     me.taken.push(commands);
     stepRun(me.state, commands);
