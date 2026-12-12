@@ -21,7 +21,7 @@ Rules of a row, for every tuning: `startTick` is a whole number of ticks, at lea
 
 ### Computed values
 
-`living` is the number of players with `health > 0`. For more than four living heroes the last row applies (the core sets no limit on players).
+`living` is the number of players with `health > 0`. For more than four living heroes the last row applies (the core sets no limit on players). With no living hero both multipliers are 1.
 
 | Function | Value |
 |---|---|

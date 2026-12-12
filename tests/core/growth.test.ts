@@ -48,6 +48,11 @@ describe('growth multipliers (FR-001, FR-004)', () => {
     expect(GROWTH_BY_LIVING[0]).toEqual({ startTick: 10 * WAVE_TICKS, healthFactor: 1 });
   });
 
+  it('are 1 with no living hero', () => {
+    const tick = 60 * WAVE_TICKS;
+    expect([healthGrowth(tick, 0), contactGrowth(tick, 0)]).toEqual([1, 1]);
+  });
+
   it('never get weaker with one more living hero, nor start before 4:00 (FR-003)', () => {
     expect(ROWS).toHaveLength(4);
     for (const [index, row] of ROWS.entries()) {
@@ -80,6 +85,8 @@ function addEnemy(state: RunState, kind: EnemyKind, x: number): void {
 
 describe('health of a new enemy (FR-001, FR-003)', () => {
   it('is its grown health, kept when the minute changes and when a hero falls', () => {
+    // Tick 39599, the last one of a minute: the second spawn, one tick later, is in the next minute
+    // of every row that starts on a whole minute. No row starts after the solo one, so all have growth.
     const tick = SOLO_START + WAVE_TICKS - 1;
     const state = runAt(tick, ['dash', 'dash', 'dash', 'dash']);
     state.nextSpawnTick = tick;
