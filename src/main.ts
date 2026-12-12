@@ -60,7 +60,8 @@ for (const type of ['pointerup', 'touchend', 'click', 'keydown']) {
 const openingStatus = createOpeningStatus();
 // M mutes and unmutes on every screen, except while typing in a text field (the room code) and
 // while the opening plays or the title screen shows, up to the frame in which the select takes over:
-// there M only does what any other key does (specs/032-opening-sound research.md R6). This listener runs before Phaser's, so before M acts.
+// there M only does what any other key does (specs/032-opening-sound research.md R6).
+// This listener runs before Phaser's, so before M acts.
 window.addEventListener('keydown', (event) => {
   if (event.code !== 'KeyM' || event.repeat || event.ctrlKey || event.metaKey || event.altKey) {
     return;
