@@ -119,15 +119,24 @@ export function paintOverclockHeroes(floor: Painter, state: RunState, heroAt: He
     if (!overclockOn(player)) continue;
     const hero = heroAt(player.id);
     if (hero !== undefined) {
-      paintOverclockHalo(floor, hero.x, hero.y, 2 * HERO_STATS[player.hero].half);
+      paintOverclockHalo(floor, hero.x, hero.y, 2 * HERO_STATS[player.hero].half, 1);
     }
   }
 }
 
+/** Faint, since a late build overlaps dozens of halos: they must not hide a hero or a boss warning. */
+const WEAPON_HALO_ALPHA = 0.25;
+
 /** Overclock's extra halo on a weapon object of side `side` at (x, y), constant in brightness. */
-export function paintOverclockHalo(air: Painter, x: number, y: number, side: number): void {
+export function paintOverclockHalo(
+  air: Painter,
+  x: number,
+  y: number,
+  side: number,
+  alpha: number = WEAPON_HALO_ALPHA,
+): void {
   const { haloSize, halo } = style.overclock;
-  glowSquare(air, x, y, 0, side + haloSize, halo, halo, 1);
+  glowSquare(air, x, y, 0, side + haloSize, halo, halo, alpha);
 }
 
 /** Overclock's extra glow along a weapon object that is a line: a tracer, a swipe's bar or an arc. */
