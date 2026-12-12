@@ -162,6 +162,8 @@ import {
 import { browserStorage, createBestTimeStore, recordRun } from '../save/bestTimes';
 import { cardAt, inside, type CardRect } from '../ui/offerLayout';
 import {
+  COOP_LINE_PADDING,
+  coopLineWrapWidth,
   HEALTH_BAR_HEIGHT,
   HEALTH_TEXT_SIZE,
   hudLayout,
@@ -1261,7 +1263,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     return session !== null && session !== this.lockstep;
   }
 
-  /** "Your 30 s are used up. The run goes on." shows now. */
+  /** "Your 30 s are used up." shows now. */
   private usedUpShown(): boolean {
     return this.usedUpAt !== null && performance.now() - this.usedUpAt < HOLD_USED_UP_MS;
   }
@@ -3157,9 +3159,10 @@ export class GameScene extends Phaser.Scene implements GameSession {
     };
     const hint = own === null ? COOP_TEXT.resumeHint : COOP_LINES.resumingIn(own);
     if (this.resumeHint.text !== hint) {
-      this.resumeHint.setText(hint);
-      // The hint of the keys is taller than the countdown on a phone.
-      this.layoutPause(this.scale.width, this.scale.height);
+      // The buttons stay where they are: a tap beside one resumes.
+      this.resumeHint
+        .setText(hint)
+        .setColor(own === null ? TEXT_STYLE.mutedColor : TEXT_STYLE.color);
     }
     if (offerShown) {
       const text = own === null ? TEXT.offerHint : COOP_LINES.choosingIn(own);
@@ -3405,7 +3408,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       .text(0, 0, COOP_TEXT.waitingForFriend, {
         ...style(20),
         backgroundColor: `#${UI_COLORS.overlay.toString(16).padStart(6, '0')}`,
-        padding: { x: 12, y: 8 },
+        padding: { x: COOP_LINE_PADDING, y: 8 },
       })
       .setOrigin(0.5)
       .setVisible(false);
@@ -3616,7 +3619,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.pauseButton.setPosition(hud.pause.x + THUMB / 2, hud.pause.y + THUMB / 2);
     this.timer.setPosition(hud.timer.x + hud.timer.width, hud.timer.y);
     // Above the hero, which the camera keeps at the centre.
-    this.waitingLine.setWordWrapWidth(Math.max(1, width - 32)).setPosition(width / 2, height * 0.3);
+    this.waitingLine
+      .setWordWrapWidth(coopLineWrapWidth(width, height))
+      .setPosition(width / 2, height * 0.3);
     this.layoutPause(width, height);
     this.giveUpPanel.layout(
       width,
@@ -3712,13 +3717,20 @@ export class GameScene extends Phaser.Scene implements GameSession {
    */
   private layoutPause(width: number, height: number): void {
     const { weapons, passives } = this.listed;
+    // Always laid out for the hint of the keys, which is taller on a phone than the countdown that
+    // takes its place (`drawHold`).
+    const shownHint = this.resumeHint.text;
+    this.resumeHint.setText(this.lockstep === null ? TEXT.resumeHint : COOP_TEXT.resumeHint);
     const hintHeight = (wrapWidth: number) =>
       this.resumeHint.setWordWrapWidth(Math.max(1, wrapWidth)).height;
     const hero = this.heroRect(width, height);
     const art = this.heroArt(width, height);
     const pause = pauseLayout(width, height, hintHeight, weapons, passives, hero, art);
     this.pausedLabel.setPosition(pause.label.x, pause.label.y);
-    this.resumeHint.setWordWrapWidth(pause.hint.wrapWidth).setPosition(pause.hint.x, pause.hint.y);
+    this.resumeHint
+      .setText(shownHint)
+      .setWordWrapWidth(pause.hint.wrapWidth)
+      .setPosition(pause.hint.x, pause.hint.y);
     this.pauseRects = pause.buttons;
     const placeButton = (
       button: Phaser.GameObjects.Rectangle,

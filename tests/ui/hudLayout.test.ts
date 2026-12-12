@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  COOP_LINE_PADDING,
+  coopLineWrapWidth,
   HEALTH_TEXT_SIZE,
   hudLayout,
   LEVEL_BOTTOM,
@@ -97,5 +99,25 @@ describe('slots while the chat list is open (specs/027-coop-quick-chat FR-006)',
     const play = { over: false, pauseScreen: false, confirm: false, offer: false, chatOpen: false };
     expect(slotsShown(play)).toBe(true);
     expect(slotsShown({ ...play, chatOpen: true })).toBe(false);
+  });
+});
+
+describe('the wrap of the co-op line', () => {
+  it('keeps the line between the build slots and the timer at 844×390', () => {
+    const hud = hudLayout(844, 390);
+    const half = coopLineWrapWidth(844, 390) / 2 + COOP_LINE_PADDING;
+    const slotsRight = Math.max(...hud.slots.map(({ label }) => label.x + label.width));
+    expect(422 - half).toBeGreaterThan(slotsRight);
+    expect(422 + half).toBeLessThan(hud.timer.x);
+  });
+
+  it("is the screen's width where the line is under the slots, or no room is beside them", () => {
+    for (const [width, height] of [
+      [1280, 720],
+      [390, 844],
+      [640, 280],
+    ] as const) {
+      expect(coopLineWrapWidth(width, height)).toBe(width - 32);
+    }
   });
 });

@@ -526,6 +526,6 @@ describe('open rooms (specs/033-open-rooms "Texts")', () => {
     expect(COOP_LINES.resumingIn(10)).toBe('Resuming in 10');
     expect(COOP_LINES.choosingIn(10)).toBe('Choosing in 10');
     expect(openRoomRow('ABCD', 1)).toBe(`ABCD · 1 of ${MAX_PLAYERS} players`);
-    expect(COOP_TEXT.holdUsedUp).toBe(`Your ${HOLD_MS / 1000} s are used up. The run goes on.`);
+    expect(COOP_TEXT.holdUsedUp).toBe(`Your ${HOLD_MS / 1000} s are used up.`);
   });
 });

@@ -148,7 +148,7 @@ export const COOP_TEXT = {
    * The player whose pause or choice ended at once, because their 30 s (`HOLD_MS`) were used up and
    * the run had not moved on since (specs/033-open-rooms FR-006).
    */
-  holdUsedUp: 'Your 30 s are used up. The run goes on.',
+  holdUsedUp: 'Your 30 s are used up.',
   /** Keys of the rejoining screen. */
   rejoiningHint: 'Q to leave',
 } as const;

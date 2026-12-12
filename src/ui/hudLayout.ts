@@ -111,6 +111,25 @@ export function buildSlots(_width: number, _height: number, top: number): SlotRe
   return slots;
 }
 
+/** Room the co-op line's background takes on each side of its text. */
+export const COOP_LINE_PADDING = 12;
+/** Narrowest wrap that still breaks the longest co-op line (20 px bold) into two lines only. */
+const COOP_LINE_MIN_WRAP = 240;
+
+/**
+ * Wrap width of the co-op line, which is centred at 0.3 of the height. On a short landscape screen
+ * that is beside the build slots, so the line wraps to stay right of them, and as far from the
+ * right edge, clear of the timer (specs/033-open-rooms T035). Where that leaves too little width
+ * (640×280) the line takes the screen's width, as everywhere else.
+ */
+export function coopLineWrapWidth(width: number, height: number): number {
+  const full = Math.max(1, width - 2 * HUD_MARGIN);
+  if (height * 0.3 > SLOTS_BOTTOM + HUD_MARGIN) return full;
+  const slotsRight = HUD_MARGIN + SLOTS_PER_ROW * SLOT_PITCH_X;
+  const beside = width - 2 * (slotsRight + HUD_MARGIN / 2 + COOP_LINE_PADDING);
+  return beside >= COOP_LINE_MIN_WRAP ? Math.min(full, beside) : full;
+}
+
 /** What is on screen over the field, as far as the build slots care. */
 export interface SlotsContext {
   /** The run is over: the results screen shows. */
