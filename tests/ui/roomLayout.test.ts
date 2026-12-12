@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { HERO_KINDS } from '../../src/core/heroes';
 import {
   menuLayout,
+  openMenuLayout,
   roomCardTags,
   roomChatArea,
   roomLayout,
@@ -85,6 +86,126 @@ describe('friend menu layout', () => {
     expect(menu.fieldSize).toBeGreaterThanOrEqual(16);
     expect(textWidth(COOP_TEXT.joinRoom, 20)).toBeLessThanOrEqual(menu.join.width);
   });
+});
+
+/** Checks that `text` fits its box when wrapped (a slightly wide text model). */
+function checkWrapped(box: TextBox, text: string): void {
+  expect(box.size).toBeGreaterThanOrEqual(12);
+  const lines = Math.ceil(textWidth(text, box.size) / box.rect.width);
+  expect(lines * box.size * 1.2).toBeLessThanOrEqual(box.rect.height);
+}
+
+// specs/033-open-rooms FR-008: the four sizes, then small phones with and without the browser's
+// bars, a small phone in landscape and a tablet, each with its least number of rows.
+const OPEN_SIZES = [
+  [1280, 720, 3],
+  [390, 844, 3],
+  [844, 390, 3],
+  [640, 280, 1],
+  [375, 548, 3],
+  [320, 568, 3],
+  [320, 460, 3],
+  [667, 375, 3],
+  [568, 320, 3],
+  [768, 1024, 3],
+] as const;
+
+describe('co-op menu with open rooms (specs/033-open-rooms T025)', () => {
+  it.each(OPEN_SIZES)('fits at %i×%i with %i rows or more', (width, height, least) => {
+    const menu = openMenuLayout(width, height);
+    const rows = menu.rows.map((row) => row.rect);
+    checkParts(
+      [
+        menu.heading.rect,
+        menu.create,
+        menu.field,
+        menu.join,
+        menu.back,
+        menu.notice.rect,
+        menu.listHeading.rect,
+        ...rows,
+      ],
+      width,
+      height,
+    );
+    for (const button of [menu.create, menu.field, menu.join, menu.back, ...rows]) {
+      checkButton(button);
+    }
+    expect(rows.length).toBeGreaterThanOrEqual(least);
+    checkText(menu.heading, 'Play together');
+    checkText(menu.listHeading, 'Open rooms');
+    checkText(menu.notice, COOP_TEXT.roomNotFound);
+    checkWrapped(menu.list, 'No open rooms right now. Create a room and open it to everyone.');
+    expect(inside(menu.list.rect, width, height)).toBe(true);
+    for (const row of menu.rows) {
+      expect(contains(menu.list.rect, row.rect)).toBe(true);
+      expect(contains(row.rect, row.code.rect) && contains(row.rect, row.players.rect)).toBe(true);
+      expect(apart(row.code.rect, row.players.rect)).toBe(true);
+      checkText(row.code, 'WXYZ');
+      checkText(row.players, '3 of 4 players');
+    }
+  });
+
+  it('keeps the longest notice clear of a list below it', () => {
+    for (const [width, height] of OPEN_SIZES.filter(([w, h]) => h > w)) {
+      checkWrapped(openMenuLayout(width, height).notice, COOP_TEXT.versionMismatch);
+    }
+  });
+
+  it('has the list beside the column on a landscape screen and below it on a portrait one', () => {
+    const landscape = openMenuLayout(844, 390);
+    expect(landscape.list.rect.x).toBeGreaterThan(landscape.create.x + landscape.create.width);
+    const portrait = openMenuLayout(390, 844);
+    expect(portrait.list.rect.x).toBe(portrait.create.x);
+    expect(portrait.list.rect.y).toBeGreaterThan(portrait.back.y + portrait.back.height);
+  });
+});
+
+describe('room screen with the switch (specs/033-open-rooms T025)', () => {
+  it.each(OPEN_SIZES)('fits at %i×%i', (width, height) => {
+    const room = roomLayout(width, height, true);
+    const openSwitch = room.openSwitch!;
+    checkParts(
+      [
+        room.code.rect,
+        room.copy,
+        room.chat,
+        openSwitch,
+        ...room.cards.map((card) => card.rect),
+        room.status.rect,
+        room.start,
+        room.leave,
+        ...(room.hint === null ? [] : [room.hint.rect]),
+      ],
+      width,
+      height,
+    );
+    checkButton(openSwitch);
+    expect(textWidth('Open to everyone: Off', 20)).toBeLessThanOrEqual(openSwitch.width);
+    for (const card of room.cards) {
+      checkButton(card.rect);
+      expect(contains(card.rect, card.name.rect) && contains(card.rect, card.tags.rect)).toBe(true);
+    }
+    if (room.hint !== null) {
+      checkText(room.hint, 'Arrows to pick · O to open or close · Enter to start · Esc to leave');
+    }
+  });
+
+  // The first card and the hint's top before open rooms: only the host's switch moves them.
+  it.each([
+    [1280, 720, { x: 204, y: 270, width: 280, height: 140 }, 426],
+    [390, 844, { x: 16, y: 242, width: 358, height: 96 }, null],
+    [844, 390, { x: 16, y: 109, width: 260, height: 140 }, 257],
+    [640, 280, { x: 16, y: 80, width: 192, height: 88 }, 176],
+  ] as const)(
+    'is as before open rooms without the switch at %i×%i',
+    (width, height, card, hint) => {
+      const room = roomLayout(width, height);
+      expect(room.openSwitch).toBeNull();
+      expect(room.cards[0]!.rect).toEqual(card);
+      expect(room.hint?.rect.y ?? null).toBe(hint);
+    },
+  );
 });
 
 describe('room screen layout', () => {
