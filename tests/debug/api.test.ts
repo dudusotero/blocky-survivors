@@ -36,7 +36,14 @@ import { createEffects } from '../../src/render/effects/service';
 import { createSoundSettingsStore } from '../../src/save/soundSettings';
 import type { GameSession } from '../../src/scenes/GameScene';
 import { type SkillHud, skillHud } from '../../src/ui/skillLayout';
-import { createAndJoin, createHarness, runFrames, runSteps, startRun } from '../net/harness';
+import {
+  createAndJoin,
+  createHarness,
+  dropConnection,
+  runFrames,
+  runSteps,
+  startRun,
+} from '../net/harness';
 
 /** A player with an audio context that starts every sound. */
 function fakePlayer(): SoundPlayer {
@@ -1589,6 +1596,56 @@ describe('debug API in a room (specs/021-online-coop T026)', () => {
     expect(drops).toBe(1);
   });
 
+  it('reports the wait for the last player standing and its screen (specs/031-coop-wait-reconnect FR-007)', () => {
+    const h = createHarness();
+    createAndJoin(h);
+    startRun(h, undefined, { down: [1], invulnerable: true });
+    // The standing hero walks away, so no revive runs.
+    h.host.axes = { moveX: 127, moveY: 0 };
+    runSteps(h, 60);
+    const session = fakeSession(7);
+    const api = createDebugApi(
+      () => 'game',
+      () => session,
+      1,
+      sound(),
+      undefined,
+      undefined,
+      undefined,
+      {
+        room: () =>
+          roomSnapshot(h.guest.coop.view(), h.guest.coop.sessionView(), h.guest.coop.roster()),
+        screen: () => null,
+      },
+    );
+    expect(api.snapshot().room).toMatchObject({ waiting: false, waitingForGone: null });
+    dropConnection(h, 'host');
+    runFrames(h, 20);
+    const room = api.snapshot().room!;
+    expect(room).toMatchObject({ waiting: true, waitingForGone: { players: [0], seconds: 60 } });
+    expect(Object.isFrozen(room.waitingForGone)).toBe(true);
+    expect(Object.isFrozen(room.waitingForGone!.players)).toBe(true);
+    session.view = {
+      screen: 'waitingForGone',
+      seconds: 60,
+      width: 1280,
+      height: 720,
+      label: { x: 440, y: 200, width: 400, height: 40 },
+      hint: { x: 600, y: 250, width: 80, height: 20 },
+      buttons: [{ name: 'leave', rect: { x: 560, y: 300, width: 160, height: 56 } }],
+      list: null,
+      hero: { x: 626, y: 346, width: 28, height: 28 },
+      highlight: null,
+      rows: [],
+    };
+    const pause = api.snapshot().pause!;
+    expect(pause).toEqual(session.view);
+    expect(Object.isFrozen(pause) && Object.isFrozen(pause.buttons[0]!.rect)).toBe(true);
+    runFrames(h, 300);
+    expect(h.host.coop.view().connection).toBe('open');
+    expect(api.snapshot().room!.waitingForGone).toBeNull();
+  });
+
   it('reports the room and leaves a shared run alone: pause, resume and step change nothing', () => {
     const h = createHarness();
     createAndJoin(h);
@@ -1719,6 +1776,7 @@ describe('chat (specs/027-coop-quick-chat/contracts/debug-api.md)', () => {
     room = {
       code: 'ABCD',
       players: [],
+      waitingForGone: null,
       pausedBy: [],
       rejoin: null,
       hashCheck: null,

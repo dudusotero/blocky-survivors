@@ -12,6 +12,7 @@ import {
   CHAT_COUNT,
   CHAT_MESSAGES,
   chatBubbleText,
+  COOP_LINES,
   formatTime,
   FUSED_TEXT,
   fusionPair,
@@ -22,6 +23,7 @@ import {
   levelLine,
   levelShort,
   PASSIVE_TEXT,
+  resultsHeading,
   slotLevel,
   TEXT,
   xpBarText,
@@ -429,5 +431,21 @@ describe('chat messages (specs/027-coop-quick-chat T001)', () => {
     expect(chatBubbleText(0, 0)).toBe('P1: Help!');
     expect(chatBubbleText(1, 1)).toBe('P2: Revive me!');
     expect(chatBubbleText(3, 7)).toBe('P4: Good game!');
+  });
+});
+
+describe('the wait for the last player standing (specs/031-coop-wait-reconnect)', () => {
+  it('names who the run waits for, with the seconds left (FR-005)', () => {
+    expect(COOP_LINES.waitingForGone(2, [0], 57)).toBe('Waiting for your friend… 57');
+    expect(COOP_LINES.waitingForGone(3, [2], 57)).toBe('Waiting for Player 3… 57');
+    expect(COOP_LINES.waitingForGone(4, [1, 2], 57)).toBe('Waiting for P2 and P3… 57');
+    expect(COOP_LINES.waitingForGone(4, [1, 2, 3], 0)).toBe('Waiting for P2, P3 and P4… 0');
+  });
+
+  it('heads the results "Game over" in a room however the run ended, and alone as before (SC-003)', () => {
+    expect(resultsHeading('gaveUp', true)).toBe('Game over');
+    expect(resultsHeading('died', true)).toBe('Game over');
+    expect(resultsHeading('gaveUp', false)).toBe('You gave up');
+    expect(resultsHeading('died', false)).toBe('Game over');
   });
 });
