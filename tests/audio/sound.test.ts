@@ -163,6 +163,16 @@ describe('sound service (research.md R9)', () => {
     expect(mayReplay(fakePlayer())).toBe(true);
     expect(mayReplay(fakePlayer(true, false))).toBe(false);
     expect(mayReplay(fakePlayer(false, false, false))).toBe(true);
+    // Whatever the volume or mute.
+    for (const running of [true, false]) {
+      const sound = createSound(
+        fakePlayer(true, running),
+        createSoundSettingsStore(null),
+        fakeTheme(true),
+      );
+      sound.toggleMute();
+      expect(sound.mayReplay()).toBe(running);
+    }
   });
 
   it('stopAll also stops the theme (a hidden page is silent)', () => {
