@@ -1394,6 +1394,15 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.scene.restart(data);
       return 1;
     }
+    const { role, notice } = coop.view();
+    if (role === null && notice === 'started') {
+      // The host of an open room started the next run without this player, who is still on the results:
+      // the co-op menu says so (specs/033-open-rooms FR-005). The empty data keeps Phaser from handing
+      // the menu the room link of its first start again, which would join that room.
+      this.lockstep = null;
+      this.scene.start(ROOM_SCENE_KEY, {});
+      return 1;
+    }
     const ended = session.view(performance.now()).ended;
     if (ended === 'connectionLost') {
       // The own connection closed: back to the select with "Connection lost" (FR-006).

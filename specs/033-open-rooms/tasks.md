@@ -103,7 +103,7 @@ No setup: no new dependency, folder or configuration. The first slice PR also ca
 - [x] T026 [P] [US1] Create `src/ui/openListInput.ts` (data-model.md "Screens"; FR-001) with `tests/ui/openListInput.test.ts`: the highlight stays with its room when the list changes and goes with it, Enter with and without letters in the field, a press whose room has moved or left
 - [x] T028 [US3] In `src/scenes/GameScene.ts`, the hold listener (research R7): closes Options and the confirmation, resumes, takes the highlighted card; removed at shutdown. It must work while `src/scenes/OptionsScene.ts` has paused the scene (depends on T024)
 - [x] T029 [US3] In `src/scenes/GameScene.ts` and `src/scenes/OfferPanel.ts`, the names and the countdowns on both sides (FR-004, FR-006; data-model.md "Texts"), and `room.hold` as drawn (depends on T027, T028)
-- [ ] T030 [US2] In `src/scenes/GameScene.ts`, a player left out while on the results goes to the co-op menu, which shows the notice `started` (FR-005) (depends on T029)
+- [x] T030 [US2] In `src/scenes/GameScene.ts`, a player left out while on the results goes to the co-op menu, which shows the notice `started` (FR-005) (depends on T029)
 
 ### Step 4b: the co-op screens
 
