@@ -64,6 +64,12 @@ export const REJOIN_LEAD = 60;
  */
 export const SAVED_SEAT_MS = 8000;
 
+/**
+ * A create or join not answered this long, counted again once the connection has opened, has no
+ * living relay behind it. Every question for a saved seat counts anew, so `SAVED_SEAT_MS` stays.
+ */
+export const ANSWER_MS = 10000;
+
 /** The menu asks for the open rooms this long after its last question (specs/033-open-rooms FR-001). */
 export const LIST_MS = 4000;
 /** After the menu's connection failed or closed, the next question waits this long (FR-001). */
@@ -297,6 +303,8 @@ export function createCoop(
   let local = 0;
   /** A create or join is on its way to the relay (cleared by created, joined, error or a lost socket). */
   let pending = false;
+  /** The answer to it is due by this time (`ANSWER_MS`); Infinity between two questions for a saved seat. */
+  let answerDue = Infinity;
   /** The join on its way names a saved seat: until when it asks again after `started`, and when next. */
   let savedJoin: { code: string; seat: number; until: number; next: number | null } | null = null;
   let players: CoopSeat[] = emptySeats();
@@ -445,6 +453,7 @@ export function createCoop(
       onOpen() {
         connection = 'open';
         lastFromRelay = clock();
+        if (pending) answerDue = clock() + ANSWER_MS;
         for (const queued of queue.splice(0)) socket?.send(queued);
       },
       onMessage: receive,
@@ -464,7 +473,14 @@ export function createCoop(
     if (socket === null) openSocket();
   }
 
+  /** A create or join goes out now. */
+  function expectAnswer(): void {
+    pending = true;
+    answerDue = clock() + ANSWER_MS;
+  }
+
   function sendJoin(roomCode: string, seat?: number): void {
+    expectAnswer();
     sendClient({
       kind: 'join',
       code: roomCode,
@@ -791,6 +807,7 @@ export function createCoop(
           // The relay may still hold the connection this page had before its reload (PR #232 review):
           // the join stays on its way, the last try exactly when that time is over.
           savedJoin.next = Math.min(clock() + RETRY_MS, savedJoin.until);
+          answerDue = Infinity;
           return;
         }
         pending = false;
@@ -840,6 +857,11 @@ export function createCoop(
       savedJoin.next = null;
       sendJoin(savedJoin.code, savedJoin.seat);
     }
+    if (pending && !rejoining && now >= answerDue) {
+      nextAsk = now + LIST_RETRY_MS;
+      lose();
+      return;
+    }
     if (role === null && !rejoining) return;
     if (rejoining) {
       if (rejoinDeadline !== null && now >= rejoinDeadline) {
@@ -847,13 +869,18 @@ export function createCoop(
         return;
       }
       if (stateDue !== null && now >= stateDue) {
-        // The namer never sent the state (it went away): close and try again (research.md R8).
+        // The namer never sent the state (it went away, or a pause holds the run): close and try
+        // again (research.md R8).
+        startRejoin(now);
+        return;
+      }
+      if (pending && now >= answerDue) {
         startRejoin(now);
         return;
       }
       if (socket === null && nextAttempt !== null && now >= nextAttempt && code !== null) {
         nextAttempt = null;
-        pending = true;
+        expectAnswer();
         queue.push(encode({ kind: 'join', code, version, seat: local, site: ownSite }));
         openSocket();
       }
@@ -929,7 +956,7 @@ export function createCoop(
     createRoom() {
       if (role !== null || pending || rejoining) return;
       notice = null;
-      pending = true;
+      expectAnswer();
       sendClient({ kind: 'create', version, site: ownSite });
     },
     joinRoom(roomCode, seat) {
@@ -939,7 +966,6 @@ export function createCoop(
         return;
       }
       notice = null;
-      pending = true;
       savedJoin =
         seat === undefined
           ? null

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { hashState } from '../../src/core/hash';
 import {
+  ANSWER_MS,
+  type Coop,
   createCoop,
   REJOIN_MS,
   RELAY_SILENCE_MS,
@@ -816,6 +818,64 @@ describe('open rooms (specs/033-open-rooms T011 to T014)', () => {
     expect(page.coop.view()).toMatchObject({ notice: 'started', busy: false, retakingSeat: false });
     page.coop.joinRoom('ABCD');
     expect(page.coop.view()).toMatchObject({ busy: true, retakingSeat: false });
+  });
+
+  it('ends a create or join that stays unanswered, and the menu works again (T039)', () => {
+    for (const ask of [
+      (coop: Coop) => coop.createRoom(),
+      (coop: Coop) => coop.joinRoom('ABCD'),
+      (coop: Coop) => coop.joinRoom('ABCD', 1),
+    ]) {
+      const page = scripted();
+      ask(page.coop);
+      page.sockets[0]!.onOpen();
+      page.until(ANSWER_MS - 250);
+      expect(page.coop.view()).toMatchObject({ busy: true, notice: null });
+      page.until(ANSWER_MS);
+      expect(page.coop.view()).toMatchObject({
+        busy: false,
+        retakingSeat: false,
+        connection: 'closed',
+        notice: 'connectionLost',
+      });
+      page.coop.createRoom();
+      page.sockets[1]!.onOpen();
+      page.say({ kind: 'created', code: 'ABCD', player: 0 });
+      expect(page.coop.view()).toMatchObject({ role: 'host', notice: null });
+    }
+  });
+
+  it('waits for a slow connection: to open, then for the answer, also to a later question (T039)', () => {
+    const page = scripted();
+    page.coop.joinRoom('ABCD', 1);
+    page.until(8000);
+    page.sockets[0]!.onOpen();
+    page.until(16_000);
+    expect(page.coop.view()).toMatchObject({ busy: true, notice: null });
+    page.say({ kind: 'joined', code: 'ABCD', player: 1, present: [0, 1], rejoin: true });
+    expect(page.coop.view()).toMatchObject({ local: 1, awaitingState: true, notice: null });
+
+    const reload = scripted();
+    reload.coop.joinRoom('ABCD', 1);
+    reload.sockets[0]!.onOpen();
+    reload.until(7000);
+    reload.say({ kind: 'error', reason: 'started' });
+    reload.until(8000 + ANSWER_MS - 250);
+    expect(reload.coop.view()).toMatchObject({ retakingSeat: true, notice: null });
+    reload.until(8000 + ANSWER_MS);
+    expect(reload.coop.view()).toMatchObject({ busy: false, notice: 'connectionLost' });
+  });
+
+  it('closes an attempt to take the seat back that stays unanswered and asks again (T039)', () => {
+    const page = scripted();
+    page.coop.joinRoom('ABCD', 1);
+    page.sockets[0]!.onOpen();
+    page.say({ kind: 'joined', code: 'ABCD', player: 1, present: [0, 1], rejoin: true });
+    page.until(STATE_WAIT_MS + RETRY_MS);
+    expect(page.sockets).toHaveLength(2);
+    page.until(STATE_WAIT_MS + 2 * RETRY_MS + ANSWER_MS);
+    expect(page.sockets).toHaveLength(3);
+    expect(page.coop.view()).toMatchObject({ connection: 'rejoining', notice: null });
   });
 
   /** An open room of three on the room screen, nobody picked. */
