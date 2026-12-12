@@ -59,9 +59,11 @@ export interface SelectCardLayout {
   /** Box the hero square covers at any angle, centred on it. */
   readonly sweep: Rect;
   readonly name: SelectText;
+  /** Beside the hero, under the name (specs/029-hero-skills FR-005). */
+  readonly skill: SelectText;
   readonly weapon: SelectText;
   readonly passive: SelectText;
-  /** Smallest rectangle holding the sweep box and the three texts. */
+  /** Smallest rectangle holding the sweep box and the four texts. */
   readonly content: Rect;
 }
 
@@ -82,6 +84,11 @@ export interface SelectLayout {
   readonly cards: readonly SelectCardLayout[];
 }
 
+/** Least room between a card's top and the name, when a wrapped skill line pushes the name up. */
+const CARD_TOP_GAP = 2;
+/** Gap between the weapon and passive lines (specs/029-hero-skills research.md R9). */
+const PASSIVE_GAP = 1;
+
 const REGULAR_PADDING = 14;
 const REGULAR_LINE_GAP = 6;
 const REGULAR_NAME_GAP = 12;
@@ -99,7 +106,6 @@ const COMPACT_CARD_MAX_HEIGHT = 140;
 const COMPACT_PADDING = 8;
 const COMPACT_NAME_GAP = 6;
 const COMPACT_WEAPON_GAP = 4;
-const COMPACT_PASSIVE_GAP = 3;
 const COMPACT_HINT_GAP = 6;
 /** Top of the space for the cards and hint: under the band of the title and Options button. */
 const COMPACT_TOP = MENU_MARGIN + COMPACT_OPTIONS.height + 8;
@@ -256,8 +262,8 @@ interface CardStyle {
   readonly nameGap: number;
   readonly nameSize: number;
   readonly lineSize: number;
+  /** Gap between the hero's box and the weapon line. */
   readonly weaponGap: number;
-  readonly passiveGap: number;
 }
 
 function card(measure: Measure, hero: HeroKind, rect: Rect, style: CardStyle): SelectCardLayout {
@@ -273,20 +279,33 @@ function card(measure: Measure, hero: HeroKind, rect: Rect, style: CardStyle): S
     height: HERO_SWEEP,
   };
   const words = HERO_TEXT[hero];
-  const name = text(measure, words.name, style.nameSize, true, null, (_w, h) => ({
-    x: x + style.box + style.nameGap,
-    y: heroY - h / 2,
+  // The name and the skill line are one block beside the hero, centred on it; a skill line that
+  // wraps takes the room above the hero, then pushes the weapon line down (research.md R9).
+  const besideX = x + style.box + style.nameGap;
+  // Half the padding on its right keeps Orbit's line whole at 1280×720 with Segoe UI (204 px wide).
+  const besideWidth = Math.max(1, rect.x + rect.width - style.padding / 2 - besideX);
+  const nameHeight = measure(words.name, style.nameSize, true).height;
+  const skillHeight = measure(words.skill, style.lineSize, false, besideWidth).height;
+  const blockTop = Math.max(rect.y + CARD_TOP_GAP, heroY - (nameHeight + skillHeight) / 2);
+  const blockBottom = blockTop + nameHeight + skillHeight;
+  const name = text(measure, words.name, style.nameSize, true, null, () => ({
+    x: besideX,
+    y: blockTop,
+  }));
+  const skill = text(measure, words.skill, style.lineSize, false, besideWidth, () => ({
+    x: besideX,
+    y: blockTop + nameHeight,
   }));
   const weapon = text(measure, words.weapon, style.lineSize, false, textWidth, () => ({
     x,
-    y: y + style.box + style.weaponGap,
+    y: Math.max(blockBottom, y + style.box + style.weaponGap),
   }));
   const passive = text(measure, words.passive, style.lineSize, false, textWidth, () => ({
     x,
-    y: weapon.rect.y + weapon.rect.height + style.passiveGap,
+    y: weapon.rect.y + weapon.rect.height + PASSIVE_GAP,
   }));
-  const content = unionRect([sweep, name.rect, weapon.rect, passive.rect]);
-  return { hero, rect, heroX, heroY, sweep, name, weapon, passive, content };
+  const content = unionRect([sweep, name.rect, skill.rect, weapon.rect, passive.rect]);
+  return { hero, rect, heroX, heroY, sweep, name, skill, weapon, passive, content };
 }
 
 /** Today's (v0.6.0) select: the level-up offer's cards, the hint under them, Options under it. */
@@ -325,7 +344,6 @@ function regularLayout(
     nameSize: REGULAR_NAME_SIZE,
     lineSize: REGULAR_LINE_SIZE,
     weaponGap: REGULAR_LINE_GAP,
-    passiveGap: REGULAR_LINE_GAP / 2,
   };
   return {
     mode: 'regular',
@@ -383,7 +401,6 @@ function compactLayout(
     nameSize: step + 4,
     lineSize: step,
     weaponGap: COMPACT_WEAPON_GAP,
-    passiveGap: COMPACT_PASSIVE_GAP,
   };
   const left = Math.round((width - (count * cardWidth + gaps)) / 2);
   const place = (top: number, cardHeight: number): SelectCardLayout[] =>

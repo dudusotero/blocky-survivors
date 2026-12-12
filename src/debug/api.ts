@@ -225,7 +225,7 @@ export interface SelectSnapshot {
     readonly hero: HeroKind;
     /** The card (its touch area). */
     readonly rect: Rect;
-    /** Smallest rectangle holding the hero square's sweep box and the drawn name, weapon and passive lines. */
+    /** Smallest rectangle holding the hero square's sweep box and the drawn name, skill, weapon and passive lines. */
     readonly content: Rect;
   }[];
 }

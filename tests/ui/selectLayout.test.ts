@@ -51,8 +51,26 @@ function texts(layout: SelectLayout): number[] {
     layout.title.size,
     layout.hint.size,
     layout.options.labelSize,
-    ...layout.cards.flatMap((c) => [c.name.size, c.weapon.size, c.passive.size]),
+    ...layout.cards.flatMap((c) => [c.name.size, c.skill.size, c.weapon.size, c.passive.size]),
   ];
+}
+
+/** Every text of a card inside it: the skill line under the name, then the weapon and passive lines. */
+function textsInsideCards(layout: SelectLayout, at: string): void {
+  for (const c of layout.cards) {
+    const where = `${c.hero} at ${at}`;
+    for (const { rect } of [c.name, c.skill, c.weapon, c.passive]) {
+      expect(rect.x, where).toBeGreaterThanOrEqual(c.rect.x);
+      expect(rect.y, where).toBeGreaterThanOrEqual(c.rect.y);
+      expect(rect.x + rect.width, where).toBeLessThanOrEqual(c.rect.x + c.rect.width);
+      expect(rect.y + rect.height, where).toBeLessThanOrEqual(c.rect.y + c.rect.height);
+    }
+    expect(c.skill.rect.x, where).toBe(c.name.rect.x);
+    expect(c.skill.rect.x, where).toBeGreaterThan(c.heroX + HERO_BOX / 2);
+    expect(c.skill.rect.y, where).toBeGreaterThanOrEqual(c.name.rect.y + c.name.rect.height);
+    expect(c.weapon.rect.y, where).toBeGreaterThanOrEqual(c.skill.rect.y + c.skill.rect.height);
+    expect(c.passive.rect.y, where).toBeGreaterThan(c.weapon.rect.y + c.weapon.rect.height);
+  }
 }
 
 function rounded(rect: Rect): Rect {
@@ -84,6 +102,7 @@ describe('selectLayout fits short landscape screens (SC-001, SC-004)', () => {
           const at = `${width}×${height}`;
           const layout = selectLayout(width, height, measure);
           expect(selectFits(layout, width, height), at).toBe(true);
+          textsInsideCards(layout, at);
           for (const size of texts(layout)) expect(size, at).toBeGreaterThanOrEqual(12);
           for (const rect of [layout.options.rect, ...layout.cards.map((c) => c.rect)]) {
             expect(rect.width, at).toBeGreaterThanOrEqual(44);
@@ -143,6 +162,24 @@ describe('selectLayout keeps the v0.6.0 select (SC-003)', () => {
     expect(layout.title.size).toBe(48);
   });
 
+  it.each([
+    [1280, 720],
+    [390, 844],
+  ] as const)(
+    'keeps the card rectangles at %i×%i with a wide device font (spec 029 review note 1)',
+    (width, height) => {
+      const layout = selectLayout(width, height, WIDE);
+      expect(layout.mode).toBe('regular');
+      expect(selectFits(layout, width, height)).toBe(true);
+      expect(layout.cards.map((c) => c.rect)).toEqual(
+        selectLayout(width, height, CALIBRATED).cards.map((c) => c.rect),
+      );
+      for (const measure of [CALIBRATED, WIDE]) {
+        textsInsideCards(selectLayout(width, height, measure), `${width}×${height}`);
+      }
+    },
+  );
+
   it('lays out 390×844 as v0.6.0', () => {
     const layout = selectLayout(390, 844, CALIBRATED);
     expect(layout.mode).toBe('regular');
@@ -178,6 +215,7 @@ describe('selectLayout on a short portrait screen (feature #14)', () => {
       const layout = selectLayout(375, 548, measure);
       expect(layout.mode).toBe('regular');
       expect(selectFits(layout, 375, 548)).toBe(true);
+      textsInsideCards(layout, '375×548');
       cornerOptions(layout, 375);
       const span = selectTitleSpan(375, layout.options.rect);
       const title = layout.title.rect;
@@ -208,6 +246,7 @@ describe('selectLayout with Play with a friend (specs/021-online-coop T024)', ()
     for (const measure of [CALIBRATED, WIDE]) {
       const layout = selectLayout(width, height, measure, true);
       const friend = layout.friend!;
+      textsInsideCards(layout, `${width}×${height}`);
       expect(selectFits(layout, width, height)).toBe(true);
       expect(friend.rect.width).toBeGreaterThanOrEqual(44);
       expect(friend.rect.height).toBeGreaterThanOrEqual(44);

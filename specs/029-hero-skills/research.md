@@ -105,6 +105,8 @@ Note of the second review: at 1280×720 a wide device font wraps Orbit's line, i
 
 **Decision**: the chosen row. With a font like Web QA's the one-line cards look as today (the block is centred beside the hero) and only a wrapped line uses the room above it. 390×844 keeps its rectangles with both models (4.4 px to spare in Brick's card), and every height from 250 px at 568, 640, 667, 844 and 1280 px wide fits. The existing test "lays out 1280×720 as v0.6.0" gains the wide model for the card rectangles, so the case is pinned (T038).
 
+**Found while building (T036)**: with Segoe UI, Orbit's line is 204 px wide and the room beside the hero at 1280×720 was 200 px, so its last "s" wrapped alone. The skill line therefore keeps only half the card's padding on its right (207 px of room); the card rectangles do not change with either font model.
+
 ## R10. Effects, sounds, icons
 
 **Decision**:
