@@ -128,7 +128,8 @@ export type ClientMessage =
   | { readonly kind: 'list'; readonly version: string; readonly site: string }
   | { readonly kind: 'open'; readonly open: boolean }
   | { readonly kind: 'leave' }
-  | { readonly kind: 'begin' }
+  /** `present`: who is in the run, so nobody else can end it; only from an open room. */
+  | { readonly kind: 'begin'; readonly present?: readonly number[] }
   | { readonly kind: 'over' }
   | { readonly kind: 'alive' }
   | { readonly kind: 'fwd'; readonly data: PeerMessage }

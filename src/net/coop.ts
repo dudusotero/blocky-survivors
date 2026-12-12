@@ -964,7 +964,9 @@ export function createCoop(
       if (!canStart()) return false;
       const present = starters().filter((id) => id < next.heroes.length);
       const full: RunSetup = { ...next, present };
-      sendClient({ kind: 'begin' });
+      // In an open room somebody left out may still be ending the run before: the relay is told who
+      // can end this one. In a private room everybody is in the run.
+      sendClient({ kind: 'begin', ...(open ? { present } : {}) });
       sendPeer({ kind: 'start', setup: full });
       beginRun(full);
       return true;

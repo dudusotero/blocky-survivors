@@ -606,6 +606,34 @@ describe('the switch of an open room (specs/033-open-rooms FR-002, FR-003)', () 
     expect(joiner(rooms, code).inbox[0]).toMatchObject({ kind: 'joined', player: 3, open: true });
   });
 
+  it('lets only the players whom begin names end the run; without names everybody (T038)', () => {
+    const rooms = table();
+    const { host, code } = openRoom(rooms);
+    const [second, third] = [joiner(rooms, code), joiner(rooms, code)];
+    const running = (): boolean => {
+      const late = joiner(rooms, code);
+      const { kind } = late.inbox[0] as { kind: string };
+      const started = kind === 'error';
+      if (!started) say(rooms, late, { kind: 'leave' });
+      return started;
+    };
+    say(rooms, host, { kind: 'begin', present: [0, 1] });
+    const before = third.inbox.length;
+    say(rooms, third, { kind: 'over' });
+    expect(running()).toBe(true);
+    expect(third.inbox).toHaveLength(before);
+    say(rooms, second, { kind: 'over' });
+    expect(running()).toBe(false);
+    // The names count for one run.
+    say(rooms, host, { kind: 'begin' });
+    expect(running()).toBe(true);
+    say(rooms, third, { kind: 'over' });
+    expect(running()).toBe(false);
+    say(rooms, host, { kind: 'begin', present: [0, 4] });
+    expect(host.inbox.at(-1)).toEqual({ kind: 'error', reason: 'bad' });
+    expect(running()).toBe(false);
+  });
+
   it('refuses a site over 64 characters and an open that is not a boolean with bad', () => {
     const rooms = table();
     const { host, code } = openRoom(rooms, false);

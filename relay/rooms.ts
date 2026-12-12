@@ -97,6 +97,11 @@ interface Room {
   readonly seats: Seat[];
   /** `run` from the host's `begin` until the first `over`. */
   phase: 'lobby' | 'run';
+  /**
+   * The players of the current run, the only ones who can end it, as the host's `begin` named them;
+   * null when it named nobody (a private room, or a page from before this): then every player can.
+   */
+  starters: readonly number[] | null;
   /** Whether the code still admits a new player (false once the host has left the room screen). */
   indexed: boolean;
 }
@@ -123,7 +128,7 @@ type ClientMessage =
   | { kind: 'list'; version: string; site: string }
   | { kind: 'open'; open: boolean }
   | { kind: 'leave' }
-  | { kind: 'begin' }
+  | { kind: 'begin'; present: number[] | null }
   | { kind: 'over' }
   | { kind: 'alive' }
   | { kind: 'fwd'; data: object }
@@ -179,8 +184,12 @@ function parseClient(text: string): ClientMessage | null {
         : null;
     case 'open':
       return typeof value.open === 'boolean' ? { kind: 'open', open: value.open } : null;
+    case 'begin': {
+      const present = value.present;
+      if (present === undefined) return { kind: 'begin', present: null };
+      return Array.isArray(present) && present.every(isSeat) ? { kind: 'begin', present } : null;
+    }
     case 'leave':
-    case 'begin':
     case 'over':
     case 'alive':
       return { kind: value.kind };
@@ -525,6 +534,7 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
             emptySeat(),
           ],
           phase: 'lobby',
+          starters: null,
           indexed: true,
         };
         byCode.set(created.code, created);
@@ -557,6 +567,7 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
       case 'begin':
         if (room === undefined || room.seats[0]!.conn !== conn) break;
         room.phase = 'run';
+        room.starters = message.present;
         // Seats still held from the last run belong to nobody in the new one.
         room.seats.forEach((seat, player) => {
           if (seat.heldUntil === null) return;
@@ -566,6 +577,13 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
         return;
       case 'over':
         if (room === undefined) break;
+        // A player left out at Start may still be ending the run before, when this one has begun.
+        if (
+          room.phase === 'run' &&
+          room.starters?.includes(room.seats.findIndex((seat) => seat.conn === conn)) === false
+        ) {
+          return;
+        }
         room.phase = 'lobby';
         // Without the host back on the room screen no next run can start.
         if (room.seats[0]!.conn === null) unindex(room);
