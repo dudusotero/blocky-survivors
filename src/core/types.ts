@@ -60,6 +60,9 @@ export type WeaponKind =
   | 'emberstep'
   | 'tagalong';
 
+/** The skill of each hero: Dash's, Brick's and Orbit's (specs/029-hero-skills FR-001). */
+export type SkillKind = 'zip' | 'bulwark' | 'overclock';
+
 /** Passive item kinds; `PASSIVE_KINDS` in `items.ts` fixes their order. */
 export type PassiveKind =
   | 'hardEdge'
@@ -288,6 +291,19 @@ export interface Player {
    * revived. Always false with one player. Part of the hash.
    */
   away: boolean;
+  /**
+   * Absent until the player first uses its skill in the run, then kept to its end as the last key
+   * (specs/029-hero-skills research.md R3), so a run without a use keeps its state hash.
+   */
+  skill?: SkillUse;
+}
+
+/** A player's use of its hero's skill, in whole ticks left after the last step; part of the hash. */
+export interface SkillUse {
+  /** Ticks left of the running effect, 0 when none runs. */
+  effect: number;
+  /** Ticks left before the skill can be used again, 0 when it can. */
+  recharge: number;
 }
 
 /** An enemy the Satellites hit, which they cannot hit again before tick `until`. */
@@ -496,7 +512,8 @@ export type GameEventKind =
   | 'attackHit'
   | 'chest'
   | 'revive'
-  | 'burnHit';
+  | 'burnHit'
+  | SkillKind;
 
 /** One kind of moment in a step: one entry per distinct (kind, player, enemy), with its count. */
 export interface GameEvent {
@@ -563,6 +580,8 @@ export interface RunState {
  * the run (sent once, when the player confirms); it is absent otherwise, never `false`.
  * `autoBreather: true` rides with the `choice` that takes Breather from a Breather-alone offer while
  * the auto-pick checkbox is ticked (specs/014-auto-pick-breather); absent otherwise, never `false`.
+ * `skill: true` uses the hero's skill in this tick, if it is ready (specs/029-hero-skills); absent
+ * otherwise, never `false`.
  */
 export interface InputCommand {
   readonly moveX: number;
@@ -570,6 +589,7 @@ export interface InputCommand {
   readonly choice?: number;
   readonly giveUp?: true;
   readonly autoBreather?: true;
+  readonly skill?: true;
 }
 
 export const EMPTY_COMMAND: InputCommand = Object.freeze({ moveX: 0, moveY: 0 });

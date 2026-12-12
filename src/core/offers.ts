@@ -12,18 +12,7 @@ import {
   WEAPON_KINDS,
 } from './items';
 import { nextInt } from './rng';
-import {
-  emberstepTicks,
-  hopwireTicks,
-  itemLevel,
-  maxHealth,
-  pulseTicks,
-  skimmerTicks,
-  stamperTicks,
-  swathTicks,
-  tagalongTicks,
-  type Holder,
-} from './stats';
+import { itemLevel, maxHealth, slotInterval, type Holder } from './stats';
 import type {
   Build,
   Card,
@@ -54,30 +43,7 @@ const SLOT_LIMITS: SlotLimits = Object.freeze({ weapons: WEAPON_SLOTS, passives:
  * form starts as its base weapon does (specs/018-fusions research.md R5).
  */
 function startTimer(p: Holder, slot: WeaponSlot): number {
-  const weapon = baseWeapon(slot.item);
-  switch (weapon) {
-    case 'bolt':
-    case 'satellites':
-      return 0;
-    case 'pulse':
-      return pulseTicks(p, slot);
-    case 'hopwire':
-      return hopwireTicks(p, slot);
-    case 'stamper':
-      return stamperTicks(p, slot);
-    case 'skimmer':
-      return skimmerTicks(p, slot);
-    case 'swath':
-      return swathTicks(p, slot);
-    case 'emberstep':
-      return emberstepTicks(p, slot);
-    case 'tagalong':
-      return tagalongTicks(p, slot);
-    default: {
-      const unknown: never = weapon;
-      return unknown;
-    }
-  }
+  return baseWeapon(slot.item) === 'bolt' ? 0 : slotInterval(p, slot);
 }
 
 /**

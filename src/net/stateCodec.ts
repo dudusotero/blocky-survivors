@@ -1,9 +1,10 @@
 import type { RunState } from '../core/types';
 
 // The run state as text, for the state message of a rejoin (specs/022-coop-revive-four research.md
-// R9, data-model.md `StateData.state`). JSON keeps the key order of the run state (it has no
-// optional or undefined fields), so a decoded copy hashes like the original; numbers JSON cannot
-// write (-0, NaN, ±Infinity) travel as marked strings, so the copy is the same value for value.
+// R9, data-model.md `StateData.state`). JSON keeps the key order of the run state, whose one optional
+// field (a player's `skill`, specs/029-hero-skills research.md R3) is either absent or set, never
+// undefined, so a decoded copy hashes like the original; numbers JSON cannot write (-0, NaN,
+// ±Infinity) travel as marked strings, so the copy is the same value for value.
 // No core string starts with U+0000, so the markers cannot clash with game data.
 
 const MARK = '\u0000';

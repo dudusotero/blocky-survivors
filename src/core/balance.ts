@@ -371,3 +371,17 @@ export const REVIVE_TICKS = 180;
 export const REVIVE_RADIUS = PICKUP_RADIUS;
 /** Share of its max health a revived hero comes back with: half (exact in binary). */
 export const REVIVE_HEALTH_SHARE = 0.5;
+
+/**
+ * Hero skills (specs/029-hero-skills FR-001), in whole ticks and units. The recharge counts from the
+ * use. Zip, Dash's: one jump of `ZIP_DISTANCE` in one tick.
+ */
+export const ZIP_DISTANCE = 120;
+export const ZIP_RECHARGE_TICKS = 480;
+/** Bulwark, Brick's: no health lost while it runs, and a push for every regular enemy touching it. */
+export const BULWARK_TICKS = 180;
+export const BULWARK_RECHARGE_TICKS = 1200;
+export const BULWARK_PUSH = 24;
+/** Overclock, Orbit's: every weapon interval halved and the satellites' speed doubled. */
+export const OVERCLOCK_TICKS = 300;
+export const OVERCLOCK_RECHARGE_TICKS = 1200;

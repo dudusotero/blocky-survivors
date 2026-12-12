@@ -39,6 +39,10 @@ export const EVENT_SOUNDS: Readonly<Record<GameEventKind, SoundKey | null>> = Ob
   chest: 'sound.levelUp',
   // A revived hero is back with the level-up sound (specs/022-coop-revive-four FR-001).
   revive: 'sound.levelUp',
+  // The skills have no sound yet (specs/029-hero-skills research.md R1).
+  zip: null,
+  bulwark: null,
+  overclock: null,
 });
 
 /** Streak's and Glyph's warning and impact sounds; Anvil keeps the spec 019 pair (024 R13). */

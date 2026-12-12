@@ -4,6 +4,9 @@ import {
   CONTACT_MARGIN,
   CROWD_MIN_PERCENT,
   CROWD_STEP_PERCENT,
+  PULSE_PUSH,
+  PULSE_PUSH_STEPS,
+  PUSH_FALLBACK,
 } from './balance';
 import { ENEMY_STATS, isBoss } from './enemies';
 import type { Enemy, Player, RunState } from './types';
@@ -208,6 +211,47 @@ export function resolveCollisions(state: RunState, passes: number = COLLISION_PA
       forEachNearPair(buildGrid(regular), (i, j) => separatePair(regular[i]!, regular[j]!));
     }
     pushOutOfHeroes(state);
+  }
+}
+
+/** An enemy to push and the unit direction to push it in. */
+export interface Push {
+  readonly enemy: Enemy;
+  readonly x: number;
+  readonly y: number;
+}
+
+/**
+ * The push of `enemy` straight away from `player`'s centre, or along `PUSH_FALLBACK[id % 8]` when it
+ * stands exactly on it.
+ */
+export function pushFrom(player: Pick<Player, 'x' | 'y'>, enemy: Enemy): Push {
+  const dx = enemy.x - player.x;
+  const dy = enemy.y - player.y;
+  const distance = Math.sqrt(dx * dx + dy * dy);
+  const direction =
+    distance > 0 ? { x: dx / distance, y: dy / distance } : PUSH_FALLBACK[enemy.id % 8]!;
+  return { enemy, x: direction.x, y: direction.y };
+}
+
+/** Longest step of a push: no more than `CHIP_HALF`, so no enemy jumps over a neighbour. */
+const PUSH_STEP = PULSE_PUSH / PULSE_PUSH_STEPS;
+
+/**
+ * Moves every enemy of `pushes` by `distance` along its direction, in equal steps of at most
+ * `PUSH_STEP` with one collision pass after each, so pushed enemies pass it on to the ones behind
+ * them and never jump over a neighbour (specs/008-balance-lab research.md R5,
+ * specs/029-hero-skills research.md R5).
+ */
+export function pushAway(state: RunState, pushes: readonly Push[], distance: number): void {
+  const steps = Math.ceil(distance / PUSH_STEP);
+  const step = distance / steps;
+  for (let i = 0; i < steps; i++) {
+    for (const { enemy, x, y } of pushes) {
+      enemy.x += x * step;
+      enemy.y += y * step;
+    }
+    resolveCollisions(state, 1);
   }
 }
 

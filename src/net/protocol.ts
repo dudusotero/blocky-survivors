@@ -152,6 +152,7 @@ interface WireCommand {
   c?: number;
   g?: 1;
   a?: 1;
+  s?: 1;
 }
 
 function commandToWire(command: InputCommand): WireCommand {
@@ -159,6 +160,7 @@ function commandToWire(command: InputCommand): WireCommand {
   if (command.choice !== undefined) wire.c = command.choice;
   if (command.giveUp === true) wire.g = 1;
   if (command.autoBreather === true) wire.a = 1;
+  if (command.skill === true) wire.s = 1;
   return wire;
 }
 
@@ -227,13 +229,14 @@ function isHero(value: unknown): value is HeroKind {
 
 /** A wire command rebuilt field by field into an `InputCommand`, or null (research.md R6). */
 function parseCommand(value: unknown): InputCommand | null {
-  if (!isObject(value) || !hasFields(value, ['x', 'y'], ['c', 'g', 'a'])) return null;
-  const { x, y, c, g, a } = value;
+  if (!isObject(value) || !hasFields(value, ['x', 'y'], ['c', 'g', 'a', 's'])) return null;
+  const { x, y, c, g, a, s } = value;
   if (!isIntIn(x, -MOVE_AXIS_MAX, MOVE_AXIS_MAX + 1)) return null;
   if (!isIntIn(y, -MOVE_AXIS_MAX, MOVE_AXIS_MAX + 1)) return null;
   if (c !== undefined && !isIntIn(c, 0, OFFER_SIZE)) return null;
   if (g !== undefined && g !== 1) return null;
   if (a !== undefined && a !== 1) return null;
+  if (s !== undefined && s !== 1) return null;
   // `+ 0` turns a -0 into 0, so both browsers step exactly the same values.
   const command: { -readonly [K in keyof InputCommand]: InputCommand[K] } = {
     moveX: x + 0,
@@ -242,6 +245,7 @@ function parseCommand(value: unknown): InputCommand | null {
   if (c !== undefined) command.choice = c;
   if (g === 1) command.giveUp = true;
   if (a === 1) command.autoBreather = true;
+  if (s === 1) command.skill = true;
   return command;
 }
 
