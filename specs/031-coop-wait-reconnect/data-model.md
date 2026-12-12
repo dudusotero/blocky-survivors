@@ -58,7 +58,7 @@ Absent on the answer 60 steps ahead (spec 022). Wire form and checks: [contracts
 | Part | Meaning |
 |---|---|
 | `lastState` | The state last given to `beforeStep`, or the decoded one of a rejoin; null with a new run, a lost room and Leave |
-| `stateSteps` | As today: returned players this page still has to send the run to |
+| `stateSteps` | As today: returned players this page still has to send the run to. Now also emptied when this page loses the relay itself: those players ask again and another page answers them, so a stale entry can never name one a second time |
 | `answerWait()` | Research R4; called on `returned` and first in `beforeStep` |
 | `joinRoom(code, seat?)` | Sends `join.seat` when given |
 | `CoopView.runSeat` | The local id while a run is live or the page is rejoining, else null |

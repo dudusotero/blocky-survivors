@@ -43,7 +43,7 @@ No setup: no new dependency, folder or configuration. The first slice PR also ca
 - [X] T009 [US1] In `tests/net/scenarios031.test.ts`, the other ways back (SC-002): a quick reload, back before the run reaches the stopped step; a return during a pause, answered after the resume, with another player pausing and resuming between the return and the answer, so the returning page gets repeats (research R5); a return answered by a page that runs no frame, which then shows that page's pause (depends on T008)
 - [X] T010 [US1] In `tests/net/scenarios031.test.ts`, a run of four with two standing players gone together (SC-002): one back starts the run, the other's hero falls and is down on its return; hashes equal on all four at the end (depends on T009)
 - [X] T011 [US2] In `tests/net/scenarios031.test.ts`, the ends of a wait (FR-004, SC-003): without a return the run is over between 60 and 61 s after the loss at the tick where it stopped; a returning page that reads "Could not rejoin." ends it at once; a waiting player who leaves has no room any more while a third keeps waiting (depends on T010)
-- [ ] T012 Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build`; confirm that `git diff --stat origin/main -- src/core relay` is empty (FR-008); run quickstart.md B once. The PR says that the wait is switched off in the game and how (depends on T004, T007, T011)
+- [X] T012 Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build`; confirm that `git diff --stat origin/main -- src/core relay` is empty (FR-008); run quickstart.md B once. The PR says that the wait is switched off in the game and how (depends on T004, T007, T011)
 
 **Checkpoint**: the wait works between pages in the tests; the game is unchanged.
 
