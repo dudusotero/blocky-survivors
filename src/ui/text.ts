@@ -235,22 +235,33 @@ export function bossBanner(name: string): string {
   return `BOSS · ${name}`;
 }
 
-/** Name, weapon line and passive line of each hero, as shown on the character select cards. */
+/** Name, skill line (spec 029 FR-005), weapon line and passive line of each hero, as shown on the character select cards. */
 export const HERO_TEXT: Readonly<
-  Record<HeroKind, { readonly name: string; readonly weapon: string; readonly passive: string }>
+  Record<
+    HeroKind,
+    {
+      readonly name: string;
+      readonly skill: string;
+      readonly weapon: string;
+      readonly passive: string;
+    }
+  >
 > = {
   dash: {
     name: 'Dash',
+    skill: 'Zip: jump ahead over enemies',
     weapon: 'Bolt: shoots the nearest enemy',
     passive: 'Quick feet and a long gem pull',
   },
   brick: {
     name: 'Brick',
+    skill: 'Bulwark: no damage for 3 s',
     weapon: 'Pulse: an area that hurts every enemy around you',
     passive: 'Armor and slow healing',
   },
   orbit: {
     name: 'Orbit',
+    skill: 'Overclock: faster weapons for 5 s',
     weapon: 'Satellites: two squares circle you',
     passive: 'Faster weapons and more experience',
   },

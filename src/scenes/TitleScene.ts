@@ -28,6 +28,7 @@ interface HeroCard {
   readonly back: Phaser.GameObjects.Rectangle;
   readonly hero: Phaser.GameObjects.Image;
   readonly name: Phaser.GameObjects.Text;
+  readonly skill: Phaser.GameObjects.Text;
   readonly weapon: Phaser.GameObjects.Text;
   readonly passive: Phaser.GameObjects.Text;
 }
@@ -57,8 +58,8 @@ function textStyle(
 
 /**
  * Character select (scene `title`), shown after the title screen that `OpeningScene` holds: the
- * game's name, one card per hero (its art, name, weapon line and passive line), a hint and an Options
- * button. The arrows or A/D move the highlight and Enter or Space starts the run with it; a tap or
+ * game's name, one card per hero (its art, name, skill line, weapon line and passive line), a hint and
+ * an Options button. The arrows or A/D move the highlight and Enter or Space starts the run with it; a tap or
  * click on a card starts the run with that hero; O or the Options button opens Options over the
  * select. Only input that starts in this scene counts (review note c): auto-repeat and key events
  * older than the scene or than the last Options close are ignored, and a pointer must go down and up
@@ -180,6 +181,7 @@ export class TitleScene extends Phaser.Scene {
         back: this.add.rectangle(0, 0, 1, 1, UI_COLORS.card).setOrigin(0, 0),
         hero: addCharacter(this, heroVisual(kind)).setOrigin(0.5),
         name: this.add.text(0, 0, HERO_TEXT[kind].name, textStyle(20, TEXT_STYLE.color, true)),
+        skill: this.add.text(0, 0, HERO_TEXT[kind].skill, textStyle(14, TEXT_STYLE.color, false)),
         weapon: this.add.text(0, 0, HERO_TEXT[kind].weapon, textStyle(14, TEXT_STYLE.color, false)),
         passive: this.add.text(
           0,
@@ -260,6 +262,7 @@ export class TitleScene extends Phaser.Scene {
                 unionRect([
                   sweeps[i]!,
                   textRect(card.name),
+                  textRect(card.skill),
                   textRect(card.weapon),
                   textRect(card.passive),
                 ]),
@@ -307,6 +310,10 @@ export class TitleScene extends Phaser.Scene {
         card.name
           .setFontSize(place.name.size)
           .setPosition(place.name.rect.x, place.name.rect.y + place.name.rect.height / 2);
+        card.skill
+          .setFontSize(place.skill.size)
+          .setWordWrapWidth(place.skill.wrap)
+          .setPosition(place.skill.rect.x, place.skill.rect.y);
         card.weapon
           .setFontSize(place.weapon.size)
           .setWordWrapWidth(place.weapon.wrap)
