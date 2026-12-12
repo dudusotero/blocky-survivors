@@ -113,7 +113,7 @@ Four PRs; the first carries this feature's documents. Tasks in [tasks.md](./task
 |---|---|---|---|---|
 | 1. The relay | T001 to T009 (9) | main | high: relay, and the silence rule changes every room | no |
 | 2. The page's side of list, switch and start | T010 to T017 (8) | slice 1 | high: netcode, who is in a run | no |
-| 3. The 30 s rules | T018 to T023 (6) | slice 2 | high: netcode, rejoin | no |
+| 3. The 30 s rules | T018 to T023, T037 (7) | slice 2 | high: netcode, rejoin | no |
 | 4. The screens, switched on | T024 to T036 (13) | slice 3 | high: keyboard and touch input, and it turns the netcode on | yes |
 
 Slice 4 is three steps for fresh workers: **4a** pure modules and the run screen (T024 to T030), **4b** the co-op screens (T031 to T033), **4c** documents and final checks (T034 to T036). Every other slice is one step.
