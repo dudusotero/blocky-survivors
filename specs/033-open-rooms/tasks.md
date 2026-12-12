@@ -101,8 +101,8 @@ No setup: no new dependency, folder or configuration. The first slice PR also ca
 - [x] T027 [P] [US1] In `src/debug/api.ts`, `openRooms`, `openSwitch`, `room.open` and `room.hold` (contracts/debug-api.md), frozen like the rest, with tests in `tests/debug/api.test.ts`
 - [x] T025 [P] [US1] In `src/ui/roomLayout.ts`, `openMenuLayout` and the switch's row (data-model.md "Screens"; FR-008). Tests in the layout's test file under `tests/ui/`: at the four sizes everything inside the screen, nothing overlapping, the least sizes of FR-008, three rows or more at the three sizes, at least one at 640×280; without the new parameter today's rectangles
 - [x] T026 [P] [US1] Create `src/ui/openListInput.ts` (data-model.md "Screens"; FR-001) with `tests/ui/openListInput.test.ts`: the highlight stays with its room when the list changes and goes with it, Enter with and without letters in the field, a press whose room has moved or left
-- [ ] T028 [US3] In `src/scenes/GameScene.ts`, the hold listener (research R7): closes Options and the confirmation, resumes, takes the highlighted card; removed at shutdown. It must work while `src/scenes/OptionsScene.ts` has paused the scene (depends on T024)
-- [ ] T029 [US3] In `src/scenes/GameScene.ts` and `src/scenes/OfferPanel.ts`, the names and the countdowns on both sides (FR-004, FR-006; data-model.md "Texts"), and `room.hold` as drawn (depends on T027, T028)
+- [x] T028 [US3] In `src/scenes/GameScene.ts`, the hold listener (research R7): closes Options and the confirmation, resumes, takes the highlighted card; removed at shutdown. It must work while `src/scenes/OptionsScene.ts` has paused the scene (depends on T024)
+- [x] T029 [US3] In `src/scenes/GameScene.ts` and `src/scenes/OfferPanel.ts`, the names and the countdowns on both sides (FR-004, FR-006; data-model.md "Texts"), and `room.hold` as drawn (depends on T027, T028)
 - [ ] T030 [US2] In `src/scenes/GameScene.ts`, a player left out while on the results goes to the co-op menu, which shows the notice `started` (FR-005) (depends on T029)
 
 ### Step 4b: the co-op screens

@@ -75,6 +75,7 @@ import type {
   PauseSnapshot,
   BossHudSnapshot,
   ChatSnapshot,
+  HoldSnapshot,
   HudBarsSnapshot,
 } from '../debug/api';
 import {
@@ -206,7 +207,7 @@ import { GemMergeEffects } from './GemMergeEffects';
 import { bounds, GiveUpPanel } from './GiveUpPanel';
 import { OfferPanel } from './OfferPanel';
 import { SkillView } from './SkillView';
-import { openOptions, type OptionsClosedData } from './OptionsScene';
+import { closeOptions, openOptions, type OptionsClosedData } from './OptionsScene';
 import { TitleScene } from './TitleScene';
 import { type ActiveBubble, createChatBubbles } from '../net/chat';
 import type { Coop } from '../net/coop';
@@ -221,7 +222,7 @@ import {
   type ReviveRingMark,
 } from '../render/coopMarks';
 import { TICK_MS } from './fixedStep';
-import { COOP_LINES, COOP_TEXT, playerResult, playerRowLabel } from '../ui/text';
+import { COOP_LINES, COOP_TEXT, type LineRoom, playerResult, playerRowLabel } from '../ui/text';
 import { bossHudLayout, hudParts } from '../ui/bossHudLayout';
 import {
   skillButton,
@@ -387,6 +388,10 @@ const TAG_HEIGHT = 16;
 const ROOM_SCENE_KEY = 'room';
 /** How long "Your friend left" shows (specs/021-online-coop FR-006). */
 const FRIEND_LEFT_MS = 3000;
+/** How long "Your 30 s are used up" shows (specs/033-open-rooms data-model.md "Texts"). */
+const HOLD_USED_UP_MS = 3000;
+/** An offer taken for its player this soon after it appeared closed at once, so a line says why. */
+const OFFER_AT_ONCE_MS = 1000;
 /** A down hero is drawn at this opacity where it fell (specs/021-online-coop FR-004). */
 const DOWN_ALPHA = 0.5;
 /** Gap between the best time and the `New best` tag before it. */
@@ -520,6 +525,16 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private returning = new Set<number>();
   /** The heading the friend's pause screen (or the rejoining or waiting screen) shows now. */
   private friendHeading = '';
+  /** The hint that screen shows now. */
+  private friendHint = '';
+  /** When "Your 30 s are used up" began to show (`performance.now()`), or null. */
+  private usedUpAt: number | null = null;
+  /** When the offer on screen appeared (`performance.now()`, which also runs under Options). */
+  private offerSince = 0;
+  /** The players the panel's waiting line names now, in id order. */
+  private choosing: readonly number[] = [];
+  /** The countdown of a hold as drawn in the last frame, or null. */
+  private holdDrawn: HoldSnapshot | null = null;
   /** The last drawn frame found the run waiting for a gone player (specs/031-coop-wait-reconnect). */
   private waitDrawn = false;
   /** `coop.endRun()` was sent for this run (once, when its results or Out of sync appear). */
@@ -1024,7 +1039,16 @@ export class GameScene extends Phaser.Scene implements GameSession {
       // Chat shows on the screen where it arrives; nothing carries over (spec 027, PR #196 review).
       this.coop?.setChatListener(null);
       this.chatBubbles.clear();
+      this.coop?.setHoldListener(null);
+      this.game.events.off(Phaser.Core.Events.POST_STEP, onPostStep);
     });
+    // A page that comes back to an open room's run restarts this scene in `update`, which stands still
+    // under Options: the others would wait for this page with no clock (specs/033-open-rooms US3).
+    const onPostStep = (): void => {
+      if (this.scene.isPaused() && this.sessionReplaced() && this.lineRoom().open) {
+        closeOptions(this);
+      }
+    };
 
     this.startRun();
     this.session = this;
@@ -1037,6 +1061,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
         if (this.state.players[player] === undefined || this.skipped(player)) return;
         this.chatBubbles.show(player, msg, performance.now());
       });
+      this.coop?.setHoldListener(() => this.endHold());
+      this.game.events.on(Phaser.Core.Events.POST_STEP, onPostStep);
     }
   }
 
@@ -1149,6 +1175,10 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.lastStatus = [];
     this.returning.clear();
     this.friendHeading = '';
+    this.friendHint = '';
+    this.usedUpAt = null;
+    this.choosing = [];
+    this.holdDrawn = null;
     this.waitDrawn = false;
     this.endSent = false;
     this.friendPress = null;
@@ -1179,6 +1209,12 @@ export class GameScene extends Phaser.Scene implements GameSession {
 
   pause(): void {
     if (this.ended()) return;
+    // In an open room this pause would end at once: a line says why instead of a flash of the pause
+    // screen (specs/033-open-rooms). A hidden page still pauses: it can send no commands.
+    if (!this.pageHidden && this.coopPeer()?.hold().usedUp(this.localId) === true) {
+      this.usedUpAt = performance.now();
+      return;
+    }
     // In a room the pause is shared: the session holds it from `producedUpTo`, after sending its
     // unsent commands (R4; specs/023-relay-online research.md R7).
     this.coopPeer()?.pause();
@@ -1197,6 +1233,55 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.accumulator = 0;
     // An offer shown while paused accepts input only after its delay, counted from now.
     if (this.shownOffer !== null) this.offerShownAt = this.time.now;
+  }
+
+  /**
+   * The local player has held an open room's run for 30 s (specs/033-open-rooms FR-006): their pause
+   * ends, with Options or the Leave confirmation over it, and a pending choice takes the highlighted
+   * card, through the functions the keys use. The coop service calls it at every reading of the clock
+   * while the hold lasts, also inside the step loop and while Options has paused this scene, so it
+   * draws nothing and does no harm when repeated.
+   */
+  private endHold(): void {
+    if (this.lockstep === null) return;
+    if (this.scene.isPaused()) closeOptions(this);
+    // The page is back in the run with a new session: the next frame restarts this scene with it.
+    if (this.sessionReplaced() || this.ended()) return;
+    if (this.paused) this.resume();
+    // The step just run may have brought the offer, before any frame has shown it.
+    this.syncOffer();
+    if (this.shownOffer === null || this.chosenOffer === this.shownOffer) return;
+    if (performance.now() - this.offerSince < OFFER_AT_ONCE_MS) this.usedUpAt = performance.now();
+    this.sendChoice(this.highlight);
+  }
+
+  /** The coop service has a newer session than this scene: the page got its run back. */
+  private sessionReplaced(): boolean {
+    const session = this.coop?.session ?? null;
+    return session !== null && session !== this.lockstep;
+  }
+
+  /** "Your 30 s are used up. The run goes on." shows now. */
+  private usedUpShown(): boolean {
+    return this.usedUpAt !== null && performance.now() - this.usedUpAt < HOLD_USED_UP_MS;
+  }
+
+  /** The run's room, as the lines about other players need it. */
+  private lineRoom(): LineRoom {
+    return {
+      players: this.state.players.length,
+      open: this.coopPeer()?.view().runOpen ?? false,
+    };
+  }
+
+  /** The countdown of `player`'s hold, or null: there is none in a private room. */
+  private holdSeconds(player: number): number | null {
+    return this.coopPeer()?.hold().seconds(player) ?? null;
+  }
+
+  /** The countdown as drawn, for test mode: none while Options covers the run. */
+  holdView(): HoldSnapshot | null {
+    return this.scene.isActive() ? this.holdDrawn : null;
   }
 
   /** Keeps the merge records of the step just run for this frame's effects. */
@@ -1303,7 +1388,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private updateCoop(delta: number): number {
     const session = this.lockstep!;
     const coop = this.coop!;
-    if (coop.session !== null && coop.session !== session) {
+    if (this.sessionReplaced()) {
       // The page rejoined: the run starts again from the state it got, with the new session.
       const data: GameStartData = { coop: true };
       this.scene.restart(data);
@@ -1374,26 +1459,44 @@ export class GameScene extends Phaser.Scene implements GameSession {
   /**
    * The heading the friend's pause panel should show now: the rejoining screen's
    * (specs/022-coop-revive-four FR-005), the waiting screen's (specs/031-coop-wait-reconnect FR-005)
-   * or "Your friend paused", with three or four players "Player N paused" for the lowest pausing id.
+   * or "Your friend paused", with three or four players or in an open room "Player N paused" for the
+   * lowest pausing id, there with the countdown of that player's hold.
    */
   private wantedFriendHeading(): string {
     const screen = this.friendScreen();
     const view = this.lockstep?.view(performance.now());
-    const room = { players: this.setup?.heroes.length ?? 2, open: false };
+    const room = this.lineRoom();
     const seconds = this.friendSeconds() ?? 0;
     if (screen === 'rejoining') return COOP_LINES.rejoining(seconds);
     if (screen === 'waitingForGone') {
       return COOP_LINES.waitingForGone(room, view?.waitingForGone?.players ?? [], seconds);
     }
-    return COOP_LINES.paused(room, view?.pausedBy.find((id) => id !== this.localId) ?? 0);
+    const pausing = this.friendPausing();
+    return COOP_LINES.paused(room, pausing, this.holdSeconds(pausing));
+  }
+
+  /** The player the friend's pause screen names: the lowest other id that pauses. */
+  private friendPausing(): number {
+    const pausedBy = this.lockstep?.view(performance.now()).pausedBy ?? [];
+    return pausedBy.find((id) => id !== this.localId) ?? 0;
+  }
+
+  /**
+   * The hint of the friend's pause panel: its keys, or for 3 s why this player's own pause did not
+   * open, since the panel takes the place of the co-op line.
+   */
+  private wantedFriendHint(): string {
+    if (this.usedUpShown()) return COOP_TEXT.holdUsedUp;
+    return this.rejoining() ? COOP_TEXT.rejoiningHint : COOP_TEXT.friendPausedHint;
   }
 
   /** Gives the friend's pause panel the texts of the screen it should show now; `layout` follows. */
   private setFriendTexts(): void {
     this.friendHeading = this.wantedFriendHeading();
+    this.friendHint = this.wantedFriendHint();
     this.friendPanel.setTexts({
       heading: this.friendHeading,
-      hint: this.rejoining() ? COOP_TEXT.rejoiningHint : COOP_TEXT.friendPausedHint,
+      hint: this.friendHint,
       confirm: COOP_TEXT.leave,
       back: false,
     });
@@ -1751,19 +1854,14 @@ export class GameScene extends Phaser.Scene implements GameSession {
    * Breather from a Breather-alone offer with the checkbox ticked also carries the auto-pick request.
    */
   private choose(index: number): void {
-    this.cardPress = null;
-    this.checkboxPress = null;
-    const auto = this.autoTicked && isBreatherAlone(this.shownOffer);
     if (this.lockstep !== null) {
-      // In a room the choice rides in the next produced command, applied on every browser 15
-      // steps later (specs/023-relay-online); one press per offer (specs/021-online-coop
-      // research.md R3).
-      if (this.shownOffer === null || this.chosenOffer === this.shownOffer) return;
-      this.chosenOffer = this.shownOffer;
-      this.lockstep.choose(index, auto);
+      this.sendChoice(index);
       this.draw(1);
       return;
     }
+    this.cardPress = null;
+    this.checkboxPress = null;
+    const auto = this.autoTicked && isBreatherAlone(this.shownOffer);
     const command: InputCommand = auto
       ? { ...EMPTY_COMMAND, choice: index, autoBreather: true }
       : { ...EMPTY_COMMAND, choice: index };
@@ -1774,6 +1872,18 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.startMergeEffects();
     }
     this.draw(1);
+  }
+
+  /**
+   * In a room the choice rides in the next produced command, applied on every browser 15 steps later
+   * (specs/023-relay-online); one press per offer (specs/021-online-coop research.md R3).
+   */
+  private sendChoice(index: number): void {
+    this.cardPress = null;
+    this.checkboxPress = null;
+    if (this.shownOffer === null || this.chosenOffer === this.shownOffer) return;
+    this.chosenOffer = this.shownOffer;
+    this.lockstep?.choose(index, this.autoTicked && isBreatherAlone(this.shownOffer));
   }
 
   private setHighlight(index: number): void {
@@ -1796,7 +1906,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
   /**
    * Shows a new offer of the local player (first card highlighted) or hides a settled one. In a
    * room, while the run is held and the local player has no offer or has chosen, the panel says
-   * "Waiting for your friend to choose…" instead (specs/021-online-coop FR-005).
+   * "Waiting for your friend to choose…" instead (specs/021-online-coop FR-005), in an open room with
+   * the names and the countdown, and without a line while only the own choice is on its way
+   * (specs/033-open-rooms FR-004, FR-006).
    */
   private syncOffer(): void {
     // On the Out of sync screen no offer or waiting line stays over it (FR-007): the run may end
@@ -1819,13 +1931,15 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.offerPending() &&
       (offer === null || offer === this.chosenOffer);
     if (waiting) {
-      if (!this.offerPanel.waiting) {
+      this.choosing = this.othersChoosing();
+      const line = this.choosingLine();
+      if (this.offerPanel.waiting) this.offerPanel.setWaitingLine(line);
+      else {
         this.shownOffer = null;
         this.offerShownAt = null;
         this.cardPress = null;
         this.checkboxPress = null;
-        const room = { players: this.state.players.length, open: false };
-        this.offerPanel.showWaiting(COOP_LINES.waitingForChoice(room, []));
+        this.offerPanel.showWaiting(line);
       }
       return;
     }
@@ -1838,12 +1952,33 @@ export class GameScene extends Phaser.Scene implements GameSession {
       return;
     }
     this.offerShownAt = this.time.now;
+    this.offerSince = performance.now();
     this.highlight = 0;
     this.cardPress = null;
     this.checkboxPress = null;
     this.autoTicked = false;
     this.joystick.reset();
     this.offerPanel.show(offer, player.offerSource === 'chest' ? TEXT.bossChest : TEXT.levelUp);
+  }
+
+  /** The other players in the run with a choice to make, in id order. */
+  private othersChoosing(): number[] {
+    const status = this.lockstep?.view(performance.now()).status ?? [];
+    return this.state.players
+      .filter(({ id, offer }) => id !== this.localId && offer !== null && status[id] === 'here')
+      .map(({ id }) => id);
+  }
+
+  /** The largest countdown of the players `choosing`, or null. */
+  private choosingSeconds(): number | null {
+    const seconds = this.choosing.flatMap((id) => this.holdSeconds(id) ?? []);
+    return seconds.length === 0 ? null : Math.max(...seconds);
+  }
+
+  private choosingLine(): string {
+    const room = this.lineRoom();
+    if (room.open && this.choosing.length === 0) return '';
+    return COOP_LINES.waitingForChoice(room, this.choosing, this.choosingSeconds());
   }
 
   private onPointerDown(pointer: Phaser.Input.Pointer): void {
@@ -2922,11 +3057,13 @@ export class GameScene extends Phaser.Scene implements GameSession {
     );
     const friendScreen = this.friendScreenShown();
     // The keys hint only on a screen without touch, as on the room screen.
-    this.friendPanel.setHintVisible(this.registry.get(TOUCH_SEEN) !== true);
+    this.friendPanel.setHintVisible(this.registry.get(TOUCH_SEEN) !== true || this.usedUpShown());
     // The heading follows the seconds, and one screen can turn straight into another.
     if (
       friendScreen &&
-      (!this.friendPanel.shown || this.wantedFriendHeading() !== this.friendHeading)
+      (!this.friendPanel.shown ||
+        this.wantedFriendHeading() !== this.friendHeading ||
+        this.wantedFriendHint() !== this.friendHint)
     ) {
       this.setFriendTexts();
       this.friendPanel.layout(
@@ -2943,6 +3080,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
         ? 0
         : 1,
     );
+    this.drawHold(offerShown, friendScreen);
     // The paused screen lists the build, so the slots give way to it, to the confirmation (which
     // may use the left half), to an offer (whose cards name each level) and to the results.
     // The chat list closes when an offer, a pause screen or the results appear (spec 027 FR-002).
@@ -2998,21 +3136,57 @@ export class GameScene extends Phaser.Scene implements GameSession {
   }
 
   /**
+   * The own countdown in place of the hint of the pause or offer screen, and what is drawn of any
+   * countdown for test mode (specs/033-open-rooms FR-006, contracts/debug-api.md).
+   */
+  private drawHold(offerShown: boolean, friendScreen: boolean): void {
+    if (this.lockstep === null) return;
+    const own = this.holdSeconds(this.localId);
+    this.holdDrawn = null;
+    const drawn = (players: readonly number[], seconds: number | null, text: string): void => {
+      if (seconds !== null) this.holdDrawn = { players: [...players], seconds, text };
+    };
+    const hint = own === null ? COOP_TEXT.resumeHint : COOP_LINES.resumingIn(own);
+    if (this.resumeHint.text !== hint) {
+      this.resumeHint.setText(hint);
+      // The hint of the keys is taller than the countdown on a phone.
+      this.layoutPause(this.scale.width, this.scale.height);
+    }
+    if (offerShown) {
+      const text = own === null ? TEXT.offerHint : COOP_LINES.choosingIn(own);
+      this.offerPanel.setHint(text);
+      drawn([this.localId], own, text);
+    } else if (this.pausedOverlay.visible) {
+      drawn([this.localId], own, hint);
+    } else if (friendScreen) {
+      if (this.friendScreen() !== 'friendPaused') return;
+      const id = this.friendPausing();
+      drawn([id], this.holdSeconds(id), this.friendHeading);
+    } else if (this.offerPanel.waiting && !this.giveUpPanel.shown) {
+      drawn(this.choosing, this.choosingSeconds(), this.offerPanel.heading);
+    }
+  }
+
+  /**
    * The co-op line over the field (specs/021-online-coop FR-003, FR-004, FR-006, specs/022-coop-
    * revive-four "Lines about other players"), one at a time: "Your friend left" ("Player 3 left") for
    * 3 s after a player counted as gone or left, "Waiting for your friend…" after 1 s of waiting for
    * another player's commands, or "You are down. A friend can revive you." while the local hero is
-   * down and a friend lives. Never on a pause screen or the results.
+   * down and a friend lives. Before them all, for 3 s, that the own 30 s are used up
+   * (specs/033-open-rooms). Never on a pause screen or the results.
    */
   private drawCoopLine(over: boolean, friendPaused: boolean): void {
     const session = this.lockstep;
     let line: string | null = null;
+    const usedUp = this.usedUpShown();
     if (session !== null && !over && !this.paused && !friendPaused) {
       const view = session.view(performance.now());
       const local = this.state.players[this.localId];
-      const room = { players: this.state.players.length, open: false };
+      const room = this.lineRoom();
       const back = view.waitingFor.find((id) => this.returning.has(id));
-      if (this.leftLine !== null && this.time.now - this.leftLine.at < FRIEND_LEFT_MS) {
+      if (usedUp) {
+        line = COOP_TEXT.holdUsedUp;
+      } else if (this.leftLine !== null && this.time.now - this.leftLine.at < FRIEND_LEFT_MS) {
         const { id, kind } = this.leftLine;
         line =
           kind === 'gone'
@@ -3029,11 +3203,12 @@ export class GameScene extends Phaser.Scene implements GameSession {
         (local?.health ?? 1) <= 0 &&
         this.state.players.some((player) => player.health > 0)
       ) {
-        line = COOP_TEXT.youAreDown;
+        line = COOP_LINES.youAreDown(room);
       }
     }
     if (line !== null && this.waitingLine.text !== line) this.waitingLine.setText(line);
-    this.waitingLine.setVisible(line !== null);
+    // Over the dimmed field of a choice, where it is the answer to a key or a tap.
+    this.waitingLine.setVisible(line !== null).setDepth(usedUp ? 1 : 0);
   }
 
   /** The living boss's centre in CSS pixels on the screen (outside it when out of view), or null. */

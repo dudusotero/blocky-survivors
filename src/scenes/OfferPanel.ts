@@ -205,6 +205,16 @@ export class OfferPanel {
     this.container.setVisible(true);
   }
 
+  /** Gives the waiting line shown its names and seconds of this frame; empty shows no line. */
+  setWaitingLine(line: string): void {
+    this.title.setText(line);
+  }
+
+  /** The hint under the cards: the keys, or the countdown of the own choice in its place. */
+  setHint(hint: string): void {
+    this.hint.setText(hint);
+  }
+
   /** Shows `offer` with the first card highlighted (and, for Breather alone, the checkbox unticked). */
   show(offer: readonly Card[], heading: string = TEXT.levelUp): void {
     this.waitingShown = false;
