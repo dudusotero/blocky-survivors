@@ -13,11 +13,11 @@ One row per number of living heroes, index `living - 1`. It is the only place th
 | Living heroes | `startTick` | Run time | `healthFactor` (g) | Status |
 |---|---|---|---|---|
 | 1 | 36000 | 10:00 | 1 | fixed: measured on the real lab (SC-001 to SC-003) |
-| 2 | 18000 | 5:00 | 1 | starting value from the spec; checked by SC-004 (T019) |
-| 3 | 14400 | 4:00 | 2 | starting value from the spec; T020 searches for a gentler one, by the owner's decision of 2026-12-12 |
-| 4 | 14400 | 4:00 | 4 | starting value from the spec; T020 searches for a gentler one, by the owner's decision of 2026-12-12 |
+| 2 | 18000 | 5:00 | 1 | final: the starting value from the spec, which passes SC-004 unchanged (T019) |
+| 3 | 18000 | 5:00 | 3 | final: found by T020, by the owner's decision of 2026-12-12 (the spec's starting value was 4:00 and 2) |
+| 4 | 18000 | 5:00 | 6 | final: found by T020, by the owner's decision of 2026-12-12 (the spec's starting value was 4:00 and 4) |
 
-Rules of a row, for every tuning: `startTick` is a whole number of ticks, at least 14400 (4:00) for rows 2 to 4; `healthFactor` is a whole number, at least 1; from one row to the next `startTick` never rises and `healthFactor` never falls, so one more living hero never makes the growth weaker (FR-003). T021 brings this table up to date with the final numbers; the spec keeps its starting values.
+Rules of a row, for every tuning: `startTick` is a whole number of ticks, at least 14400 (4:00) for rows 2 to 4; `healthFactor` is a whole number, at least 1; from one row to the next `startTick` never rises and `healthFactor` never falls, so one more living hero never makes the growth weaker (FR-003). The table holds the final numbers; the spec keeps its starting values.
 
 ### Computed values
 

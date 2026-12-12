@@ -44,9 +44,12 @@ export interface EnemyStats {
   readonly half: number;
   /** Walking speed in units per tick. */
   readonly speed: number;
-  /** Health at spawn. */
+  /** Health at spawn before the growth, which multiplies it (`healthGrowth`). */
   readonly health: number;
-  /** Health a hero loses per tick per touching enemy of this kind (before Brick's armor). */
+  /**
+   * Health a hero loses per tick per touching enemy of this kind, before the growth, which
+   * multiplies it (`contactGrowth`), and before Brick's armor.
+   */
   readonly contactDamage: number;
 }
 

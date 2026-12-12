@@ -29,6 +29,7 @@ describe('growth multipliers (FR-001, FR-004)', () => {
       const at = (tick: number) => [healthGrowth(tick, living), contactGrowth(tick, living)];
       expect(at(startTick - 1)).toEqual([1, 1]);
       expect(at(startTick)).toEqual([1 + 2 * g, 2]);
+      expect(at(startTick + WAVE_TICKS - 1)).toEqual([1 + 2 * g, 2]);
       expect(at(startTick + WAVE_TICKS)).toEqual([1 + 6 * g, 3]);
     },
   );
@@ -115,8 +116,11 @@ describe('grown contact damage (FR-001, FR-003)', () => {
     const tick = SOLO_START + WAVE_TICKS;
     const cube = runAt(tick, ['dash']);
     addEnemy(cube, 'cube', 0);
+    const early = runAt(SOLO_START - 1, ['dash']);
+    addEnemy(early, 'cube', 0);
     const { state: anvil } = runWithBoss({ heroes: ['brick'], tick });
     for (const [state, damage] of [
+      [early, CUBE_CONTACT_DAMAGE],
       [cube, 3 * CUBE_CONTACT_DAMAGE],
       [anvil, 3 * ANVIL_CONTACT_DAMAGE * BRICK_DAMAGE_TAKEN],
     ] as const) {
