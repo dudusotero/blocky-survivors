@@ -3,12 +3,15 @@ import {
   BULWARK_PUSH,
   BULWARK_TICKS,
   MOVE_AXIS_MAX,
+  OVERCLOCK_TICKS,
   SLAM_RADIUS,
   ZIP_DISTANCE,
 } from '../../src/core/balance';
 import { hashState } from '../../src/core/hash';
+import { newWeaponSlot, startWeapon } from '../../src/core/offers';
 import { createRun, stepRun } from '../../src/core/run';
 import { SKILL_STATS } from '../../src/core/skills';
+import { TURN } from '../../src/core/trig';
 import type {
   Enemy,
   GameEventKind,
@@ -16,6 +19,7 @@ import type {
   InputCommand,
   RegularKind,
   RunState,
+  SlotWeapon,
 } from '../../src/core/types';
 import { runWithBoss } from './bossFixtures';
 import { walkToGems } from './scripts';
@@ -394,5 +398,100 @@ describe('Bulwark (US2 AS1, FR-002)', () => {
       return { x: fight.body.x, y: fight.body.y };
     });
     expect(positions[0]).toEqual(positions[1]);
+  });
+});
+
+describe('Overclock (US3 AS1, FR-002)', () => {
+  /** An Orbit holding only `item` at level 1, with an enemy it can neither defeat nor be hurt by. */
+  function orbitWith(item: SlotWeapon) {
+    const state = { ...quietRun('orbit'), invulnerable: true };
+    const orbit = state.players[0]!;
+    const slot = newWeaponSlot(item, 1);
+    orbit.build.weapons = [slot];
+    startWeapon(orbit, slot);
+    addEnemy(state, 'cube', 60, 0);
+    return { state, orbit, slot };
+  }
+
+  // Interval at level 1 in Orbit's build (75% of the row's ticks) and under Overclock.
+  it.each<[SlotWeapon, number, number]>([
+    ['bolt', 33, 16],
+    ['pulse', 11, 7],
+    ['hopwire', 45, 22],
+    ['stamper', 56, 28],
+    ['skimmer', 67, 33],
+    ['swath', 45, 22],
+    ['emberstep', 15, 7],
+    ['tagalong', 30, 15],
+    ['rivetstorm', 11, 5],
+    ['plateshock', 11, 7],
+    ['forkwire', 22, 11],
+    ['quakeblock', 40, 20],
+    ['scatterskim', 52, 26],
+    ['crosscut', 22, 11],
+    ['cinderpath', 9, 4],
+    ['entourage', 7, 3],
+  ])(
+    '%s acts every %i ticks, every %i during the 300 ticks, then as before',
+    (item, normal, fast) => {
+      const { state, slot } = orbitWith(item);
+      /** Steps once; whether the weapon acted, which restarts its timer. */
+      const acts = (command: InputCommand): boolean => {
+        const { timer } = slot;
+        stepRun(state, [command]);
+        return slot.timer >= timer;
+      };
+      const restarts: number[] = [];
+      while (restarts.length < 2) if (acts(STILL)) restarts.push(slot.timer);
+      expect(restarts).toEqual([normal, normal]);
+
+      // The use comes right after a restart: the timer is cut, so the next action is `fast` away.
+      let left = fast;
+      let restart = fast;
+      for (let tick = 1; tick <= OVERCLOCK_TICKS + 3 * normal; tick++) {
+        if (tick > OVERCLOCK_TICKS) restart = normal;
+        const acted = acts(tick === 1 ? PRESS : STILL);
+        left -= 1;
+        expect(acted, `tick ${tick}`).toBe(left === 0);
+        if (acted) left = restart;
+        // Also in the tick after the end: the running timer is left alone.
+        expect(slot.timer, `tick ${tick}`).toBe(left);
+      }
+    },
+  );
+
+  it('leaves a timer alone that is shorter than the new interval', () => {
+    const { state, slot } = orbitWith('skimmer');
+    slot.timer = 5;
+    stepRun(state, [PRESS]);
+    expect(slot.timer).toBe(4);
+  });
+
+  it.each<[SlotWeapon, number, number]>([
+    ['satellites', 15, 7],
+    ['lodestar', 7, 3],
+  ])('%s turns twice as fast and hits again after %i, then %i ticks', (item, normal, fast) => {
+    const { state, slot } = orbitWith(item);
+    const turns: number[] = [];
+    const waits: number[] = [];
+    for (let tick = 0; tick <= OVERCLOCK_TICKS + 1; tick++) {
+      const angle = slot.angle;
+      const before = slot.rehits[0]?.until;
+      const at = state.tick;
+      // A hit in this tick leaves a wait; a wait already running at the use or the end stays.
+      stepRun(state, [tick === 1 ? PRESS : STILL]);
+      turns.push((slot.angle - angle + TURN) % TURN);
+      const after = slot.rehits[0]?.until;
+      if (before !== undefined && before > at) expect(after).toBe(before);
+      else if (after !== undefined) {
+        waits.push(after - at);
+        expect(after - at, `tick ${tick}`).toBe(
+          tick === 0 || tick > OVERCLOCK_TICKS ? normal : fast,
+        );
+      }
+    }
+    const speed = turns[0]!;
+    expect(turns).toEqual([speed, ...Array<number>(OVERCLOCK_TICKS).fill(speed * 2), speed]);
+    expect(waits).toContain(fast);
   });
 });

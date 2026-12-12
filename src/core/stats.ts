@@ -27,6 +27,7 @@ import {
   TAGALONG_DRONE_RADIUS,
 } from './balance';
 import { HERO_STATS } from './heroes';
+import { overclockOn } from './skills';
 import {
   baseWeapon,
   FUSED_STATS,
@@ -44,7 +45,15 @@ import {
   type TagalongRow,
 } from './items';
 import { TURN, turnCosSin } from './trig';
-import type { Build, HeroKind, ItemKind, PassiveKind, WeaponKind, WeaponSlot } from './types';
+import type {
+  Build,
+  HeroKind,
+  ItemKind,
+  PassiveKind,
+  SkillUse,
+  WeaponKind,
+  WeaponSlot,
+} from './types';
 
 /**
  * Every number derived from a player's hero and build (specs/009-build-slots data-model.md,
@@ -56,6 +65,8 @@ import type { Build, HeroKind, ItemKind, PassiveKind, WeaponKind, WeaponSlot } f
 export interface Holder {
   readonly hero: HeroKind;
   readonly build: Build;
+  /** Its skill's countdowns, when it has used it: Overclock changes the weapon intervals. */
+  readonly skill?: SkillUse;
 }
 
 /** Experience needed to go from `level` to `level + 1`. */
@@ -114,9 +125,13 @@ function heroTimerPercent(p: Holder): number {
   return p.hero === 'orbit' ? ORBIT_TIMER_PERCENT : 100;
 }
 
-/** A weapon timer of `base` ticks for `p`, every factor applied in integers and floored once. */
+/**
+ * A weapon timer of `base` ticks for `p`, every factor applied in integers and floored once; under
+ * Overclock halved and floored again (specs/029-hero-skills research.md R6).
+ */
 export function weaponTicks(p: Holder, base: number): number {
-  return Math.floor((base * timerPercent(p) * heroTimerPercent(p)) / 10000);
+  const ticks = Math.floor((base * timerPercent(p) * heroTimerPercent(p)) / 10000);
+  return overclockOn(p) ? Math.floor(ticks / 2) : ticks;
 }
 
 function boltRow(slot: SlotRef): BoltRow {
@@ -205,9 +220,10 @@ export function satelliteDamage(p: Holder, slot: SlotRef): number {
   return satellitesRow(slot).damage * damageFactor(p);
 }
 
-/** Turn units the satellites advance per tick. */
-export function satelliteSpeed(_p: Holder, slot: SlotRef): number {
-  return satellitesRow(slot).speed;
+/** Turn units the satellites advance per tick, twice as many under Overclock. */
+export function satelliteSpeed(p: Holder, slot: SlotRef): number {
+  const { speed } = satellitesRow(slot);
+  return overclockOn(p) ? speed * 2 : speed;
 }
 
 /** Ticks before the Satellites may hit the same enemy again. */
@@ -447,6 +463,38 @@ export function tagalongDamage(p: Holder, slot: SlotRef): number {
 /** Ticks between Tagalong volleys (Tight Spring and Orbit, floored once). */
 export function tagalongTicks(p: Holder, slot: SlotRef): number {
   return weaponTicks(p, tagalongRow(slot).ticks);
+}
+
+/**
+ * The ticks `slot`'s timer restarts from when its weapon acts, by its base weapon
+ * (specs/029-hero-skills research.md R6); 0 for the Satellites, which have no timer.
+ */
+export function slotInterval(p: Holder, slot: SlotRef): number {
+  const weapon = baseWeapon(slot.item);
+  switch (weapon) {
+    case 'bolt':
+      return boltTicks(p, slot);
+    case 'pulse':
+      return pulseTicks(p, slot);
+    case 'satellites':
+      return 0;
+    case 'hopwire':
+      return hopwireTicks(p, slot);
+    case 'stamper':
+      return stamperTicks(p, slot);
+    case 'skimmer':
+      return skimmerTicks(p, slot);
+    case 'swath':
+      return swathTicks(p, slot);
+    case 'emberstep':
+      return emberstepTicks(p, slot);
+    case 'tagalong':
+      return tagalongTicks(p, slot);
+    default: {
+      const unknown: never = weapon;
+      return unknown;
+    }
+  }
 }
 
 /** Range of each Tagalong drone from its own centre (Wide Grid). */

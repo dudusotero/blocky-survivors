@@ -3,6 +3,7 @@ import { pushAway, pushFrom, touches } from './collision';
 import { isBoss } from './enemies';
 import { recordEvent } from './events';
 import { bulwarkOn, SKILL_STATS } from './skills';
+import { slotInterval } from './stats';
 import type { InputCommand, Player, RunState } from './types';
 
 /**
@@ -20,9 +21,20 @@ export function useSkill(state: RunState, player: Player, command: InputCommand)
   const { name, effectTicks, rechargeTicks } = SKILL_STATS[player.hero];
   player.skill = { effect: effectTicks, recharge: rechargeTicks };
   recordEvent(state, name, player.id);
+  if (name === 'overclock') cutTimers(player);
   if (name !== 'zip') return false;
   zip(player, command);
   return true;
+}
+
+/**
+ * At the start of Overclock a running weapon timer is cut to at most the weapon's new interval, so
+ * the speed-up shows at once (R6); at its end the timers are left alone.
+ */
+function cutTimers(player: Player): void {
+  for (const slot of player.build.weapons) {
+    slot.timer = Math.min(slot.timer, slotInterval(player, slot));
+  }
 }
 
 /**
