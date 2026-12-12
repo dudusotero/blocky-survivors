@@ -559,8 +559,9 @@ export function createCoop(
         return;
       }
       if (message.kind === 'gone' || message.kind === 'left' || message.kind === 'returned') {
-        // Seats follow at once (the new session's present players); the session hears it on replay.
-        seat(message.player, { present: message.kind === 'returned' });
+        // The seats wait for the replay too: the new session starts with whoever was there before
+        // these notices, so it takes the last commands of a player lost meanwhile, and the replay
+        // picks the same namer as every other page (031 research.md R4).
         held.push({ kind: 'notice', message });
         return;
       }

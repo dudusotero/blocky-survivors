@@ -294,6 +294,28 @@ describe('US1 the other ways back (SC-002)', () => {
     threeEqualHashes(h);
   });
 
+  it('plays the last commands of a player lost just before the rejoin step (PR #224 review)', () => {
+    const h = hurtRun(3, [0, 2]);
+    dropConnection(h, 2);
+    const coming = h.browsers[2]!;
+    for (let n = 0; n < 400 && !coming.coop.view().awaitingState; n += 1) runFrames(h, 1);
+    const step = h.host.coop.session!.backAt[2]!;
+    while (h.host.coop.session!.nextStep < step - 5) runFrames(h, 1);
+    expect(coming.coop.view().awaitingState).toBe(true);
+    // P2, the last one standing, is lost before P3 has the run: P3 hears it while it waits.
+    dropConnection(h, 1);
+    untilBack(h, 2);
+    expect(coming.coop.view().rejoin).toMatchObject({ step, matched: true });
+    const before = untilWait(h, 0);
+    expect(before.tick).toBeGreaterThan(coming.coop.view().rejoin!.step);
+    runFrames(h, 5);
+    expect(picture(coming.state!)).toEqual(before);
+    expect(waitOf(coming)).toMatchObject({ players: [1] });
+    untilBack(h, 1);
+    backFrom(h, 1, before);
+    threeEqualHashes(h);
+  });
+
   it('two of four standing players gone together: one back starts the run, the other falls', () => {
     const h = hurtRun(4, [0, 1]);
     h.browsers[3]!.offline = true;

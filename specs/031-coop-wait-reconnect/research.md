@@ -53,6 +53,7 @@ Cases:
 - **A down player back during the wait**: answered at X; that page computes the same wait.
 - **The returned player drops again before the first command**: the status is `gone` again and the run waits again, with a new 60 s.
 - **The returned page itself is the lowest id for a later return**: it heard the notice while waiting for its run and replays it, as today. Its first answer is 60 ahead; its next frame sees the wait and names X.
+- **Notices that reach the returning page before its run**: it keeps them and applies them, to the seats as well, only when it replays them into its new session. Until slice 2 the seats changed at once, so a player lost in that time was already gone when the session was made and their last commands were ignored, which every other page plays; the replay also chose the page that answers a return from seats later than the notice. With the wait on, a run of three or four could then stop at two different steps for good; without it, it could end as Out of sync (found in the review of PR #224).
 
 Accepted as it is: the sender drops between `rejoinAt` and the run's message. The returning page gets no run for 5 s, closes and tries again, and the next page answers (spec 022 R8).
 
