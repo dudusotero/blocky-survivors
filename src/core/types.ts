@@ -433,7 +433,10 @@ export interface Chest {
   readonly y: number;
 }
 
-/** An enemy of any kind; its size, speed and contact damage follow from `ENEMY_STATS[kind]`. */
+/**
+ * An enemy of any kind; its size and speed are those of `ENEMY_STATS[kind]`, and its contact damage
+ * is that row's times the growth of the tick (`contactGrowth`).
+ */
 export interface Enemy {
   readonly id: number;
   /** Set at spawn, never changes (recycling keeps it). */

@@ -66,17 +66,18 @@ export interface GrowthRow {
 export const GROWTH_BY_LIVING: readonly GrowthRow[] = Object.freeze([
   Object.freeze({ startTick: 36000, healthFactor: 1 }),
   Object.freeze({ startTick: 18000, healthFactor: 1 }),
-  Object.freeze({ startTick: 14400, healthFactor: 2 }),
-  Object.freeze({ startTick: 14400, healthFactor: 4 }),
+  Object.freeze({ startTick: 18000, healthFactor: 3 }),
+  Object.freeze({ startTick: 18000, healthFactor: 6 }),
 ]);
 
 /**
- * Chip: small and fast, falls to one hit (research.md R1). Enemies stop against a hero's body
- * (specs/006-collisions/research.md R9), so a Chip pressed against Orbit's side sits 15 + 10 = 25
- * from Orbit's centre, inside the Satellites' reach of 28 + 12 = 40: a satellite on the ring of 28
- * overlaps it while |28 sin| (across the Chip's side) stays below 12 + 10, an arc of about 100°
- * per turn, far longer than the fastest Swift Orbit step (154 turn units, 11°), so every satellite
- * hits it each turn. Later rings of a crowd are mostly out of the Satellites' reach.
+ * Chip: small and fast, falls to one hit until the growth starts (research.md R1). Enemies stop
+ * against a hero's body (specs/006-collisions/research.md R9), so a Chip pressed against Orbit's
+ * side sits 15 + 10 = 25 from Orbit's centre, inside the Satellites' reach of 28 + 12 = 40: a
+ * satellite on the ring of 28 overlaps it while |28 sin| (across the Chip's side) stays below 12 +
+ * 10, an arc of about 100° per turn, far longer than the fastest Swift Orbit step (154 turn units,
+ * 11°), so every satellite hits it each turn. Later rings of a crowd are mostly out of the
+ * Satellites' reach.
  */
 export const CHIP_HALF = 10;
 /**
