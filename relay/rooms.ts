@@ -279,6 +279,19 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
   }
 
   /**
+   * Player `lost` of a running room is out: every player who still waits for the run and whom that
+   * one was to answer (the lowest other id answers) is named again with `returned`, so the next page
+   * answers (specs/033-open-rooms research.md R9).
+   */
+  function askAgain(room: Room, lost: number): void {
+    room.seats.forEach((seat, player) => {
+      if (!seat.awaitingState) return;
+      if (presentIds(room).some((id) => id !== player && id < lost)) return;
+      for (const other of others(room, seat.conn)) send(other, { kind: 'returned', player });
+    });
+  }
+
+  /**
    * `conn` leaves its room (Leave, or gone outside a run): its seat is freed and every other player
    * hears `left { player }`; on the room screen the host leaving closes the room (`closed`, spec
    * 021). During a run the others play on and hear `left`.
@@ -296,6 +309,7 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
       for (const other of others(room, conn)) send(other, { kind: 'closed' });
     } else {
       for (const other of others(room, conn)) send(other, { kind: 'left', player });
+      if (room.phase === 'run') askAgain(room, player);
     }
     prune(room);
   }
@@ -313,6 +327,7 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
       const player = room.seats.findIndex((seat) => seat.conn === conn);
       room.seats[player] = { conn: null, heldUntil: now + HOLD_MS, awaitingState: false };
       for (const other of others(room, conn)) send(other, { kind: 'gone', player });
+      askAgain(room, player);
     } else {
       leave(conn);
     }

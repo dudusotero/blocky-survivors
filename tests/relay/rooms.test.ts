@@ -736,3 +736,43 @@ describe("the seats during an open room's run (specs/033-open-rooms FR-003)", ()
     expect(joiner(rooms, code).inbox).toEqual(started);
   });
 });
+
+describe('the answer to a returned player (specs/033-open-rooms research.md R9)', () => {
+  it('is asked of the next page when the one that was to give it is lost, and only then', () => {
+    const rooms = table();
+    const { host, code } = openRoom(rooms, false);
+    const [second, third, fourth] = [1, 2, 3].map(() => joiner(rooms, code)) as [
+      TestConn,
+      TestConn,
+      TestConn,
+    ];
+    say(rooms, host, { kind: 'begin' });
+    rooms.close(third);
+    const back = joiner(rooms, code, { site: SITE, seat: 2 });
+    const returned = { kind: 'returned', player: 2 };
+    expect(fourth.inbox.at(-1)).toEqual(returned);
+    // The host was to answer: the others are asked again, whether it is gone or has left.
+    rooms.close(host);
+    expect(second.inbox.slice(-2)).toEqual([{ kind: 'gone', player: 0 }, returned]);
+    expect(fourth.inbox.slice(-2)).toEqual([{ kind: 'gone', player: 0 }, returned]);
+    expect(back.inbox.at(-1)).toEqual({ kind: 'gone', player: 0 });
+    say(rooms, second, { kind: 'leave' });
+    expect(fourth.inbox.slice(-2)).toEqual([{ kind: 'left', player: 1 }, returned]);
+    // A lower id is connected, so the lost one was not to answer.
+    const first = joiner(rooms, code, { site: SITE, seat: 0 });
+    say(rooms, fourth, { kind: 'leave' });
+    expect(first.inbox.at(-1)).toEqual({ kind: 'left', player: 3 });
+  });
+
+  it('is not asked again once the returned player has the run', () => {
+    const rooms = table();
+    const { host, code } = openRoom(rooms, false);
+    const [second, third] = [1, 2].map(() => joiner(rooms, code)) as [TestConn, TestConn];
+    say(rooms, host, { kind: 'begin' });
+    rooms.close(second);
+    joiner(rooms, code, { site: SITE, seat: 1 });
+    say(rooms, host, { kind: 'state', to: 1, data: {} });
+    rooms.close(host);
+    expect(third.inbox.at(-1)).toEqual({ kind: 'gone', player: 0 });
+  });
+});
