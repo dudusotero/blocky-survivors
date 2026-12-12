@@ -1,6 +1,7 @@
 import { SKILL_STATS } from '../core/skills';
 import type { HeroKind, SkillUse } from '../core/types';
 import type { ButtonRect } from './optionsLayout';
+import { TEXT } from './text';
 
 /**
  * Where the local hero's skill sits in the HUD and how full it is drawn (specs/029-hero-skills
@@ -69,6 +70,32 @@ export function skillButtonHit(button: ButtonRect, x: number, y: number): boolea
 export function skillFill(player: { readonly hero: HeroKind; readonly skill?: SkillUse }): number {
   if (player.skill === undefined) return 1;
   return 1 - player.skill.recharge / SKILL_STATS[player.hero].rechargeTicks;
+}
+
+/** The part on screen as the test mode reports it (contracts/debug-api.md `skillHud`). */
+export interface SkillHud {
+  readonly kind: SkillPart;
+  /** The indicator's icon or the square around the whole button, in CSS px. */
+  readonly rect: ButtonRect;
+  /** 0 to 1 as drawn; 1 when the skill is ready. */
+  readonly fill: number;
+  /** The indicator's hint; null for the button. */
+  readonly hint: typeof TEXT.skillKey | null;
+}
+
+export function skillHud(
+  kind: SkillPart,
+  player: { readonly hero: HeroKind; readonly skill?: SkillUse },
+  width: number,
+  height: number,
+): SkillHud {
+  const button = kind === 'button';
+  return {
+    kind,
+    rect: button ? skillButton(width, height) : skillIndicator().icon,
+    fill: skillFill(player),
+    hint: button ? null : TEXT.skillKey,
+  };
 }
 
 type Point = readonly [number, number];

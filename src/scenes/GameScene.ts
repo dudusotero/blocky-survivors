@@ -217,7 +217,14 @@ import {
 import { TICK_MS } from './fixedStep';
 import { COOP_LINES, COOP_TEXT, playerResult, playerRowLabel } from '../ui/text';
 import { bossHudLayout, hudParts } from '../ui/bossHudLayout';
-import { skillButton, skillButtonHit, type SkillPart, skillRects } from '../ui/skillLayout';
+import {
+  skillButton,
+  skillButtonHit,
+  type SkillHud,
+  skillHud,
+  type SkillPart,
+  skillRects,
+} from '../ui/skillLayout';
 import { placeRunBubbles, type PlacedBubble, type RunBubbleEntry } from '../ui/chatBubbleLayout';
 import { CHAT_CLOSED, type ChatInputState, chatKey, chatKeyName } from '../ui/chatInput';
 import {
@@ -275,6 +282,8 @@ export interface GameSession {
   bossHud(): BossHudSnapshot;
   /** The numbers on the health and experience bars as drawn (specs/026-hud-bar-numbers). */
   hudBars(): HudBarsSnapshot;
+  /** The local hero's skill in the HUD as drawn, or null while it is hidden (specs/029-hero-skills). */
+  skillHud(): SkillHud | null;
   /** The co-op chat as drawn in a run in a room, else null (specs/027-coop-quick-chat). */
   chatView(): ChatSnapshot | null;
 }
@@ -2994,6 +3003,13 @@ export class GameScene extends Phaser.Scene implements GameSession {
       health: { text: this.healthText.text, fontSize: HEALTH_TEXT_SIZE, bar: hud.health },
       xp: { text: this.xpText.text, fontSize: XP_TEXT_SIZE, bar: hud.xp },
     };
+  }
+
+  skillHud(): SkillHud | null {
+    const part = this.shownSkillPart();
+    const player = this.state.players[this.localId];
+    if (part === null || player === undefined) return null;
+    return skillHud(part, player, this.scale.width, this.scale.height);
   }
 
   bossHud(): BossHudSnapshot {
