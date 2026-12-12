@@ -1,6 +1,6 @@
 import { hashState } from '../core/hash';
 import { EMPTY_COMMAND, type InputCommand, type RunState } from '../core/types';
-import { HASH_INTERVAL, type PeerMessage } from './protocol';
+import { HASH_INTERVAL, type PeerMessage, type WaitData } from './protocol';
 
 // The lockstep session of one co-op run (specs/021-online-coop data-model.md "Lockstep session",
 // research.md R3 to R7; specs/022-coop-revive-four data-model.md "Lockstep session", research.md
@@ -16,6 +16,8 @@ export const INPUT_DELAY = 15;
 export const BATCH_STEPS = 3;
 /** The "Waiting for your friend…" line shows after this long without a player's command. */
 export const WAITING_MS = 1000;
+/** How long the relay holds a gone player's seat, from the last time it lost them. */
+export const GONE_HOLD_MS = 60000;
 
 /** Hash ticks may run at most this far ahead of the local tick (others are at most `INPUT_DELAY` steps ahead). */
 const HASH_AHEAD = HASH_INTERVAL;
@@ -50,6 +52,12 @@ export interface SessionView {
   readonly waitingFor: readonly number[];
   /** True while the next step waits for another player's command, for any duration. */
   readonly stalled: boolean;
+  /**
+   * The run waits at the next step for the last players standing, who are gone: their ids in id
+   * order and the whole seconds left of the longest hold (specs/031-coop-wait-reconnect FR-001,
+   * FR-005); null when it does not wait.
+   */
+  readonly waitingForGone: { readonly players: readonly number[]; readonly seconds: number } | null;
   /** Players holding a pause, in id order. */
   readonly pausedBy: readonly number[];
   /** Each player's status by id (the local player is always `here`). */
@@ -89,11 +97,23 @@ export interface LockstepSession {
   flush(): CmdsMessage | null;
   /** Stores a card choice (and the auto-pick flag) for the next produced command. */
   choose(choice: number, autoBreather: boolean): void;
-  /** Whether `nextStep` can run now; updates the waiting time. */
-  ready(now: number): boolean;
-  /** The commands of `nextStep` by player id; advances `nextStep`. Call only when `ready`. */
+  /**
+   * Whether `nextStep` can run now; updates the waiting time. `standing` lists the ids of the heroes
+   * with health above 0 in the state before that step; the session keeps them for the wait for the
+   * last player standing (a caller that always passes none switches that wait off). Writes nothing
+   * into the step.
+   */
+  ready(now: number, standing: readonly number[]): boolean;
+  /**
+   * The commands of `nextStep` by player id, a give-up for each gone or left player without one;
+   * advances `nextStep`. Call only when `ready`.
+   */
   take(): InputCommand[];
-  /** After each `stepRun`: on an ordinary tick reaching a multiple of 60, the local hash message. */
+  /**
+   * After each `stepRun`: on an ordinary tick reaching a multiple of 60, the local hash message. The
+   * heroes `ready` was told of are read again from `state`, so a page that runs no frame after its
+   * last step still knows that the run waits (specs/031-coop-wait-reconnect research.md R6).
+   */
   afterTick(state: RunState): PeerMessage | null;
   /**
    * Applies a parsed message from player `from`; false (and the session ends as Connection lost) if
@@ -115,16 +135,24 @@ export interface LockstepSession {
   /**
    * The relay said player `id` is gone (its connection closed or went silent): its give-up stands
    * in from the first step its command is missing, its pause ends at once, its hashes are dropped.
+   * Every such notice starts the player's 60 s anew.
    */
-  playerGone(id: number): void;
+  playerGone(id: number, now: number): void;
   /** The relay said player `id` left (Leave): as `playerGone`, for good. */
   playerLeft(id: number): void;
   /**
    * Player `id` took its seat back and plays again from `step` (the namer's `rejoinAt`,
    * specs/022-coop-revive-four research.md R8): give-ups stand in before `step`, its commands from
-   * `step` on are waited for.
+   * `step` on are waited for. The commands held from it for `step` and later are dropped: it plays
+   * those steps again.
    */
   playerBack(id: number, step: number): void;
+  /**
+   * What a page that is sent the run at `nextStep` cannot know (specs/031-coop-wait-reconnect
+   * research.md R3). Call only while the session waits, or right after the `playerBack` calls that
+   * answer a return during the wait.
+   */
+  waitData(now: number): WaitData;
   /** Each player's rejoin step, or null (data-model.md "Lockstep session" `backAt`). */
   readonly backAt: readonly (number | null)[];
   /** Ends the session (the coop service calls it when its socket closes). */
@@ -144,7 +172,9 @@ export function createSession(local: number, count: number, now: number): Lockst
  * The session of a page that rejoined a run (specs/022-coop-revive-four research.md R8 step 5):
  * it starts at `step` (the state it got is the run before that step, at `tick`), holds no prefilled
  * commands, takes each other player's first batch as that player's start whatever its `from` and
- * drops commands for steps before `step`; players not in `present` are gone.
+ * drops commands for steps before `step`; players not in `present` are gone. With `wait` (the run
+ * waited at `step`, specs/031-coop-wait-reconnect research.md R3, R5) it starts from the commands,
+ * pauses, loss times and left players of the page that sent the run, and `present` does not count.
  */
 export function createRejoinSession(
   local: number,
@@ -153,17 +183,17 @@ export function createRejoinSession(
   present: readonly number[],
   now: number,
   tick = 0,
+  wait?: WaitData,
 ): LockstepSession {
-  return makeSession(local, count, now, { step, present, tick });
+  return makeSession(local, count, now, { step, present, tick, wait });
 }
 
 function makeSession(
   local: number,
   count: number,
   now: number,
-  rejoin: { step: number; present: readonly number[]; tick: number } | null,
+  rejoin: { step: number; present: readonly number[]; tick: number; wait?: WaitData } | null,
 ): LockstepSession {
-  void now;
   const commands = new Map<number, (InputCommand | undefined)[]>();
   if (rejoin === null) {
     for (let step = 0; step < INPUT_DELAY; step += 1) {
@@ -184,6 +214,10 @@ function makeSession(
     rejoin === null ? INPUT_DELAY : -1,
   );
   const backAt: (number | null)[] = Array.from({ length: count }, () => null);
+  /** When this page was told that each player is gone, in ms (meaningful only while they are). */
+  const goneSince: number[] = Array.from({ length: count }, () => now);
+  /** Where the commands that came with the run end, per player; null: none came (031 research.md R5). */
+  const given: (number | null)[] = Array.from({ length: count }, () => null);
   const lastRemoteHashTick: number[] = Array.from({ length: count }, () => 0);
   let nextStep = rejoin?.step ?? 0;
   let sentUpTo = rejoin?.step ?? INPUT_DELAY;
@@ -193,6 +227,8 @@ function makeSession(
   /** Step whose local command carries the choice not applied yet, or -1. */
   let choiceStep = -1;
   let chosen = false;
+  /** The heroes standing before `nextStep`, from `ready` and `afterTick`; always empty with the wait off. */
+  let standing: readonly number[] = [];
   let waitingSince: number | null = null;
   let waitingFor: number[] = [];
   let hashCheck: HashCheck | null = null;
@@ -243,12 +279,60 @@ function makeSession(
     }
   }
 
+  /** Whether player `id` is out at `nextStep`: gone or left, or back only from a later step. */
+  function isOut(id: number): boolean {
+    const back = backAt[id] ?? null;
+    return back !== null ? nextStep < back : status[id] !== 'here';
+  }
+
+  /**
+   * The players the run waits for at `nextStep`, in id order, empty when it does not wait
+   * (specs/031-coop-wait-reconnect data-model.md "The rule"): every standing hero's player is out or
+   * gives up, and at least one of them is gone. Computed, never stored, from what every page has alike.
+   */
+  function awaited(): number[] {
+    if (closed || ended !== null) return [];
+    for (const step of pauses.values()) if (nextStep >= step) return [];
+    const entry = commands.get(nextStep);
+    const gone: number[] = [];
+    for (const id of standing) {
+      const command = entry?.[id];
+      if (command !== undefined) {
+        if (command.giveUp !== true) return [];
+      } else if (!isOut(id)) {
+        return [];
+      } else if (status[id] !== 'left') {
+        gone.push(id);
+      }
+    }
+    return gone.sort((a, b) => a - b);
+  }
+
   function goAway(id: number, next: PlayerStatus): void {
     if (id === local || id < 0 || id >= count || status[id] === 'left') return;
     status[id] = next;
     backAt[id] = null;
     pauses.delete(id);
     for (const entry of hashes.values()) entry.delete(id);
+  }
+
+  if (rejoin?.wait !== undefined) {
+    const { wait } = rejoin;
+    status.fill('here');
+    for (const { player, ms } of wait.gone) {
+      if (player === local) continue;
+      status[player] = 'gone';
+      goneSince[player] = now - ms;
+    }
+    for (const player of wait.left) if (player !== local) status[player] = 'left';
+    for (const { player, step } of wait.pauses) if (player !== local) pauses.set(player, step);
+    wait.cmds.forEach((list, player) => {
+      if (player === local || list.length === 0) return;
+      list.forEach((command, i) => hold(rejoin.step + i, player, command));
+      const end = rejoin.step + list.length;
+      given[player] = end;
+      remoteNext[player] = end;
+    });
   }
 
   return {
@@ -294,7 +378,8 @@ function makeSession(
       chosen = true;
     },
 
-    ready(now) {
+    ready(now, heroes) {
+      standing = heroes;
       if (closed || ended !== null) return false;
       for (const step of pauses.values()) {
         if (nextStep >= step) {
@@ -303,16 +388,19 @@ function makeSession(
           return false;
         }
       }
+      if (awaited().length > 0) {
+        waitingSince = null;
+        waitingFor = [];
+        return false;
+      }
       const entry = commands.get(nextStep);
       if (entry?.[local] === undefined) return false;
       const missing: number[] = [];
       for (let id = 0; id < count; id += 1) {
         if (entry[id] !== undefined) continue;
-        // From the first step a gone or left player's command is missing: their give-up (R7), until
-        // the step it rejoins at (specs/022-coop-revive-four research.md R8).
-        const back = backAt[id] ?? null;
-        if (back !== null ? nextStep < back : status[id] !== 'here') entry[id] = GONE_COMMAND;
-        else missing.push(id);
+        // From the first step a gone or left player's command is missing `take` puts their give-up
+        // in (R7), until the step they rejoin at (specs/022-coop-revive-four research.md R8).
+        if (!isOut(id)) missing.push(id);
       }
       if (missing.length > 0) {
         waitingSince ??= now;
@@ -332,10 +420,16 @@ function makeSession(
         chosen = pendingChoice !== null;
       }
       nextStep += 1;
-      return Array.from({ length: count }, (_, id) => entry[id] ?? EMPTY_COMMAND);
+      // Only here, never in `ready`: a give-up exists only for a step that runs
+      // (specs/031-coop-wait-reconnect research.md R2).
+      return Array.from({ length: count }, (_, id) => entry[id] ?? GONE_COMMAND);
     },
 
     afterTick(state) {
+      // A run still on has somebody standing: none told means that the wait is switched off.
+      if (standing.length > 0) {
+        standing = state.players.filter(({ health }) => health > 0).map(({ id }) => id);
+      }
       if (state.tick === lastTick) return null;
       lastTick = state.tick;
       if (state.tick % HASH_INTERVAL !== 0 || ended !== null) return null;
@@ -354,6 +448,9 @@ function makeSession(
       if (status[from] !== 'here') return true;
       switch (message.kind) {
         case 'cmds': {
+          const end = given[from] ?? null;
+          // A repeat of commands that came with the run (specs/031-coop-wait-reconnect R5).
+          if (end !== null && message.from + message.list.length <= end) return true;
           const expected = remoteNext[from]!;
           if (expected >= 0 && message.from !== expected) return fail('connectionLost');
           message.list.forEach((command, i) => {
@@ -364,12 +461,15 @@ function makeSession(
           remoteNext[from] = message.from + message.list.length;
           return true;
         }
-        case 'pause':
+        case 'pause': {
+          const end = given[from] ?? null;
+          if (end !== null && message.step < end) return true;
           if (remoteNext[from]! >= 0 && message.step !== remoteNext[from]) {
             return fail('connectionLost');
           }
           pauses.set(from, message.step);
           return true;
+        }
         case 'resume':
           pauses.delete(from);
           return true;
@@ -413,7 +513,8 @@ function makeSession(
       return flush();
     },
 
-    playerGone(id) {
+    playerGone(id, now) {
+      goneSince[id] = now;
       if (status[id] === 'here') goAway(id, 'gone');
     },
 
@@ -426,6 +527,30 @@ function makeSession(
       status[id] = 'here';
       backAt[id] = step;
       remoteNext[id] = step;
+      given[id] = null;
+      for (const [at, entry] of commands) if (at >= step) entry[id] = undefined;
+    },
+
+    waitData(now) {
+      return {
+        cmds: Array.from({ length: count }, (_, id) => {
+          const list: InputCommand[] = [];
+          // The own unsent commands are not given: they arrive as this page's next batch.
+          for (let step = nextStep; id !== local || step < sentUpTo; step += 1) {
+            const command = commands.get(step)?.[id];
+            if (command === undefined) break;
+            list.push(command);
+          }
+          return list;
+        }),
+        pauses: [...pauses].map(([player, step]) => ({ player, step })),
+        gone: status.flatMap((s, player) =>
+          s !== 'left' && isOut(player)
+            ? [{ player, ms: Math.max(0, Math.floor(now - goneSince[player]!)) }]
+            : [],
+        ),
+        left: status.flatMap((s, player) => (s === 'left' ? [player] : [])),
+      };
     },
 
     get backAt() {
@@ -438,10 +563,14 @@ function makeSession(
 
     view(now) {
       const stalled = waitingSince !== null;
+      const gone = awaited();
+      const left = Math.max(...gone.map((id) => GONE_HOLD_MS - (now - goneSince[id]!)));
       return {
         waiting: stalled && now - waitingSince! >= WAITING_MS,
         waitingFor: stalled ? [...waitingFor] : [],
         stalled,
+        waitingForGone:
+          gone.length > 0 ? { players: gone, seconds: Math.max(0, Math.ceil(left / 1000)) } : null,
         pausedBy: [...pauses.keys()].sort((a, b) => a - b),
         status: [...status],
         hashCheck,

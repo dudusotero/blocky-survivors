@@ -12,10 +12,12 @@ import {
   type RelayMessage,
   type RunSetup,
   type StateData,
+  type WaitData,
 } from './protocol';
 import {
   createRejoinSession,
   createSession,
+  GONE_HOLD_MS,
   type LockstepSession,
   type PlayerStatus,
   type SessionView,
@@ -49,7 +51,7 @@ export const RELAY_SILENCE_MS = 5000;
 /** The first rejoin attempt waits this long after the loss, and so does each next one (R10). */
 export const RETRY_MS = 2000;
 /** A page that has not rejoined this long after the loss gives up (FR-005: the held seat's 60 s). */
-export const REJOIN_MS = 60000;
+export const REJOIN_MS = GONE_HOLD_MS;
 /** A rejoined page that gets no run state this long closes and tries again (research.md R8). */
 export const STATE_WAIT_MS = 5000;
 /** The namer sends the state this many steps after it heard `returned` (research.md R8). */
@@ -127,7 +129,9 @@ export interface Coop {
   start(setup: Omit<RunSetup, 'present'>): boolean;
   /**
    * Before each step of a run in a room, with the run state before that step: at a rejoin step this
-   * browser names, the state goes to the rejoining page (research.md R8 step 4).
+   * browser names, the state goes to the rejoining page (research.md R8 step 4). The state is kept
+   * to answer a return while the run waits for the last player standing, also when no frame runs
+   * (specs/031-coop-wait-reconnect research.md R4, R6).
    */
   beforeStep(state: RunState): void;
   /** The run state a rejoin got, handed over once to the scene that starts the run from it. */
@@ -249,8 +253,10 @@ export function createCoop(
   let held: Held[] = [];
   let rejoin: RejoinInfo | null = null;
   let rejoinState: RunState | null = null;
-  /** Namer side: the rejoin step of each player this browser sends the state to. */
+  /** Namer side: the rejoin step of each returned player this browser still sends the state to. */
   const stateSteps = new Map<number, number>();
+  /** The run state before the session's next step; the scene changes this same object step by step. */
+  let lastState: RunState | null = null;
   /** Who hears chat now, or null (specs/027-coop-quick-chat research.md R1). */
   let chatListener: ChatListener | null = null;
   /** The time of this page's last accepted chat send (research.md R2). */
@@ -290,6 +296,7 @@ export function createCoop(
     session = null;
     runLive = false;
     stateSteps.clear();
+    lastState = null;
     // A new room starts with no chat sent (specs/027-coop-quick-chat, PR #196 review).
     lastChatAt = null;
     stopRejoin();
@@ -326,6 +333,8 @@ export function createCoop(
     nextAttempt = now + RETRY_MS;
     stateDue = null;
     held = [];
+    // The players this page still had to answer ask again, and another page answers them.
+    stateSteps.clear();
   }
 
   /** The socket closed on its own. */
@@ -393,6 +402,7 @@ export function createCoop(
     runs += 1;
     runLive = true;
     stateSteps.clear();
+    lastState = null;
     if (pageHidden) session.pause().forEach(sendPeer);
   }
 
@@ -434,14 +444,39 @@ export function createCoop(
     seat(id, { present: false, hero: session === null ? null : (players[id]?.hero ?? null) });
     setInRoom(id, false);
     stateSteps.delete(id);
-    if (gone) session?.playerGone(id);
+    if (gone) session?.playerGone(id, clock());
     else session?.playerLeft(id);
+  }
+
+  /**
+   * While the run waits for the last player standing, every returned player this page names gets the
+   * run at the stopped step (specs/031-coop-wait-reconnect research.md R4). All of them are named
+   * before the run is taken, so it holds none of the commands they play again.
+   */
+  function answerWait(): void {
+    if (session === null || lastState === null || rejoining || stateSteps.size === 0) return;
+    if (session.view(clock()).waitingForGone === null) return;
+    const step = session.nextStep;
+    const returned = [...stateSteps.keys()].sort((a, b) => a - b);
+    stateSteps.clear();
+    for (const player of returned) {
+      session.playerBack(player, step);
+      sendPeer({ kind: 'rejoinAt', player, step });
+    }
+    const data: StateData = {
+      step,
+      hash: hashState(lastState),
+      state: encodeState(lastState),
+      wait: session.waitData(clock()),
+    };
+    for (const player of returned) sendClient({ kind: 'state', to: player, data });
   }
 
   /**
    * Player `id` took its held seat back: the namer (the lowest present id but the returning one,
    * the same on every browser since relay notices arrive in the same order) names the step it plays
    * from, before its next batch, and sends the state on reaching it (research.md R8 steps 3, 4).
+   * During a wait for the last player standing it is answered at once instead (`answerWait`).
    */
   function playerReturned(id: number): void {
     seat(id, { present: true });
@@ -451,16 +486,27 @@ export function createCoop(
     const namer = players.find((p) => p.present && p.id !== id)?.id;
     if (namer !== local) return;
     const step = session.nextStep + REJOIN_LEAD;
-    session.playerBack(id, step);
     stateSteps.set(id, step);
+    answerWait();
+    if (!stateSteps.has(id)) return;
+    session.playerBack(id, step);
     sendPeer({ kind: 'rejoinAt', player: id, step });
+  }
+
+  /** Whether the `wait` sent with a run of `count` players names only players of that run. */
+  function waitFits(wait: WaitData, count: number): boolean {
+    const named = [...wait.pauses, ...wait.gone].map(({ player }) => player);
+    return wait.cmds.length === count && [...named, ...wait.left].every((id) => id < count);
   }
 
   /** The run state arrived for this rejoining page (research.md R8 step 5). */
   function stateArrived(data: StateData): void {
     if (stateDue === null) return lose();
     const decoded = decodeState(data.state, setup?.heroes.length);
-    const matched = decoded !== null && hashState(decoded) === data.hash;
+    const matched =
+      decoded !== null &&
+      hashState(decoded) === data.hash &&
+      (data.wait === undefined || waitFits(data.wait, decoded.players.length));
     rejoin = { step: data.step, hash: data.hash, matched };
     if (!matched || decoded === null) {
       // "Could not rejoin.": the seat closes, the others play on without this player.
@@ -487,8 +533,10 @@ export function createCoop(
       present,
       clock(),
       decoded.tick,
+      data.wait,
     );
     rejoinState = decoded;
+    lastState = decoded;
     runLive = true;
     inRoom = inRoom.map(() => false);
     runs += 1;
@@ -722,7 +770,9 @@ export function createCoop(
       return true;
     },
     beforeStep(state) {
-      if (session === null || stateSteps.size === 0) return;
+      if (session === null) return;
+      lastState = state;
+      answerWait();
       for (const [player, step] of [...stateSteps]) {
         if (session.nextStep < step) continue;
         stateSteps.delete(player);
@@ -753,6 +803,7 @@ export function createCoop(
       if (role === null) return;
       session = null;
       runLive = false;
+      lastState = null;
       // Seats emptied during the run are free again on the room screen.
       players = players.map((p) => (p.present ? p : { ...p, hero: null }));
       sendPeer({ kind: 'back' });

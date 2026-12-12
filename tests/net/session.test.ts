@@ -5,6 +5,7 @@ import type { PeerMessage } from '../../src/net/protocol';
 import {
   BATCH_STEPS,
   createSession,
+  GONE_HOLD_MS,
   INPUT_DELAY,
   WAITING_MS,
   type LockstepSession,
@@ -36,9 +37,14 @@ function side(local: number, axes: (step: number) => number, count = 2): Side {
   };
 }
 
+/** The ids of the heroes with health above 0. */
+function standing(state: RunState): number[] {
+  return state.players.filter((player) => player.health > 0).map((player) => player.id);
+}
+
 /** One frame of one side: runs at most one step, then fills its horizon; returns whether it ran. */
 function frame(me: Side, now: number): boolean {
-  const ran = me.session.ready(now);
+  const ran = me.session.ready(now, standing(me.state));
   const step = me.session.nextStep;
   if (ran) {
     const commands = me.session.take();
@@ -150,13 +156,13 @@ describe('lockstep session', () => {
     const b = side(1, () => 0);
     for (let n = 0; n < 20; n += 1) frame(a, 100);
     expect(a.session.nextStep).toBe(INPUT_DELAY);
-    expect(a.session.ready(100)).toBe(false);
+    expect(a.session.ready(100, [0, 1])).toBe(false);
     expect(a.session.view(100 + WAITING_MS - 1).waiting).toBe(false);
     expect(a.session.view(100 + WAITING_MS).waiting).toBe(true);
     // B catches up: its commands arrive and A runs on.
     for (let n = 0; n < INPUT_DELAY; n += 1) frame(b, 0);
     deliver(b, a, 2000);
-    expect(a.session.ready(2000)).toBe(true);
+    expect(a.session.ready(2000, [0, 1])).toBe(true);
     expect(a.session.view(2000).waiting).toBe(false);
   });
 
@@ -196,7 +202,7 @@ describe('lockstep session', () => {
     play(a, b, 12);
     // B's commands stop arriving: B is gone for the relay.
     b.outbox.length = 0;
-    a.session.playerGone(1);
+    a.session.playerGone(1, 0);
     const first = b.session.nextStep + INPUT_DELAY;
     for (let n = 0; n < 30; n += 1) frame(a, 0);
     expect(a.session.view(0).status).toEqual(['here', 'gone']);
@@ -221,7 +227,7 @@ describe('lockstep session', () => {
     b.outbox.push(...b.session.pause());
     deliver(b, a, 0);
     expect(a.session.view(0).pausedBy).toEqual([1]);
-    a.session.playerGone(1);
+    a.session.playerGone(1, 0);
     expect(a.session.view(0).pausedBy).toEqual([]);
     const before = a.taken.length;
     for (let n = 0; n < 10; n += 1) frame(a, 0);
@@ -241,7 +247,7 @@ describe('lockstep session', () => {
     expect(b.session.view(0).desync).toBe(120);
     expect(a.session.view(0).ended).toBe('desync');
     expect(b.session.view(0).ended).toBe('desync');
-    expect(a.session.ready(0)).toBe(false);
+    expect(a.session.ready(0, [0, 1])).toBe(false);
   });
 
   it('ends as connectionLost on a message that breaks the step order', () => {
@@ -273,7 +279,7 @@ describe('lockstep session', () => {
     const accepted = a.outbox.map(() => true);
     expect(deliver(a, b, 0)).toEqual(accepted);
     expect(a.session.produce({ moveX: 1, moveY: 0 })).toBeNull();
-    expect(a.session.ready(0)).toBe(false);
+    expect(a.session.ready(0, [0, 1])).toBe(false);
   });
 });
 
@@ -299,7 +305,7 @@ describe('lockstep session of three and four players (specs/022-coop-revive-four
     // Player 2's messages stop: everything it sent was delivered, then the relay says gone.
     const gone = sides[2]!;
     const rest = [sides[0]!, sides[1]!, sides[3]!];
-    for (const me of rest) me.session.playerGone(2);
+    for (const me of rest) me.session.playerGone(2, 0);
     let now = 10_000;
     for (let n = 0; n < 60; n += 1) {
       now += 16;
@@ -321,7 +327,7 @@ describe('lockstep session of three and four players (specs/022-coop-revive-four
     sides[1]!.outbox.push(...sides[1]!.session.pause());
     broadcast(sides, 0);
     expect(sides[0]!.session.view(0).pausedBy).toEqual([1]);
-    for (const me of [sides[0]!, sides[2]!]) me.session.playerGone(1);
+    for (const me of [sides[0]!, sides[2]!]) me.session.playerGone(1, 0);
     expect(sides[0]!.session.view(0).pausedBy).toEqual([]);
     expect(sides[2]!.session.view(0).pausedBy).toEqual([]);
   });
@@ -350,7 +356,7 @@ describe('batches of 3 steps and input delay 15 (specs/023-relay-online T003)', 
     for (let n = 0; n < frames; n += 1) {
       sessions.forEach((me, id) => {
         const step = me.nextStep;
-        if (me.ready(n * 16)) taken[id]!.push(me.take());
+        if (me.ready(n * 16, [0, 1])) taken[id]!.push(me.take());
         const message = me.produce({ moveX: (id === 0 ? 1 : -1) * axes(step), moveY: 0 });
         sent[id]!.push({ lastRun: me.nextStep - 1, message });
         if (message !== null) expect(sessions[1 - id]!.receive(id, message, n * 16)).toBe(true);
@@ -363,7 +369,7 @@ describe('batches of 3 steps and input delay 15 (specs/023-relay-online T003)', 
     const me = createSession(0, 2, 0);
     const run = (steps: number): void => {
       for (let i = 0; i < steps; i += 1) {
-        expect(me.ready(0)).toBe(true);
+        expect(me.ready(0, [0, 1])).toBe(true);
         me.take();
       }
     };
@@ -465,5 +471,163 @@ describe('batches of 3 steps and input delay 15 (specs/023-relay-online T003)', 
         { moveX: 0, moveY: 0, giveUp: true },
       ],
     });
+  });
+});
+
+describe('the wait for the last player standing (specs/031-coop-wait-reconnect FR-001, SC-001)', () => {
+  const GIVE_UP: InputCommand = { moveX: 0, moveY: 0, giveUp: true };
+
+  /** Player `local`'s page of a run of `count` with the heroes of `down` down. */
+  function page(local: number, count: number, down: readonly number[]): Side {
+    const me = side(local, () => 0, count);
+    for (const id of down) me.state.players[id]!.health = 0;
+    return me;
+  }
+
+  /** Player `from`'s commands from its first one up to the step before `end` reach `me`. */
+  function feed(me: Side, from: number, end: number, last: InputCommand[] = []): void {
+    const still = Array.from({ length: end - INPUT_DELAY - last.length }, () => ({
+      moveX: 0,
+      moveY: 0,
+    }));
+    const list = [...still, ...last];
+    expect(me.session.receive(from, { kind: 'cmds', from: INPUT_DELAY, list }, 0)).toBe(true);
+  }
+
+  /** Runs `me` until no step can run. */
+  function runOut(me: Side, now = 0): void {
+    for (let n = 0; n < 200; n += 1) if (!frame(me, now)) return;
+    throw new Error('the run never stopped');
+  }
+
+  function waits(me: Side, now = 0) {
+    return me.session.view(now).waitingForGone;
+  }
+
+  it('waits when the only standing player is gone, with the seconds left from the loss', () => {
+    const me = page(0, 2, [0]);
+    feed(me, 1, 20);
+    me.session.playerGone(1, 1000);
+    runOut(me, 1200);
+    expect(me.session.nextStep).toBe(20);
+    expect(waits(me, 1200)).toEqual({ players: [1], seconds: 60 });
+    expect(waits(me, 1000 + 2500)).toEqual({ players: [1], seconds: 58 });
+    expect(waits(me, 1000 + GONE_HOLD_MS + 500)).toEqual({ players: [1], seconds: 0 });
+    // It is not the wait for a late command.
+    expect(me.session.view(5000)).toMatchObject({ stalled: false, waiting: false });
+  });
+
+  it('does not wait once that player has left: the run ends at the stopped step', () => {
+    const me = page(0, 2, [0]);
+    feed(me, 1, 20);
+    me.session.playerGone(1, 0);
+    runOut(me);
+    const { tick } = me.state;
+    me.session.playerLeft(1);
+    expect(waits(me)).toBeNull();
+    frame(me, 0);
+    expect(me.taken[20]![1]).toEqual(GIVE_UP);
+    expect(me.state).toMatchObject({ phase: 'over', endReason: 'gaveUp', tick });
+  });
+
+  it('does not wait while another standing player has a command', () => {
+    const me = page(0, 2, []);
+    feed(me, 1, 20);
+    me.session.playerGone(1, 0);
+    for (let n = 0; n < 30; n += 1) expect(frame(me, 0)).toBe(true);
+    expect(waits(me)).toBeNull();
+    expect(me.taken[20]![1]).toEqual(GIVE_UP);
+  });
+
+  it('does not wait while another standing player is only late', () => {
+    const me = page(0, 3, [0]);
+    feed(me, 1, 20);
+    feed(me, 2, 20);
+    me.session.playerGone(1, 0);
+    runOut(me);
+    expect(waits(me)).toBeNull();
+    expect(me.session.view(0).waitingFor).toEqual([2]);
+  });
+
+  it('does not wait when nobody is gone', () => {
+    const me = page(0, 2, [0]);
+    feed(me, 1, 20);
+    runOut(me);
+    expect(waits(me)).toBeNull();
+    expect(me.session.view(0).waitingFor).toEqual([1]);
+  });
+
+  it("waits when one standing player is gone and the other's command is a give-up", () => {
+    const me = page(0, 3, [0]);
+    feed(me, 1, 20);
+    feed(me, 2, 21, [GIVE_UP]);
+    me.session.playerGone(1, 0);
+    me.session.playerLeft(2);
+    runOut(me);
+    expect(me.session.nextStep).toBe(20);
+    expect(waits(me)).toEqual({ players: [1], seconds: 60 });
+  });
+
+  it("with two standing players gone from different steps, waits at the second's for that one only", () => {
+    const me = page(0, 3, [0]);
+    feed(me, 1, 20);
+    feed(me, 2, 24);
+    me.session.playerGone(1, 0);
+    me.session.playerGone(2, 0);
+    runOut(me);
+    expect(me.session.nextStep).toBe(24);
+    expect(standing(me.state)).toEqual([2]);
+    expect(waits(me)).toEqual({ players: [2], seconds: 60 });
+  });
+
+  it('stops two pages at the same step, with ready called on only one of them between the losses (R2)', () => {
+    // P3 and P4 stand and drop one after the other, both before step 20.
+    const pages = [page(0, 4, [0, 1]), page(1, 4, [0, 1])];
+    for (const me of pages) for (const id of [2, 3]) feed(me, id, 20);
+    const bring = (): void => {
+      for (let n = 0; n < 40; n += 1) {
+        for (const me of pages) frame(me, 0);
+        broadcast(pages, 0);
+      }
+    };
+    bring();
+    for (const me of pages) me.session.playerGone(2, 0);
+    expect(pages[0]!.session.ready(0, standing(pages[0]!.state))).toBe(false);
+    for (const me of pages) me.session.playerGone(3, 0);
+    bring();
+    for (const me of pages) {
+      expect(me.session.nextStep).toBe(20);
+      expect(waits(me)).toEqual({ players: [2, 3], seconds: 60 });
+    }
+    // P3 is back at the stopped step: the run goes on with its commands, never with a give-up.
+    for (const me of pages) {
+      me.session.playerBack(2, 20);
+      const list = [{ moveX: 9, moveY: 0 }];
+      expect(me.session.receive(2, { kind: 'cmds', from: 20, list }, 0)).toBe(true);
+    }
+    bring();
+    expect(pages[0]!.taken[20]!.map((command) => command.moveX)).toEqual([0, 0, 9, 0]);
+    expect(pages[0]!.taken[20]![3]).toEqual(GIVE_UP);
+    expect(pages[1]!.taken).toEqual(pages[0]!.taken);
+    expect(pages[1]!.state).toEqual(pages[0]!.state);
+  });
+
+  it('does not play the old commands of a down player who is back during the wait (R4)', () => {
+    const me = page(0, 3, [0, 2]);
+    const list = [{ moveX: 9, moveY: 0 }];
+    feed(me, 1, 20);
+    feed(me, 2, 27);
+    me.session.playerGone(2, 0);
+    me.session.playerGone(1, 0);
+    runOut(me);
+    expect(waits(me)).toEqual({ players: [1], seconds: 60 });
+    for (const id of [1, 2]) me.session.playerBack(id, 20);
+    // The awaited player's commands are here first: the step still waits for the down player's new one.
+    me.session.receive(1, { kind: 'cmds', from: 20, list }, 0);
+    expect(frame(me, 0)).toBe(false);
+    expect(me.session.view(0).waitingFor).toEqual([2]);
+    me.session.receive(2, { kind: 'cmds', from: 20, list }, 0);
+    expect(frame(me, 0)).toBe(true);
+    expect(me.taken[20]!.map((command) => command.moveX)).toEqual([0, 9, 9]);
   });
 });

@@ -317,7 +317,7 @@ describe('batches of 3 and delay 15 keep the run (specs/023-relay-online T005, S
       h.browsers.forEach((me, id) => {
         const session = me.coop.session!;
         me.coop.beforeStep(me.state!);
-        if (me.taken.length < STEPS && session.ready(h.now)) {
+        if (me.taken.length < STEPS && session.ready(h.now, [0, 1])) {
           const commands = session.take();
           me.taken.push(commands);
           stepRun(me.state!, commands);

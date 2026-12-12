@@ -76,6 +76,22 @@ export interface StateData {
   readonly step: number;
   readonly hash: number;
   readonly state: string;
+  /** Only when the run waits at `step` for the last player standing. */
+  readonly wait?: WaitData;
+}
+
+/**
+ * What a page that is sent the run at the step it waits at cannot know (specs/031-coop-wait-reconnect
+ * data-model.md `WaitData`, contracts/peer-messages.md).
+ */
+export interface WaitData {
+  /** Each player's commands from `StateData.step` on, without gaps; the receiver's own list is empty. */
+  readonly cmds: readonly (readonly InputCommand[])[];
+  readonly pauses: readonly { readonly player: number; readonly step: number }[];
+  /** The gone players, with the whole ms since the sender was told. */
+  readonly gone: readonly { readonly player: number; readonly ms: number }[];
+  /** The players out for good. */
+  readonly left: readonly number[];
 }
 
 /**
@@ -190,10 +206,19 @@ function peerToWire(message: PeerMessage): Record<string, unknown> {
   }
 }
 
+/** A state message's data on the wire: the held commands of a wait as in `cmds` (031 contract). */
+function stateToWire(data: StateData): Record<string, unknown> {
+  const { wait } = data;
+  if (wait === undefined) return { ...data };
+  return { ...data, wait: { ...wait, cmds: wait.cmds.map((list) => list.map(commandToWire)) } };
+}
+
 /** The text frame of a message the browser sends to the relay. */
 export function encode(message: ClientMessage): string {
   if (message.kind === 'fwd')
     return JSON.stringify({ kind: 'fwd', data: peerToWire(message.data) });
+  if (message.kind === 'state')
+    return JSON.stringify({ kind: 'state', to: message.to, data: stateToWire(message.data) });
   return JSON.stringify(message);
 }
 
@@ -201,6 +226,8 @@ export function encode(message: ClientMessage): string {
 export function encodeRelay(message: RelayMessage): string {
   if (message.kind === 'fwd')
     return JSON.stringify({ kind: 'fwd', from: message.from, data: peerToWire(message.data) });
+  if (message.kind === 'state')
+    return JSON.stringify({ kind: 'state', data: stateToWire(message.data) });
   return JSON.stringify(message);
 }
 
@@ -247,6 +274,18 @@ function parseCommand(value: unknown): InputCommand | null {
   if (a === 1) command.autoBreather = true;
   if (s === 1) command.skill = true;
   return command;
+}
+
+/** The wire commands of `value` rebuilt, or null when it is no list of at most `MAX_BATCH` of them. */
+function parseCommands(value: unknown): InputCommand[] | null {
+  if (!Array.isArray(value) || value.length > MAX_BATCH) return null;
+  const commands: InputCommand[] = [];
+  for (const entry of value) {
+    const command = parseCommand(entry);
+    if (command === null) return null;
+    commands.push(command);
+  }
+  return commands;
 }
 
 function parseBuildList(value: unknown): StartItem[] | null {
@@ -369,14 +408,9 @@ export function parsePeerMessage(value: unknown, expectedFrom?: number): PeerMes
       const { from, list } = value;
       if (!isIntIn(from, 0, STEP_LIMIT)) return null;
       if (expectedFrom !== undefined && from !== expectedFrom) return null;
-      if (!Array.isArray(list) || list.length < 1 || list.length > MAX_BATCH) return null;
-      if (from + list.length > STEP_LIMIT) return null;
-      const commands: InputCommand[] = [];
-      for (const entry of list) {
-        const command = parseCommand(entry);
-        if (command === null) return null;
-        commands.push(command);
-      }
+      const commands = parseCommands(list);
+      if (commands === null || commands.length < 1) return null;
+      if (from + commands.length > STEP_LIMIT) return null;
       return { kind: 'cmds', from, list: commands };
     }
     default:
@@ -384,13 +418,51 @@ export function parsePeerMessage(value: unknown, expectedFrom?: number): PeerMes
   }
 }
 
+/** A list of `{ player, <field> }` with distinct players and whole numbers, or null. */
+function parsePlayerList<F extends string>(
+  value: unknown,
+  field: F,
+): ({ player: number } & Record<F, number>)[] | null {
+  if (!Array.isArray(value)) return null;
+  const list: ({ player: number } & Record<F, number>)[] = [];
+  for (const entry of value) {
+    if (!isObject(entry) || !hasFields(entry, ['player', field])) return null;
+    const { player, [field]: amount } = entry;
+    if (!isPlayer(player) || !isIntIn(amount, 0, STEP_LIMIT)) return null;
+    if (list.some((other) => other.player === player)) return null;
+    list.push({ player, [field]: amount } as { player: number } & Record<F, number>);
+  }
+  return list;
+}
+
+/** The `wait` of a state message (specs/031-coop-wait-reconnect/contracts/peer-messages.md), or null. */
+function parseWait(value: unknown): WaitData | null {
+  if (!isObject(value) || !hasFields(value, ['cmds', 'pauses', 'gone', 'left'])) return null;
+  const { cmds, left } = value;
+  if (!Array.isArray(cmds) || cmds.length < 2 || cmds.length > MAX_PLAYERS) return null;
+  const lists: InputCommand[][] = [];
+  for (const entry of cmds) {
+    const list = parseCommands(entry);
+    if (list === null) return null;
+    lists.push(list);
+  }
+  const pauses = parsePlayerList(value.pauses, 'step');
+  const gone = parsePlayerList(value.gone, 'ms');
+  if (pauses === null || gone === null) return null;
+  if (!Array.isArray(left) || !left.every(isPlayer)) return null;
+  if (new Set(left).size !== left.length) return null;
+  return { cmds: lists, pauses, gone, left: [...left] };
+}
+
 /** A state message's data checked exactly (the state text itself is checked by `decodeState`). */
 export function parseStateData(value: Fields): StateData | null {
-  if (!hasFields(value, ['step', 'hash', 'state'])) return null;
+  if (!hasFields(value, ['step', 'hash', 'state'], ['wait'])) return null;
   const { step, hash, state } = value;
   if (!isIntIn(step, 0, STEP_LIMIT) || !isIntIn(hash, 0, U32_LIMIT)) return null;
   if (typeof state !== 'string') return null;
-  return { step, hash, state };
+  if (!Object.hasOwn(value, 'wait')) return { step, hash, state };
+  const wait = parseWait(value.wait);
+  return wait === null ? null : { step, hash, state, wait };
 }
 
 /**

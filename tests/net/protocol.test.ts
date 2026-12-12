@@ -6,6 +6,7 @@ import {
   parseRelayMessage,
   type PeerMessage,
   type RelayMessage,
+  type StateData,
 } from '../../src/net/protocol';
 
 // specs/021-online-coop/contracts/relay-protocol.md and research.md R6, with the changes of
@@ -488,5 +489,77 @@ describe('rejections', () => {
       to: 2,
       data,
     });
+  });
+});
+
+describe('the wait of a state message (specs/031-coop-wait-reconnect/contracts/peer-messages.md)', () => {
+  const still = { x: 0, y: 0 };
+  const wait = {
+    cmds: [[], [still], []],
+    pauses: [{ player: 1, step: 75 }],
+    gone: [{ player: 2, ms: 1500 }],
+    left: [0],
+  };
+
+  function parsed(value: unknown) {
+    const data = { step: 60, hash: 9, state: '{}', wait: value };
+    return parseRelayMessage(JSON.stringify({ kind: 'state', data }));
+  }
+
+  it('makes a round trip with a give-up and a skill among the commands', () => {
+    const data: StateData = {
+      step: 60,
+      hash: 9,
+      state: '{}',
+      wait: {
+        cmds: [
+          [],
+          [
+            { moveX: 127, moveY: -127 },
+            { moveX: 1, moveY: 0, choice: 2, autoBreather: true },
+            { moveX: 0, moveY: 5, skill: true },
+            { moveX: 0, moveY: 0, giveUp: true },
+          ],
+        ],
+        pauses: [{ player: 1, step: 64 }],
+        gone: [{ player: 0, ms: 0 }],
+        left: [],
+      },
+    };
+    const sent = JSON.parse(encode({ kind: 'state', to: 0, data })) as { data: unknown };
+    expect(sent.data).toMatchObject({ wait: { cmds: [[], [{ x: 127, y: -127 }, {}, {}, {}]] } });
+    const relayedState = JSON.stringify({ kind: 'state', data: sent.data });
+    expect(parseRelayMessage(relayedState)).toEqual({ kind: 'state', data });
+    expect(encodeRelay({ kind: 'state', data })).toBe(relayedState);
+  });
+
+  it('leaves a state without it as before', () => {
+    const data = { step: 60, hash: 9, state: '{}' };
+    const message = parseRelayMessage(JSON.stringify({ kind: 'state', data }));
+    expect(message).toEqual({ kind: 'state', data });
+    expect(message?.kind === 'state' && 'wait' in message.data).toBe(false);
+  });
+
+  it.each([
+    ['not an object', null],
+    ['a missing field', { cmds: wait.cmds, pauses: [], gone: [] }],
+    ['another field', { ...wait, extra: 1 }],
+    ['one list', { ...wait, cmds: [[]] }],
+    ['five lists', { ...wait, cmds: [[], [], [], [], []] }],
+    ['a list of 65 commands', { ...wait, cmds: [[], Array.from({ length: 65 }, () => still)] }],
+    ['a bad command', { ...wait, cmds: [[], [{ x: 128, y: 0 }]] }],
+    ['a pause by player 4', { ...wait, pauses: [{ player: 4, step: 0 }] }],
+    ['two pauses of one player', { ...wait, pauses: [wait.pauses[0], wait.pauses[0]] }],
+    ['a pause at a step past the limit', { ...wait, pauses: [{ player: 1, step: 2 ** 31 }] }],
+    ['a pause with another field', { ...wait, pauses: [{ player: 1, step: 0, ms: 0 }] }],
+    ['a gone player 4', { ...wait, gone: [{ player: 4, ms: 0 }] }],
+    ['a player gone twice', { ...wait, gone: [wait.gone[0], wait.gone[0]] }],
+    ['a fraction of a ms', { ...wait, gone: [{ player: 2, ms: 0.5 }] }],
+    ['a negative ms', { ...wait, gone: [{ player: 2, ms: -1 }] }],
+    ['a left player 4', { ...wait, left: [4] }],
+    ['a player left twice', { ...wait, left: [0, 0] }],
+  ])('refuses %s', (_rule, value) => {
+    expect(parsed(wait)).not.toBeNull();
+    expect(parsed(value)).toBeNull();
   });
 });

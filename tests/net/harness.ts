@@ -37,6 +37,8 @@ export interface Browser {
   conn: Connection | null;
   /** The page is frozen: it answers no relay ping (so the relay counts it silent). */
   frozen: boolean;
+  /** The page is hidden: no frame runs, but its clock and its socket go on. */
+  hidden: boolean;
   /** The network is down for this page: every new socket closes at once. */
   offline: boolean;
 }
@@ -58,6 +60,11 @@ export interface Harness {
    * frozen answers its ping, every page gets `alive`, the relay counts silence and held seats.
    */
   beat(): void;
+  /**
+   * Browser `who` reloads its page: the old page drops for good, and a fresh one that knows only the
+   * room code takes its place in `browsers` and joins.
+   */
+  reload(who: Who): Browser;
 }
 
 /** The browser `who` of `h`. */
@@ -87,6 +94,7 @@ export function createHarness(count = 2): Harness {
       drop: null,
       conn: null,
       frozen: false,
+      hidden: false,
       offline: false,
     };
     const connect: Connect = (_address, handlers: SocketHandlers) => {
@@ -149,8 +157,12 @@ export function createHarness(count = 2): Harness {
   const harness: Harness = {
     rooms,
     browsers,
-    host: undefined as unknown as Browser,
-    guest: undefined as unknown as Browser,
+    get host() {
+      return browsers[0]!;
+    },
+    get guest() {
+      return browsers[1]!;
+    },
     now: 0,
     pump() {
       for (let n = 0; n < 100_000 && queue.length > 0; n += 1) queue.shift()!();
@@ -171,10 +183,18 @@ export function createHarness(count = 2): Harness {
       rooms.tick(harness.now);
       harness.pump();
     },
+    reload(who) {
+      const old = browserOf(harness, who);
+      const code = old.coop.view().code ?? '';
+      const fresh = browser();
+      browsers[browsers.indexOf(old)] = fresh;
+      old.drop?.();
+      fresh.coop.joinRoom(code);
+      harness.pump();
+      return fresh;
+    },
   };
   for (let i = 0; i < count; i += 1) browsers.push(browser());
-  (harness as { host: Browser }).host = browsers[0]!;
-  (harness as { guest: Browser }).guest = browsers[1]!;
   return harness;
 }
 
@@ -238,11 +258,13 @@ function syncRun(me: Browser): void {
 function frame(h: Harness, me: Browser): void {
   if (me.frozen) return;
   me.coop.tick();
+  if (me.hidden) return;
   syncRun(me);
   const session = me.coop.session;
   if (session === null || me.state === null) return;
   me.coop.beforeStep(me.state);
-  if (session.ready(h.now)) {
+  const standing = me.state.players.filter((p) => p.health > 0).map((p) => p.id);
+  if (session.ready(h.now, standing)) {
     const commands = session.take();
     me.taken.push(commands);
     stepRun(me.state, commands);

@@ -103,7 +103,7 @@ describe('coop service', () => {
       h.beat();
       const session = h.host.coop.session!;
       h.host.coop.tick();
-      if (session.ready(h.now)) session.take();
+      if (session.ready(h.now, [0, 1])) session.take();
       h.host.coop.send(session.produce({ moveX: 0, moveY: 0 }));
       h.pump();
     }

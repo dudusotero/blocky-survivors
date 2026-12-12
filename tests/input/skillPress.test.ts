@@ -41,7 +41,7 @@ describe('a press of the hero skill (specs/029-hero-skills research.md R7)', () 
     };
     /** One frame: runs a step if it can, then fills the horizon; returns whether it ran. */
     const frame = (): boolean => {
-      const ready = session.ready(0);
+      const ready = session.ready(0, [0, 1]);
       if (ready) session.take();
       produce();
       return ready;
