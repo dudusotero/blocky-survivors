@@ -10,10 +10,17 @@ export const COUNTDOWN_S = 10;
 
 export interface HoldClocks {
   /**
-   * A new `tick` of the run sets every clock to 0; else the time since the last call is added for each
+   * A new `tick` of the run sets the clocks to 0, but not that of a player in `pausedBy` both now and
+   * at the last call: their pause holds the run from a few steps later, and a page hidden meanwhile
+   * runs those steps only when it is shown again. Then the time since the last call is added for each
    * player with `holding[id]`, and the other clocks stand still.
    */
-  advance(now: number, tick: number, holding: readonly boolean[]): void;
+  advance(
+    now: number,
+    tick: number,
+    holding: readonly boolean[],
+    pausedBy?: readonly number[],
+  ): void;
   /** The clock of `id` begins again: their page has got its run back. */
   restart(id: number): void;
   /** Milliseconds player `id` has held the run. */
@@ -29,18 +36,23 @@ export function createHoldClocks(count: number): HoldClocks {
   const held: number[] = Array.from({ length: count }, () => 0);
   let last: { now: number; tick: number } | null = null;
   let holds: readonly boolean[] = [];
+  let paused: readonly number[] = [];
 
   function elapsed(id: number): number {
     return held[id] ?? 0;
   }
 
   return {
-    advance(now, tick, holding) {
+    advance(now, tick, holding, pausedBy = []) {
       const passed = last === null ? 0 : now - last.now;
-      if (last !== null && tick !== last.tick) held.fill(0);
-      else holding.forEach((holds, id) => (held[id] = elapsed(id) + (holds ? passed : 0)));
+      const ticked = last !== null && tick !== last.tick;
+      holding.forEach((holds, id) => {
+        if (ticked && !(pausedBy.includes(id) && paused.includes(id))) held[id] = 0;
+        else if (holds) held[id] = elapsed(id) + passed;
+      });
       last = { now, tick };
       holds = holding;
+      paused = pausedBy;
     },
     restart(id) {
       held[id] = 0;

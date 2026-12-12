@@ -29,6 +29,18 @@ describe('hold clocks', () => {
     expect(clocks.elapsed(0)).toBe(0);
   });
 
+  it('goes on through the last steps before a pause, but not from a hold before it', () => {
+    const clocks = createHoldClocks(2);
+    clocks.advance(0, 7, [true, false], [0]);
+    clocks.advance(20_000, 7, [true, true], [0, 1]);
+    clocks.advance(20_016, 8, [true, true], [0, 1]);
+    expect([clocks.elapsed(0), clocks.elapsed(1)]).toEqual([20_016, 16 + 20_000]);
+    // A tick between two pauses: the second one is a new hold.
+    clocks.advance(20_032, 9, [false, true], [1]);
+    clocks.advance(20_048, 10, [true, true], [0, 1]);
+    expect(clocks.elapsed(0)).toBe(0);
+  });
+
   it('begins again for one player alone when their page has got its run back', () => {
     const clocks = createHoldClocks(2);
     clocks.advance(0, 7, [true, true]);

@@ -60,7 +60,7 @@ Session messages from a seat that is not in `setup.present` are ignored (R6, tra
 | `HOLD_MS` | 30000 |
 | `COUNTDOWN_S` | 10 |
 | `createHoldClocks(count)` | one elapsed time per player, all 0 |
-| `advance(now, tick, holding)` | a new `tick` sets every clock to 0; otherwise adds the time since the last call to each player with `holding[id]` true, and the others stand still |
+| `advance(now, tick, holding, pausedBy)` | a new `tick` sets every clock to 0 but that of a player who paused already at the last call (the last steps before a pause are no new hold, research R10); otherwise adds the time since the last call to each player with `holding[id]` true, and the others stand still |
 | `restart(id)` | that clock alone is 0 again: the player's page has got its run back |
 | `elapsed(id)` | milliseconds held |
 | `expired(id)` | elapsed at least `HOLD_MS` |

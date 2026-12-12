@@ -601,12 +601,13 @@ export function createCoop(
   function readHolds(): void {
     if (clocks === null || session === null || !runLive || rejoining) return;
     // A page that was hidden when the run began has run no step, so it has no state yet.
-    if (session.view(clock()).ended !== null || lastState?.phase === 'over') return;
+    const { ended, pausedBy } = session.view(clock());
+    if (ended !== null || lastState?.phase === 'over') return;
     const holds = holding();
-    clocks.advance(clock(), lastState?.tick ?? 0, holds);
+    clocks.advance(clock(), lastState?.tick ?? 0, holds, pausedBy);
     if (holds[local] !== true || !clocks.expired(local)) return;
     if (!pageHidden) holdListener?.();
-    else if (mayDrop(session.view(clock()).pausedBy)) startRejoin(clock());
+    else if (mayDrop(pausedBy)) startRejoin(clock());
   }
 
   /**

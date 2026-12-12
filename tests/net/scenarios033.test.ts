@@ -491,6 +491,20 @@ describe('the hidden page (T020)', () => {
     playOnTogether(h);
   });
 
+  it('ends its pause 30 s after it was hidden, also when it is shown again before that', () => {
+    const h = openRun(2);
+    hide(h, 'guest');
+    seconds(h, 20);
+    // It runs the last steps before its pause only now: they are no new hold (T022).
+    hide(h, 'guest', false);
+    seconds(h, 5);
+    expect(h.browsers.map((b) => b.coop.hold().seconds(1))).toEqual([5, 5]);
+    const took = 25 + until(h, 40, () => h.host.coop.sessionView()!.pausedBy.length === 0);
+    expect(took).toBeGreaterThan(29);
+    expect(took).toBeLessThan(32);
+    playOnTogether(h);
+  });
+
   it('drops also when the run started while it was hidden', () => {
     const h = createHarness(2);
     openRoom(h, 2);
