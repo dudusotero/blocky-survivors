@@ -97,10 +97,10 @@ description: "Task list for spec 032, opening with sound"
 
 ## Phase 6: Polish and cross-cutting (slice 2, a fresh worker)
 
-- [ ] T018 [P] Update `README.md`: how the page starts (title screen, first input starts the opening with its music, the next shows the select, the replay after 15 s, what Esc does not do, "Loading the music…"), the line on M if needed, Debug and test mode (`&opening=1`, `titleScreen.promptText`, `sound.running`), and move "Opening with sound" from Next to Done in the Roadmap, renumbering Next
-- [ ] T019 [P] Update `CLAUDE.md`: the opening's lines under `src/render/`, `src/audio/` and `src/input/`, the section "The opening and the title screen" (flow, the table of addresses, the prompts, `music`), `sound.running` and `promptText` in the list of the debug API, and the 032 contract in the list of contracts
-- [ ] T020 Run quickstart `screens` and look at its screenshots (FR-007), then the project's smoke check at the end of "Run the checks"
-- [ ] T021 Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build`, and check that `git diff --stat origin/main -- src/core` is empty
+- [x] T018 [P] Update `README.md`: how the page starts (title screen, first input starts the opening with its music, the next shows the select, the replay after 15 s, what Esc does not do, "Loading the music…"), the line on M if needed, Debug and test mode (`&opening=1`, `titleScreen.promptText`, `sound.running`), and move "Opening with sound" from Next to Done in the Roadmap, renumbering Next
+- [x] T019 [P] Update `CLAUDE.md`: the opening's lines under `src/render/`, `src/audio/` and `src/input/`, the section "The opening and the title screen" (flow, the table of addresses, the prompts, `music`), `sound.running` and `promptText` in the list of the debug API, and the 032 contract in the list of contracts
+- [x] T020 Run quickstart `screens` and look at its screenshots (FR-007), then the project's smoke check at the end of "Run the checks"
+- [x] T021 Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build`, and check that `git diff --stat origin/main -- src/core` is empty
 
 ---
 
