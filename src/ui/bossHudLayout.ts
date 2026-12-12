@@ -2,6 +2,7 @@ import type { BossSide } from '../core/types';
 import { HUD_MARGIN, type HudLayout, hudLayout, SLOTS_BOTTOM } from './hudLayout';
 import { type ChatItemRect, runChatButton } from './chatLayout';
 import type { ButtonRect } from './optionsLayout';
+import { skillIndicator, type SkillPart, skillRects } from './skillLayout';
 
 /**
  * Where the boss HUD sits on a `width` × `height` screen (specs/019-bosses-anvil research.md R13):
@@ -48,24 +49,32 @@ export interface BossHudLayout {
 /**
  * The boss bar and name, the banner's centre and the rectangles the arrow avoids; in a co-op run
  * (`coop`) the arrow also keeps clear of the chat button and of the open list's items, `chatItems`
- * (specs/027-coop-quick-chat research.md R7).
+ * (specs/027-coop-quick-chat research.md R7). `skill` is the hero skill's part the page uses, hidden
+ * at the moment or not, so the bar does not jump on a pause: the arrow keeps clear of it, and where
+ * the bar would come within `GAP` of the indicator, the free band at the top starts past it
+ * (specs/029-hero-skills research.md R8).
  */
 export function bossHudLayout(
   width: number,
   height: number,
   coop = false,
   chatItems: readonly ChatItemRect[] = [],
+  skill: SkillPart | null = null,
 ): BossHudLayout {
   const hud = hudLayout(width, height);
-  const bandLeft = SLOTS_RIGHT + GAP;
   const bandRight = hud.pause.x - GAP;
-  const band = bandRight - bandLeft;
+  const indicator = skillIndicator();
+  const indicatorRight = indicator.icon.x + indicator.icon.width;
+  let top = topBar(SLOTS_RIGHT + GAP, bandRight);
+  if (skill === 'indicator' && top !== null && top.x < indicatorRight + GAP) {
+    top = topBar(indicatorRight + GAP, bandRight);
+  }
   let barX: number;
   let barWidth: number;
   let rows: { readonly name: number; readonly bar: number };
-  if (band >= TOP_BAND_MIN) {
-    barWidth = Math.min(BOSS_BAR_MAX_WIDTH, band);
-    barX = bandLeft + Math.floor((band - barWidth) / 2);
+  if (top !== null) {
+    barWidth = top.width;
+    barX = top.x;
     rows = TOP_ROWS;
   } else {
     const room = width - 2 * HUD_MARGIN;
@@ -85,8 +94,17 @@ export function bossHudLayout(
       bar,
       ...(coop ? [runChatButton(width, height)] : []),
       ...chatItems.map((item) => item.rect),
+      ...(skill === null ? [] : skillRects(skill, width, height)),
     ],
   };
+}
+
+/** The bar centred in the free band from `left` to `right`, or null when the band is too narrow. */
+function topBar(left: number, right: number): { x: number; width: number } | null {
+  const band = right - left;
+  if (band < TOP_BAND_MIN) return null;
+  const width = Math.min(BOSS_BAR_MAX_WIDTH, band);
+  return { x: left + Math.floor((band - width) / 2), width };
 }
 
 /** The HUD of spec 009 FR-006: health, experience, level, the 12 slots, timer and pause button. */

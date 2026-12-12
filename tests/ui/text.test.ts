@@ -110,6 +110,14 @@ describe('hero and level text', () => {
     expect(TEXT.changeHero.length).toBeGreaterThan(0);
   });
 
+  it('words each hero’s skill line (spec 029 FR-005)', () => {
+    expect(HERO_KINDS.map((hero) => HERO_TEXT[hero].skill)).toEqual([
+      'Zip: jump ahead over enemies',
+      'Bulwark: no damage for 3 s',
+      'Overclock: faster weapons for 5 s',
+    ]);
+  });
+
   it('describes Brick’s Pulse as an area (US1)', () => {
     expect(HERO_TEXT.brick.weapon).toBe('Pulse: an area that hurts every enemy around you');
   });

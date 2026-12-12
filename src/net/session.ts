@@ -79,10 +79,12 @@ export interface LockstepSession {
   /**
    * Fills the local horizon back to `nextStep + delay` (nothing while a local pause is held or once
    * the session is closed): one command per step, the input axes plus a pending card choice once,
-   * each held locally at once. Returns the unsent commands as one batch once at least `BATCH_STEPS`
-   * are unsent, else null.
+   * each held locally at once. `skill` is a skill press: the first command made carries it, and a
+   * call that makes none drops it, so the caller keeps the press until `producedUpTo` grew
+   * (specs/029-hero-skills research.md R7). Returns the unsent commands as one batch once at least
+   * `BATCH_STEPS` are unsent, else null.
    */
-  produce(input: MoveInput): CmdsMessage | null;
+  produce(input: MoveInput, skill?: boolean): CmdsMessage | null;
   /** The unsent local commands as one batch, or null when none are unsent. */
   flush(): CmdsMessage | null;
   /** Stores a card choice (and the auto-pick flag) for the next produced command. */
@@ -263,8 +265,9 @@ function makeSession(
       return producedUpTo();
     },
 
-    produce(input) {
+    produce(input, skill = false) {
       if (closed || ended !== null || pauses.has(local)) return null;
+      let press = skill;
       while (producedUpTo() < nextStep + INPUT_DELAY) {
         const step = producedUpTo();
         let command: InputCommand = { moveX: input.moveX + 0, moveY: input.moveY + 0 };
@@ -273,6 +276,10 @@ function makeSession(
           if (pendingChoice.autoBreather) command = { ...command, autoBreather: true };
           choiceStep = step;
           pendingChoice = null;
+        }
+        if (press) {
+          command = { ...command, skill: true };
+          press = false;
         }
         hold(step, local, command);
         unsent.push(command);

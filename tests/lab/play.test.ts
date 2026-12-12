@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { CUBE_HALF } from '../../src/core/balance';
+import { hashState } from '../../src/core/hash';
 import { createRun, stepRun } from '../../src/core/run';
-import { type Card, EMPTY_COMMAND, type Enemy } from '../../src/core/types';
-import { createBot, type PickPolicy } from '../../lab/bot';
+import { type Card, EMPTY_COMMAND, type Enemy, type HeroKind } from '../../src/core/types';
+import { BOT_CROWD, createBot, type PickPolicy } from '../../lab/bot';
 import { pathPoints } from '../../src/core/areas';
 import { damageDealt, runOne } from '../../lab/play';
 import { parseOptions } from '../../lab/main';
@@ -234,5 +236,128 @@ describe('the bot walks to a boss chest before gems (specs/019-bosses-anvil rese
     state.enemies.push(enemy(60, 'cube', 0, -20, 10));
     const command = createBot('dash', 1, 'first').next(state);
     expect([Math.abs(command.moveX), command.moveY]).toEqual([0, 127]);
+  });
+});
+
+describe("the bot uses its hero's skill (specs/029-hero-skills contracts/lab-cli.md)", () => {
+  const HEROES = ['dash', 'brick', 'orbit'] as const;
+  const quiet = (hero: HeroKind) => createRun({ seed: 1, heroes: [hero], invulnerable: false });
+  const next = (state: ReturnType<typeof quiet>) =>
+    createBot(state.players[0]!.hero, 1, 'first').next(state);
+
+  /** `count` Cubes right of the hero, inside its 5-unit gap, and one just outside the gap. */
+  function crowd(state: ReturnType<typeof quiet>, count: number): void {
+    const reach = { dash: 12, brick: 20, orbit: 15 }[state.players[0]!.hero] + CUBE_HALF;
+    for (let i = 0; i < count; i++) state.enemies.push(enemy(60 + i, 'cube', reach + 5, i, 10));
+    state.enemies.push(enemy(90, 'cube', -reach - 6, 0, 10));
+  }
+
+  function slam(state: ReturnType<typeof quiet>): void {
+    state.warnings.push({
+      boss: 1,
+      attack: 'slam',
+      shape: 'circle',
+      x: 10,
+      y: 0,
+      radius: 64,
+      angle: null,
+      length: null,
+      halfWidth: null,
+      side: null,
+      points: null,
+      start: 0,
+      land: 66,
+    });
+  }
+
+  function burn(state: ReturnType<typeof quiet>): void {
+    const points = pathPoints(-100, 0, 0, 200, 1);
+    state.burns.push({ boss: 1, angle: 0, side: 1, length: 200, halfWidth: 24, points, end: 150 });
+  }
+
+  it.each(HEROES)('%s presses when crowded by 5, not by 4', (hero) => {
+    expect(BOT_CROWD).toBe(5);
+    for (const count of [4, 5]) {
+      const state = quiet(hero);
+      crowd(state, count);
+      const command = next(state);
+      expect(command.moveX).toBeLessThan(0);
+      expect(command.skill).toBe(count === 5 ? true : undefined);
+    }
+  });
+
+  it.each(HEROES)('%s presses on a held move too, but not while recharging', (hero) => {
+    const state = quiet(hero);
+    const bot = createBot(hero, 1, 'first');
+    state.gems.push({ id: 50, x: 400, y: 0, px: 400, py: 0, target: -1, value: 1, waited: 0 });
+    expect(bot.next(state)).toEqual({ moveX: 127, moveY: 0 });
+    state.tick += 1;
+    crowd(state, 5);
+    expect(bot.next(state)).toEqual({ moveX: 127, moveY: 0, skill: true });
+    state.players[0]!.skill = { effect: 0, recharge: 1 };
+    expect(bot.next(state)).toEqual({ moveX: 127, moveY: 0 });
+    state.players[0]!.skill.recharge = 0;
+    expect(bot.next(state).skill).toBe(true);
+  });
+
+  it('Dash and Brick press on a warning area or a burning path, Orbit does not', () => {
+    for (const hero of HEROES) {
+      for (const harm of [slam, burn]) {
+        const state = quiet(hero);
+        harm(state);
+        const command = next(state);
+        expect(Math.abs(command.moveX) + Math.abs(command.moveY)).toBeGreaterThan(0);
+        expect(command.skill, `${hero} ${harm.name}`).toBe(hero === 'orbit' ? undefined : true);
+      }
+    }
+  });
+
+  it('Dash never presses without a move, crowded or on a warning area; Brick does', () => {
+    for (const hero of ['dash', 'brick'] as const) {
+      for (const danger of [(state: ReturnType<typeof quiet>) => crowd(state, 5), slam]) {
+        const state = quiet(hero);
+        const bot = createBot(hero, 1, 'first');
+        // Nothing to walk to: the bot stands and holds that for the next tick.
+        bot.next(state);
+        state.tick += 1;
+        danger(state);
+        const still = { moveX: 0, moveY: 0 };
+        expect(bot.next(state)).toEqual(hero === 'dash' ? still : { ...still, skill: true });
+      }
+    }
+  });
+
+  it('Orbit presses at 300 units from a boss on both axes and not at 301; the others do not', () => {
+    for (const hero of HEROES) {
+      const pressAt = (x: number, y: number) => {
+        const state = quiet(hero);
+        state.enemies.push(enemy(60, 'anvil', x, y, 100));
+        state.gems.push({ id: 50, x: 400, y: 0, px: 400, py: 0, target: -1, value: 1, waited: 0 });
+        return next(state).skill;
+      };
+      expect(pressAt(-300, 300)).toBe(hero === 'orbit' ? true : undefined);
+      expect(pressAt(-301, 0)).toBeUndefined();
+      expect(pressAt(0, 301)).toBeUndefined();
+    }
+  });
+
+  it('never adds a press to the answer to an offer', () => {
+    const state = quiet('brick');
+    crowd(state, 5);
+    state.players[0]!.offer = [{ item: 'bolt', card: 'new', level: 1 }];
+    expect(next(state)).toEqual({ moveX: 0, moveY: 0, choice: 0 });
+  });
+
+  it.each(HEROES)('%s uses its skill in a run with a boss, which is the same twice', (hero) => {
+    const play = () => {
+      const firstBoss = { due: 600, kind: 'anvil', round: 1 } as const;
+      const state = createRun({ seed: 1, heroes: [hero], invulnerable: false, firstBoss });
+      const bot = createBot(hero, 1, 'random');
+      while (state.phase === 'running' && state.tick < 2400) stepRun(state, [bot.next(state)]);
+      return state;
+    };
+    const run = play();
+    expect(run.players[0]!.skill).toBeDefined();
+    expect(hashState(play())).toBe(hashState(run));
   });
 });

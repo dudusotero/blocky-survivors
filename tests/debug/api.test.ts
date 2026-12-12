@@ -8,6 +8,7 @@ import { BREATHER } from '../../src/core/offers';
 import { TEXT } from '../../src/ui/text';
 import { EMBERSTEP_BURN_TICKS, SWATH_REACH } from '../../src/core/balance';
 import { FUSED_STATS, WEAPON_LEVELS } from '../../src/core/items';
+import { SKILL_STATS } from '../../src/core/skills';
 import { xpToNext } from '../../src/core/stats';
 import type { HeroKind, RunState } from '../../src/core/types';
 import { satelliteGap, satellitePositions } from '../../src/core/weapons';
@@ -34,6 +35,7 @@ import { readUrlFlags } from '../../src/debug/flags';
 import { createEffects } from '../../src/render/effects/service';
 import { createSoundSettingsStore } from '../../src/save/soundSettings';
 import type { GameSession } from '../../src/scenes/GameScene';
+import { type SkillHud, skillHud } from '../../src/ui/skillLayout';
 import { createAndJoin, createHarness, runFrames, runSteps, startRun } from '../net/harness';
 
 /** A player with an audio context that starts every sound. */
@@ -68,6 +70,7 @@ function fakeSession(
   stick: JoystickSnapshot | null;
   hud: BossHudSnapshot;
   bars: HudBarsSnapshot;
+  skill: SkillHud | null;
   chat: ChatSnapshot | null;
 } {
   const session = {
@@ -87,6 +90,8 @@ function fakeSession(
       health: { text: '600 / 600', fontSize: 14, bar: { x: 16, y: 20, width: 240, height: 16 } },
       xp: { text: '0 / 5', fontSize: 12, bar: { x: 16, y: 40, width: 240, height: 14 } },
     } as HudBarsSnapshot,
+    skill: null as SkillHud | null,
+    skillHud: () => session.skill,
     chat: null as ChatSnapshot | null,
     chatView: () => session.chat,
     joystickView: () => session.stick,
@@ -410,7 +415,7 @@ describe('debug API (contracts/debug-api.md)', () => {
     );
     const before = api.snapshot().sound;
     expect(before).toMatchObject({ volume: 6, muted: false, level: 0.36 });
-    expect(Object.values(before.started)).toEqual(Array(18).fill(0));
+    expect(Object.values(before.started)).toEqual(Array(21).fill(0));
     sound.playEvents([{ kind: 'defeat', player: 0, enemy: 'cube', count: 2 }]);
     sound.toggleMute();
     const after = api.snapshot().sound;
@@ -537,7 +542,7 @@ describe('debug API (contracts/debug-api.md)', () => {
       'sound.fire': 0.1,
       'sound.pulse': 0.1,
     });
-    expect(Object.keys(api.snapshot().sound.started)).toHaveLength(18);
+    expect(Object.keys(api.snapshot().sound.started)).toHaveLength(21);
   });
 
   it('lists every weapon of the build in slot order, with the snapshot fields removed (spec 009)', () => {
@@ -1137,6 +1142,98 @@ describe('bossHud (specs/019-bosses-anvil/contracts/debug-api.md)', () => {
   });
 });
 
+describe('hero skills (specs/029-hero-skills/contracts/debug-api.md)', () => {
+  function skillApi(heroes: readonly HeroKind[]) {
+    const session = fakeSession(1, heroes);
+    const page = { scene: 'game' };
+    const api = createDebugApi(
+      () => page.scene,
+      () => session,
+      1,
+      createSound(fakePlayer(), createSoundSettingsStore(null)),
+    );
+    const press = { moveX: 0, moveY: 0, skill: true } as const;
+    return {
+      session,
+      page,
+      api,
+      press,
+      skills: () => api.snapshot().run!.players.map((p) => p.skill),
+    };
+  }
+
+  it("reports each player's skill before a use, during it, while recharging and ready again", () => {
+    const { session, api, press, skills } = skillApi(['dash', 'brick', 'orbit']);
+    const idle = { ready: true, effectLeft: 0, rechargeLeft: 0 };
+    expect(skills()).toEqual([
+      { name: 'zip', ...idle },
+      { name: 'bulwark', ...idle },
+      { name: 'overclock', ...idle },
+    ]);
+    expect(Object.isFrozen(skills()[0])).toBe(true);
+
+    const zip = SKILL_STATS.dash.rechargeTicks;
+    const bulwark = SKILL_STATS.brick;
+    stepRun(session.state, [press, press]);
+    expect(api.snapshot().run!.events.map((e) => e.kind)).toEqual(['zip', 'bulwark']);
+    expect(skills()).toEqual([
+      { name: 'zip', ready: false, effectLeft: 0, rechargeLeft: zip - 1 },
+      {
+        name: 'bulwark',
+        ready: false,
+        effectLeft: bulwark.effectTicks - 1,
+        rechargeLeft: bulwark.rechargeTicks - 1,
+      },
+      { name: 'overclock', ...idle },
+    ]);
+
+    api.step(bulwark.effectTicks - 1);
+    expect(skills()[1]).toEqual({
+      name: 'bulwark',
+      ready: false,
+      effectLeft: 0,
+      rechargeLeft: bulwark.rechargeTicks - bulwark.effectTicks,
+    });
+
+    api.step(zip - bulwark.effectTicks);
+    expect(skills()[0]).toEqual({ name: 'zip', ...idle });
+  });
+
+  it('is never ready while the hero is down, recharging or not', () => {
+    const { session, skills } = skillApi(['dash', 'brick']);
+    session.state.players[0]!.health = 0;
+    expect(skills()[0]).toEqual({ name: 'zip', ready: false, effectLeft: 0, rechargeLeft: 0 });
+    session.state.players[0]!.skill = { effect: 0, recharge: 7 };
+    expect(skills()[0]).toEqual({ name: 'zip', ready: false, effectLeft: 0, rechargeLeft: 7 });
+  });
+
+  it('reports the HUD part frozen while scene game shows it, and null otherwise', () => {
+    const { session, page, api, press } = skillApi(['dash']);
+    const dash = session.state.players[0]!;
+    expect(api.snapshot().skillHud).toBeNull();
+    session.skill = skillHud('indicator', dash, 1280, 720);
+    const ready = api.snapshot().skillHud!;
+    expect(ready).toEqual({
+      kind: 'indicator',
+      rect: { x: 264, y: 20, width: 36, height: 36 },
+      fill: 1,
+      hint: 'Space',
+    });
+    expect(Object.isFrozen(ready) && Object.isFrozen(ready.rect)).toBe(true);
+
+    stepRun(session.state, [press]);
+    session.skill = skillHud('button', dash, 390, 844);
+    expect(api.snapshot().skillHud).toEqual({
+      kind: 'button',
+      rect: { x: 294, y: 748, width: 72, height: 72 },
+      fill: 1 - dash.skill!.recharge / SKILL_STATS.dash.rechargeTicks,
+      hint: null,
+    });
+    page.scene = 'title';
+    expect(api.snapshot().skillHud).toBeNull();
+  });
+});
+
 describe('hudBars and maxHealth (specs/026-hud-bar-numbers/contracts/debug-api.md)', () => {
   it('reports the bar numbers frozen while scene game is on top, and null on any other scene', () => {
     const session = fakeSession(1);
@@ -1274,6 +1371,9 @@ describe('effects in the snapshot (specs/017-power-glow/contracts/debug-api.md)'
         attackImpact: 0,
         pulseGrowth: 0,
         streakDash: 0,
+        zip: 0,
+        bulwark: 0,
+        overclock: 0,
         flash: 0,
         shake: 0,
       },

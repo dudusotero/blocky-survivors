@@ -359,6 +359,34 @@ describe('batches of 3 steps and input delay 15 (specs/023-relay-online T003)', 
     return { sessions, taken, sent };
   }
 
+  it('puts a skill press in one command only, and in none when the call makes none (specs/029)', () => {
+    const me = createSession(0, 2, 0);
+    const run = (steps: number): void => {
+      for (let i = 0; i < steps; i += 1) {
+        expect(me.ready(0)).toBe(true);
+        me.take();
+      }
+    };
+    run(4);
+    expect(me.produce({ moveX: 1, moveY: 0 }, true)).toEqual({
+      kind: 'cmds',
+      from: INPUT_DELAY,
+      list: [
+        { moveX: 1, moveY: 0, skill: true },
+        { moveX: 1, moveY: 0 },
+        { moveX: 1, moveY: 0 },
+        { moveX: 1, moveY: 0 },
+      ],
+    });
+    const { producedUpTo } = me;
+    expect(me.produce({ moveX: 1, moveY: 0 }, true)).toBeNull();
+    expect(me.producedUpTo).toBe(producedUpTo);
+    run(3);
+    const { list } = me.produce({ moveX: 1, moveY: 0 })!;
+    expect(list).toHaveLength(3);
+    expect(list.some((command) => 'skill' in command)).toBe(false);
+  });
+
   it('takes a command read after step s at step s + 15 on both pages', () => {
     expect(INPUT_DELAY).toBe(15);
     const { taken } = lockstep(80);

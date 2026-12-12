@@ -5,7 +5,7 @@ import {
   type PathArea,
   type PathLane,
 } from '../src/core/areas';
-import { ENEMY_STATS } from '../src/core/enemies';
+import { ENEMY_STATS, isBoss } from '../src/core/enemies';
 import { HERO_STATS } from '../src/core/heroes';
 import { createRng, nextInt } from '../src/core/rng';
 import { heroSpeed } from '../src/core/stats';
@@ -13,6 +13,7 @@ import { turnCosSin } from '../src/core/trig';
 import type {
   Burn,
   Card,
+  Enemy,
   HeroKind,
   InputCommand,
   ItemKind,
@@ -34,6 +35,10 @@ export const BOT_GAP = 5;
 export const BOT_DELAY = 2;
 /** Ticks ahead over which a flee or gem move is dropped when it would enter a burning path. */
 export const BOT_BURN_LOOKAHEAD = 4;
+/** Enemies within `BOT_GAP` of the body from which the bot is crowded (specs/029-hero-skills FR-008). */
+export const BOT_CROWD = 5;
+/** Distance on each axis, in units, from a boss's centre within which Orbit's bot uses its skill. */
+export const BOT_BOSS_RANGE = 300;
 
 /** Seed of the bot's own pick generator, separate from the run's generator. */
 export function pickSeed(seed: number): number {
@@ -120,6 +125,39 @@ function onBurn(burn: Burn, player: Pick<Player, 'x' | 'y'>, half: number): bool
   );
 }
 
+/** Edge gap between `player`'s body of `half` and `enemy`'s, on the axis where they are further apart. */
+function edgeGap(enemy: Enemy, player: Pick<Player, 'x' | 'y'>, half: number): number {
+  const reach = half + ENEMY_STATS[enemy.kind].half;
+  return Math.max(Math.abs(enemy.x - player.x) - reach, Math.abs(enemy.y - player.y) - reach);
+}
+
+/**
+ * Whether the bot of player 0 uses its hero's skill in this tick, in which it moves when `moving`
+ * (specs/029-hero-skills contracts/lab-cli.md): the skill is ready and the bot is crowded, or a boss
+ * warning area or burning path overlaps its body (Dash and Brick), or a boss is near (Orbit). Dash
+ * never without a move. Reads the run state only.
+ */
+export function wantsSkill(state: RunState, moving: boolean): boolean {
+  const player = state.players[0]!;
+  if (player.skill !== undefined && player.skill.recharge > 0) return false;
+  if (player.hero === 'dash' && !moving) return false;
+  const { half } = HERO_STATS[player.hero];
+  const close = state.enemies.filter((enemy) => edgeGap(enemy, player, half) <= BOT_GAP);
+  if (close.length >= BOT_CROWD) return true;
+  if (player.hero === 'orbit') {
+    return state.enemies.some(
+      (enemy) =>
+        isBoss(enemy) &&
+        Math.abs(enemy.x - player.x) <= BOT_BOSS_RANGE &&
+        Math.abs(enemy.y - player.y) <= BOT_BOSS_RANGE,
+    );
+  }
+  return (
+    state.warnings.some((w) => overlapsWarning(w, player.x, player.y, half)) ||
+    state.burns.some((b) => onBurn(b, player, half))
+  );
+}
+
 /**
  * The standard bot of the balance lab (research.md R2), the same for every hero: first step out of
  * any boss warning area its body overlaps by the shortest way (specs/019-bosses-anvil research.md
@@ -128,8 +166,8 @@ function onBurn(burn: Burn, player: Pick<Player, 'x' | 'y'>, half: number): bool
  * the hero's body, otherwise walk to the nearest boss chest, otherwise to the nearest gem,
  * otherwise stand; a flee or chest or gem move whose next `BOT_BURN_LOOKAHEAD` ticks would enter a
  * burning path is dropped, so the bot stands instead of walking back into a burn. The move is
- * recomputed on even ticks and scaled to the full axis range. Offers are answered in the same step
- * by `pick`.
+ * recomputed on even ticks and scaled to the full axis range. Every tick, also on a held move, it
+ * uses its hero's skill when `wantsSkill` says so. Offers are answered in the same step by `pick`.
  */
 export function createBot(hero: HeroKind, seed: number, pick: PickPolicy): Bot {
   const pickRng = createRng(pickSeed(seed));
@@ -150,11 +188,9 @@ export function createBot(hero: HeroKind, seed: number, pick: PickPolicy): Bot {
     let sumY = 0;
     let near = false;
     for (const enemy of state.enemies) {
-      const reach = heroHalf + ENEMY_STATS[enemy.kind].half;
-      const dx = enemy.x - player.x;
-      const dy = enemy.y - player.y;
-      const gap = Math.max(Math.abs(dx) - reach, Math.abs(dy) - reach);
-      if (gap <= BOT_GAP) {
+      if (edgeGap(enemy, player, heroHalf) <= BOT_GAP) {
+        const dx = enemy.x - player.x;
+        const dy = enemy.y - player.y;
         const distance = Math.sqrt(dx * dx + dy * dy) || 1;
         sumX += dx / distance;
         sumY += dy / distance;
@@ -213,7 +249,8 @@ export function createBot(hero: HeroKind, seed: number, pick: PickPolicy): Bot {
       const offer = state.players[0]!.offer;
       if (offer !== null) return { moveX: 0, moveY: 0, choice: choose(offer) };
       if (state.tick % BOT_DELAY === 0) steer(state);
-      return { moveX, moveY };
+      const move = { moveX, moveY };
+      return wantsSkill(state, moveX !== 0 || moveY !== 0) ? { ...move, skill: true } : move;
     },
   };
 }

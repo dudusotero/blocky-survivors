@@ -8,7 +8,9 @@ import {
   GLOW_TEXTURE,
   GLYPH_VIOLET,
   LIGHTING,
+  type PolygonVisual,
   SHATTER_COLORS,
+  SOUNDS,
   type SpriteVisual,
   STREAK_ORANGE,
   TINTS,
@@ -196,6 +198,32 @@ describe('lighting and effect styles (specs/017-power-glow research.md R1, R16)'
   });
 });
 
+describe('hero skills (specs/029-hero-skills research.md R10, FR-006)', () => {
+  const SKILLS = { zip: 'dash', bulwark: 'brick', overclock: 'orbit' } as const;
+
+  it("draws each skill's icon as flat polygons in a unit box, in its hero's colour like its effect", () => {
+    for (const [skill, hero] of Object.entries(SKILLS)) {
+      const icon: PolygonVisual = VISUALS[`skill.${skill as keyof typeof SKILLS}`];
+      expect(icon.color, skill).toBe(LIGHTING.heroes[hero]);
+      expect(EFFECT_STYLE[skill as keyof typeof SKILLS].halo, skill).toBe(LIGHTING.heroes[hero]);
+      expect(icon.polygons.length, skill).toBeGreaterThan(0);
+      for (const polygon of icon.polygons) {
+        expect(polygon.length, skill).toBeGreaterThanOrEqual(3);
+        for (const coordinate of polygon.flat()) {
+          expect(coordinate, skill).toBeGreaterThanOrEqual(0);
+          expect(coordinate, skill).toBeLessThanOrEqual(1);
+        }
+      }
+    }
+  });
+
+  it('gives each skill its own sound, under 0.5 s', () => {
+    for (const skill of ['zip', 'bulwark', 'overclock'] as const) {
+      expect(SOUNDS[`sound.${skill}`].duration, skill).toBeLessThan(0.5);
+    }
+  });
+});
+
 describe('the red band is reserved for danger (specs/019-bosses-anvil FR-004, SC-002)', () => {
   /** Hue in degrees and HSV saturation in 0..1 of 0xRRGGBB. */
   function hueSat(color: number): { hue: number; sat: number } {
@@ -227,7 +255,8 @@ describe('the red band is reserved for danger (specs/019-bosses-anvil FR-004, SC
     const colors: [string, number][] = [];
     for (const [key, visual] of Object.entries(VISUALS)) {
       if (visual.kind === 'sprite') continue;
-      if (/^(weapon|projectile|pickup|effect|boss)\./.test(key)) colors.push([key, visual.color]);
+      if (/^(weapon|projectile|pickup|effect|boss|skill)\./.test(key))
+        colors.push([key, visual.color]);
     }
     for (const [kind, style] of Object.entries(EFFECT_STYLE)) {
       colors.push([`${kind}.core`, style.core], [`${kind}.halo`, style.halo]);
