@@ -32,7 +32,7 @@ Long runs get harder: after a few minutes the enemies grow tougher every minute,
 | Brick | 20.00 | 11.20 | 7.56 | 7.52 | 7.20 |
 | Orbit | 13.25 | 9.32 | 8.67 | 8.33 | 8.16 |
 
-- A median of 20.00 means at least half of the runs reached the limit: before, 11, 13 and 10 of 20 solo runs of Dash, Brick and Orbit did; now 0, 0 and 2 do. The room columns are rooms of bots of one hero, and have no "before" figure (#219, #220).
+- A median of 20.00 means more than half of the runs reached the limit: before, 11, 13 and 10 of 20 solo runs of Dash, Brick and Orbit did; now 0, 0 and 2 do. The room columns are rooms of bots of one hero, and have no "before" figure (#219, #220).
 
 ### Known limits
 
