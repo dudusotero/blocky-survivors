@@ -49,6 +49,7 @@ import {
 function fakePlayer(): SoundPlayer {
   return {
     ready: true,
+    usable: () => true,
     unlock() {},
     now: () => 0,
     running: () => true,
@@ -202,6 +203,7 @@ describe('debug API (contracts/debug-api.md)', () => {
       height: 720,
       name: { x: 64, y: 58, width: 1152, height: 120 },
       prompt: { x: 440, y: 636, width: 400, height: 41 },
+      promptText: 'Tap or press a key to play',
       version: { text: 'v0.22.0', rect: { x: 16, y: 688, width: 52, height: 20 } },
       links: [
         {
@@ -421,14 +423,22 @@ describe('debug API (contracts/debug-api.md)', () => {
       sound,
     );
     const before = api.snapshot().sound;
-    expect(before).toMatchObject({ volume: 6, muted: false, level: 0.36 });
+    expect(before).toMatchObject({ volume: 6, muted: false, level: 0.36, running: true });
     expect(Object.values(before.started)).toEqual(Array(21).fill(0));
     sound.playEvents([{ kind: 'defeat', player: 0, enemy: 'cube', count: 2 }]);
     sound.toggleMute();
     const after = api.snapshot().sound;
-    expect(after).toMatchObject({ volume: 6, muted: true, level: 0 });
+    // A muted game's sound runs too (spec 032).
+    expect(after).toMatchObject({ volume: 6, muted: true, level: 0, running: true });
     expect(after.started['sound.defeat' satisfies SoundKey]).toBe(2);
     expect(Object.isFrozen(after) && Object.isFrozen(after.started)).toBe(true);
+    const stopped = createDebugApi(
+      () => 'title',
+      () => null,
+      7,
+      createSound({ ...fakePlayer(), running: () => false }, createSoundSettingsStore(null)),
+    );
+    expect(stopped.snapshot().sound.running).toBe(false);
   });
   it('reports the collision fields: crowd factor, touching, overlapping and pairs (spec 006)', () => {
     const session = fakeSession(12345);

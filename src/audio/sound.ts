@@ -10,6 +10,12 @@ import type { SoundPlayer, ThemeState } from './player';
 import { clearVoices, createVoices, selectSounds } from './select';
 import type { ThemeLoader } from './theme';
 
+/**
+ * Whether an opening can start with its music: `ready` now, not yet (`waiting`), or there is nothing
+ * to wait for (`silent`; specs/032-opening-sound research.md R4).
+ */
+export type ThemeReadiness = 'ready' | 'waiting' | 'silent';
+
 /** The game's sound, shared by the scenes and the debug API (research.md R9). */
 export interface Sound {
   settings(): SoundSettings;
@@ -33,6 +39,16 @@ export interface Sound {
    * `Opening status.music`). `onEnded` is called once when that theme stops.
    */
   startTheme(onEnded: () => void): number | null;
+  /**
+   * `silent` at output level 0, without audio support, without a theme or after its download or
+   * decoding failed; `ready` once it is decoded and the audio context runs; `waiting` otherwise.
+   */
+  themeReadiness(): ThemeReadiness;
+  /**
+   * Whether the opening may play again by itself: while the audio context runs, whatever the volume
+   * or mute, or in a browser without audio support (specs/032-opening-sound FR-005).
+   */
+  mayReplay(): boolean;
   /** Fades the theme to silence over `seconds` and stops it; 0 stops it at once. */
   fadeTheme(seconds: number): void;
   themeState(): ThemeState;
@@ -104,6 +120,12 @@ export function createSound(
       if (level() === 0 || buffer === null) return null;
       return player.startTheme(buffer, onEnded);
     },
+    themeReadiness(): ThemeReadiness {
+      if (level() === 0 || !player.usable()) return 'silent';
+      if (theme === null || theme.state() === 'failed') return 'silent';
+      return theme.state() === 'decoded' && player.running() ? 'ready' : 'waiting';
+    },
+    mayReplay: () => player.running() || !player.usable(),
     fadeTheme(seconds: number): void {
       player.fadeTheme(seconds);
     },

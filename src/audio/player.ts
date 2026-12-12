@@ -6,6 +6,11 @@ export interface SoundPlayer {
   unlock(): void;
   /** True once an audio context exists. */
   readonly ready: boolean;
+  /**
+   * False when the browser has no audio support or creating the context threw; true otherwise, also
+   * before the first input (specs/032-opening-sound research.md R4).
+   */
+  usable(): boolean;
   /** The audio clock in seconds, 0 without a context. */
   now(): number;
   /** True while the context exists and runs (its clock advances). */
@@ -96,6 +101,8 @@ export function createSoundPlayer(): SoundPlayer {
   let context: AudioContext | null = null;
   let master: GainNode | null = null;
   let level = 0;
+  /** The last try to create the context threw. */
+  let broken = false;
   const live = new Set<OscillatorNode>();
   const liveNoise = new Set<AudioBufferSourceNode>();
   let theme: ThemePlayback | null = null;
@@ -126,6 +133,9 @@ export function createSoundPlayer(): SoundPlayer {
     get ready() {
       return context !== null;
     },
+    usable(): boolean {
+      return context !== null || (!broken && audioContextConstructor() !== undefined);
+    },
     unlock(): void {
       try {
         if (context === null) {
@@ -144,6 +154,7 @@ export function createSoundPlayer(): SoundPlayer {
         }
       } catch {
         // No usable audio: stay silent.
+        broken = context === null;
       }
     },
     now(): number {

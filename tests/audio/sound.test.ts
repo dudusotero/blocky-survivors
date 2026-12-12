@@ -20,6 +20,8 @@ function memoryStorage(): Storage {
 
 function fakePlayer(
   ready = true,
+  running = ready,
+  usable = true,
 ): SoundPlayer & { levels: number[]; themes: number; theme: ThemeState; stops: number } {
   const levels: number[] = [];
   const player = {
@@ -30,7 +32,8 @@ function fakePlayer(
     stops: 0,
     unlock() {},
     now: () => 0,
-    running: () => ready,
+    running: () => running,
+    usable: () => usable,
     setLevel: (l: number) => void levels.push(l),
     start: () => true,
     stopAll() {
@@ -51,12 +54,15 @@ function fakePlayer(
   return player;
 }
 
-/** A theme loader that has already decoded (or never will). */
-function fakeTheme(decoded: boolean): ThemeLoader & { prepared: number; urls: string[] } {
+/** A theme loader that has already decoded (or never will), or in the given state. */
+function fakeTheme(
+  decoded: boolean,
+  state: ThemeLoaderState = decoded ? 'decoded' : 'fetched',
+): ThemeLoader & { prepared: number; urls: string[] } {
   const theme = {
     prepared: 0,
     urls: [] as string[],
-    state: (): ThemeLoaderState => (decoded ? 'decoded' : 'fetched'),
+    state: () => state,
     load: (url: string) => void theme.urls.push(url),
     prepare: () => void (theme.prepared += 1),
     buffer: () => (decoded ? ({ duration: 29.124 } as AudioBuffer) : null),
@@ -131,6 +137,32 @@ describe('sound service (research.md R9)', () => {
     // The opening start also asks for the decode, in case the first input came before the fetch.
     expect(theme.prepared).toBe(1);
     expect(early.themes + notDecoded.themes).toBe(0);
+  });
+
+  it('says whether an opening can start with its music (specs/032-opening-sound FR-003, FR-006)', () => {
+    const readiness = (player: SoundPlayer, theme: ThemeLoader | null): string =>
+      createSound(player, createSoundSettingsStore(null), theme).themeReadiness();
+    expect(readiness(fakePlayer(), fakeTheme(true))).toBe('ready');
+    expect(readiness(fakePlayer(true, false), fakeTheme(true))).toBe('waiting');
+    expect(readiness(fakePlayer(), fakeTheme(false))).toBe('waiting');
+    expect(readiness(fakePlayer(false), fakeTheme(false, 'fetching'))).toBe('waiting');
+    expect(readiness(fakePlayer(), fakeTheme(false, 'failed'))).toBe('silent');
+    expect(readiness(fakePlayer(), null)).toBe('silent');
+    expect(readiness(fakePlayer(false, false, false), fakeTheme(false))).toBe('silent');
+    const sound = createSound(fakePlayer(), createSoundSettingsStore(null), fakeTheme(true));
+    sound.toggleMute();
+    expect(sound.themeReadiness()).toBe('silent');
+    sound.toggleMute();
+    sound.setVolume(0);
+    expect(sound.themeReadiness()).toBe('silent');
+  });
+
+  it('lets the opening replay while the sound runs or without audio support (specs/032-opening-sound FR-005)', () => {
+    const mayReplay = (player: SoundPlayer): boolean =>
+      createSound(player, createSoundSettingsStore(null), fakeTheme(true)).mayReplay();
+    expect(mayReplay(fakePlayer())).toBe(true);
+    expect(mayReplay(fakePlayer(true, false))).toBe(false);
+    expect(mayReplay(fakePlayer(false, false, false))).toBe(true);
   });
 
   it('stopAll also stops the theme (a hidden page is silent)', () => {

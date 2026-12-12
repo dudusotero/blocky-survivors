@@ -33,8 +33,8 @@ description: "Task list for spec 032, opening with sound"
 
 **Purpose**: the texts and the browser's report.
 
-- [ ] T001 [P] Add `startPrompt` ("Tap or press a key to start") and `loadingPrompt` ("Loading the music…") to `TEXT` in `src/ui/text.ts`, beside `openingPrompt` (FR-007)
-- [ ] T002 [P] Create `src/input/activation.ts` with `pageActivated(nav = navigator)` (data-model.md `Page activation.pageActivated`; research.md R2) and `tests/input/activation.test.ts`: the report true, the report false, and no `userActivation` at all, which counts as accepted (FR-002)
+- [x] T001 [P] Add `startPrompt` ("Tap or press a key to start") and `loadingPrompt` ("Loading the music…") to `TEXT` in `src/ui/text.ts`, beside `openingPrompt` (FR-007)
+- [x] T002 [P] Create `src/input/activation.ts` with `pageActivated(nav = navigator)` (data-model.md `Page activation.pageActivated`; research.md R2) and `tests/input/activation.test.ts`: the report true, the report false, and no `userActivation` at all, which counts as accepted (FR-002)
 
 ---
 
@@ -42,12 +42,12 @@ description: "Task list for spec 032, opening with sound"
 
 **Purpose**: every rule of the new flow as tested code that the page does not use yet.
 
-- [ ] T003 [P] Create `src/ui/titleFlow.ts` (research.md R1): `nextPhase` with the table of data-model.md "Title phase", `startsNow` and `promptFor` with data-model.md "Start" (`START_LIMIT_MS`, `LOADING_AFTER_MS`); `tests/ui/titleFlow.test.ts` covers every cell of the table, an input that is not accepted in each phase, the limits at 499 and 500 ms and at 4999 and 5000 ms, and the three prompts (FR-002 to FR-005, FR-007)
-- [ ] T004 [P] Let `holdPose` in `src/render/opening/poses.ts` take the prompt's text, `TEXT.openingPrompt` by default, so the opening's own logo shot stays the same; extend `tests/render/openingPoses.test.ts` (each prompt at the same place, size and alpha) and `tests/ui/openingLayout.test.ts` (each prompt, at half an em per character, fits `prompt.rect` at 1280×720, 390×844 and 844×390); `openingLayout` itself does not change (FR-007, SC-001; research.md R8)
-- [ ] T005 [P] Add `usable()` to `SoundPlayer` in `src/audio/player.ts` (data-model.md `Sound.usable`; false also after creating the context threw) and to the fake players of `tests/audio/sound.test.ts` and `tests/debug/api.test.ts`
-- [ ] T006 Add `themeReadiness()` and `mayReplay()` to `Sound` in `src/audio/sound.ts` (data-model.md `Sound.themeReadiness` and `Sound.mayReplay`; research.md R4, R7); extend `tests/audio/sound.test.ts`: muted, volume 0, no audio support and a failed theme are `silent`; decoded with a running context is `ready`; decoded with a stopped one, or not decoded, is `waiting`; a replay may start with a running context or without audio support only (FR-003, FR-005, FR-006)
-- [ ] T007 Add `titleScreen.promptText` and `sound.running` to `src/debug/api.ts` ([contracts/debug-api.md](./contracts/debug-api.md)), fill `promptText` in `showTitleScreen` of `src/scenes/OpeningScene.ts` with the text it drew, and extend `tests/debug/api.test.ts` (FR-008)
-- [ ] T008 Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build`, the "Slice 1" check of [quickstart.md](./quickstart.md), and check that `git diff --stat origin/main -- src/core` is empty
+- [x] T003 [P] Create `src/ui/titleFlow.ts` (research.md R1): `nextPhase` with the table of data-model.md "Title phase", `startsNow` and `promptFor` with data-model.md "Start" (`START_LIMIT_MS`, `LOADING_AFTER_MS`); `tests/ui/titleFlow.test.ts` covers every cell of the table, an input that is not accepted in each phase, the limits at 499 and 500 ms and at 4999 and 5000 ms, and the three prompts (FR-002 to FR-005, FR-007)
+- [x] T004 [P] Let `holdPose` in `src/render/opening/poses.ts` take the prompt's text, `TEXT.openingPrompt` by default, so the opening's own logo shot stays the same; extend `tests/render/openingPoses.test.ts` (each prompt at the same place, size and alpha) and `tests/ui/openingLayout.test.ts` (each prompt, at half an em per character, fits `prompt.rect` at 1280×720, 390×844 and 844×390); `openingLayout` itself does not change (FR-007, SC-001; research.md R8)
+- [x] T005 [P] Add `usable()` to `SoundPlayer` in `src/audio/player.ts` (data-model.md `Sound.usable`; false also after creating the context threw) and to the fake players of `tests/audio/sound.test.ts` and `tests/debug/api.test.ts`
+- [x] T006 Add `themeReadiness()` and `mayReplay()` to `Sound` in `src/audio/sound.ts` (data-model.md `Sound.themeReadiness` and `Sound.mayReplay`; research.md R4, R7); extend `tests/audio/sound.test.ts`: muted, volume 0, no audio support and a failed theme are `silent`; decoded with a running context is `ready`; decoded with a stopped one, or not decoded, is `waiting`; a replay may start with a running context or without audio support only (FR-003, FR-005, FR-006)
+- [x] T007 Add `titleScreen.promptText` and `sound.running` to `src/debug/api.ts` ([contracts/debug-api.md](./contracts/debug-api.md)), fill `promptText` in `showTitleScreen` of `src/scenes/OpeningScene.ts` with the text it drew, and extend `tests/debug/api.test.ts` (FR-008)
+- [x] T008 Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build`, the "Slice 1" check of [quickstart.md](./quickstart.md), and check that `git diff --stat origin/main -- src/core` is empty
 
 **Checkpoint**: slice 1 is complete. The game plays exactly as before.
 

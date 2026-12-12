@@ -10,6 +10,7 @@ import {
   type OpeningLayout,
 } from '../../src/ui/openingLayout';
 import type { Rect } from '../../src/ui/selectLayout';
+import { TEXT } from '../../src/ui/text';
 
 const SIZES: readonly (readonly [number, number])[] = [
   [1280, 720],
@@ -163,6 +164,17 @@ describe('title screen layout (specs/028-opening-first SC-002, FR-003, FR-004)',
     expect(footer.size).toBeGreaterThanOrEqual(12);
     expect(footer.size).toBeLessThan(prompt.size);
     for (const feet of logoHeroes) expect(feet.y).toBeLessThanOrEqual(footer.version.y);
+  });
+
+  it.each([
+    [1280, 720],
+    [390, 844],
+    [844, 390],
+  ])('has room for each prompt at %d×%d (specs/032-opening-sound FR-007)', (width, height) => {
+    const { rect, size } = openingLayout(width, height).prompt;
+    for (const prompt of [TEXT.startPrompt, TEXT.loadingPrompt, TEXT.openingPrompt]) {
+      expect(prompt.length * 0.5 * size).toBeLessThanOrEqual(rect.width);
+    }
   });
 
   it('raises the prompt only where the footer does not fit beside it', () => {

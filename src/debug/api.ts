@@ -413,6 +413,8 @@ export interface TitleScreenSnapshot {
   /** Drawn bounds of the game's name and of the prompt. */
   readonly name: Rect;
   readonly prompt: Rect;
+  /** The prompt as drawn (specs/032-opening-sound/contracts/debug-api.md). */
+  readonly promptText: string;
   /** The version played, as drawn. */
   readonly version: { readonly text: string; readonly rect: Rect };
   /** "Source on GitHub", then "by Eduardo Sotero"; `rect` is the touch rectangle. */
@@ -581,6 +583,11 @@ export interface SoundSnapshot {
   readonly muted: boolean;
   /** Output level applied to every sound: 0 while muted or at step 0, otherwise (volume / 10)². */
   readonly level: number;
+  /**
+   * The page's audio context exists and runs: the browser lets the page play sound, audible or not
+   * (specs/032-opening-sound/contracts/debug-api.md).
+   */
+  readonly running: boolean;
   /** Sounds actually started since the page loaded, per sound key; 0 when never started. */
   readonly started: Readonly<Record<SoundKey, number>>;
   /** Minimum seconds between two starts, per rate-limited key (specs/008-balance-lab/contracts/debug-api.md). */
@@ -833,6 +840,7 @@ function freezeTitleScreen(screen: TitleScreenSnapshot): TitleScreenSnapshot {
     height: screen.height,
     name: Object.freeze({ ...screen.name }),
     prompt: Object.freeze({ ...screen.prompt }),
+    promptText: screen.promptText,
     version: Object.freeze({
       text: screen.version.text,
       rect: Object.freeze({ ...screen.version.rect }),
@@ -861,6 +869,7 @@ function soundSnapshot(sound: Sound): SoundSnapshot {
     volume,
     muted,
     level: sound.level(),
+    running: sound.running(),
     started: Object.freeze(sound.started()),
     minGap: Object.freeze({ ...KEY_MIN_GAPS }),
   });

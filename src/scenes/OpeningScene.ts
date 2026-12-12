@@ -14,6 +14,7 @@ import { OPENING_LENGTH, SHOTS, shotAt, type Shot, type ShotName } from '../rend
 import type { Effects } from '../render/effects/service';
 import { advanceIdle, createIdle, restartIdle } from '../ui/openingIdle';
 import { openingLayout, type OpeningLayout } from '../ui/openingLayout';
+import { TEXT } from '../ui/text';
 import { type LinkPress, pressLink, releaseLink, TITLE_LINKS } from '../ui/titleLinks';
 import { loadAtlases } from './atlases';
 import { TitleScene } from './TitleScene';
@@ -197,7 +198,8 @@ export class OpeningScene extends Phaser.Scene {
     const { layout, drawing, view } = this;
     if (layout === null || drawing === null || view === null) return;
     this.linkPress = null;
-    drawing.build(holdPose(layout));
+    const promptText = TEXT.openingPrompt;
+    drawing.build(holdPose(layout, promptText));
     this.crt?.setVisible(true);
     const version = view.show(layout.footer);
     const [name, prompt] = drawing.textRects();
@@ -207,6 +209,7 @@ export class OpeningScene extends Phaser.Scene {
       height: layout.height,
       name,
       prompt,
+      promptText,
       version,
       links: TITLE_LINKS.map((link, i) => ({ ...link, rect: layout.footer.links[i]! })),
     };
