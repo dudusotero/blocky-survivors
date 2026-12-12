@@ -537,3 +537,60 @@ describe('relay limits', () => {
     expect(steady.closed).toBe(false);
   });
 });
+
+// specs/033-open-rooms contracts/relay-protocol.md, data-model.md "Relay room table".
+const V = '1.0.0';
+const SITE = 'game.test';
+
+/** A page that knows open rooms joins `code`; returns its connection. */
+function joiner(rooms: Rooms, code: string, extra: object = { site: SITE }): TestConn {
+  const page = conn();
+  rooms.open(page);
+  say(rooms, page, { kind: 'join', code, version: V, ...extra });
+  return page;
+}
+
+/** A room created by a page that knows open rooms, opened to everyone unless `open` is false. */
+function openRoom(rooms: Rooms, open = true, version = V, site = SITE) {
+  const host = conn();
+  rooms.open(host);
+  say(rooms, host, { kind: 'create', version, site });
+  if (open) say(rooms, host, { kind: 'open', open: true });
+  return { host, code: (host.inbox[0] as { code: string }).code };
+}
+
+describe('the switch of an open room (specs/033-open-rooms FR-002, FR-003)', () => {
+  it('belongs to the host, reaches the others and is kept for the next run', () => {
+    const rooms = table();
+    const { host, code } = openRoom(rooms, false);
+    expect(host.inbox).toEqual([{ kind: 'created', code, player: 0, open: false }]);
+    const guest = joiner(rooms, code);
+    expect(guest.inbox).toEqual([
+      { kind: 'joined', code, player: 1, present: [0, 1], open: false },
+    ]);
+    const bad = { kind: 'error', reason: 'bad' };
+    say(rooms, guest, { kind: 'open', open: true });
+    expect(guest.inbox.at(-1)).toEqual(bad);
+    say(rooms, host, { kind: 'open', open: true });
+    expect(guest.inbox.at(-1)).toEqual({ kind: 'open', open: true });
+    expect(host.inbox.at(-1)).toEqual({ kind: 'arrived', player: 1 });
+    expect(joiner(rooms, code).inbox[0]).toMatchObject({ kind: 'joined', player: 2, open: true });
+    // Ignored during a run, without an answer; the room is open again after it.
+    say(rooms, host, { kind: 'begin' });
+    const before = [host.inbox.length, guest.inbox.length];
+    say(rooms, host, { kind: 'open', open: false });
+    expect([host.inbox.length, guest.inbox.length]).toEqual(before);
+    say(rooms, guest, { kind: 'over' });
+    expect(joiner(rooms, code).inbox[0]).toMatchObject({ kind: 'joined', player: 3, open: true });
+  });
+
+  it('refuses a site over 64 characters and an open that is not a boolean with bad', () => {
+    const rooms = table();
+    const { host, code } = openRoom(rooms, false);
+    const bad = { kind: 'error', reason: 'bad' };
+    say(rooms, host, { kind: 'open', open: 1 });
+    expect(host.inbox.at(-1)).toEqual(bad);
+    expect(joiner(rooms, code, { site: 'x'.repeat(65) }).inbox).toEqual([bad]);
+    expect(joiner(rooms, code, { site: 'x'.repeat(64) }).inbox[0]).toMatchObject({ open: false });
+  });
+});

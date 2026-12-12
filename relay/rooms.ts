@@ -5,7 +5,8 @@
 // for a gone player (closed, or 5 s without a frame or pong after the relay asked it for a sign of
 // life, specs/033-open-rooms research.md R3), a gone player's seat held 60 s during a run for its rejoin, the run state of a rejoin forwarded once to that seat, and the limits of
 // specs/023-relay-online (research.md R4: 100 connections, 25 rooms, 60 frames a second from one
-// connection), the same in both relays. Pure: no sockets,
+// connection), the same in both relays. A room may be open to everyone (specs/033-open-rooms): only a
+// page that has sent its `site` hears anything about that. Pure: no sockets,
 // the clock comes in as `now` (milliseconds), codes from an injected random source, and nothing
 // logged or stored (a state message is forwarded and forgotten).
 // relay/server.ts (`pnpm relay`) binds it to WebSockets; relay/worker.ts (the relay Worker) wraps it
@@ -67,6 +68,7 @@ export const MAX_FRAMES_PER_SECOND = 60;
 export const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 const CODE_LENGTH = 4;
 const MAX_VERSION_LENGTH = 32;
+const MAX_SITE_LENGTH = 64;
 
 interface Seat {
   conn: Connection | null;
@@ -79,6 +81,13 @@ interface Seat {
 interface Room {
   readonly code: string;
   readonly version: string;
+  /** The site of the page that created it, or null for a page that sent none; compared, never sent. */
+  readonly site: string | null;
+  /**
+   * Open to everyone (specs/033-open-rooms research.md R4): set by the host outside a run only, so
+   * during a run it says whether the run began open.
+   */
+  open: boolean;
   /** Seat 0 is the host; a join takes the lowest free seat. */
   readonly seats: Seat[];
   /** `run` from the host's `begin` until the first `over`. */
@@ -92,6 +101,11 @@ interface Record {
   lastHeard: number;
   /** The first unanswered question that counts, in ms, or null (specs/033-open-rooms research.md R3). */
   askedAt: number | null;
+  /**
+   * The page has sent its `site`, so it knows open rooms: only then may it get the field `open` and
+   * the kinds that came with it (specs/033-open-rooms research.md R1).
+   */
+  knowsOpen: boolean;
   /** Times of the last `MAX_FRAMES_PER_SECOND` frames, a ring (ms). */
   readonly frames: number[];
   /** Where the ring's oldest time is (the next one to replace once it is full). */
@@ -99,8 +113,9 @@ interface Record {
 }
 
 type ClientMessage =
-  | { kind: 'create'; version: string }
-  | { kind: 'join'; code: string; version: string; seat: number | null }
+  | { kind: 'create'; version: string; site: string | null }
+  | { kind: 'join'; code: string; version: string; seat: number | null; site: string | null }
+  | { kind: 'open'; open: boolean }
   | { kind: 'leave' }
   | { kind: 'begin' }
   | { kind: 'over' }
@@ -114,6 +129,11 @@ function isObject(value: unknown): value is { [key: string]: unknown } {
 
 function isVersion(value: unknown): value is string {
   return typeof value === 'string' && value.length <= MAX_VERSION_LENGTH;
+}
+
+/** A page's site, or none (a page from before open rooms). */
+function isSite(value: unknown): value is string | undefined {
+  return value === undefined || (typeof value === 'string' && value.length <= MAX_SITE_LENGTH);
 }
 
 function isSeat(value: unknown): value is number {
@@ -131,14 +151,24 @@ function parseClient(text: string): ClientMessage | null {
   if (!isObject(value)) return null;
   switch (value.kind) {
     case 'create':
-      return isVersion(value.version) ? { kind: 'create', version: value.version } : null;
+      return isVersion(value.version) && isSite(value.site)
+        ? { kind: 'create', version: value.version, site: value.site ?? null }
+        : null;
     case 'join': {
       const seat = value.seat;
       if (seat !== undefined && !isSeat(seat)) return null;
-      return typeof value.code === 'string' && isVersion(value.version)
-        ? { kind: 'join', code: value.code, version: value.version, seat: seat ?? null }
+      return typeof value.code === 'string' && isVersion(value.version) && isSite(value.site)
+        ? {
+            kind: 'join',
+            code: value.code,
+            version: value.version,
+            seat: seat ?? null,
+            site: value.site ?? null,
+          }
         : null;
     }
+    case 'open':
+      return typeof value.open === 'boolean' ? { kind: 'open', open: value.open } : null;
     case 'leave':
     case 'begin':
     case 'over':
@@ -198,6 +228,15 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
 
   function presentIds(room: Room): number[] {
     return room.seats.flatMap((seat, id) => (seat.conn === null ? [] : [id]));
+  }
+
+  function knowsOpen(conn: Connection): boolean {
+    return open.get(conn)?.knowsOpen === true;
+  }
+
+  /** The field `open` of an answer to `conn`: none for a page that does not know open rooms. */
+  function openField(conn: Connection, room: Room): { open?: boolean } {
+    return knowsOpen(conn) ? { open: room.open } : {};
   }
 
   /** The room no longer admits new players; its code stays in use while it lives. */
@@ -308,6 +347,7 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
         player: seat,
         present: presentIds(target),
         rejoin: true,
+        ...openField(conn, target),
       });
       for (const other of present) send(other, { kind: 'returned', player: seat });
       return;
@@ -331,7 +371,13 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
       const present = others(target, conn);
       target.seats[free] = { conn, heldUntil: null, awaitingState: false };
       byConn.set(conn, target);
-      send(conn, { kind: 'joined', code: target.code, player: free, present: presentIds(target) });
+      send(conn, {
+        kind: 'joined',
+        code: target.code,
+        player: free,
+        present: presentIds(target),
+        ...openField(conn, target),
+      });
       for (const other of present) send(other, { kind: 'arrived', player: free });
     }
   }
@@ -387,6 +433,7 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
       send(conn, { kind: 'error', reason: 'bad' });
       return;
     }
+    if ('site' in message && message.site !== null) record.knowsOpen = true;
     switch (message.kind) {
       case 'alive':
         return;
@@ -401,6 +448,8 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
         const created: Room = {
           code: drawCode(),
           version: message.version,
+          site: message.site,
+          open: false,
           seats: [
             { conn, heldUntil: null, awaitingState: false },
             emptySeat(),
@@ -413,12 +462,25 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
         byCode.set(created.code, created);
         byConn.set(conn, created);
         live.add(created);
-        send(conn, { kind: 'created', code: created.code, player: 0 });
+        send(conn, {
+          kind: 'created',
+          code: created.code,
+          player: 0,
+          ...openField(conn, created),
+        });
         return;
       }
       case 'join':
         if (room !== undefined) break;
         join(conn, message);
+        return;
+      case 'open':
+        if (room === undefined || room.seats[0]!.conn !== conn) break;
+        if (room.phase === 'run') return;
+        room.open = message.open;
+        for (const other of others(room, conn)) {
+          if (knowsOpen(other)) send(other, { kind: 'open', open: room.open });
+        }
         return;
       case 'begin':
         if (room === undefined || room.seats[0]!.conn !== conn) break;
@@ -466,7 +528,7 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
     open(conn, now = clock) {
       if (open.size >= MAX_CONNECTIONS) return false;
       clock = Math.max(clock, now);
-      open.set(conn, { lastHeard: now, askedAt: null, frames: [], next: 0 });
+      open.set(conn, { lastHeard: now, askedAt: null, knowsOpen: false, frames: [], next: 0 });
       return true;
     },
     receive,
