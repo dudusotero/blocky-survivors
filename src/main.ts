@@ -87,6 +87,7 @@ const coop =
         () => performance.now(),
         connect,
         window.location.origin + window.location.pathname,
+        window.location.host,
       );
 
 const gameOptions = {

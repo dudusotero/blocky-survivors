@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { hashState } from '../../src/core/hash';
-import { REJOIN_MS, RELAY_SILENCE_MS, RETRY_MS, STATE_WAIT_MS } from '../../src/net/coop';
+import {
+  createCoop,
+  REJOIN_MS,
+  RELAY_SILENCE_MS,
+  RETRY_MS,
+  STATE_WAIT_MS,
+} from '../../src/net/coop';
 import type { LockstepSession } from '../../src/net/session';
+import type { Connect, SocketHandlers } from '../../src/net/socket';
 import {
   createAndJoin,
   createHarness,
@@ -597,5 +604,195 @@ describe('chat routing (specs/027-coop-quick-chat T005, research.md R1, R2)', ()
     h.now += 500;
     createAndJoin(h);
     expect(h.host.coop.sendChat(1)).toBe(true);
+  });
+});
+
+describe('open rooms (specs/033-open-rooms T011, T012)', () => {
+  /** One page with a relay the test plays: what it sent with the time, and the socket's handlers. */
+  function scripted() {
+    let now = 0;
+    const sockets: SocketHandlers[] = [];
+    const sent: { at: number; socket: number; kind: string; [field: string]: unknown }[] = [];
+    const connect: Connect = (_address, handlers) => {
+      const socket = sockets.push(handlers) - 1;
+      return {
+        send: (text) => sent.push({ at: now, socket, ...(JSON.parse(text) as { kind: string }) }),
+        close() {},
+      };
+    };
+    const coop = createCoop('ws://test', '1', () => now, connect, '', 'game.example');
+    return {
+      coop,
+      sockets,
+      sent,
+      /** Ticks every 250 ms until `to`, as main.ts does; `each` runs after every tick. */
+      until(to: number, each = () => {}) {
+        while (now < to) {
+          now += 250;
+          coop.tick();
+          each();
+        }
+      },
+      say: (message: object) => sockets.at(-1)!.onMessage(JSON.stringify(message)),
+      asked: () => sent.filter((m) => m.kind === 'list').map((m) => m.at),
+    };
+  }
+
+  const ROOMS = [{ code: 'ABCD', players: 2 }];
+
+  it('takes a relay that leaves open out for one without open rooms, and marks its own messages', () => {
+    const page = scripted();
+    expect(page.coop.view()).toMatchObject({ knowsOpen: null, open: false, runOpen: false });
+    page.coop.createRoom();
+    page.sockets[0]!.onOpen();
+    page.say({ kind: 'created', code: 'ABCD', player: 0 });
+    expect(page.coop.view()).toMatchObject({ role: 'host', knowsOpen: false, open: false });
+    page.coop.setOpen(true);
+    expect(page.coop.view().open).toBe(false);
+    expect(page.sent).toEqual([
+      { at: 0, socket: 0, kind: 'create', version: '1', site: 'game.example' },
+    ]);
+  });
+
+  it("shows the host's switch on every page and keeps it after a run", () => {
+    const h = createHarness(3);
+    createAndJoin(h);
+    const views = () => h.browsers.map((b) => b.coop.view());
+    expect(views().map(({ knowsOpen, open }) => [knowsOpen, open])).toEqual(
+      Array(3).fill([true, false]),
+    );
+    h.guest.coop.setOpen(true);
+    h.pump();
+    expect(views().map(({ open }) => open)).toEqual([false, false, false]);
+    h.host.coop.setOpen(true);
+    h.pump();
+    expect(views().map(({ open }) => open)).toEqual([true, true, true]);
+    expect(startRun(h)).toBe(true);
+    for (const { coop } of h.browsers) {
+      coop.endRun();
+      coop.back();
+    }
+    h.pump();
+    expect(views().map(({ open }) => open)).toEqual([true, true, true]);
+    h.host.coop.setOpen(false);
+    h.pump();
+    expect(views().map(({ open }) => open)).toEqual([false, false, false]);
+  });
+
+  it.each([true, false])('knows after a reload whether the run began open: %s', (open) => {
+    const h = createHarness();
+    createAndJoin(h);
+    h.host.coop.setOpen(open);
+    h.pump();
+    expect(startRun(h)).toBe(true);
+    runSteps(h, 30);
+    const back = h.reload('guest');
+    runFor(h, 3000);
+    expect(back.coop.view()).toMatchObject({ connection: 'open', runSeat: 1, runOpen: open });
+    expect(h.host.coop.view().runOpen).toBe(open);
+    h.host.coop.leave();
+    expect(h.host.coop.view()).toMatchObject({ open: false, runOpen: false });
+  });
+
+  it('asks at once and then every 4 s on one connection, for 60 s', () => {
+    const page = scripted();
+    page.until(1000);
+    expect(page.sockets).toHaveLength(0);
+    page.coop.browse(true);
+    page.sockets[0]!.onOpen();
+    page.say({ kind: 'rooms', list: ROOMS });
+    expect(page.coop.view()).toMatchObject({ knowsOpen: true, rooms: ROOMS, busy: false });
+    page.until(61_000);
+    expect(page.asked()).toEqual(Array.from({ length: 16 }, (_, i) => 1000 + i * 4000));
+    expect(page.sockets).toHaveLength(1);
+    expect(page.sent[0]).toMatchObject({ kind: 'list', version: '1', site: 'game.example' });
+  });
+
+  it('asks nothing while hidden, off the menu or in a room', () => {
+    const page = scripted();
+    page.coop.browse(true);
+    page.sockets[0]!.onOpen();
+    page.coop.setPageHidden(true);
+    page.until(20_000);
+    expect(page.asked()).toEqual([0]);
+    page.coop.setPageHidden(false);
+    expect(page.asked()).toEqual([0, 20_000]);
+    page.coop.browse(false);
+    page.until(40_000);
+    page.coop.browse(true);
+    expect(page.asked()).toEqual([0, 20_000, 40_000]);
+    for (let n = 0; n < 3; n += 1) page.say({ kind: 'rooms', list: ROOMS });
+    page.coop.createRoom();
+    expect(page.coop.view().busy).toBe(true);
+    page.until(50_000);
+    page.say({ kind: 'created', code: 'ABCD', player: 0, open: false });
+    expect(page.coop.view()).toMatchObject({ busy: false, role: 'host' });
+    page.until(60_000);
+    expect(page.asked()).toEqual([0, 20_000, 40_000]);
+    expect(page.sockets).toHaveLength(1);
+  });
+
+  it('is quiet about a connection that closes on the menu and asks again after 10 s', () => {
+    const page = scripted();
+    page.coop.browse(true);
+    page.sockets[0]!.onOpen();
+    page.say({ kind: 'rooms', list: ROOMS });
+    page.until(2000);
+    page.sockets[0]!.onClose();
+    expect(page.coop.view()).toMatchObject({ notice: null, rooms: ROOMS });
+    page.until(11_750);
+    expect(page.sockets).toHaveLength(1);
+    page.until(12_000);
+    expect(page.sockets).toHaveLength(2);
+    // The next connection fails, and then one with a join on its way does.
+    page.sockets[1]!.onClose();
+    expect(page.coop.view().notice).toBeNull();
+    page.until(22_000);
+    page.coop.joinRoom('ABCD');
+    page.sockets[2]!.onClose();
+    expect(page.coop.view()).toMatchObject({ notice: 'connectionLost', busy: false });
+  });
+
+  it('takes a list off after 15 s', () => {
+    const page = scripted();
+    page.coop.browse(true);
+    page.sockets[0]!.onOpen();
+    page.say({ kind: 'rooms', list: ROOMS });
+    page.until(15_000);
+    expect(page.coop.view().rooms).toEqual(ROOMS);
+    page.until(15_250);
+    expect(page.coop.view().rooms).toBeNull();
+  });
+
+  it('stops asking a relay that does not know the question, and the create after it goes on', () => {
+    const page = scripted();
+    page.coop.browse(true);
+    page.coop.createRoom();
+    page.sockets[0]!.onOpen();
+    page.say({ kind: 'error', reason: 'bad' });
+    expect(page.coop.view()).toMatchObject({ knowsOpen: false, notice: null, busy: true });
+    page.say({ kind: 'created', code: 'ABCD', player: 0 });
+    expect(page.coop.view().role).toBe('host');
+    page.coop.leave();
+    page.coop.browse(false);
+    page.coop.browse(true);
+    page.until(20_000);
+    expect(page.asked()).toEqual([0]);
+  });
+
+  it('keeps the list when a join on the same connection is refused, and sends no seat', () => {
+    const page = scripted();
+    page.coop.browse(true);
+    page.sockets[0]!.onOpen();
+    page.say({ kind: 'rooms', list: ROOMS });
+    page.coop.joinRoom('ABCD');
+    page.say({ kind: 'error', reason: 'started' });
+    expect(page.coop.view()).toMatchObject({ notice: 'started', rooms: ROOMS, busy: false });
+    page.until(4000);
+    expect(page.sent).toEqual([
+      { at: 0, socket: 0, kind: 'list', version: '1', site: 'game.example' },
+      { at: 0, socket: 0, kind: 'join', code: 'ABCD', version: '1', site: 'game.example' },
+      { at: 4000, socket: 0, kind: 'list', version: '1', site: 'game.example' },
+    ]);
   });
 });

@@ -6,8 +6,10 @@ import {
   encode,
   isRoomCode,
   MAX_PLAYERS,
+  MAX_SITE_LENGTH,
   parseRelayMessage,
   type ClientMessage,
+  type ListedRoom,
   type PeerMessage,
   type RelayMessage,
   type RunSetup,
@@ -56,6 +58,13 @@ export const REJOIN_MS = GONE_HOLD_MS;
 export const STATE_WAIT_MS = 5000;
 /** The namer sends the state this many steps after it heard `returned` (research.md R8). */
 export const REJOIN_LEAD = 60;
+
+/** The menu asks for the open rooms this long after its last question (specs/033-open-rooms FR-001). */
+export const LIST_MS = 4000;
+/** After the menu's connection failed or closed, the next question waits this long (FR-001). */
+export const LIST_RETRY_MS = 10000;
+/** A list older than this is taken off the screen (FR-001). */
+export const LIST_OLD_MS = 15000;
 
 /** The last rejoin of this page (specs/022-coop-revive-four contracts/debug-api.md `room.rejoin`). */
 export interface RejoinInfo {
@@ -108,6 +117,22 @@ export interface CoopView {
    * asks for (specs/031-coop-wait-reconnect research.md R8).
    */
   readonly runSeat: number | null;
+  /**
+   * Whether the relay knows open rooms (specs/033-open-rooms): null until it has answered; false
+   * stays for the page load.
+   */
+  readonly knowsOpen: boolean | null;
+  /** The room is open to everyone now; false outside a room. */
+  readonly open: boolean;
+  /** The current run is an open room's, fixed at its start; false outside a room. */
+  readonly runOpen: boolean;
+  /**
+   * The open rooms in the relay's order (fullest first, then oldest first), or null: none yet, older
+   * than `LIST_OLD_MS`, or `browse` is off.
+   */
+  readonly rooms: readonly ListedRoom[] | null;
+  /** A create or join is on its way. */
+  readonly busy: boolean;
 }
 
 export interface Coop {
@@ -123,12 +148,23 @@ export interface Coop {
   roster(): readonly { id: number; tag: string; hero: HeroKind | null; status: PlayerStatus }[];
   /** Whether the host may start now: at least two present, every one picked and on the room screen. */
   canStart(): boolean;
+  /**
+   * The menu's list is on screen (specs/033-open-rooms research.md R5): asks the relay for the open
+   * rooms at once and then every `LIST_MS`, while the page is visible, outside a room, with no create
+   * or join on its way and unless the relay does not know open rooms. Off forgets the list.
+   */
+  browse(on: boolean): void;
   createRoom(): void;
   /**
    * Joins the room `code`; an invalid code gives the notice `notFound` at once. `seat` is the seat a
    * reloaded page had in its run (specs/031-coop-wait-reconnect research.md R8).
    */
   joinRoom(code: string, seat?: number): void;
+  /**
+   * The switch "Open to everyone" (specs/033-open-rooms FR-002): host only, with a relay that knows
+   * open rooms and no run live; otherwise nothing happens.
+   */
+  setOpen(on: boolean): void;
   pick(hero: HeroKind): void;
   /**
    * Host only, once `canStart`: sends `begin` and the setup (the present seats added) and starts
@@ -160,7 +196,8 @@ export interface Coop {
   resume(): void;
   /**
    * The page's clock, about four times a second from main.ts: the keep-alive once a second, the
-   * relay silence check, rejoin attempts, the rejoin deadline and the state wait (research.md R10).
+   * relay silence check, rejoin attempts, the rejoin deadline and the state wait (research.md R10),
+   * and the menu's questions for the open rooms.
    */
   tick(): void;
   /**
@@ -220,7 +257,8 @@ type Held =
 /**
  * A coop service for the relay at `address`, sending the game `version`; `clock` gives
  * milliseconds, `connect` opens the socket, `pageBase` is the page address without its query
- * (for the room link).
+ * (for the room link); `site` is the host of the page's address: the relay lists a room only to pages
+ * of the same site (specs/033-open-rooms).
  */
 export function createCoop(
   address: string,
@@ -228,7 +266,10 @@ export function createCoop(
   clock: () => number,
   connect: Connect,
   pageBase = '',
+  site = '',
 ): Coop {
+  /** Cut on every page alike, so a longer address is no `bad` message. */
+  const ownSite = site.slice(0, MAX_SITE_LENGTH);
   let socket: Socket | null = null;
   /** The socket's own state; the view shows `rejoining` over it while a rejoin is on. */
   let connection: Exclude<CoopConnection, 'rejoining'> = 'closed';
@@ -269,6 +310,16 @@ export function createCoop(
   let chatListener: ChatListener | null = null;
   /** The time of this page's last accepted chat send (research.md R2). */
   let lastChatAt: number | null = null;
+  let knowsOpen: boolean | null = null;
+  let open = false;
+  let runOpen = false;
+  let browsing = false;
+  /** The menu's next question is due at this time. */
+  let nextAsk = -Infinity;
+  /** Questions not answered yet on this connection; the relay answers in order. */
+  let unanswered = 0;
+  let listed: readonly ListedRoom[] | null = null;
+  let listedAt = 0;
 
   function seat(id: number, change: Partial<CoopSeat>): void {
     const current = players[id];
@@ -276,6 +327,12 @@ export function createCoop(
     const next = [...players];
     next[id] = { ...current, ...change };
     players = next;
+  }
+
+  /** The relay's `created` or `joined` says whether it knows open rooms, and the room's switch. */
+  function learnOpen(value: boolean | undefined): void {
+    knowsOpen = knowsOpen !== false && value !== undefined;
+    open = value ?? false;
   }
 
   function setInRoom(id: number, value: boolean): void {
@@ -303,6 +360,8 @@ export function createCoop(
     setup = null;
     session = null;
     runLive = false;
+    open = false;
+    runOpen = false;
     stateSteps.clear();
     lastState = null;
     // A new room starts with no chat sent (specs/027-coop-quick-chat, PR #196 review).
@@ -315,6 +374,7 @@ export function createCoop(
     socket = null;
     connection = 'closed';
     queue.length = 0;
+    unanswered = 0;
   }
 
   /**
@@ -350,8 +410,11 @@ export function createCoop(
     socket = null;
     connection = 'closed';
     queue.length = 0;
+    unanswered = 0;
+    nextAsk = clock() + LIST_RETRY_MS;
     if (rejoining || runLive) startRejoin(clock());
-    else lose();
+    // On the menu with no create or join on its way it shows nothing (specs/033-open-rooms FR-001).
+    else if (role !== null || pending) lose();
   }
 
   function openSocket(): void {
@@ -378,6 +441,18 @@ export function createCoop(
     if (rejoining && socket === null) return;
     queue.push(text);
     if (socket === null) openSocket();
+  }
+
+  /** The menu's question for the open rooms, when it is due (see `browse`). */
+  function askForRooms(): void {
+    if (!browsing || pageHidden || role !== null || pending || rejoining) return;
+    // A connection still opening already carries the question.
+    if (knowsOpen === false || connection === 'connecting') return;
+    const now = clock();
+    if (now < nextAsk) return;
+    nextAsk = now + LIST_MS;
+    unanswered += 1;
+    sendClient({ kind: 'list', version, site: ownSite });
   }
 
   function sendPeer(message: PeerMessage | null): void {
@@ -409,6 +484,7 @@ export function createCoop(
     inRoom = inRoom.map(() => false);
     runs += 1;
     runLive = true;
+    runOpen = open;
     stateSteps.clear();
     lastState = null;
     if (pageHidden) session.pause().forEach(sendPeer);
@@ -577,6 +653,7 @@ export function createCoop(
     switch (message.kind) {
       case 'created':
         pending = false;
+        learnOpen(message.open);
         code = message.code;
         role = 'host';
         local = 0;
@@ -586,7 +663,10 @@ export function createCoop(
       case 'joined':
         if (!pending) return lose();
         pending = false;
+        learnOpen(message.open);
         if (message.rejoin === true) {
+          // During a run `open` says whether the run began open.
+          runOpen = open;
           // The seat is back: the run state comes from the namer within 5 s (research.md R8).
           code = message.code;
           role ??= message.player === 0 ? 'host' : 'guest';
@@ -616,6 +696,16 @@ export function createCoop(
         if (hero !== null) sendPeer({ kind: 'pick', hero });
         return;
       }
+      case 'rooms':
+        unanswered -= 1;
+        knowsOpen = true;
+        if (!browsing) return;
+        listed = message.list;
+        listedAt = clock();
+        return;
+      case 'open':
+        open = message.open;
+        return;
       case 'returned':
         playerReturned(message.player);
         return;
@@ -646,6 +736,14 @@ export function createCoop(
         stateArrived(message.data);
         return;
       case 'error':
+        if (message.reason === 'bad' && unanswered > 0) {
+          // A relay from before open rooms: no more questions in this page load, and a create or join
+          // sent after the question goes on (contracts/relay-protocol.md "Old and new together").
+          unanswered -= 1;
+          knowsOpen = false;
+          listed = null;
+          return;
+        }
         if (message.reason === 'tooLarge' || message.reason === 'bad') return lose();
         pending = false;
         if (rejoining) {
@@ -677,6 +775,7 @@ export function createCoop(
   }
 
   function tick(): void {
+    askForRooms();
     if (role === null && !rejoining) return;
     const now = clock();
     if (rejoining) {
@@ -692,7 +791,7 @@ export function createCoop(
       if (socket === null && nextAttempt !== null && now >= nextAttempt && code !== null) {
         nextAttempt = null;
         pending = true;
-        queue.push(encode({ kind: 'join', code, version, seat: local }));
+        queue.push(encode({ kind: 'join', code, version, seat: local, site: ownSite }));
         openSocket();
       }
     } else if (runLive && connection === 'open' && now - lastFromRelay >= RELAY_SILENCE_MS) {
@@ -726,6 +825,11 @@ export function createCoop(
             : null,
         awaitingState: stateDue !== null,
         runSeat: runLive || rejoining ? local : null,
+        knowsOpen,
+        open,
+        runOpen,
+        rooms: listed !== null && now - listedAt <= LIST_OLD_MS ? listed : null,
+        busy: pending,
       };
     },
     get session() {
@@ -749,11 +853,19 @@ export function createCoop(
         .map(({ id, tag, hero }) => ({ id, tag, hero, status: 'here' as const }));
     },
     canStart,
+    browse(on) {
+      if (browsing === on) return;
+      browsing = on;
+      listed = null;
+      if (!on) return;
+      nextAsk = -Infinity;
+      askForRooms();
+    },
     createRoom() {
       if (role !== null || pending || rejoining) return;
       notice = null;
       pending = true;
-      sendClient({ kind: 'create', version });
+      sendClient({ kind: 'create', version, site: ownSite });
     },
     joinRoom(roomCode, seat) {
       if (role !== null || pending || rejoining) return;
@@ -767,8 +879,15 @@ export function createCoop(
         kind: 'join',
         code: roomCode,
         version,
+        site: ownSite,
         ...(seat === undefined ? {} : { seat }),
       });
+    },
+    setOpen(on) {
+      if (role !== 'host' || knowsOpen !== true || runLive) return;
+      if (connection !== 'open' || rejoining || open === on) return;
+      open = on;
+      sendClient({ kind: 'open', open: on });
     },
     pick(hero) {
       if (role === null) return;
@@ -846,6 +965,7 @@ export function createCoop(
     tick,
     setPageHidden(hidden) {
       pageHidden = hidden;
+      askForRooms();
     },
     clearNotice() {
       notice = null;
