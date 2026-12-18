@@ -11,10 +11,13 @@ import {
   offerCardParts,
   offerCards,
   OFFER_MARGIN,
+  waitingLeave,
   waitingPlace,
   type CardRect,
 } from '../ui/offerLayout';
-import { cardText, TEXT } from '../ui/text';
+import type { ButtonRect } from '../ui/optionsLayout';
+import { cardText, COOP_TEXT, TEXT } from '../ui/text';
+import { bounds } from './GiveUpPanel';
 
 const DIM_ALPHA = 0.75;
 const HIGHLIGHT_WIDTH = 4;
@@ -80,6 +83,10 @@ export class OfferPanel {
   private readonly checkLabel: Phaser.GameObjects.Text;
   private readonly checkKeyBack: Phaser.GameObjects.Rectangle;
   private readonly checkKey: Phaser.GameObjects.Text;
+  /** Leave on the waiting screen (specs/034-open-room-cases FR-005). */
+  private readonly leaveButton: Phaser.GameObjects.Rectangle;
+  private readonly leaveLabel: Phaser.GameObjects.Text;
+  private readonly leaveHint: Phaser.GameObjects.Text;
   private breatherAlone = false;
   /** Whether the panel shows the waiting line of a held run in a room instead of cards. */
   private waitingShown = false;
@@ -103,6 +110,15 @@ export class OfferPanel {
         align: 'center',
       })
       .setOrigin(0.5, 0);
+    this.leaveButton = scene.add
+      .rectangle(0, 0, 1, 1, UI_COLORS.button)
+      .setStrokeStyle(HIGHLIGHT_WIDTH, UI_COLORS.cardHighlight);
+    this.leaveLabel = scene.add
+      .text(0, 0, COOP_TEXT.leave, textStyle(20, TEXT_STYLE.color, true))
+      .setOrigin(0.5);
+    this.leaveHint = scene.add
+      .text(0, 0, COOP_TEXT.friendPausedHint, textStyle(16, TEXT_STYLE.mutedColor, false))
+      .setOrigin(0.5, 0);
     this.checkRow = scene.add.rectangle(0, 0, 1, 1, UI_COLORS.card).setOrigin(0, 0);
     this.checkBox = scene.add
       .rectangle(0, 0, 1, 1, UI_COLORS.overlay)
@@ -122,6 +138,9 @@ export class OfferPanel {
     const objects: Phaser.GameObjects.GameObject[] = [
       this.dim,
       this.title,
+      this.leaveButton,
+      this.leaveLabel,
+      this.leaveHint,
       this.hint,
       this.checkRow,
       this.checkBox,
@@ -163,6 +182,27 @@ export class OfferPanel {
     this.container = scene.add.container(0, 0, objects).setVisible(false);
   }
 
+  /**
+   * Shows or hides Leave on the waiting screen, and its hint (specs/034-open-room-cases FR-005);
+   * `showWaiting` and `show` begin without them.
+   */
+  setLeave(shown: boolean, hint = false): void {
+    this.leaveButton.setVisible(shown);
+    this.leaveLabel.setVisible(shown);
+    this.leaveHint.setVisible(shown && hint);
+  }
+
+  /** Where Leave is drawn, or null while the waiting screen has none. */
+  get leave(): CardRect | null {
+    if (!this.waiting || !this.leaveButton.visible) return null;
+    return waitingLeave(this.width, this.height).button;
+  }
+
+  /** Drawn bounds of the waiting line, and the place of Leave's hint. */
+  waitingBounds(): { line: ButtonRect; hint: ButtonRect } {
+    return { line: bounds(this.title), hint: bounds(this.leaveHint) };
+  }
+
   /** Whether the waiting line is shown (specs/021-online-coop FR-005). */
   get waiting(): boolean {
     return this.waitingShown && this.container.visible;
@@ -174,6 +214,7 @@ export class OfferPanel {
    */
   showWaiting(line: string): void {
     this.hide();
+    this.setLeave(false);
     this.waitingShown = true;
     this.title.setText(line).setFontSize(waitingPlace(1, 1).size).setOrigin(0.5, 0.5);
     this.hint.setVisible(false);
@@ -218,6 +259,7 @@ export class OfferPanel {
   /** Shows `offer` with the first card highlighted (and, for Breather alone, the checkbox unticked). */
   show(offer: readonly Card[], heading: string = TEXT.levelUp): void {
     this.waitingShown = false;
+    this.setLeave(false);
     this.title.setText(heading).setFontSize(32).setOrigin(0.5, 1).setWordWrapWidth(null);
     this.hint.setVisible(true);
     this.count = Math.min(offer.length, this.cardObjects.length);
@@ -314,6 +356,12 @@ export class OfferPanel {
     if (this.waitingShown) {
       const place = waitingPlace(width, height);
       this.title.setWordWrapWidth(place.wrap).setAlign('center').setPosition(place.x, place.y);
+      const { button, hint } = waitingLeave(width, height);
+      const x = button.x + button.width / 2;
+      const y = button.y + button.height / 2;
+      this.leaveButton.setSize(button.width, button.height).setPosition(x, y);
+      this.leaveLabel.setPosition(x, y);
+      this.leaveHint.setPosition(hint.x, hint.y);
       this.cards = [];
       this.checkbox = null;
       return;

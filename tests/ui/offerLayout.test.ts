@@ -10,12 +10,16 @@ import {
   OFFER_MARGIN,
   offerCardParts,
   offerCards,
+  waitingLeave,
   waitingPlace,
   type CardRect,
 } from '../../src/ui/offerLayout';
 import { hudLayout, slotsShown } from '../../src/ui/hudLayout';
 import { FUSED_KINDS, WEAPON_TOP_LEVEL } from '../../src/core/items';
 import type { Card } from '../../src/core/types';
+import { bossArrow, BOSS_ARROW_HALF, bossHudLayout } from '../../src/ui/bossHudLayout';
+import { runChatButton } from '../../src/ui/chatLayout';
+import { rectsOverlap } from '../../src/ui/pauseLayout';
 import { cardText, COOP_TEXT } from '../../src/ui/text';
 
 function expectInside(cards: readonly CardRect[], width: number, height: number): void {
@@ -335,4 +339,36 @@ describe('waitingPlace (specs/021-online-coop T030)', () => {
       expect(place.x).toBe(rect.x + rect.width / 2);
     },
   );
+});
+
+describe('waitingLeave (specs/034-open-room-cases FR-006)', () => {
+  it.each([
+    [1280, 720],
+    [390, 844],
+    [844, 390],
+  ] as const)('is a thumb-sized button clear of everything on the screen at %i×%i', (w, h) => {
+    const { button, hint } = waitingLeave(w, h);
+    expect(Math.min(button.width, button.height)).toBeGreaterThanOrEqual(44);
+    expect(button.x).toBeGreaterThanOrEqual(0);
+    expect(button.x + button.width).toBeLessThanOrEqual(w);
+    // One line of 16 px under the button.
+    expect(hint.y).toBeGreaterThanOrEqual(button.y + button.height);
+    expect(hint.y + 24).toBeLessThanOrEqual(h);
+    // "Your 30 s are used up." is centred at 0.3 of the height, at most two lines of 20 px.
+    const usedUp = { x: 0, y: h * 0.3 - 36, width: w, height: 72 };
+    for (const skill of ['indicator', 'button'] as const) {
+      const hud = bossHudLayout(w, h, true, [], skill);
+      for (const part of [...hud.avoid, runChatButton(w, h), usedUp, waitingPlace(w, h).rect]) {
+        expect(rectsOverlap(button, part)).toBe(false);
+      }
+      for (let degrees = 0; degrees < 360; degrees += 1) {
+        const angle = (degrees * Math.PI) / 180;
+        const far = [w / 2 + 2000 * Math.cos(angle), h / 2 + 2000 * Math.sin(angle)] as const;
+        const { x, y } = bossArrow(...far, w, h, hud.avoid)!;
+        const side = 2 * BOSS_ARROW_HALF;
+        const arrow = { x: x - side / 2, y: y - side / 2, width: side, height: side };
+        expect(rectsOverlap(button, arrow), `${degrees}°`).toBe(false);
+      }
+    }
+  });
 });

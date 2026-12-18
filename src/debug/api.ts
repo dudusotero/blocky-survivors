@@ -238,9 +238,12 @@ export interface PauseSnapshot {
   /**
    * Which one is shown; `friendPaused` is the friend's pause screen in a room
    * (specs/021-online-coop/contracts/debug-api.md), `waitingForGone` the screen of a run that waits
-   * for the last player standing (specs/031-coop-wait-reconnect/contracts/debug-api.md).
+   * for the last player standing (specs/031-coop-wait-reconnect/contracts/debug-api.md),
+   * `waitingForChoice` the waiting screen for a choice while it has Leave
+   * (specs/034-open-room-cases/contracts/debug-api.md).
    */
-  readonly screen: 'pause' | 'confirm' | 'friendPaused' | 'rejoining' | 'waitingForGone';
+  readonly screen:
+    'pause' | 'confirm' | 'friendPaused' | 'rejoining' | 'waitingForGone' | 'waitingForChoice';
   /**
    * On the rejoining screen (specs/022-coop-revive-four) and the waiting screen: whole seconds left
    * of the 60.
@@ -255,7 +258,8 @@ export interface PauseSnapshot {
   readonly hint: Rect;
   /**
    * Each button with its touch rectangle: pause → options, mute, giveUp; confirm → giveUp, back. In
-   * a room giveUp is named leave, and friendPaused, rejoining and waitingForGone → leave.
+   * a room giveUp is named leave, and friendPaused, rejoining, waitingForGone and waitingForChoice
+   * → leave.
    */
   readonly buttons: readonly {
     readonly name: 'options' | 'mute' | 'giveUp' | 'back' | 'leave';

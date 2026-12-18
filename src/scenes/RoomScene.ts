@@ -11,12 +11,17 @@ import { placeRoomBubbles, type PlacedRoomBubble } from '../ui/chatBubbleLayout'
 import { CHAT_CLOSED, type ChatInputState, chatKey, chatKeyName } from '../ui/chatInput';
 import { chatList, chatTargetAt, type ChatItemRect, type ChatTarget } from '../ui/chatLayout';
 import {
-  keepHighlight,
-  type ListHighlight,
+  forgetLost,
+  keepPress,
+  keepSelection,
+  linkRefused,
+  type ListSelection,
   menuEnter,
-  moveHighlight,
+  moveSelection,
+  NO_SELECTION,
   releasedRoom,
   roomAt,
+  type RowPress,
 } from '../ui/openListInput';
 import { rectContains } from '../ui/optionsLayout';
 import { codeFromInput } from '../ui/roomCode';
@@ -109,8 +114,9 @@ function randomSeed(): number {
  * for both so the room's lifecycle stays in one place; the room itself lives in the coop service.
  * **Menu**: Create room, a code field (an HTML input placed over the layout's field, so a phone
  * raises its keyboard) with Join room, Back, a notice line and, unless the relay does not know open
- * rooms, the list of open rooms (specs/033-open-rooms FR-001): a tap or click on a row joins it, Up
- * and Down highlight one; Enter joins the typed code, else the highlighted room, else creates a room;
+ * rooms, the list of open rooms (specs/033-open-rooms FR-001): a tap or click on a row joins it, a
+ * swipe does not, Up and Down highlight one; Enter joins the typed code, else the highlighted room,
+ * says once that a highlighted room has gone (specs/034-open-room-cases), else creates a room;
  * Escape goes back. **Room**: the code with Copy link, the three hero cards with
  * each player's pick tagged P1 to P4 (and You for this page's player, specs/022-coop-revive-four
  * FR-002), a status line, Start (host only, Enter) and Leave
@@ -257,6 +263,8 @@ export class RoomScene extends Phaser.Scene {
     input.addEventListener('input', () => {
       const clean = codeFromInput(input.value);
       if (clean !== input.value) input.value = clean;
+      fromLink = false;
+      selection = forgetLost(selection);
     });
     document.body.appendChild(input);
     let field: Rect = { x: 0, y: 0, width: 0, height: 0 };
@@ -288,8 +296,10 @@ export class RoomScene extends Phaser.Scene {
     const hasList = (): boolean => view().knowsOpen !== false;
     let list: OpenMenuLayout | null = null;
     let drawnRooms: readonly ListedRoom[] = [];
-    let listHighlight: ListHighlight = null;
-    let rowPress: { readonly pointerId: number; readonly code: string } | null = null;
+    let selection: ListSelection = NO_SELECTION;
+    let rowPress: RowPress | null = null;
+    /** The code in the field is a link's, untouched by the player (specs/034-open-room-cases FR-002). */
+    let fromLink = false;
 
     const placeButton = (b: Button, rect: Rect): void => {
       b.rect = rect;
@@ -421,6 +431,7 @@ export class RoomScene extends Phaser.Scene {
     };
     const act = (name: ButtonName): void => {
       if (leaving || !buttons[name].enabled) return;
+      selection = forgetLost(selection);
       if (name === 'create') {
         coop.createRoom();
       } else if (name === 'join') {
@@ -521,6 +532,10 @@ export class RoomScene extends Phaser.Scene {
       // straight to the run (specs/022-coop-revive-four FR-005).
       mode = v.role === null || v.awaitingState ? 'menu' : 'room';
       const menu = mode === 'menu';
+      if (fromLink && linkRefused(v)) {
+        fromLink = false;
+        input.value = '';
+      }
       listen(!menu);
       coop.browse(menu);
       for (const name of menuButtons) {
@@ -591,7 +606,7 @@ export class RoomScene extends Phaser.Scene {
     const drawList = (v: CoopView, menu: boolean): void => {
       const shown = menu && list !== null;
       drawnRooms = shown ? (v.rooms ?? []).slice(0, list?.rows.length) : [];
-      listHighlight = keepHighlight(listHighlight, drawnRooms);
+      selection = menu ? keepSelection(selection, drawnRooms) : NO_SELECTION;
       listHeading.setVisible(shown);
       listText
         .setVisible(shown && drawnRooms.length === 0)
@@ -601,7 +616,7 @@ export class RoomScene extends Phaser.Scene {
         for (const part of [row.back, row.code, row.players]) part.setVisible(entry !== undefined);
         if (entry === undefined) return;
         row.back.setAlpha(free(v) ? 1 : 0.5);
-        if (entry.code === listHighlight) {
+        if (entry.code === selection.code) {
           row.back.setStrokeStyle(HIGHLIGHT_WIDTH, UI_COLORS.cardHighlight);
         } else {
           row.back.setStrokeStyle();
@@ -650,7 +665,7 @@ export class RoomScene extends Phaser.Scene {
                   text: openRoomRow(code, players),
                   rect: { ...list!.rows[i]!.rect },
                 })),
-                highlighted: listHighlight,
+                highlighted: selection.code,
                 text: drawnRooms.length === 0 ? listText.text : null,
               }
             : null,
@@ -663,6 +678,7 @@ export class RoomScene extends Phaser.Scene {
     // before the first drawing, which asks for the open rooms when no join is on its way.
     if (this.joinCode !== null && view().role === null) {
       input.value = this.joinCode;
+      fromLink = true;
       coop.joinRoom(this.joinCode, this.reloadSeat);
       this.joinCode = null;
     }
@@ -697,14 +713,15 @@ export class RoomScene extends Phaser.Scene {
         leave();
       } else if (mode === 'menu') {
         if (code === KEY.UP || code === KEY.DOWN) {
-          listHighlight = moveHighlight(listHighlight, code === KEY.DOWN ? 1 : -1, drawnRooms);
+          selection = moveSelection(selection, code === KEY.DOWN ? 1 : -1, drawnRooms);
           draw();
         } else if (code === KEY.ENTER) {
           // A typed code, even a partial one, joins (a partial one gives "Room not found"); Enter on
-          // an empty field with no highlighted room creates a room (PR #152 review).
-          const enter = menuEnter(input.value, listHighlight, drawnRooms);
+          // an empty field with no highlighted room creates a room (PR #152 review). For a lost
+          // highlight the empty field is joined, which says "Room not found" and sends nothing.
+          const enter = menuEnter(input.value, selection);
           if (enter.action === 'joinRoom') joinListed(enter.code);
-          else act(enter.action === 'joinTyped' ? 'join' : 'create');
+          else act(enter.action === 'create' ? 'create' : 'join');
         }
       } else if (code === KEY.LEFT || code === KEY.UP || code === KEY.A) {
         pick(Math.max(0, highlight - 1));
@@ -751,11 +768,19 @@ export class RoomScene extends Phaser.Scene {
       const target = targetAt(pointer.x, pointer.y);
       press = target === null ? null : { pointerId: pointer.id, target };
       const row = roomAt(list?.rows ?? [], drawnRooms, pointer.x, pointer.y);
-      rowPress = row === null ? null : { pointerId: pointer.id, code: row };
+      rowPress =
+        row === null ? null : { pointerId: pointer.id, code: row, x: pointer.x, y: pointer.y };
       // A tap outside the field closes the phone's keyboard.
       if (document.activeElement === input) input.blur();
     });
+    /** A pointer that has moved away from where it went down on a row joins nothing (a swipe). */
+    const followRowPress = (pointer: Phaser.Input.Pointer): void => {
+      if (rowPress?.pointerId !== pointer.id) return;
+      rowPress = keepPress(rowPress, pointer.x, pointer.y);
+    };
+    this.input.on(Phaser.Input.Events.POINTER_MOVE, followRowPress);
     const onUp = (pointer: Phaser.Input.Pointer): void => {
+      followRowPress(pointer);
       if (chatPress !== null && chatPress.pointerId === pointer.id) {
         const { target } = chatPress;
         chatPress = null;

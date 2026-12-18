@@ -669,6 +669,10 @@ describe('debug API (contracts/debug-api.md)', () => {
     const paused = api.snapshot().pause!;
     expect(paused.rows).toEqual(rows);
     expect(Object.isFrozen(paused.rows[0])).toBe(true);
+    // Leave on the waiting screen for a choice (specs/034-open-room-cases contracts/debug-api.md).
+    const buttons = [{ name: 'leave', rect: { x: 560, y: 408, width: 160, height: 56 } }] as const;
+    session.view = { ...view, screen: 'waitingForChoice', highlight: null, buttons };
+    expect(api.snapshot().pause).toEqual(session.view);
     // Options (or any other scene) on top: no pause layout.
     scene = 'options';
     expect(api.snapshot().pause).toBeNull();
