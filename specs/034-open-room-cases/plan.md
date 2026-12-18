@@ -71,12 +71,11 @@ specs/034-open-room-cases/
 ```text
 src/ui/openListInput.ts      # the press, the selection with its lost room, Enter, the refused link
 src/ui/offerLayout.ts        # place of Leave under the waiting line
-src/ui/giveUpInput.ts        # the screen's one key
 src/scenes/RoomScene.ts      # uses the menu rules
 src/scenes/GameScene.ts      # Options at the end of the 30 s, Leave while waiting
 src/scenes/OfferPanel.ts     # draws Leave and its hint on the waiting screen
 src/debug/api.ts             # waitingForChoice
-tests/ui/{openListInput,offerLayout,giveUpInput}.test.ts
+tests/ui/{openListInput,offerLayout}.test.ts
 tests/net/scenarios034.test.ts, tests/debug/api.test.ts
 README.md, CLAUDE.md
 ```
