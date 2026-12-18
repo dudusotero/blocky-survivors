@@ -2,6 +2,25 @@
 
 All notable changes to Blocky Survivors, newest first.
 
+## v0.29.0
+
+Small cases of the open rooms list, polished. The game rules and the relay did not change.
+
+**Play it in the browser:** https://blocky-survivors.dudusotero.workers.dev
+
+### For players
+
+- Swiping over the list of open rooms (for example to scroll it on a phone) no longer joins the room under your finger; only a press that stays in place joins (#236, #242).
+- A dead room link no longer gets in the way: the code field is emptied after a refused link, so you can type another code or pick a room from the list at once (#236, #242).
+- Enter no longer creates a new room when the room you had chosen has just gone from the list; it says "Room not found", and the highlight comes back if the room returns (#236, #242).
+- Options closes by itself when your 30 seconds in an open room's run end (#236, #242).
+- While you wait for another player's pause or choice after your own 30 seconds are used up, the screen has a Leave button (#236, #242).
+
+### Under the hood
+
+- Spec 034 (open room small cases) and the follow-up spec for a second return soon after the first in co-op (#240, #241), which are specs only.
+- Spec Kit upgraded to v1.5.1 (#239).
+
 ## v0.28.0
 
 Open rooms: you no longer need a friend's code to play together. "Play together" lists the rooms that are open to everyone, and a host can open theirs with one switch.
