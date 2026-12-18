@@ -6,9 +6,12 @@
 // life, specs/033-open-rooms research.md R3), a gone player's seat held 60 s during a run for its
 // rejoin, the run state of a rejoin forwarded once to that seat, and the limits of
 // specs/023-relay-online (research.md R4: 100 connections, 25 rooms, 60 frames a second from one
-// connection), the same in both relays. A room may be open to everyone (specs/033-open-rooms): only
-// a page that has sent its `site` hears anything about that. Pure: no sockets, the clock comes in as `now` (milliseconds), codes from an injected random source, and nothing
-// logged or stored (a state message is forwarded and forgotten).
+// connection), the same in both relays. A run that was sent for an earlier return of a player never
+// reaches their next connection (specs/035-second-return): of the data it forwards the relay reads
+// only the step that `rejoinAt` names and the step of a `state`. A room may be open to everyone
+// (specs/033-open-rooms): only a page that has sent its `site` hears anything about that. Pure: no
+// sockets, the clock comes in as `now` (milliseconds), codes from an injected random source, and
+// nothing logged or stored (a state message is forwarded and forgotten).
 // relay/server.ts (`pnpm relay`) binds it to WebSockets; relay/worker.ts (the relay Worker) wraps it
 // through relay/hub.ts.
 
@@ -81,6 +84,13 @@ interface Seat {
   awaitingState: boolean;
   /** While `awaitingState`: the player named to answer (specs/033-open-rooms research.md R9). */
   namer: number | null;
+  /** The last step a `rejoinAt` named for this player since they last took the seat, or -1. */
+  named: number;
+  /**
+   * The highest step named for an earlier return of this player, or -1: a run at it or before it came
+   * too late, unless that step is named again (specs/035-second-return research.md R1).
+   */
+  past: number;
 }
 
 interface Room {
@@ -151,7 +161,10 @@ function isSeat(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < MAX_SEATS;
 }
 
-/** The relay's own light parse: a known kind and its fields; `fwd` and `state` data are never inspected. */
+/**
+ * The relay's own light parse: a known kind and its fields. Of `fwd` and `state` data only the step of
+ * a return is read, by `stepNamed` and `isPast`; nothing else is inspected.
+ */
 function parseClient(text: string): ClientMessage | null {
   let value: unknown;
   try {
@@ -211,7 +224,21 @@ function send(conn: Connection | null | undefined, message: object): void {
 const ALIVE = JSON.stringify({ kind: 'alive' });
 
 function emptySeat(): Seat {
-  return { conn: null, heldUntil: null, awaitingState: false, namer: null };
+  return { conn: null, heldUntil: null, awaitingState: false, namer: null, named: -1, past: -1 };
+}
+
+/** The player and the step a peer message names for their return, or null for any other message. */
+function stepNamed(data: object): { player: number; step: number } | null {
+  const { kind, player, step } = data as { [key: string]: unknown };
+  return kind === 'rejoinAt' && isSeat(player) && Number.isInteger(step)
+    ? { player, step: step as number }
+    : null;
+}
+
+/** Whether the run in `data` was sent for an earlier return of `seat`'s player. */
+function isPast({ named, past }: Seat, data: object): boolean {
+  const { step } = data as { step?: unknown };
+  return typeof step === 'number' && step <= past && step !== named;
 }
 
 /**
@@ -358,11 +385,12 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
     if (room !== undefined && room.phase === 'run') {
       byConn.delete(conn);
       const player = room.seats.findIndex((seat) => seat.conn === conn);
+      const { named, past } = room.seats[player]!;
       room.seats[player] = {
-        conn: null,
+        ...emptySeat(),
         heldUntil: now + HOLD_MS,
-        awaitingState: false,
-        namer: null,
+        named,
+        past,
       };
       for (const other of others(room, conn)) send(other, { kind: 'gone', player });
       askAgain(room, player);
@@ -402,11 +430,13 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
         send(conn, { kind: 'error', reason: 'started' });
         return;
       }
+      const { named, past } = target.seats[seat]!;
       target.seats[seat] = {
+        ...emptySeat(),
         conn,
-        heldUntil: null,
         awaitingState: true,
         namer: namerOf(target, seat),
+        past: Math.max(named, past),
       };
       byConn.set(conn, target);
       send(conn, {
@@ -437,7 +467,7 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
       send(conn, { kind: 'error', reason: 'full' });
     } else {
       const present = others(target, conn);
-      target.seats[free] = { conn, heldUntil: null, awaitingState: false, namer: null };
+      target.seats[free] = { ...emptySeat(), conn };
       byConn.set(conn, target);
       send(conn, {
         kind: 'joined',
@@ -539,12 +569,7 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
           version: message.version,
           site: message.site,
           open: false,
-          seats: [
-            { conn, heldUntil: null, awaitingState: false, namer: null },
-            emptySeat(),
-            emptySeat(),
-            emptySeat(),
-          ],
+          seats: [{ ...emptySeat(), conn }, emptySeat(), emptySeat(), emptySeat()],
           phase: 'lobby',
           starters: null,
           indexed: true,
@@ -607,6 +632,8 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
       case 'fwd': {
         if (room === undefined) break;
         const from = room.seats.findIndex((seat) => seat.conn === conn);
+        const back = stepNamed(message.data);
+        if (back !== null) room.seats[back.player]!.named = back.step;
         for (const other of others(room, conn)) {
           send(other, { kind: 'fwd', from, data: message.data });
         }
@@ -615,9 +642,11 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
       case 'state': {
         if (room === undefined) break;
         const target = room.seats[message.to]!;
-        // A refused state (the seat went gone, was already served or is the sender's own) is
-        // dropped silently: an error here would end the healthy sender's run as Connection lost.
+        // A refused state (the seat went gone, was already served, is the sender's own or waits for
+        // the run of a later return) is dropped silently: an error here would end the healthy
+        // sender's run as Connection lost.
         if (target.conn === null || target.conn === conn || !target.awaitingState) return;
+        if (isPast(target, message.data)) return;
         target.awaitingState = false;
         send(target.conn, { kind: 'state', data: message.data });
         return;

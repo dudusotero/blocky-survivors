@@ -13,7 +13,9 @@ import type { Connect, SocketHandlers } from '../../src/net/socket';
 // research.md R15): coop services linked through the pure relay room table with in-memory
 // connections (no sockets), a manual clock shared by the pages and the relay, and one core per
 // browser stepped from its coop's runnable steps. Messages travel through one FIFO queue that `pump`
-// empties, so delivery order is the order things were sent.
+// empties, so delivery order is the order things were sent. A page may have a slow line (`line`,
+// specs/035-second-return research.md R4): its messages then arrive that much later, in the same
+// order, and `runMs` moves the clock by single milliseconds.
 
 export const VERSION = 'test';
 /** Milliseconds per frame of the manual clock. */
@@ -54,6 +56,8 @@ export interface Browser {
   hidden: boolean;
   /** The network is down for this page: every new socket closes at once. */
   offline: boolean;
+  /** Milliseconds a message takes from this page to the relay, and the same back; 0 at first. */
+  line: number;
   /** The host of the page's address: the relay lists a room only to pages of its site. */
   readonly site: string;
   /** The last messages in and out, oldest first. */
@@ -80,7 +84,7 @@ export interface Harness {
   readonly guest: Browser;
   /** The manual clock, in milliseconds. */
   now: number;
-  /** Delivers every queued message, including those sent while delivering. */
+  /** Delivers every queued message that is due, including those sent while delivering. */
   pump(): void;
   /** Moves the clock on by `ms` and lets the relay beat (without pings), then delivers. */
   tickRelay(ms: number): void;
@@ -92,9 +96,10 @@ export interface Harness {
   /**
    * Browser `who` reloads its page: the old page drops for good, and a fresh one that knows only the
    * room code and the seat it had in the run (as main.ts keeps them) takes its place in `browsers`
-   * and joins.
+   * and joins, over the same line. `seat` is what the old page had kept, for one that reloads before
+   * it has its seat back.
    */
-  reload(who: Who): Browser;
+  reload(who: Who, seat?: { readonly code: string; readonly id: number }): Browser;
 }
 
 /** The browser `who` of `h`. */
@@ -119,7 +124,14 @@ export function report(h: Harness): string {
 
 /** `count` browsers on one relay; call it inside a test, whose failure prints `report`. */
 export function createHarness(count = 2, options: HarnessOptions = {}): Harness {
-  const queue: (() => void)[] = [];
+  /** Messages on their way, by the time they arrive, then in the order they were sent. */
+  const queue: { readonly at: number; readonly run: () => void }[] = [];
+  const push = (line: number, run: () => void): void => {
+    const at = harness.now + line;
+    let i = queue.length;
+    while (i > 0 && queue[i - 1]!.at > at) i -= 1;
+    queue.splice(i, 0, { at, run });
+  };
   let next = 0;
   const rooms = createRooms(() => {
     next += 1;
@@ -162,6 +174,7 @@ export function createHarness(count = 2, options: HarnessOptions = {}): Harness 
       frozen: false,
       hidden: false,
       offline: false,
+      line: 0,
       site,
       log: [],
       roomEnd: null,
@@ -180,7 +193,7 @@ export function createHarness(count = 2, options: HarnessOptions = {}): Harness 
       };
       let open = true;
       if (me.offline) {
-        queue.push(() => {
+        push(0, () => {
           if (open) handlers.onClose();
         });
         return {
@@ -194,7 +207,7 @@ export function createHarness(count = 2, options: HarnessOptions = {}): Harness 
         send(text) {
           // A frozen page answers no question of the relay.
           if (me.frozen && text === ALIVE) return;
-          queue.push(() => {
+          push(me.line, () => {
             if (open) handlers.onMessage(text);
           });
         },
@@ -203,14 +216,16 @@ export function createHarness(count = 2, options: HarnessOptions = {}): Harness 
         },
       };
       me.conn = conn;
-      queue.push(() => {
+      push(me.line, () => {
         relay.open(conn, harness.now);
-        if (open) handlers.onOpen();
+        push(me.line, () => {
+          if (open) handlers.onOpen();
+        });
       });
       me.drop = () => {
         if (!open) return;
         open = false;
-        queue.push(() => relay.close(conn, harness.now));
+        push(me.line, () => relay.close(conn, harness.now));
         handlers.onClose();
       };
       me.cut = () => {
@@ -223,12 +238,12 @@ export function createHarness(count = 2, options: HarnessOptions = {}): Harness 
         send(text) {
           if (!open) return;
           note('out', text);
-          queue.push(() => relay.frame(conn, text, harness.now));
+          push(me.line, () => relay.frame(conn, text, harness.now));
         },
         close() {
           if (!open) return;
           open = false;
-          queue.push(() => relay.close(conn, harness.now));
+          push(me.line, () => relay.close(conn, harness.now));
         },
       };
     };
@@ -271,7 +286,9 @@ export function createHarness(count = 2, options: HarnessOptions = {}): Harness 
     },
     now: 0,
     pump() {
-      for (let n = 0; n < 100_000 && queue.length > 0; n += 1) queue.shift()!();
+      for (let n = 0; n < 100_000 && (queue[0]?.at ?? Infinity) <= harness.now; n += 1) {
+        queue.shift()!.run();
+      }
     },
     tickRelay(ms) {
       harness.now += ms;
@@ -289,13 +306,14 @@ export function createHarness(count = 2, options: HarnessOptions = {}): Harness 
       rooms.beat(harness.now);
       harness.pump();
     },
-    reload(who) {
+    reload(who, kept) {
       const old = browserOf(harness, who);
       const { code, runSeat } = old.coop.view();
       const fresh = browser(old.site);
+      fresh.line = old.line;
       browsers[browsers.indexOf(old)] = fresh;
       old.drop?.();
-      fresh.coop.joinRoom(code ?? '', runSeat ?? undefined);
+      fresh.coop.joinRoom(kept?.code ?? code ?? '', kept?.id ?? runSeat ?? undefined);
       harness.pump();
       return fresh;
     },
@@ -394,6 +412,18 @@ function frame(h: Harness, me: Browser): void {
 export function runFrames(h: Harness, frames: number): void {
   for (let n = 0; n < frames; n += 1) {
     h.now += FRAME_MS;
+    h.beat();
+    for (const me of h.browsers) frame(h, me);
+    h.pump();
+  }
+}
+
+/** Moves the clock on by single milliseconds, delivering what is due, with a frame every `FRAME_MS`. */
+export function runMs(h: Harness, ms: number): void {
+  for (let n = 0; n < ms; n += 1) {
+    h.now += 1;
+    h.pump();
+    if (h.now % FRAME_MS !== 0) continue;
     h.beat();
     for (const me of h.browsers) frame(h, me);
     h.pump();
