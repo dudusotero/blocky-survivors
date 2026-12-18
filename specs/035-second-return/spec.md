@@ -19,7 +19,7 @@
 Everything not named here stays as written.
 
 - **Spec 022 FR-005**, "on reaching it, sends the run state at that step with its state hash, through the relay, to the rejoining page only": narrowed. When the player has been lost and has returned again meanwhile, that run no longer reaches play; only the run for the current return does (FR-001).
-- **Spec 031 FR-008**, "the relay, its messages, its limits […] and its 60 s MUST NOT change": was a limit on that feature. This one may change what the relay does with a run that comes too late (FR-003); limits and the 60 s stay.
+- **Spec 031 FR-008**, "the relay, its messages, its limits […] and its 60 s MUST NOT change": was a limit on that feature. This one may change what the relay does with a run that comes too late (FR-003); limits and the 60 s stay. The same requirement says that what the pages need "travels inside messages the relay forwards today without reading them": from here on the relay reads the player and the step in `rejoinAt` and the step in `state`, and nothing else in what it forwards. It stores and logs nothing more.
 
 Spec 031 FR-003 (a return while the run waits is answered at once) and spec 033 FR-003 (a page that names its seat gets that one or none) stay whole.
 
@@ -52,7 +52,7 @@ A player reloads the page during a co-op run, and about a second after getting t
 
 ### Edge Cases
 
-- The second loss comes before the run for the first return was sent: it is never sent, and only the second return is answered, as today (FR-001).
+- The answering page hears of the second loss before it has sent the run for the first return: that run is never sent, and only the second return is answered, as today (FR-001).
 - The run for the first return arrives while nobody holds the seat: it is dropped, as today.
 - The player returns twice while the run waits for them (spec 031): both answers hold the same stopped step, so the player plays from it, as today.
 
@@ -61,7 +61,7 @@ A player reloads the page during a co-op run, and about a second after getting t
 ### Functional Requirements
 
 - **FR-001**: **Only the run for this return**: however soon a player is lost and returns again, and however often, the returning page MUST start only from the run at the step the other pages use for its current return. A run sent for an earlier return MUST NOT be played from another step, nor keep the right one from arriving. It holds for reloads and dropped connections, for host and guest, for two to four players, in private and open rooms, with `pnpm relay` and with the relay Worker, while the round trip of the answering page's line is at most 1 s. The player comes back as after a single return (spec 022 FR-005).
-- **FR-002**: **As quick as one return**: on the same lines, the second return MUST NOT take longer than a single one does, from the loss until the run has arrived, and MUST NOT make the other players stand still for longer than a single one does.
+- **FR-002**: **As quick as one return**: on the lines of SC-001, the second return MUST NOT take longer than a single one does, from the loss until the run has arrived, and MUST NOT make the other players stand still for longer than a single one does.
 - **FR-003**: **What stays**: an older page with the new relay, and a new page with an older relay, MUST work at least as well as today, with no new message or error for the player. There is no new text, screen, setting or test-mode field. `src/core/`, the run state, its hash and the limits of the relay do not change.
 
 ## Success Criteria *(mandatory)*
