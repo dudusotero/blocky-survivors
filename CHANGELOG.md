@@ -2,6 +2,21 @@
 
 All notable changes to Blocky Survivors, newest first.
 
+## v0.29.1
+
+A fix for online co-op: a player who reloads twice in a row now comes back in step. No screen, text or control changes.
+
+**Play it in the browser:** https://blocky-survivors.dudusotero.workers.dev
+
+### For players
+
+- A co-op player who reloads twice within about a second now comes back in step with the others, and the other players no longer lose the run (#237, #244).
+
+### Under the hood
+
+- The fix is in `relay/rooms.ts`, which both relays share, so it reaches players only when the Worker is deployed with this release; the PR preview does not show it because the preview plays through the released relay. Released pages work with the new relay, so no page change was needed.
+- Known and left for later: #245.
+
 ## v0.29.0
 
 Small cases of the open rooms list, polished. The game rules and the relay did not change.
