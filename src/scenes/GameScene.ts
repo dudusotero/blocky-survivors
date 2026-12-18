@@ -508,7 +508,10 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private syncLine!: Phaser.GameObjects.Text;
   /** The friend's pause screen in a room: "Your friend paused" with Leave. */
   private friendPanel!: GiveUpPanel;
-  /** A pointer pressed on the friend's pause screen's Leave: it opens the confirmation if lifted on it. */
+  /**
+   * A pointer pressed on Leave of the friend's pause screen or of the waiting screen for a choice: it
+   * opens the confirmation if lifted on it.
+   */
   private friendPress: { readonly pointerId: number } | null = null;
   /** The two hashes differed: the run view ended on the Out of sync screen (FR-007). */
   private desynced = false;
@@ -535,6 +538,11 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private offerSince = 0;
   /** The players the panel's waiting line names now, in id order. */
   private choosing: readonly number[] = [];
+  /**
+   * Options was asked for and has not closed yet. Phaser opens it at the next frame, and until then
+   * this scene does not count as paused (specs/034-open-room-cases FR-004).
+   */
+  private optionsOpen = false;
   /** The countdown of a hold as drawn in the last frame, or null. */
   private holdDrawn: HoldSnapshot | null = null;
   /** The last drawn frame found the run waiting for a gone player (specs/031-coop-wait-reconnect). */
@@ -1020,6 +1028,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.game.events.on(Phaser.Core.Events.VISIBLE, onVisible);
     // Back from Options: the run is still paused; the key that closed Options never acts here.
     const onResume = (_sys: Phaser.Scenes.Systems, data?: OptionsClosedData): void => {
+      this.optionsOpen = false;
       this.ignoreKeysBefore = Math.max(this.ignoreKeysBefore, data?.closedAt ?? performance.now());
       this.pausePress = null;
       this.joystick.reset();
@@ -1180,6 +1189,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.friendHint = '';
     this.usedUpAt = null;
     this.choosing = [];
+    this.optionsOpen = false;
     this.holdDrawn = null;
     this.waitDrawn = false;
     this.endSent = false;
@@ -1239,14 +1249,14 @@ export class GameScene extends Phaser.Scene implements GameSession {
 
   /**
    * The local player has held an open room's run for 30 s (specs/033-open-rooms FR-006): their pause
-   * ends, with Options or the Leave confirmation over it, and a pending choice takes the highlighted
-   * card, through the functions the keys use. The coop service calls it at every reading of the clock
-   * while the hold lasts, also inside the step loop and while Options has paused this scene, so it
-   * draws nothing and does no harm when repeated.
+   * ends, with Options (also one that opens only at the next frame) or the Leave confirmation over it,
+   * and a pending choice takes the highlighted card, through the functions the keys use. The coop
+   * service calls it at every reading of the clock while the hold lasts, also inside the step loop and
+   * while Options has paused this scene, so it draws nothing and does no harm when repeated.
    */
   private endHold(): void {
     if (this.lockstep === null) return;
-    if (this.scene.isPaused()) closeOptions(this);
+    if (this.optionsOpen) closeOptions(this);
     // The page is back in the run with a new session: the next frame restarts this scene with it.
     if (this.sessionReplaced() || this.ended()) return;
     if (this.paused) this.resume();
@@ -1360,6 +1370,26 @@ export class GameScene extends Phaser.Scene implements GameSession {
   /** The friend's pause panel is drawn: one of its screens, with no offer or confirmation shown. */
   private friendScreenShown(): boolean {
     return this.friendPaused() && this.shownOffer === null && !this.giveUpPanel.shown;
+  }
+
+  /**
+   * The waiting screen for a choice has Leave (specs/034-open-room-cases FR-005): in an open room's
+   * run, while the own 30 s are used up, so that a pause, which has Leave too, would not open.
+   */
+  private leaveWhileWaiting(): boolean {
+    return (
+      this.offerPanel.waiting &&
+      this.choosing.length > 0 &&
+      this.lineRoom().open &&
+      this.coopPeer()?.hold().usedUp(this.localId) === true
+    );
+  }
+
+  /** Whether (x, y) is on the Leave of the friend's pause panel or of the waiting screen. */
+  private leaveAt(x: number, y: number): boolean {
+    if (this.friendScreenShown()) return this.friendPanel.buttonAt(x, y) !== null;
+    const leave = this.offerPanel.leave;
+    return leave !== null && rectContains(leave, x, y);
   }
 
   /** The player whose hero the camera follows: the local one while it lives, else a living friend. */
@@ -1635,6 +1665,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
       else if (pauseKey || confirmKey || this.shownOffer !== null) this.resume();
     } else if (this.shownOffer !== null) {
       this.onOfferKey(code);
+    } else if (code === KEY.Q && this.offerPanel.leave !== null) {
+      this.openConfirm();
     } else if (this.chatShown() && this.onChatKey(code)) {
       // The chat list took the key: Escape closes an open list instead of pausing (spec 027).
     } else if (pauseKey) {
@@ -2016,8 +2048,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     // On the friend's pause screen only a press on Leave counts; it opens the confirmation when
     // lifted over it. A press anywhere else does nothing (specs/021-online-coop FR-005).
     if (this.friendScreenShown()) {
-      const target = this.friendPanel.buttonAt(pointer.x, pointer.y);
-      this.friendPress = target === null ? null : { pointerId: pointer.id };
+      this.friendPress = this.leaveAt(pointer.x, pointer.y) ? { pointerId: pointer.id } : null;
       return;
     }
     // On the pause screen a press on Options, the quick mute or Give up acts when lifted over it; a
@@ -2044,6 +2075,11 @@ export class GameScene extends Phaser.Scene implements GameSession {
       const index = this.offerReady() ? cardAt(this.offerPanel.cards, pointer.x, pointer.y) : -1;
       this.cardPress = index >= 0 ? { pointerId: pointer.id, index } : null;
       if (index >= 0) this.setHighlight(index);
+      return;
+    }
+    // A press on the waiting screen's Leave never starts the joystick; a press anywhere else steers.
+    if (this.leaveAt(pointer.x, pointer.y)) {
+      this.friendPress = { pointerId: pointer.id };
       return;
     }
     // The chat button and the open list never start the joystick; they act when the same pointer
@@ -2134,13 +2170,12 @@ export class GameScene extends Phaser.Scene implements GameSession {
     else this.gameSound.toggleMute();
   }
 
-  /** The same pointer lifted over the friend's pause screen's Leave opens the confirmation. */
+  /** The same pointer lifted over Leave (`leaveAt`) opens the confirmation. */
   private onFriendPointerUp(pointer: Phaser.Input.Pointer): void {
     const press = this.friendPress;
     if (press === null || press.pointerId !== pointer.id) return;
     this.friendPress = null;
-    if (pointer.wasCanceled || !this.friendScreenShown()) return;
-    if (this.friendPanel.buttonAt(pointer.x, pointer.y) !== null) this.openConfirm();
+    if (!pointer.wasCanceled && this.leaveAt(pointer.x, pointer.y)) this.openConfirm();
   }
 
   /** The same pointer lifted over the same confirmation button acts on it once it is ready. */
@@ -2221,7 +2256,8 @@ export class GameScene extends Phaser.Scene implements GameSession {
   pauseView(): PauseSnapshot | null {
     const confirm = this.giveUpPanel.shown;
     const friendScreen = this.friendScreenShown();
-    if (!confirm && !friendScreen && !this.pauseScreenShown()) return null;
+    const leave = this.paused || friendScreen ? null : this.offerPanel.leave;
+    if (!confirm && !friendScreen && leave === null && !this.pauseScreenShown()) return null;
     const { width, height } = this.scale;
     const hero = this.heroRect(width, height);
     // In a room Give up is Leave (specs/021-online-coop/contracts/debug-api.md).
@@ -2259,6 +2295,21 @@ export class GameScene extends Phaser.Scene implements GameSession {
         list: null,
         hero,
         highlight: this.giveUpPanel.highlight === 'giveUp' ? confirmName : 'back',
+        rows: [],
+      };
+    }
+    if (leave !== null) {
+      const { line, hint } = this.offerPanel.waitingBounds();
+      return {
+        screen: 'waitingForChoice',
+        width,
+        height,
+        label: line,
+        hint,
+        buttons: [{ name: 'leave', rect: { ...leave } }],
+        list: null,
+        hero,
+        highlight: null,
         rows: [],
       };
     }
@@ -2395,6 +2446,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
   private showOptions(): void {
     this.pausePress = null;
     this.joystick.reset();
+    this.optionsOpen = true;
     openOptions(this, 'game');
   }
 
@@ -3048,8 +3100,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
     const offerShown = this.shownOffer !== null;
     this.pauseButton.setVisible(this.pauseButtonShown());
     // The confirmation lives only on a paused run with no offer (a debug step may change that); in
-    // a room also on the friend's pause screen.
+    // a room also on the friend's pause screen and on a waiting screen with Leave.
     const friendPaused = this.friendPaused();
+    const leaveWhileWaiting = this.leaveWhileWaiting();
     // It also closes when a wait for a gone player ends, even into a pause
     // (specs/031-coop-wait-reconnect FR-005).
     const waits = this.lockstep?.view(performance.now()).waitingForGone != null;
@@ -3057,7 +3110,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
     this.waitDrawn = waits;
     if (
       this.giveUpPanel.shown &&
-      (!(this.paused || friendPaused) || waitEnded || over || offerShown)
+      (!(this.paused || friendPaused || leaveWhileWaiting) || waitEnded || over || offerShown)
     ) {
       this.closeConfirm();
     }
@@ -3086,11 +3139,9 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.friendPanel.show();
     } else if (!friendScreen && this.friendPanel.shown) this.friendPanel.hide();
     // "Waiting for your friend to choose…" gives way to the pause screens and the confirmation.
-    this.offerPanel.container.setAlpha(
-      this.offerPanel.waiting && (this.pausedOverlay.visible || friendScreen || confirmShown)
-        ? 0
-        : 1,
-    );
+    const covered = this.pausedOverlay.visible || friendScreen || confirmShown;
+    this.offerPanel.container.setAlpha(this.offerPanel.waiting && covered ? 0 : 1);
+    this.offerPanel.setLeave(leaveWhileWaiting && !covered, this.registry.get(TOUCH_SEEN) !== true);
     this.drawHold(offerShown, friendScreen);
     // The paused screen lists the build, so the slots give way to it, to the confirmation (which
     // may use the left half), to an offer (whose cards name each level) and to the results.
@@ -3122,7 +3173,7 @@ export class GameScene extends Phaser.Scene implements GameSession {
       this.chat.open ? this.chatItems : undefined,
       this.skillPart(),
     );
-    this.drawCoopLine(over, friendPaused);
+    this.drawCoopLine(over, friendPaused || confirmShown);
     // M or Options may have changed mute: the quick mute always shows the current setting.
     this.pauseMuteLabel.setText(this.gameSound.settings().muted ? TEXT.soundOff : TEXT.soundOn);
 
@@ -3185,13 +3236,13 @@ export class GameScene extends Phaser.Scene implements GameSession {
    * 3 s after a player counted as gone or left, "Waiting for your friend…" after 1 s of waiting for
    * another player's commands, or "You are down. A friend can revive you." while the local hero is
    * down and a friend lives. Before them all, for 3 s, that the own 30 s are used up
-   * (specs/033-open-rooms). Never on a pause screen or the results.
+   * (specs/033-open-rooms). Never on a pause screen, the confirmation (`covered`) or the results.
    */
-  private drawCoopLine(over: boolean, friendPaused: boolean): void {
+  private drawCoopLine(over: boolean, covered: boolean): void {
     const session = this.lockstep;
     let line: string | null = null;
     const usedUp = this.usedUpShown();
-    if (session !== null && !over && !this.paused && !friendPaused) {
+    if (session !== null && !over && !this.paused && !covered) {
       const view = session.view(performance.now());
       const local = this.state.players[this.localId];
       const room = this.lineRoom();

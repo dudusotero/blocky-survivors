@@ -1,3 +1,5 @@
+import { MENU_BUTTON_HEIGHT } from './optionsLayout';
+
 /** A card of the offer screen, in CSS pixels with a top-left origin. */
 export interface CardRect {
   readonly x: number;
@@ -241,4 +243,28 @@ export function waitingPlace(width: number, height: number): WaitingPlace {
     size: WAITING_SIZE,
     rect: { x: OFFER_MARGIN, y: height / 2 - boxHeight / 2, width: wrap, height: boxHeight },
   };
+}
+
+/** Leave on the waiting screen: its size, and the gaps above it and above its hint. */
+const LEAVE_WIDTH = 160;
+const LEAVE_GAP = 16;
+const LEAVE_HINT_GAP = 12;
+
+/**
+ * Leave under the waiting line, for a player whose own 30 s are used up while another still chooses
+ * (specs/034-open-room-cases FR-005): the button under the room for the line's two lines, and the top
+ * centre of its hint.
+ */
+export function waitingLeave(
+  width: number,
+  height: number,
+): { readonly button: CardRect; readonly hint: { readonly x: number; readonly y: number } } {
+  const { rect } = waitingPlace(width, height);
+  const button = {
+    x: Math.round((width - LEAVE_WIDTH) / 2),
+    y: Math.round(rect.y + rect.height + LEAVE_GAP),
+    width: LEAVE_WIDTH,
+    height: MENU_BUTTON_HEIGHT,
+  };
+  return { button, hint: { x: width / 2, y: button.y + button.height + LEAVE_HINT_GAP } };
 }
