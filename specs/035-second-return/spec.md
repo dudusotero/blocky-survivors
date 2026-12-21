@@ -54,7 +54,7 @@ A player reloads the page during a co-op run, and about a second after getting t
 
 - The answering page hears of the second loss before it has sent the run for the first return: that run is never sent, and only the second return is answered, as today (FR-001).
 - The run for the first return arrives while nobody holds the seat: it is dropped, as today.
-- The player returns twice while the run waits for them (spec 031): both answers hold the same stopped step, so the player plays from it, as today.
+- The player returns twice while the run waits for them (spec 031): both answers hold the same stopped step, so the player plays from it, as today, with two players. With three or four, see spec 036.
 
 ## Requirements *(mandatory)*
 
