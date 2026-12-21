@@ -117,7 +117,10 @@ export interface PauseLayout {
  * `art`, when given, is the box the hero's art takes on screen (taller than its square): the
  * buttons and the list keep clear of it, going under it in the centred frame and leaving it room
  * in the side-by-side frame, so the hero idling at the centre stays in sight (specs/013-pixel-art
- * FR-005).
+ * FR-005). Where that costs what the layout without the art (`art = null`) keeps, the hint off the
+ * hero square or list rows, the art yields one step at a time (specs/037-pause-small-screens
+ * research.md R1): first the left half reaches into it, then the centred buttons stay over it; the
+ * list rows always keep clear of it.
  */
 export function pauseLayout(
   width: number,
@@ -128,6 +131,60 @@ export function pauseLayout(
   hero: ButtonRect,
   art: ButtonRect | null = null,
 ): PauseLayout {
+  const arrange = (mode: ArtMode, box: ButtonRect | null = art): PauseLayout =>
+    arrangePause(width, height, hintHeight, weapons, passives, hero, box, mode);
+  const main = arrange('clear');
+  if (art === null) return main;
+  // The layout without the art (specs/037-pause-small-screens): what each fallback must keep.
+  const free = arrange('clear', null);
+  const hintClear = (layout: PauseLayout): boolean =>
+    !rectsOverlap(
+      {
+        x: layout.hint.x - layout.hint.wrapWidth / 2,
+        y: layout.hint.y,
+        width: layout.hint.wrapWidth,
+        height: hintHeight(layout.hint.wrapWidth),
+      },
+      hero,
+    );
+  const shown = (layout: PauseLayout): number => layout.rows.filter((row) => row !== null).length;
+  const listBoxes = (layout: PauseLayout): ButtonRect[] => [
+    ...layout.rows.filter((row): row is ButtonRect => row !== null),
+    ...layout.more.map((row) => row.rect),
+  ];
+  const freeClear = [...Object.values(free.buttons), ...listBoxes(free)].every(
+    (box) => !rectsOverlap(box, art),
+  );
+  const keeps = (layout: PauseLayout): boolean =>
+    (hintClear(layout) || !hintClear(free)) &&
+    shown(layout) >= (freeClear || shown(free) === weapons + passives ? shown(free) : 0) &&
+    listBoxes(layout).every((box) => !rectsOverlap(box, art));
+  if (keeps(main)) return main;
+  const reach = arrange('reach');
+  if (keeps(reach)) return reach;
+  const cross = arrange('cross');
+  return keeps(cross) ? cross : reach;
+}
+
+/**
+ * How a layout treats the hero's art (specs/037-pause-small-screens data-model.md): `clear` keeps
+ * the left half of the side-by-side frame, the buttons and the list clear of it (specs/013-pixel-art
+ * FR-005, main's layout); `reach` lets the left half reach into it as far as its buttons need and
+ * sets the list under the art only where the rows actually drawn would cross it; `cross` also leaves
+ * the centred buttons where the layout without the art puts them, over the art.
+ */
+type ArtMode = 'clear' | 'reach' | 'cross';
+
+function arrangePause(
+  width: number,
+  height: number,
+  hintHeight: (wrapWidth: number) => number,
+  weapons: number,
+  passives: number,
+  hero: ButtonRect,
+  art: ButtonRect | null,
+  mode: ArtMode,
+): PauseLayout {
   const bottom = height - HUD_MARGIN;
   const labelY = Math.max(HUD_MARGIN + THUMB + 32, height * 0.25);
   const hintY = labelY + HINT_OFFSET;
@@ -135,7 +192,7 @@ export function pauseLayout(
   const centredHint = hintY + hintHeight(wrapWidth);
   const overArt = (box: ButtonRect): boolean => art !== null && rectsOverlap(box, art);
   let buttons = pauseButtons(width, height, centredHint);
-  if (art !== null && Object.values(buttons).some(overArt)) {
+  if (mode !== 'cross' && art !== null && Object.values(buttons).some(overArt)) {
     buttons =
       flankArt(buttons, art, width) ?? pauseButtons(width, height, Math.ceil(art.y + art.height));
   }
@@ -152,13 +209,14 @@ export function pauseLayout(
     width: wrapWidth,
     height: centredHint - hintY,
   };
-  const centredClear = !rectsOverlap(hintBox, hero) && !Object.values(buttons).some(overArt);
+  const centredClear =
+    !rectsOverlap(hintBox, hero) && (mode === 'cross' || !Object.values(buttons).some(overArt));
   const centred = {
     label: { x: width / 2, y: labelY },
     hint: { x: width / 2, y: hintY, wrapWidth },
     buttons,
   };
-  const side = sideBySide(width, height, hintHeight, art);
+  const side = sideBySide(width, height, hintHeight, art, mode !== 'clear');
 
   for (const size of LIST_SIZES) {
     const oneColumn = (weapons + passives) * size.rowHeight;
@@ -216,7 +274,13 @@ export function pauseLayout(
   if (!centredClear && side !== null) {
     const pairWidth = pairOf(size);
     const sideX = side.half + Math.floor((side.rightWidth - pairWidth) / 2);
-    const sideTop = clearTop(sideX, side.listTop, pairWidth, bottom - side.listTop);
+    const columnWidth = Math.min(size.columnWidth, side.rightWidth);
+    const x = side.half + Math.floor((side.rightWidth - columnWidth) / 2);
+    // Main moved the list under the art when the pair of columns would cross it, also when one
+    // column is drawn; the other modes test the block drawn (specs/037-pause-small-screens R2).
+    const [blockX, blockWidth] =
+      mode === 'clear' || pairWidth <= side.rightWidth ? [sideX, pairWidth] : [x, columnWidth];
+    const sideTop = clearTop(blockX, side.listTop, blockWidth, bottom - side.listTop);
     const fit = Math.max(0, Math.floor((bottom - sideTop) / size.rowHeight));
     const frame = {
       arrangement: 'sideBySide' as const,
@@ -237,8 +301,6 @@ export function pauseLayout(
       );
       return { ...frame, rows: [...left.rows, ...right.rows], more: [...left.more, ...right.more] };
     }
-    const columnWidth = Math.min(size.columnWidth, side.rightWidth);
-    const x = side.half + Math.floor((side.rightWidth - columnWidth) / 2);
     const all = cut(x, sideTop, size, weapons + passives, fit);
     return {
       ...frame,
@@ -319,6 +381,21 @@ function flankArt(buttons: PauseButtons, art: ButtonRect, width: number): PauseB
 
 type ListSize = (typeof LIST_SIZES)[number];
 
+/** Narrowest left half of the side-by-side frame that holds two buttons as wide as their labels. */
+const LEFT_MIN_WIDTH = 2 * SIDE_BUTTON_MIN_WIDTH + BUTTON_GAP;
+
+/**
+ * Right end of the left half of the side-by-side frame, `HUD_MARGIN` before the hero's `art` or the
+ * middle of the screen. With `reach` it goes into the art as far as two buttons as wide as their
+ * labels need, so the frame still keeps the hint off the hero square (specs/037-pause-small-screens
+ * FR-001, FR-002).
+ */
+function leftHalfEnd(half: number, art: ButtonRect | null, reach: boolean): number {
+  const artStart = art === null ? half : Math.floor(art.x);
+  const end = reach ? Math.max(artStart, 2 * HUD_MARGIN + LEFT_MIN_WIDTH) : artStart;
+  return Math.min(half, end) - HUD_MARGIN;
+}
+
 /** Width of the two columns side by side: weapons left, passives right. */
 function pairOf(size: ListSize): number {
   return size.columnWidth + LIST_GAP + size.passiveWidth;
@@ -337,6 +414,7 @@ function sideBySide(
   height: number,
   hintHeight: (wrapWidth: number) => number,
   art: ButtonRect | null,
+  reach: boolean,
 ): {
   half: number;
   rightWidth: number;
@@ -347,8 +425,7 @@ function sideBySide(
 } | null {
   if (width <= height) return null;
   const half = Math.floor(width / 2);
-  const leftEnd = Math.min(half, art === null ? half : Math.floor(art.x)) - HUD_MARGIN;
-  const leftWidth = leftEnd - HUD_MARGIN;
+  const leftWidth = leftHalfEnd(half, art, reach) - HUD_MARGIN;
   const leftCentre = HUD_MARGIN + leftWidth / 2;
   const buttonWidth = Math.floor((leftWidth - BUTTON_GAP) / 2);
   if (buttonWidth < SIDE_BUTTON_MIN_WIDTH) return null;
@@ -467,16 +544,31 @@ export function giveUpLayout(
   hero: ButtonRect,
   art: ButtonRect | null = null,
 ): GiveUpLayout {
+  const main = arrangeGiveUp(width, height, measure, hero, art, false);
+  if (art === null || !coversHero(main, measure, hero)) return main;
+  // Where the layout without the art keeps the heading and hint off the hero square, the left half
+  // reaches into the art as far as its buttons need (specs/037-pause-small-screens FR-002).
+  if (coversHero(arrangeGiveUp(width, height, measure, hero, null, false), measure, hero))
+    return main;
+  return arrangeGiveUp(width, height, measure, hero, art, true);
+}
+
+function arrangeGiveUp(
+  width: number,
+  height: number,
+  measure: GiveUpMeasure,
+  hero: ButtonRect,
+  art: ButtonRect | null,
+  reach: boolean,
+): GiveUpLayout {
   const labelY = Math.max(HUD_MARGIN + THUMB + 32, height * 0.25);
   const wrapWidth = Math.max(1, width - 2 * HUD_MARGIN);
-  const centred = confirmation(width / 2, labelY, wrapWidth, measure, 'centred', height);
+  const centred = confirmation(width / 2, labelY, wrapWidth, measure, 'centred', height, false);
   const overArt = (button: ButtonRect): boolean => art !== null && rectsOverlap(button, art);
   const centredCovers =
     coversHero(centred, measure, hero) || Object.values(centred.buttons).some(overArt);
   if (!centredCovers || width <= height) return centred;
-  const half = Math.floor(width / 2);
-  const leftEnd = Math.min(half, art === null ? half : Math.floor(art.x)) - HUD_MARGIN;
-  const leftWidth = leftEnd - HUD_MARGIN;
+  const leftWidth = leftHalfEnd(Math.floor(width / 2), art, reach) - HUD_MARGIN;
   const side = confirmation(
     HUD_MARGIN + leftWidth / 2,
     LEVEL_BOTTOM + 4 + PAUSE_LABEL_SIZE.height / 2,
@@ -484,6 +576,7 @@ export function giveUpLayout(
     measure,
     'side',
     height,
+    reach,
   );
   const button = side.buttons.giveUp;
   const fits =
@@ -491,7 +584,11 @@ export function giveUpLayout(
   return fits ? side : centred;
 }
 
-/** The confirmation centred on `x` with the heading at `y`, in a frame `frameWidth` wide. */
+/**
+ * The confirmation centred on `x` with the heading at `y`, in a frame `frameWidth` wide. With
+ * `tight` the hint starts 8 px under the heading's box at every heading size (as under the 32 px
+ * one), so on the shortest screens it keeps clear of the buttons (specs/037-pause-small-screens R3).
+ */
 function confirmation(
   x: number,
   y: number,
@@ -499,9 +596,10 @@ function confirmation(
   measure: GiveUpMeasure,
   frame: GiveUpLayout['frame'],
   height: number,
+  tight: boolean,
 ): GiveUpLayout {
   const fontSize = HEADING_SIZES.find((size) => measure.headingWidth(size) <= frameWidth) ?? 16;
-  const hintY = y + HINT_OFFSET;
+  const hintY = tight ? y + headingHeight(fontSize) / 2 + 8 : y + HINT_OFFSET;
   const buttonWidth = Math.min(GIVE_UP_BUTTON_WIDTH, Math.floor((frameWidth - BUTTON_GAP) / 2));
   const buttonY = Math.min(
     hintY + measure.hintHeight(frameWidth) + BUTTON_GAP,
