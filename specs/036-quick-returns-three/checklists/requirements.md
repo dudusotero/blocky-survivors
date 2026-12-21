@@ -33,3 +33,4 @@
 
 - As in specs 001 to 035, the spec names the test-mode fields, the relay commands and the place of the test, because that is how this project measures its success criteria. The protocol idea (a per-connection count of returned notices sent with each run, old pages keep the rule of spec 035) is named as the chosen approach under Assumptions; the plan decides the code.
 - Clarified by the agent on 2026-12-21; no open question is left. What was only read is listed in the spec under "What was tried".
+- Review round 1 (2026-12-21, PR #248): FR-003 and SC-003 now bound the returning page by the later of a single return and `main` at the same timing, and the pages never lost by a single return's stand plus the gap between the two returns, as the review measured; the `main` baselines are given as "about"; FR-006 says what a count that is not a whole number does; the two-player timing is an assumption.
