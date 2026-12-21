@@ -8,7 +8,13 @@
 
 An original browser game in the survivor genre, with pixel-art robots and blocks. Your hero attacks on its own; you move and use one skill at the right moment. Waves of enemies grow over time, defeated enemies drop experience, and every level-up offers a choice of three cards that grow your build of weapons and passive items. Survive as long as you can and beat your best time with each hero; best times are kept only in your browser.
 
-> Work in progress: the core loop is playable with three heroes, and an autonomous team of AI agents builds the rest from the issues of this repository; the roadmap below shows what comes next.
+| A run under way | A fused weapon |
+|---|---|
+| ![Orbit amid purple Cubes and stone Slabs, its Satellites and Pulse glowing around it, while the boss Anvil's health bar shows at the top](docs/images/run.png) | ![Brick inside a ring of green gems while Rivetstorm, the fused form of Bolt, fires a fan of rivets](docs/images/fusion.png) |
+| **A boss** | **Level up** |
+| ![Glyph, the crystal boss, sweeping a beam across the arena while rune tiles mark where its next attack lands](docs/images/boss.png) | ![The level-up offer: three cards, Satellites level 2, Fast Learner and Gem Pull](docs/images/level-up.png) |
+
+An autonomous team of AI agents builds the game from the issues of this repository; the roadmap below lists what is done.
 
 ## How to play
 
