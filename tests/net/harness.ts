@@ -58,6 +58,11 @@ export interface Browser {
   offline: boolean;
   /** Milliseconds a message takes from this page to the relay, and the same back; 0 at first. */
   line: number;
+  /**
+   * The page sends its runs without the count of `returned` notices, as a page of v0.29 does
+   * (specs/036-quick-returns-three research.md R2); kept across a reload.
+   */
+  noCount: boolean;
   /** The host of the page's address: the relay lists a room only to pages of its site. */
   readonly site: string;
   /** The last messages in and out, oldest first. */
@@ -97,9 +102,10 @@ export interface Harness {
    * Browser `who` reloads its page: the old page drops for good, and a fresh one that knows only the
    * room code and the seat it had in the run (as main.ts keeps them) takes its place in `browsers`
    * and joins, over the same line. `seat` is what the old page had kept, for one that reloads before
-   * it has its seat back.
+   * it has its seat back. With `load`, the new page asks for its seat that many ms after the old one
+   * dropped, unless it was replaced meanwhile (specs/036-quick-returns-three research.md R3).
    */
-  reload(who: Who, seat?: { readonly code: string; readonly id: number }): Browser;
+  reload(who: Who, seat?: { readonly code: string; readonly id: number }, load?: number): Browser;
 }
 
 /** The browser `who` of `h`. */
@@ -120,6 +126,14 @@ export function report(h: Harness): string {
       return lines.join('\n  ');
     })
     .join('\n');
+}
+
+/** A client frame as a page of v0.29 sends it: a `state` without `seen`. */
+function withoutCount(text: string): string {
+  const message = JSON.parse(text) as { kind?: unknown; seen?: unknown };
+  if (message.kind !== 'state' || !('seen' in message)) return text;
+  delete message.seen;
+  return JSON.stringify(message);
 }
 
 /** `count` browsers on one relay; call it inside a test, whose failure prints `report`. */
@@ -175,6 +189,7 @@ export function createHarness(count = 2, options: HarnessOptions = {}): Harness 
       hidden: false,
       offline: false,
       line: 0,
+      noCount: false,
       site,
       log: [],
       roomEnd: null,
@@ -235,8 +250,9 @@ export function createHarness(count = 2, options: HarnessOptions = {}): Harness 
         handlers.onClose();
       };
       return {
-        send(text) {
+        send(sent) {
           if (!open) return;
+          const text = me.noCount ? withoutCount(sent) : sent;
           note('out', text);
           push(me.line, () => relay.frame(conn, text, harness.now));
         },
@@ -306,14 +322,20 @@ export function createHarness(count = 2, options: HarnessOptions = {}): Harness 
       rooms.beat(harness.now);
       harness.pump();
     },
-    reload(who, kept) {
+    reload(who, kept, load = 0) {
       const old = browserOf(harness, who);
       const { code, runSeat } = old.coop.view();
       const fresh = browser(old.site);
       fresh.line = old.line;
+      fresh.noCount = old.noCount;
       browsers[browsers.indexOf(old)] = fresh;
       old.drop?.();
-      fresh.coop.joinRoom(kept?.code ?? code ?? '', kept?.id ?? runSeat ?? undefined);
+      const join = (): void => {
+        if (!browsers.includes(fresh)) return;
+        fresh.coop.joinRoom(kept?.code ?? code ?? '', kept?.id ?? runSeat ?? undefined);
+      };
+      if (load > 0) push(load, join);
+      else join();
       harness.pump();
       return fresh;
     },

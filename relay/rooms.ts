@@ -7,8 +7,9 @@
 // rejoin, the run state of a rejoin forwarded once to that seat, and the limits of
 // specs/023-relay-online (research.md R4: 100 connections, 25 rooms, 60 frames a second from one
 // connection), the same in both relays. A run that was sent for an earlier return of a player never
-// reaches their next connection (specs/035-second-return): of the data it forwards the relay reads
-// only the step that `rejoinAt` names and the step of a `state`. A room may be open to everyone
+// reaches their next connection (specs/035-second-return, specs/036-quick-returns-three): of the data
+// it forwards the relay reads only the step that `rejoinAt` names and the step of a `state`, and of a
+// `state` it also reads the page's count of `returned` notices (`seen`), which it never forwards. A room may be open to everyone
 // (specs/033-open-rooms): only a page that has sent its `site` hears anything about that. Pure: no
 // sockets, the clock comes in as `now` (milliseconds), codes from an injected random source, and
 // nothing logged or stored (a state message is forwarded and forgotten).
@@ -130,6 +131,11 @@ interface Record {
   readonly frames: number[];
   /** Where the ring's oldest time is (the next one to replace once it is full). */
   next: number;
+  /**
+   * The `returned` notices for each player sent to this connection: a run it sends counted for an
+   * earlier one never reaches play (specs/036-quick-returns-three data-model.md).
+   */
+  readonly returnsSent: number[];
 }
 
 type ClientMessage =
@@ -142,7 +148,8 @@ type ClientMessage =
   | { kind: 'over' }
   | { kind: 'alive' }
   | { kind: 'fwd'; data: object }
-  | { kind: 'state'; to: number; data: object };
+  /** `seen`: the page's count of `returned` notices for `to`, or null for none or a bad one. */
+  | { kind: 'state'; to: number; data: object; seen: number | null };
 
 function isObject(value: unknown): value is { [key: string]: unknown } {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -155,6 +162,10 @@ function isVersion(value: unknown): value is string {
 /** A page's site, or none (a page from before open rooms). */
 function isSite(value: unknown): value is string | undefined {
   return value === undefined || (typeof value === 'string' && value.length <= MAX_SITE_LENGTH);
+}
+
+function isCount(value: unknown): value is number {
+  return Number.isInteger(value) && (value as number) >= 0;
 }
 
 function isSeat(value: unknown): value is number {
@@ -209,8 +220,14 @@ function parseClient(text: string): ClientMessage | null {
     case 'fwd':
       return isObject(value.data) ? { kind: 'fwd', data: value.data } : null;
     case 'state':
+      // A count that is not a whole number of at least 0 counts as none, never as an error (036 FR-006).
       return isSeat(value.to) && isObject(value.data)
-        ? { kind: 'state', to: value.to, data: value.data }
+        ? {
+            kind: 'state',
+            to: value.to,
+            data: value.data,
+            seen: isCount(value.seen) ? value.seen : null,
+          }
         : null;
     default:
       return null;
@@ -334,7 +351,11 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
     const { conn, namer } = room.seats[player]!;
     const lowest = presentIds(room).find((id) => id !== player);
     const named = namer === null || namer === lowest ? {} : { namer };
-    for (const other of others(room, conn)) send(other, { kind: 'returned', player, ...named });
+    for (const other of others(room, conn)) {
+      const record = open.get(other);
+      if (record !== undefined) record.returnsSent[player] = (record.returnsSent[player] ?? 0) + 1;
+      send(other, { kind: 'returned', player, ...named });
+    }
   }
 
   /**
@@ -646,7 +667,17 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
         // the run of a later return) is dropped silently: an error here would end the healthy
         // sender's run as Connection lost.
         if (target.conn === null || target.conn === conn || !target.awaitingState) return;
-        if (isPast(target, message.data)) return;
+        // With a count, only the run built after the latest notice of this return passes, also when
+        // both answers hold the same stopped step (specs/036-quick-returns-three research.md R1);
+        // without one, spec 035's step rule decides.
+        const sent = open.get(conn)?.returnsSent[message.to] ?? 0;
+        if (
+          message.seen !== null
+            ? message.seen < 1 || message.seen !== sent
+            : isPast(target, message.data)
+        ) {
+          return;
+        }
         target.awaitingState = false;
         send(target.conn, { kind: 'state', data: message.data });
         return;
@@ -664,7 +695,14 @@ export function createRooms(randomIndex: (n: number) => number): Rooms {
         if (idle === undefined) return false;
         gone(idle, now);
       }
-      open.set(conn, { lastHeard: now, askedAt: null, knowsOpen: false, frames: [], next: 0 });
+      open.set(conn, {
+        lastHeard: now,
+        askedAt: null,
+        knowsOpen: false,
+        frames: [],
+        next: 0,
+        returnsSent: [],
+      });
       return true;
     },
     receive,

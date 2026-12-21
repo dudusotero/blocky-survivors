@@ -75,8 +75,8 @@ relay/rooms.ts                      # counts the notices sent per connection; th
 src/net/protocol.ts                 # `seen` on the client `state` message
 src/net/coop.ts                     # counts the notices heard per socket; sends `seen` with every run
 tests/net/harness.ts                # a page load before the join, pages that leave out `seen`
-tests/net/sweep036.ts               # the play of one timing and the checks of SC-001 to SC-005
-tests/net/scenarios036*.test.ts     # the rows of SC-001, SC-002 and SC-005, split for parallel files
+tests/net/scenarios036/sweep.ts     # the play of one timing and the checks of SC-001 to SC-005
+tests/net/scenarios036/*.test.ts    # the rows of SC-001, SC-002 and SC-005, one file per row group, run in parallel
 tests/relay/rooms.test.ts           # FR-006: the count rule, and bad counts falling back to the step rule
 tests/net/coop.test.ts              # the page's count, reset with a new socket
 CLAUDE.md

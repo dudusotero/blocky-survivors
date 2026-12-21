@@ -458,6 +458,47 @@ describe('held seats and the state message (specs/022-coop-revive-four SC-002)',
     expect(back.inbox.at(-1)).not.toMatchObject({ kind: 'state' });
   });
 
+  // specs/036-quick-returns-three FR-001, FR-006, contracts/relay-protocol.md.
+  it('passes only the run counted after the latest notice of a return, also at the same step', () => {
+    const rooms = table();
+    const { code, all } = four(rooms);
+    const data = { step: 9, hash: 1, state: '' };
+    rooms.close(all[1], 1000);
+    // Lost again before the run built after the first notice arrives.
+    rooms.close(rejoin(rooms, code, 2000, 1), 2001);
+    const back = rejoin(rooms, code, 2100, 1);
+    const sent = all[0].inbox.length;
+    say(rooms, all[0], { kind: 'state', to: 1, data, seen: 1 }, 2200);
+    expect(back.inbox.at(-1)).not.toMatchObject({ kind: 'state' });
+    // A count the relay never reached is no run either.
+    say(rooms, all[0], { kind: 'state', to: 1, data, seen: 3 }, 2200);
+    expect(back.inbox.at(-1)).not.toMatchObject({ kind: 'state' });
+    expect(all[0].inbox.length).toBe(sent);
+    say(rooms, all[0], { kind: 'state', to: 1, data, seen: 2 }, 2200);
+    expect(back.inbox.at(-1)).toEqual({ kind: 'state', data });
+  });
+
+  it.each([1.5, -1, '2', null])(
+    'takes a count of %j as none: the step rule decides, and no error is sent',
+    (seen) => {
+      const rooms = table();
+      const { code, all } = four(rooms);
+      rooms.close(all[1], 1000);
+      const first = rejoin(rooms, code, 2000, 1);
+      say(rooms, all[0], { kind: 'fwd', data: { kind: 'rejoinAt', player: 1, step: 9 } }, 2000);
+      rooms.close(first, 2001);
+      const back = rejoin(rooms, code, 2100, 1);
+      const sent = all[0].inbox.length;
+      // The run for the earlier return (step 9) is refused by the step rule.
+      say(rooms, all[0], { kind: 'state', to: 1, data: { step: 9 }, seen }, 2200);
+      expect(back.inbox.at(-1)).not.toMatchObject({ kind: 'state' });
+      // A run for a step not named before the return passes, whatever the count.
+      say(rooms, all[0], { kind: 'state', to: 1, data: { step: 12 }, seen }, 2200);
+      expect(back.inbox.at(-1)).toEqual({ kind: 'state', data: { step: 12 } });
+      expect(all[0].inbox.length).toBe(sent);
+    },
+  );
+
   it('answers any other frame over 1 KB with tooLarge', () => {
     const rooms = table();
     const { all } = four(rooms);

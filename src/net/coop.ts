@@ -373,6 +373,11 @@ export function createCoop(
   let rejoinState: RunState | null = null;
   /** Namer side: the rejoin step of each returned player this browser still sends the state to. */
   const stateSteps = new Map<number, number>();
+  /**
+   * The `returned` notices for each player that arrived on the current socket, sent with each run so
+   * the relay passes only the run of the latest one (specs/036-quick-returns-three data-model.md).
+   */
+  let returnsHeard: number[] = [];
   /** The run state before the session's next step; the scene changes this same object step by step. */
   let lastState: RunState | null = null;
   /** Who hears chat now, or null (specs/027-coop-quick-chat research.md R1). */
@@ -497,6 +502,7 @@ export function createCoop(
 
   function openSocket(): void {
     connection = 'connecting';
+    returnsHeard = [];
     lastFromRelay = clock();
     socket = connect(address, {
       onOpen() {
@@ -506,12 +512,22 @@ export function createCoop(
         for (const queued of queue.splice(0)) socket?.send(queued);
       },
       onMessage(text) {
-        receive(text);
+        const message = parseRelayMessage(text);
+        // A `returned` notice counts here, on arrival, and not again when a held one is replayed.
+        if (message?.kind === 'returned') {
+          returnsHeard[message.player] = (returnsHeard[message.player] ?? 0) + 1;
+        }
+        receive(message ?? text);
         // Also here, since browsers slow the timers of a hidden page (033 FR-007).
         readHolds();
       },
       onClose: onSocketClosed,
     });
+  }
+
+  /** The run for returned `player`, with the count the relay checks. */
+  function sendState(player: number, data: StateData): void {
+    sendClient({ kind: 'state', to: player, data, seen: returnsHeard[player] ?? 0 });
   }
 
   function sendClient(message: ClientMessage): void {
@@ -717,7 +733,7 @@ export function createCoop(
       sendPeer({ kind: 'rejoinAt', player, step });
     }
     const data: StateData = { ...runData(step, lastState), wait: session.waitData(clock()) };
-    for (const player of returned) sendClient({ kind: 'state', to: player, data });
+    for (const player of returned) sendState(player, data);
   }
 
   /**
@@ -1142,7 +1158,7 @@ export function createCoop(
         if (session.nextStep < step) continue;
         stateSteps.delete(player);
         if (session.nextStep > step) continue;
-        sendClient({ kind: 'state', to: player, data: runData(step, state) });
+        sendState(player, runData(step, state));
       }
     },
     takeRejoinState() {

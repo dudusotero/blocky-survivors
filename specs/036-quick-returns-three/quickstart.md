@@ -1,6 +1,6 @@
 # Quickstart: checking two quick returns while the run waits
 
-Rules: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`. `pnpm vitest run tests/net/scenarios036` plays the sweep of SC-001, SC-002, SC-003 and SC-005 (about 5,000 simulated runs, a few minutes on one thread, split over files that run in parallel); `pnpm vitest run tests/relay/rooms.test.ts` has the FR-006 cases. With `relay/rooms.ts` of `main` in its place, the rows of SC-001 fail in about 23, 14 and 4 of 151 timings per row.
+Rules: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`. `pnpm vitest run tests/net/scenarios036` plays the sweep of SC-001, SC-002, SC-003 and SC-005 (4,530 timings, plus the single returns and the plays of `main` some timings need; about a minute on 16 threads); `pnpm vitest run tests/relay/rooms.test.ts` has the FR-006 cases. With `relay/rooms.ts` of `main` in its place, the rows of SC-001 fail in about 23, 14 and 4 of 151 timings per row.
 
 Browser, once each, separate contexts at 1280×720 with `?debug=1`, everything local. `pnpm relay:worker` runs on port 8787 in its own terminal. The fields are in `specs/031-coop-wait-reconnect/contracts/debug-api.md`.
 
