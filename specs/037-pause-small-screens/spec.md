@@ -12,7 +12,7 @@
 
 - **Hero square**: the hero's square at the centre of the screen, as in spec 010 FR-006 (`snapshot().pause.hero`).
 - **Hero art**: the box the hero's art takes on screen, taller than the square (spec 013 FR-005).
-- **Layout without the art**: the same pause screen or confirmation laid out for the same screen size, hero square and build, but with no hero art box to keep clear. It is what `main` drew before spec 013, with today's columns, buttons and texts. It is the reference of this feature.
+- **Layout without the art**: the same pause screen or confirmation laid out for the same screen size, hero square and build, but with no hero art box to keep clear. It is what `main` drew before spec 013, with today's columns, buttons and texts. It is the reference of this feature: in code, the existing calls `pauseLayout(…, art = null)` and `giveUpLayout(…, art = null)`, which skip every art rule.
 - **Whole list**: every build item has its own row; no "+n more" row stands for any of them.
 - **Builds**: "6 + 6" is 6 weapons and 6 passives; the "starting build" is the hero's own weapon alone.
 - **Sweep**: every screen size with widths 320 to 640 px and heights 240 to 560 px in steps of 4 px, for each of Dash, Brick and Orbit, with the builds 1 + 0, 3 + 3, 6 + 3 and 6 + 6, laid out with the text sizes the unit tests of `tests/ui/pauseLayout.test.ts` use (pause hint 610 px wide in 16 px with lines of 20 px; confirmation heading 290 px wide at 32 px, confirmation hint 250 px wide).
@@ -21,8 +21,8 @@
 
 - **Sweep, pause hint**: the pause hint crosses the hero square while the layout without the art keeps it clear at 185 sizes with Brick, 100 with Dash and 129 with Orbit, in every build (widths 544 to 576, heights 280 to 368). The art narrows the left half of the side-by-side frame until its buttons are narrower than their labels, so the screen falls back to the centred frame, whose hint crosses the hero square.
 - **Sweep, confirmation**: its heading or hint crosses the hero square while the layout without the art keeps them clear at 155 sizes with Brick, 89 with Dash and 108 with Orbit (widths 544 to 572, heights 240 to 324), for the same reason.
-- **Sweep, list shorter while the art could stay clear**: 3,336 layouts at 575 sizes (widths 544 to 640, heights 280 to 368) show fewer rows than the layout without the art although that layout keeps the buttons and rows clear of the art. 204 of them (widths 544 to 568, heights 280 to 288) show no row and no "+n more" row at all.
-- **Sweep, list cut where it was whole**: 6,133 layouts at 1,200 sizes cut a list that the layout without the art shows whole. In 3,322 of them (centred frame, widths 400 to 580, heights 352 to 420) the layout without the art puts the buttons over the hero art.
+- **Sweep, list shorter while the art could stay clear**: 3,336 layouts at 575 sizes (widths 544 to 640, heights 280 to 368) show fewer rows than the layout without the art although that layout keeps the buttons and rows clear of the art. 178 of them (widths 544 to 568, heights 280 to 288) show no row and no "+n more" row at all, as do 26 starting-build layouts at the same sizes whose layout without the art puts its one row over the art.
+- **Sweep, list cut where it was whole**: 6,133 layouts at 1,200 sizes cut a list that the layout without the art shows whole. In 3,322 of them the layout without the art crosses the hero art: its buttons in 3,296 (centred frame, widths 400 to 580, heights 368 to 420), its one row in 26 (starting build, widths 544 to 568, heights 280 to 288).
 - **Production build** (Chromium on Windows, `?debug=1` with a 6 + 6 build unless named):
 
   | Size | Hero | Pause screen on main | Layout without the art (sweep) |
@@ -40,7 +40,7 @@
 
 Everything not named here stays as written.
 
-- **Spec 013 FR-005** (the pause screen keeps the hero art clear so the hero stays in sight): it now yields to this feature's FR-001 to FR-004 where they cannot all hold together (FR-005 here). At every size where main keeps the art clear with the whole list and the hint clear of the hero square, nothing changes (FR-006).
+- **Spec 013 FR-005** (the pause screen keeps the hero art clear so the hero stays in sight): it now yields to this feature's FR-001 to FR-004 where they cannot all hold together (FR-005 here). At every size where main keeps the art clear with the whole list and the hint clear of the hero square, nothing changes (FR-006). PR #130's fallback that moves the buttons under the art yields the same way.
 - **Spec 010 FR-006** (the pause hint and the confirmation's heading and hint never overlap the hero square): it applied at the Web QA sizes; it now also holds at every size where the layout without the art keeps them clear (FR-001, FR-002). Spec 010 research R5 already allows the buttons and the list panel to cover the hero square.
 
 ## Clarifications
@@ -123,4 +123,5 @@ A player with a full build pauses on a small screen to read their build and fusi
 ## Later
 
 - Lists cut both with and without the art, such as 320×460 (6 rows drawn for every hero in the production build): two list columns in 12 px need 328 px and a 320 px wide screen has 288, so the list falls back to one column. That comes from the column widths of spec 018, not from the art.
+- The pause hint over the hero square both with and without the art, at the smallest landscape sizes such as 480×320 (every hero): the centred frame's hint and a left half too narrow for the side-by-side frame, not the art.
 - Layouts that draw no list row and no "+n more" row at all, with and without the art, at very small sizes (16,356 layouts of the sweep, heights up to 380 px).

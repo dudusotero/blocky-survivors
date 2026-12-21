@@ -10,10 +10,13 @@ import {
   PAUSE_LABEL_SIZE,
   pauseLayout,
   pauseRows,
+  type GiveUpLayout,
   type GiveUpMeasure,
+  type PauseLayout,
 } from '../../src/ui/pauseLayout';
 import { buildRow, COOP_LINES, COOP_TEXT } from '../../src/ui/text';
-import type { PassiveKind, SlotWeapon } from '../../src/core/types';
+import type { HeroKind, PassiveKind, SlotWeapon } from '../../src/core/types';
+import mainValues from './pauseLayout.main.json';
 
 /**
  * Sizes that hold a full build without a "+n more" row with Brick's art at the centre, common
@@ -39,7 +42,6 @@ const SIZES = [
 const CUT_SIZES = [
   [640, 280, 'sideBySide'],
   [600, 300, 'sideBySide'],
-  [568, 320, 'twoColumns'],
 ] as const;
 
 /** Small phones the side-by-side fallback used to push off screen (PR #61 review). */
@@ -539,3 +541,206 @@ describe.each([
     });
   }
 });
+
+/** specs/037-pause-small-screens: the pause screen and the confirmation on very small screens. */
+describe('pause screen and confirmation on very small screens (specs/037-pause-small-screens)', () => {
+  const square = (hero: HeroKind, width: number, height: number): ButtonRect =>
+    heroScreenRect(width, height, HERO_STATS[hero].half);
+  const artOf = (hero: HeroKind, width: number, height: number): ButtonRect =>
+    heroArtRect(width, height, HERO_STATS[hero].half, VISUALS[`hero.${hero}`]);
+  const pause = (
+    hero: HeroKind,
+    width: number,
+    height: number,
+    weapons: number,
+    passives: number,
+    art: ButtonRect | null = artOf(hero, width, height),
+  ): PauseLayout =>
+    pauseLayout(width, height, hintHeight, weapons, passives, square(hero, width, height), art);
+  const pauseHint = (layout: PauseLayout): ButtonRect => ({
+    x: layout.hint.x - layout.hint.wrapWidth / 2,
+    y: layout.hint.y,
+    width: layout.hint.wrapWidth,
+    height: hintHeight(layout.hint.wrapWidth),
+  });
+  /** The confirmation's heading and hint boxes. */
+  const texts = (layout: GiveUpLayout, m: GiveUpMeasure = measure): ButtonRect[] => [
+    {
+      x: layout.heading.x - m.headingWidth(layout.heading.fontSize) / 2,
+      y: layout.heading.y - headingHeight(layout.heading.fontSize) / 2,
+      width: m.headingWidth(layout.heading.fontSize),
+      height: headingHeight(layout.heading.fontSize),
+    },
+    {
+      x: layout.hint.x - layout.hint.wrapWidth / 2,
+      y: layout.hint.y,
+      width: layout.hint.wrapWidth,
+      height: m.hintHeight(layout.hint.wrapWidth),
+    },
+  ];
+  const shown = (layout: PauseLayout): number => layout.rows.filter((row) => row !== null).length;
+  const whole = (layout: PauseLayout): boolean => layout.rows.every((row) => row !== null);
+  const listBoxes = (layout: PauseLayout): ButtonRect[] => [
+    ...layout.rows.filter((row): row is ButtonRect => row !== null),
+    ...layout.more.map((row) => row.rect),
+  ];
+
+  describe('user story 1: the pause hint stays off the hero at 568×320', () => {
+    it('scenario 1: Brick with the starting build keeps the pause hint off the hero square', () => {
+      expect(overlaps(pauseHint(pause('brick', 568, 320, 1, 0)), brick(568, 320))).toBe(false);
+    });
+
+    it('scenario 2: Brick with 6 + 6 keeps the pause hint off the hero square and draws 12 rows', () => {
+      const layout = pause('brick', 568, 320, 6, 6);
+      expect(overlaps(pauseHint(layout), brick(568, 320))).toBe(false);
+      expect(shown(layout)).toBe(12);
+    });
+
+    it("scenario 3: Brick's confirmation keeps its heading and hint off the hero square", () => {
+      const layout = giveUpLayout(568, 320, measure, brick(568, 320), brickArt(568, 320));
+      for (const box of texts(layout)) expect(overlaps(box, brick(568, 320))).toBe(false);
+    });
+  });
+
+  describe('user story 2: the whole build list shows on small screens', () => {
+    it('scenario 1: Dash and Orbit with 6 + 6 at 568×320 draw 12 rows', () => {
+      expect(shown(pause('dash', 568, 320, 6, 6))).toBe(12);
+      expect(shown(pause('orbit', 568, 320, 6, 6))).toBe(12);
+    });
+
+    it('scenario 2: every hero with 6 + 6 at 640×280 draws at least 9 rows, the rest counted', () => {
+      for (const hero of HERO_KINDS) {
+        const layout = pause(hero, 640, 280, 6, 6);
+        expect(shown(layout), hero).toBeGreaterThanOrEqual(9);
+        expect(shown(layout) + layout.more.reduce((sum, row) => sum + row.count, 0), hero).toBe(12);
+      }
+    });
+
+    it('scenario 3: Brick with 6 + 6 at 480×400 and 412×416 draws 12 rows, the hint off the hero', () => {
+      for (const [width, height] of [
+        [480, 400],
+        [412, 416],
+      ] as const) {
+        const layout = pause('brick', width, height, 6, 6);
+        expect(shown(layout)).toBe(12);
+        expect(overlaps(pauseHint(layout), brick(width, height))).toBe(false);
+      }
+    });
+  });
+
+  it("keeps main's layout at the sizes that already worked (SC-004, values recorded from main)", () => {
+    const recorded = mainValues as Record<string, unknown>;
+    const sizes = [
+      [1280, 720],
+      [390, 844],
+      [844, 390],
+      [667, 375],
+      [375, 667],
+      [375, 548],
+      [360, 640],
+    ] as const;
+    let compared = 0;
+    for (const [width, height] of sizes) {
+      for (const hero of HERO_KINDS) {
+        for (const [weapons, passives] of BUILDS) {
+          const key = `pause ${width}x${height} ${hero} ${weapons}+${passives}`;
+          expect(pause(hero, width, height, weapons, passives), key).toEqual(recorded[key]);
+          compared++;
+        }
+        const key = `confirmation ${width}x${height} ${hero}`;
+        const art = artOf(hero, width, height);
+        expect(giveUpLayout(width, height, measure, square(hero, width, height), art), key).toEqual(
+          recorded[key],
+        );
+        compared++;
+      }
+    }
+    expect(compared).toBe(Object.keys(recorded).length);
+  });
+
+  describe('in the sweep (widths 320 to 640, heights 240 to 560, steps of 4)', () => {
+    const sizes: (readonly [number, number])[] = [];
+    for (let width = 320; width <= 640; width += 4) {
+      for (let height = 240; height <= 560; height += 4) sizes.push([width, height]);
+    }
+    const sweepBuilds = [
+      [1, 0],
+      [3, 3],
+      [6, 3],
+      [6, 6],
+    ] as const;
+    /** Count of layouts breaking each rule, per hero; every count must stay 0. */
+    const pauseFaults = {
+      hint: 0,
+      cut: 0,
+      fewer: 0,
+      rowsOverArt: 0,
+      buttonsOverArtWithoutNeed: 0,
+    };
+    let buttonsOverArt = 0;
+    for (const hero of HERO_KINDS) {
+      for (const [width, height] of sizes) {
+        const heroSquare = square(hero, width, height);
+        const art = artOf(hero, width, height);
+        for (const [weapons, passives] of sweepBuilds) {
+          const layout = pause(hero, width, height, weapons, passives);
+          const free = pause(hero, width, height, weapons, passives, null);
+          if (overlaps(pauseHint(layout), heroSquare) && !overlaps(pauseHint(free), heroSquare))
+            pauseFaults.hint++;
+          if (whole(free) && !whole(layout)) pauseFaults.cut++;
+          const freeClear = [...Object.values(free.buttons), ...listBoxes(free)].every(
+            (box) => !overlaps(box, art),
+          );
+          if (freeClear && shown(layout) < shown(free)) pauseFaults.fewer++;
+          if (listBoxes(layout).some((box) => overlaps(box, art))) pauseFaults.rowsOverArt++;
+          if (Object.values(layout.buttons).some((box) => overlaps(box, art))) {
+            buttonsOverArt++;
+            // Only where the layout without the art shows the whole list with these same buttons.
+            if (!whole(free) || !isDeepEqual(layout.buttons, free.buttons))
+              pauseFaults.buttonsOverArtWithoutNeed++;
+          }
+        }
+      }
+    }
+
+    it('keeps the pause hint off the hero square wherever the layout without the art does (SC-001)', () => {
+      expect(pauseFaults.hint).toBe(0);
+    });
+
+    it('keeps the list whole, as long, and clear of the art as the layout without the art allows (SC-002)', () => {
+      expect(pauseFaults.cut).toBe(0);
+      expect(pauseFaults.fewer).toBe(0);
+      expect(pauseFaults.rowsOverArt).toBe(0);
+    });
+
+    it('puts the buttons over the art only where keeping them clear would cut a whole list (FR-005)', () => {
+      expect(pauseFaults.buttonsOverArtWithoutNeed).toBe(0);
+      // The centred-frame layouts the PR #250 review counted, widths 400 to 580, heights 368 to 420.
+      expect(buttonsOverArt).toBeLessThanOrEqual(3296);
+    });
+
+    it("keeps the confirmation's heading and hint off the hero square wherever the layout without the art does (SC-001)", () => {
+      const coopMeasure: GiveUpMeasure = {
+        headingWidth: (fontSize) => Math.ceil(COOP_LINES.rejoining(60).length * 0.6 * fontSize),
+        hintHeight: (wrapWidth) => Math.ceil((COOP_TEXT.rejoiningHint.length * 9) / wrapWidth) * 20,
+      };
+      let faults = 0;
+      for (const hero of HERO_KINDS) {
+        for (const [width, height] of sizes) {
+          const heroSquare = square(hero, width, height);
+          for (const m of [measure, coopMeasure]) {
+            const covers = (layout: GiveUpLayout): boolean =>
+              texts(layout, m).some((box) => overlaps(box, heroSquare));
+            const layout = giveUpLayout(width, height, m, heroSquare, artOf(hero, width, height));
+            if (covers(layout) && !covers(giveUpLayout(width, height, m, heroSquare))) faults++;
+          }
+        }
+      }
+      expect(faults).toBe(0);
+    });
+  });
+});
+
+function isDeepEqual(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
