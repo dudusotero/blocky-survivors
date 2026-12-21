@@ -981,3 +981,32 @@ describe('a reload while the relay still holds the old connection (PR #232 revie
     });
   });
 });
+
+describe('the count sent with a run (specs/036-quick-returns-three data-model.md)', () => {
+  it('counts the returned notices for that player on the socket, from 0 on a new one', () => {
+    const h = createHarness();
+    createAndJoin(h);
+    startRun(h);
+    runSteps(h, 10);
+    const seen: unknown[] = [];
+    const rooms = h.rooms as { receive: Harness['rooms']['receive'] };
+    const receive = rooms.receive.bind(h.rooms);
+    rooms.receive = (conn, text, now) => {
+      const message = JSON.parse(text) as { kind: string; seen?: unknown };
+      if (message.kind === 'state') seen.push(message.seen);
+      receive(conn, text, now);
+    };
+    const returnOf = (who: 'host' | 'guest'): void => {
+      dropConnection(h, who);
+      runFrames(h, Math.ceil(RETRY_MS / FRAME_MS) + 120);
+      expect(h[who].coop.view().rejoin?.matched).toBe(true);
+    };
+    returnOf('guest');
+    returnOf('guest');
+    // The guest answers the host's return; then the host answers on its new socket, which counts
+    // the guest's notices again from 0.
+    returnOf('host');
+    returnOf('guest');
+    expect(seen).toEqual([1, 2, 1, 1]);
+  });
+});

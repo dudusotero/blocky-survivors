@@ -133,7 +133,16 @@ export type ClientMessage =
   | { readonly kind: 'over' }
   | { readonly kind: 'alive' }
   | { readonly kind: 'fwd'; readonly data: PeerMessage }
-  | { readonly kind: 'state'; readonly to: number; readonly data: StateData };
+  /**
+   * `seen`: how many `returned` notices for `to` arrived on this socket, read by the relay alone and
+   * never forwarded (specs/036-quick-returns-three contracts/relay-protocol.md).
+   */
+  | {
+      readonly kind: 'state';
+      readonly to: number;
+      readonly data: StateData;
+      readonly seen?: number;
+    };
 
 /** Reasons of a relay `error`. */
 export type RelayError = 'notFound' | 'full' | 'version' | 'started' | 'ended' | 'tooLarge' | 'bad';
@@ -244,7 +253,12 @@ export function encode(message: ClientMessage): string {
   if (message.kind === 'fwd')
     return JSON.stringify({ kind: 'fwd', data: peerToWire(message.data) });
   if (message.kind === 'state')
-    return JSON.stringify({ kind: 'state', to: message.to, data: stateToWire(message.data) });
+    return JSON.stringify({
+      kind: 'state',
+      to: message.to,
+      data: stateToWire(message.data),
+      seen: message.seen,
+    });
   return JSON.stringify(message);
 }
 
