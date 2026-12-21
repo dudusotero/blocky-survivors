@@ -2,6 +2,20 @@
 
 All notable changes to Blocky Survivors, newest first.
 
+## v0.30.0
+
+The pause screen and the give-up confirmation now lay out cleanly on small and short landscape screens.
+
+**Play it in the browser:** https://blocky-survivors.dudusotero.workers.dev
+
+### For players
+
+- On small and short landscape screens, the pause screen and the give-up confirmation no longer overlap: the hint no longer crosses the hero, the build list is no longer cut, and the buttons never cover the list (#99, #253).
+
+### Under the hood
+
+- `pauseLayout` and `giveUpLayout` in `src/ui/pauseLayout.ts` keep main's layout where it already meets the rules and otherwise let the hero art yield step by step. No scene, text, run rule or debug field changes.
+
 ## v0.29.2
 
 A fix for online co-op: in a room of three or four, the run no longer ends when the one player it waits for returns twice quickly. No screen, text or control changes.
