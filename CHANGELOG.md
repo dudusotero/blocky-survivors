@@ -2,6 +2,21 @@
 
 All notable changes to Blocky Survivors, newest first.
 
+## v0.29.2
+
+A fix for online co-op: in a room of three or four, the run no longer ends when the one player it waits for returns twice quickly. No screen, text or control changes.
+
+**Play it in the browser:** https://blocky-survivors.dudusotero.workers.dev
+
+### For players
+
+- Co-op rooms of three or four no longer lose the run with "Connection lost" when the one player the run waits for returns twice quickly (#245, #251).
+
+### Under the hood
+
+- Pages now send a `seen` count with each state, and the relay compares it with the returned notices it sent to that connection, so of two returns answered at the same stopped step only the latest run reaches play (`relay/rooms.ts`, `src/net/coop.ts`, `src/net/protocol.ts`). Old pages send no `seen` and keep the earlier step rule.
+- The README shows the game in play and no longer carries the work-in-progress note (#247).
+
 ## v0.29.1
 
 A fix for online co-op: a player who reloads twice in a row now comes back in step. No screen, text or control changes.
