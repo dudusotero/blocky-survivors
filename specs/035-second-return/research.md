@@ -23,7 +23,7 @@ Times are from the simulation of R4, with the lines of SC-001 unless another is 
 
 ## R2. What a seat keeps
 
-**Decision**: two whole numbers, `named` and `past`, both -1 at first. `rejoinAt` sets `named`, also while the seat is empty. A loss keeps both; the next return folds `named` into `past` (the higher one stays) and clears `named`. Leaving, or the end of the 60 s, empties the seat and both with it.
+**Decision**: two whole numbers, `named` and `past`, both -1 at first. `rejoinAt` sets `named`, also while the seat is empty. A loss keeps both; the next return folds `named` into `past` (the higher one stays) and clears `named`. Leaving empties the seat and both with it. At the end of the 60 s the seat is free, but the two numbers stay until somebody next takes the seat, which sets them back to -1; an expired seat cannot be rejoined, so they do no harm.
 
 **Rationale**: bounded whatever the pages send, and nothing new is stored or logged. The fold is at the return and not at the loss, because a `rejoinAt` can still arrive while nobody holds the seat. A new run in the same room needs no reset: its steps begin at 0 and a return is always named before its run is sent, so "named again" lets it pass.
 
