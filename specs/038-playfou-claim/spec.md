@@ -1,6 +1,6 @@
 # Feature Specification: Playfou ownership line in the page head
 
-**Feature Branch**: `dudusotero/mackerel`
+**Feature Branch**: `dudusotero/playfou-ownership-spec`
 
 **Created**: 2026-12-23
 
