@@ -1,6 +1,7 @@
 # Changelog
 
 All notable changes to Blocky Survivors, newest first.
+
 ## v0.30.1
 
 A patch with nothing new on screen: the page head now carries a claim line so the owner can claim the game on playfou.com.
@@ -14,7 +15,6 @@ A patch with nothing new on screen: the page head now carries a claim line so th
 ### Under the hood
 
 - A `playfou-claim` meta tag in the page head of `index.html` lets the owner claim the game on playfou.com (#255, #257). No scene, text, run rule or debug field changes.
-
 
 ## v0.30.0
 
